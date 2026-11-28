@@ -104,28 +104,36 @@ test('the color picker changes the color of the light', async ({ page }) => {
 
   await expect(swatch).toBeVisible()
 
-  // the patch is a square, as tall as the three sliders, in every browser
-  const box = await editor.evaluate((widget) => {
-    const picker = widget.querySelector<HTMLElement>('.LightColorPicker')
-    const patch = widget.querySelector<HTMLElement>('.swatch')
-    const sliders = widget.querySelector<HTMLElement>('.sliders')
+  // the patch is a square, as tall as the three sliders, in every browser. The width comes from a `ResizeObserver` of
+  // the sliders, which fires on the frame after the mount: the test polls the two boxes until they agree, instead of
+  // reading the first layout (a flake under the load of the suite, when the 52 px default was measured, TODO 334)
+  await expect
+    .poll(
+      async () => {
+        return await editor.evaluate((widget) => {
+          const patch = widget.querySelector<HTMLElement>('.swatch')
+          const sliders = widget.querySelector<HTMLElement>('.sliders')
 
-    if (picker === null || patch === null || sliders === null) {
-      throw new Error('the light editor has no picker, patch or sliders')
-    }
+          if (patch === null || sliders === null) {
+            return 'the light editor has no patch or sliders'
+          }
 
-    const patchBox = patch.getBoundingClientRect()
-    const slidersBox = sliders.getBoundingClientRect()
+          const patchBox = patch.getBoundingClientRect()
+          const slidersBox = sliders.getBoundingClientRect()
+          const width = Math.round(patchBox.width)
+          const height = Math.round(patchBox.height)
+          const slidersHeight = Math.round(slidersBox.height)
 
-    return {
-      width: Math.round(patchBox.width),
-      height: Math.round(patchBox.height),
-      sliders: Math.round(slidersBox.height),
-    }
-  })
+          if (width === height && height === slidersHeight) {
+            return 'the patch is a square, as tall as the sliders'
+          }
 
-  expect(box.height).toBe(box.sliders)
-  expect(box.width).toBe(box.sliders)
+          return `the patch is ${String(width)}×${String(height)}, the sliders are ${String(slidersHeight)} tall`
+        })
+      },
+      { timeout: 10_000 },
+    )
+    .toBe('the patch is a square, as tall as the sliders')
 
   const before = await swatch.evaluate((node) => {
     return getComputedStyle(node).backgroundColor

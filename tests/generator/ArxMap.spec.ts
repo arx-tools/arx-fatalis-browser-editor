@@ -38,6 +38,24 @@ function scaledAround(value: number, pivot: number, factor: number): number {
 }
 
 void describe('ArxMap', () => {
+  void describe('the palette of the lighting', () => {
+    void it('takes a block of colors of a big import, without running out of the argument stack', () => {
+      const map = flatMap()
+      const before = map.llf.colors.length
+      const color = { r: 10, g: 20, b: 30, a: 255 }
+      // a mesh of a hundred thousand faces brings a few hundred thousand colors (the walls of the owner: 130 446
+      // faces), and `push(...colors)` of that size throws "Maximum call stack size exceeded" on the engine
+      const colors = Array.from({ length: 300_000 }, () => {
+        return color
+      })
+
+      map.addLightingColors(colors)
+
+      assert.equal(map.llf.colors.length, before + colors.length)
+      assert.deepEqual(map.llf.colors.at(-1), color)
+    })
+  })
+
   void describe('deletePolygons', () => {
     void it('builds the tree of the picking with one root, whatever groups the paint left behind', () => {
       const map = flatMap()

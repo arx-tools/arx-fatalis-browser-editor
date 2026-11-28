@@ -408,7 +408,11 @@ export class ArxMap {
     this.solidMeshes = [solidMesh]
     this.meshes = [solidMesh]
     this.polygons = new Polygons(this)
-    this.polygons.push(...polygons)
+
+    for (const polygon of polygons) {
+      this.polygons.push(polygon)
+    }
+
     this.visiblePolygons = this.polygons
     this.wireframeGeometry = new BufferGeometry()
     this.triangleToPolygon = triangleToPolygonMap(polygons)
@@ -588,7 +592,12 @@ export class ArxMap {
    * @param colors The colors to append to the palette.
    */
   addLightingColors(colors: readonly ArxColor[]): void {
-    this.llf.colors.push(...colors)
+    // a loop and not a spread: a big import (a mesh of a hundred thousand faces) brings a few hundred thousand colors,
+    // and `push(...colors)` runs out of the argument stack of the engine on them (2026-11-28, the walls of the owner on
+    // chromium: "Maximum call stack size exceeded")
+    for (const color of colors) {
+      this.llf.colors.push(color)
+    }
   }
 
   /**
@@ -923,7 +932,12 @@ export class ArxMap {
   private rebuild(polygons: readonly ArxPolygon[]): void {
     const offset = arxVector3toVector3(this.fts.header.mScenePosition)
 
-    this.polygons.splice(0, this.polygons.length, ...polygons)
+    this.polygons.length = 0
+
+    for (const polygon of polygons) {
+      this.polygons.push(polygon)
+    }
+
     this.visiblePolygons = polygons.filter((polygon) => {
       return !this.hiddenPolygons.has(polygon)
     })

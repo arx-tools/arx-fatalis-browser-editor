@@ -145,7 +145,13 @@ export class Polygons extends Array<ArxPolygon> {
       return
     }
 
-    this.splice(0, this.length, ...kept)
+    // the list is written in place, one face at a time: a spread of a big level (a mesh of a hundred thousand faces)
+    // runs out of the argument stack of the engine, and the depth of the call makes the limit smaller (2026-11-28)
+    this.length = 0
+
+    for (const polygon of kept) {
+      this.push(polygon)
+    }
 
     let solid: GeometrySlice[] | undefined
 
@@ -289,7 +295,11 @@ export class Polygons extends Array<ArxPolygon> {
       }
     }
 
-    this.splice(0, this.length, ...next)
+    this.length = 0
+
+    for (const polygon of next) {
+      this.push(polygon)
+    }
 
     let solid: GeometrySlice[] | undefined
 

@@ -308,6 +308,11 @@ export function createRoomOverlay(map: ReadonlyArxMap): RoomOverlay {
     }
 
     writeRoomColors(geometry, next, coloring, highlighted)
+
+    // the geometry has a new position buffer, so the volume three culls it by is stale: the renderer reads the sphere
+    // once and keeps it, and an edit that grows the level (an import) would leave the map culled by the shape of
+    // before it (2026-11-28, the owner: the room view went black after an import, while the textured level stayed)
+    geometry.computeBoundingSphere()
   }
 
   repaint(map)

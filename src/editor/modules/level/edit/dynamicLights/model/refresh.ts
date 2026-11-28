@@ -116,7 +116,14 @@ export function changedWeightLightsOf(model: DynamicLightModel, map: ArxMap): re
     }
   }
 
-  model.lights.splice(0, model.lights.length, ...burning)
+  // a loop and not a spread: the list is the level's burning lights, and the engine runs out of the argument stack on a
+  // big enough level (the same shape the import of a mesh of a hundred thousand faces hit, TODO 339)
+  model.lights.length = 0
+
+  for (const light of burning) {
+    model.lights.push(light)
+  }
+
   refreshDynamicLightBaseColors(model, map)
 
   return changed

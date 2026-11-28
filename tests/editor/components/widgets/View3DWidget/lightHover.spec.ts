@@ -113,7 +113,7 @@ void describe('useSelectionDrag.pickUnderCrosshair', () => {
           },
         } as unknown as PolygonSelectionOverlay
       },
-      entityMarkers: () => {
+      entityModels: () => {
         return undefined
       },
       lightMarkers: () => {
@@ -169,7 +169,7 @@ void describe('useSelectionDrag.pickUnderCrosshair', () => {
           },
         } as unknown as PolygonSelectionOverlay
       },
-      entityMarkers: () => {
+      entityModels: () => {
         return undefined
       },
       lightMarkers: () => {
@@ -221,7 +221,7 @@ void describe('useSelectionDrag.pickUnderCrosshair', () => {
           },
         } as unknown as PolygonSelectionOverlay
       },
-      entityMarkers: () => {
+      entityModels: () => {
         return undefined
       },
       lightMarkers: () => {
@@ -273,7 +273,7 @@ void describe('useSelectionDrag.pickUnderCrosshair', () => {
           },
         } as unknown as PolygonSelectionOverlay
       },
-      entityMarkers: () => {
+      entityModels: () => {
         return undefined
       },
       lightMarkers: () => {
@@ -324,7 +324,7 @@ void describe('useSelectionDrag.pickUnderCrosshair', () => {
           },
         } as unknown as PolygonSelectionOverlay
       },
-      entityMarkers: () => {
+      entityModels: () => {
         return undefined
       },
       lightMarkers: () => {
@@ -376,7 +376,7 @@ void describe('useSelectionDrag.pickUnderCrosshair', () => {
           },
         } as unknown as PolygonSelectionOverlay
       },
-      entityMarkers: () => {
+      entityModels: () => {
         return undefined
       },
       lightMarkers: () => {

@@ -29,6 +29,7 @@ import {
 } from '../shared/viewScene.ts'
 import ToggleButton from '../../ToggleButton.vue'
 import { spawnRevision } from '../../../modules/level/entities/playerSpawn.ts'
+import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
 import type { CameraControls } from './cameraControls.ts'
 import { createFrameLoop } from './frameLoop.ts'
 import { useSelectionDrag } from './useSelectionDrag.ts'
@@ -41,7 +42,8 @@ import { createSelectionGizmo, type SelectionGizmo } from './selectionGizmo.ts'
 import { cancelNormalsRebuild, type OverlayHost } from './overlays.ts'
 import { hasLevel, hud, roomReadout, snapActive, status, toggleMagnet } from './readout.ts'
 import { bindViewWatches, type ViewWatchesHost } from './viewWatches.ts'
-import { attachLevel, detachLevel, loadEntitySpikeOf } from './levelAttach.ts'
+import type { EntityOutline } from './entityOutline.ts'
+import { attachLevel, detachLevel, loadEntityModelsOf } from './levelAttach.ts'
 import { loadPlayerModel, type PlayerModel } from './playerModel.ts'
 
 const host = useTemplateRef<HTMLElement>('host')
@@ -76,7 +78,7 @@ let lightSelection: LightSelectionOverlay | undefined
 let lightRadiusSpheres: LightRadiusSpheres | undefined
 
 let lightTextures: LightMarkerTextures | undefined
-let spikeEntity: Group | undefined
+let entityModels: Group | undefined
 let playerModel: PlayerModel | undefined
 
 /**
@@ -88,7 +90,17 @@ let playerModel: PlayerModel | undefined
  * with an attribute of its own. It is the one signal the view can give about a thing that is not in the level.
  */
 const hasPlayerModel = shallowRef(false)
-let entityMarkers: Group | undefined
+
+/**
+ * How many models of the entities of the level are on the screen.
+ *
+ * @remarks
+ * The models arrive after the level, one data directory read at a time, so a test that picks one, or an author who asks
+ * the view, has to know when they are placed: the widget says it with an attribute of its own, the way the model of the
+ * player has one. A model the data directory does not have is not counted.
+ */
+const entityModelCount = shallowRef(0)
+let entityOutline: EntityOutline | undefined
 let portalLines: PortalOverlay | undefined
 
 let selection: PolygonSelectionOverlay | undefined
@@ -108,8 +120,8 @@ let stopWatches: Array<() => void> = []
  * overlay and the camera controls to it.
  */
 const dragSelection = useSelectionDrag({
-  entityMarkers: () => {
-    return entityMarkers
+  entityModels: () => {
+    return entityModels
   },
   view: () => {
     return view
@@ -167,11 +179,13 @@ const loop = createFrameLoop({
     selectionGizmo?.place()
   },
   afterRender: () => {
-    // the contour of the crosshair is a screen-space pass, and it goes over the scene it was drawn from
+    // the contour of the crosshair and the outline of the entities are screen-space passes, and they go over the scene
+    // they were drawn from
     const sceneCamera = view?.camera
 
     if (sceneCamera !== undefined) {
       selection?.renderCursor(sceneCamera)
+      entityOutline?.render(sceneCamera)
     }
   },
 })
@@ -247,11 +261,11 @@ const watchHost: ViewWatchesHost = {
   portalLines: () => {
     return portalLines
   },
-  entityMarkers: () => {
-    return entityMarkers
+  entityOutline: () => {
+    return entityOutline
   },
-  spikeEntity: () => {
-    return spikeEntity
+  entityModels: () => {
+    return entityModels
   },
   wireframe: () => {
     return wireframe
@@ -435,12 +449,12 @@ function showMap(map: ArxMap): void {
   selection = handles.selection
   controls = handles.controls
   loadedMap = map
-  entityMarkers = handles.entityMarkers
+  entityOutline = handles.entityOutline
 
   const scene = view
 
-  // TODO 235: the spike of the entity models, one door of level 0, until the entities are a real overlay
-  loadEntitySpikeOf(
+  // TODO 200: the models of the entities of the DLF, loaded over the level that is already on the screen
+  loadEntityModelsOf(
     map,
     {
       loop,
@@ -455,10 +469,14 @@ function showMap(map: ArxMap): void {
         return
       }
 
-      spikeEntity = group
+      entityModels = group
+      entityModelCount.value = group.children.length
+      // the selection may already be on an entity of the level: the outline of it waits for the models
+      entityOutline?.set(group, entitySelectionStore.entity.value, entitySelectionStore.hover.value)
+      loop.requestRender()
     })
     .catch(() => {
-      // the spike is a debug aid: a level without one is not an error of the view
+      // a data directory without the models is not an error of the view: the entities are still in the list
     })
 
   // the model of the player: the spawn of the level, drawn as the human the game puts there (2026-11-24, the owner)
@@ -490,6 +508,7 @@ function hideMap(): void {
   detachLevel(
     {
       controls,
+      entityOutline,
       lightMarkers,
       lightRadiusSpheres,
       lightSelection,
@@ -498,8 +517,8 @@ function hideMap(): void {
       portalLines,
       rooms,
       selection,
+      entityModels,
       shown,
-      spikeEntity,
       wireframe,
     },
     view,
@@ -516,12 +535,13 @@ function hideMap(): void {
   lightRadiusSpheres = undefined
   selection = undefined
   controls = undefined
-  entityMarkers = undefined
+  entityOutline = undefined
   playerModel?.dispose()
   playerModel = undefined
   hasPlayerModel.value = false
   loadedMap = undefined
-  spikeEntity = undefined
+  entityModels = undefined
+  entityModelCount.value = 0
 }
 
 /**
@@ -674,7 +694,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="host" class="View3DWidget" :data-player-model="hasPlayerModel">
+  <div ref="host" class="View3DWidget" :data-player-model="hasPlayerModel" :data-entity-models="entityModelCount">
     <canvas ref="canvas" class="stage"></canvas>
     <!-- the crosshair marks the middle of the level: while the level loads, the status text is there -->
     <Crosshair v-if="status === '' && hasLevel" />

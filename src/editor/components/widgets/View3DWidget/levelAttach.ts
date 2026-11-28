@@ -1,7 +1,8 @@
 import type { Group, Mesh, PerspectiveCamera } from 'three'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { WIREFRAME_WITHOUT_MESH, arxVector3toVector3 } from '../../../../generator/meshes.ts'
-import { disposeSpikeEntityModel, loadSpikeEntityModel } from '../../../modules/level/entities/entitySpike.ts'
+import { loadEntityModels } from '../../../modules/level/entities/entityModels.ts'
+import { disposeModelGroups } from '../../../modules/level/entities/interactiveModel.ts'
 import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
 import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
 import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
@@ -15,7 +16,6 @@ import {
   type LightMarkerTextures,
 } from '../shared/lightMarkers.ts'
 import { createLightRadiusSpheres, type LightRadiusSpheres } from '../shared/lightRadiusSpheres.ts'
-import { createEntityMarkers, disposeEntityMarkers } from '../shared/entityMarkers.ts'
 import { createLightSelectionOverlay, type LightSelectionOverlay } from '../shared/lightSelectionOverlay.ts'
 import { attachNormals, normalsLayers, type NormalsOverlay } from '../shared/normalsOverlay.ts'
 import { attachPortalLines, type PortalOverlay } from '../shared/portalOverlay.ts'
@@ -33,6 +33,7 @@ import {
   updateVisibility,
   type OverlayHost,
 } from './overlays.ts'
+import { createEntityOutline, type EntityOutline } from './entityOutline.ts'
 import { createPolygonSelectionOverlay, type PolygonSelectionOverlay } from './polygonSelection.ts'
 import type { SelectionGizmo } from './selectionGizmo.ts'
 import type { SpawnGizmo } from './spawnGizmo.ts'
@@ -40,7 +41,7 @@ import type { SelectionDrag } from './useSelectionDrag.ts'
 
 export type LevelHandles = {
   controls?: CameraControls
-  entityMarkers?: Group
+  entityOutline?: EntityOutline
   lightMarkers?: Group
   lightRadiusSpheres?: LightRadiusSpheres
   lightSelection?: LightSelectionOverlay
@@ -50,7 +51,7 @@ export type LevelHandles = {
   rooms?: RoomOverlay
   selection?: PolygonSelectionOverlay
   shown?: Mesh[]
-  spikeEntity?: Group
+  entityModels?: Group
   wireframe?: LevelWireframe
 }
 
@@ -119,12 +120,9 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
   lightSelection.update(map.lights, lightSelectionStore.lights.value, lightHoverStore.light.value)
   view.scene.add(lightSelection.group)
 
-  // the entities of the DLF: a ring at the place of every interactive object, the color of its folder (2026-11-24, the
-  // owner: the entities are pickable like the lights, until the models take the place of the rings)
-  const entityMarkers = createEntityMarkers(map.dlf.interactiveObjects)
-
-  entityMarkers.visible = isEntitiesVisible.value
-  view.scene.add(entityMarkers)
+  // the entities of the DLF: the outline of the picked and of the selected model, in the frame of the canvas. The
+  // markers of the first slice are gone, the models are the things the author sees and picks (2026-11-28, the owner)
+  const entityOutline = createEntityOutline(view.renderer, shown)
 
   // the debug spheres of the falloff of the light the editor edits: green for the fall start, red for the fall end
   // the debug spheres are a switch of their own, not a part of the light markers: the fall start and the fall end are
@@ -217,7 +215,7 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
 
   return {
     controls,
-    entityMarkers,
+    entityOutline,
     lightMarkers,
     lightRadiusSpheres,
     lightSelection,
@@ -238,7 +236,7 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
  * @param view The scene the handles were built in.
  */
 function detachLightsAndEntity(handles: LevelHandles, view: ViewScene<PerspectiveCamera> | undefined): void {
-  const { entityMarkers, lightMarkers, lightTextures, lightSelection, lightRadiusSpheres, spikeEntity } = handles
+  const { entityOutline, entityModels, lightMarkers, lightTextures, lightSelection, lightRadiusSpheres } = handles
 
   if (lightMarkers !== undefined) {
     view?.scene.remove(lightMarkers)
@@ -265,18 +263,15 @@ function detachLightsAndEntity(handles: LevelHandles, view: ViewScene<Perspectiv
   lightSelectionStore.clear()
   lightHoverStore.set(undefined)
 
-  if (entityMarkers !== undefined) {
-    view?.scene.remove(entityMarkers)
-    disposeEntityMarkers(entityMarkers)
-  }
+  entityOutline?.dispose()
 
   // the selected entity is an index of the level that went: a new level has a list of its own
   entitySelectionStore.clear()
   entitySelectionStore.setHover(undefined)
 
-  if (spikeEntity !== undefined) {
-    view?.scene.remove(spikeEntity)
-    disposeSpikeEntityModel(spikeEntity)
+  if (entityModels !== undefined) {
+    view?.scene.remove(entityModels)
+    disposeModelGroups(entityModels)
   }
 }
 
@@ -321,32 +316,39 @@ export type SpikeContext = {
 }
 
 /**
- * The spike of the entity models, loaded over a level that is already in the scene.
+ * Loads the models of the entities of a level, over a level that is already in the scene.
+ *
+ * @remarks
+ * The models are a second pass of the load: the list of the DLF is read once the mesh is on the screen, and the models
+ * only go in while the same level is still the one the widget shows. A data directory without the FTLs leaves the
+ * entities without a picture, which is not an error of the view.
  *
  * @param map The map of the scene.
  * @param context The scene and the loop of the widget.
- * @param isCurrent Whether the level is still the one of the scene when the model arrives.
+ * @param isCurrent Whether the level is still the one of the scene when the models arrive.
  *
- * @returns The group of the door, or `undefined` when it could not be loaded.
+ * @returns The group of the models, or `undefined` when it could not be loaded.
  */
-export async function loadEntitySpikeOf(
+export async function loadEntityModelsOf(
   map: ArxMap,
   context: SpikeContext,
   isCurrent: () => boolean,
 ): Promise<Group | undefined> {
-  const group = await loadSpikeEntityModel(map).catch((error: unknown) => {
-    console.warn('[entity-spike] the door of level 0 could not be loaded.', error)
+  const models = await loadEntityModels(map).catch((error: unknown) => {
+    console.warn('[entity-models] the models of the entities could not be loaded.', error)
 
     return undefined
   })
 
-  if (group === undefined || !isCurrent()) {
+  if (models === undefined || !isCurrent()) {
+    models?.dispose()
+
     return undefined
   }
 
-  group.visible = isEntitiesVisible.value
-  context.view.scene.add(group)
+  models.group.visible = isEntitiesVisible.value
+  context.view.scene.add(models.group)
   context.loop.requestRender()
 
-  return group
+  return models.group
 }

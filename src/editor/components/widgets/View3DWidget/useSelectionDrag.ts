@@ -12,9 +12,9 @@ import { isPlayerSelected } from '../../../modules/level/entities/playerSpawn.ts
 import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
 import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
 import { selectionModeOf, selectionStore, type SelectionMode } from '../../../modules/selection/selectionStore.ts'
+import { entityModelIndexAt } from '../../../modules/level/entities/entityModels.ts'
 import { isLightsVisible, isRoomColorsVisible, isEntitiesVisible } from '../shared/levelDisplay.ts'
 import type { ViewScene } from '../shared/viewScene.ts'
-import { entityMarkerIndexAt } from '../shared/entityMarkers.ts'
 import { lightMarkerIndexAt } from '../shared/lightMarkers.ts'
 import type { CameraControls } from './cameraControls.ts'
 import {
@@ -80,11 +80,11 @@ export type SelectionDragContext = {
    */
   readonly overlay: () => PolygonSelectionOverlay | undefined
   /**
-   * The markers of the entities of the level.
+   * The models of the entities of the level: the pick reads the model under the crosshair.
    *
-   * @returns The group of the markers, or `undefined` while there is no level.
+   * @returns The group of the models, or `undefined` while there is no level, or the data directory has no model.
    */
-  readonly entityMarkers: () => Group | undefined
+  readonly entityModels: () => Group | undefined
   /**
    * The markers of the lights of the level.
    *
@@ -195,7 +195,7 @@ export function playerIsNearest(camera: PerspectiveCamera, level: readonly Mesh[
  * @returns The handlers the widget binds.
  */
 export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
-  const { view, map, meshes, playerMeshes, overlay, entityMarkers, lightMarkers, controls } = context
+  const { view, map, meshes, playerMeshes, overlay, entityModels, lightMarkers, controls } = context
 
   /**
    * What a running drag does with the faces it sweeps over.
@@ -398,19 +398,20 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
   }
 
   /**
-   * Reads the entity whose marker the crosshair points at.
+   * Reads the entity whose model the crosshair points at.
    *
-   * @returns The index of the entity in the DLF list, or `undefined` when no marker is under the crosshair.
+   * @returns The index of the entity in the DLF list, or `undefined` when no model is under the crosshair.
    */
   function entityUnderCrosshair(): number | undefined {
     const scene = view()
-    const markers = entityMarkers()
+    const models = entityModels()
 
-    if (scene === undefined || markers === undefined || !isEntitiesVisible.value) {
+    if (scene === undefined || models === undefined || !isEntitiesVisible.value) {
       return undefined
     }
 
-    return entityMarkerIndexAt(scene.camera, markers)
+    // the model behind the level is not the target of the crosshair: the wall is what the author looks at
+    return entityModelIndexAt(scene.camera, models, meshes())
   }
 
   /**

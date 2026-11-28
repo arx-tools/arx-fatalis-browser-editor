@@ -12,6 +12,7 @@ import { snapshotOfHistory } from '../modules/level/edit/editing.ts'
 import type { HistorySnapshot } from '../modules/history/mapHistory.ts'
 import { levelSeed } from '../modules/level/seed.ts'
 import { levelStore } from '../modules/level/edit/levelStore.ts'
+import { entitiesWithoutFloorOf, strandedTextOf } from '../modules/level/entities/entityFloor.ts'
 import { currentMapId, currentMapManifest, poseOfMap } from '../modules/level/source/maps.ts'
 import { exportTexturesFor } from '../modules/export/exportTextures.ts'
 import { bytesOf, entryOfName, levelTextureSources } from '../modules/textures/textureCatalog.ts'
@@ -163,6 +164,40 @@ const warnings = computed(() => {
   return roomProblemsOf(current).filter((problem) => {
     return problem.kind === 'warning'
   })
+})
+
+/**
+ * What the level says of itself before the archive is written: the fixed objects it left outside its rooms.
+ *
+ * @remarks
+ * The author wants to know this before the archive is written, not after (2026-11-28, the owner): the dialog reads the
+ * level when it opens, and the report of the export puts its own lines beside this one.
+ *
+ * @returns The notice of the leftovers, or an empty text when every fixed object of the level stands in a room.
+ */
+const strandedNotice = computed<string>(() => {
+  const current = map.value
+
+  if (current === undefined) {
+    return ''
+  }
+
+  return strandedTextOf(
+    entitiesWithoutFloorOf(current).map((entity) => {
+      return entity.name
+    }),
+  )
+})
+
+/**
+ * The lines of the Notices section: what the level says when the dialog opens, and what the export found.
+ */
+const noticeTexts = computed<string[]>(() => {
+  if (strandedNotice.value === '') {
+    return notices.value
+  }
+
+  return [strandedNotice.value, ...notices.value]
 })
 
 /**
@@ -537,9 +572,9 @@ onBeforeUnmount(() => {
         <p v-for="warning in warningTexts" :key="warning" class="warning">{{ warning }}</p>
       </section>
 
-      <section v-if="notices.length > 0" class="notices">
+      <section v-if="noticeTexts.length > 0" class="notices">
         <SectionTitle>Notices</SectionTitle>
-        <p v-for="notice in notices" :key="notice" class="notice">{{ notice }}</p>
+        <p v-for="notice in noticeTexts" :key="notice" class="notice">{{ notice }}</p>
       </section>
 
       <p v-if="failure !== ''" class="failure">{{ failure }}</p>

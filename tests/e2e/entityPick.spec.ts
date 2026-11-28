@@ -1,0 +1,212 @@
+import type { Buffer } from 'node:buffer'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
+import {
+  editorUrlForLevel,
+  lockPointer,
+  nextFrames,
+  readPose,
+  screenshotDifference,
+  seedLayout,
+  writePose,
+  type CameraPoseFields,
+} from './support/editor.ts'
+
+/**
+ * The layout of the entity work: the entity list (the row of the entity says what is picked), the walkable view and the
+ * camera form (the aim of the pick is written through it).
+ */
+const ENTITY_LAYOUT = {
+  type: 'split',
+  orientation: 'horizontal',
+  sizes: [
+    { kind: 'fixed', px: 360 },
+    { kind: 'auto', ratio: 1 },
+    { kind: 'fixed', px: 300 },
+  ],
+  children: [
+    { type: 'widget', kind: WIDGET_KINDS.entityList },
+    { type: 'widget', kind: WIDGET_KINDS.view3d },
+    { type: 'widget', kind: WIDGET_KINDS.cameraControls },
+  ],
+} as const
+
+/**
+ * The entity of level 8 the tests pick: a `human_base` of the fixture data dir (the five npcs of the level share the
+ * model, and the level has one in the room the camera of the load looks at).
+ */
+const NPC_ENTITY_INDEX = 1
+
+/**
+ * How much the tests look up above the feet of the entity, in degrees.
+ *
+ * @remarks
+ * The jump of the row looks at the feet, where the model is not: the crosshair of that ray runs between the legs, and a
+ * ray of the model reads triangles. The human of the game is 180 units tall, and the aim lands on the torso from 300
+ * units away.
+ */
+const AIM_ABOVE_THE_FEET = 20
+
+/**
+ * The pieces of the page the tests read.
+ */
+type EntityRig = {
+  readonly list: ReturnType<Page['locator']>
+  readonly pose: CameraPoseFields
+  readonly row: ReturnType<Page['locator']>
+  readonly stage: ReturnType<Page['locator']>
+}
+
+/**
+ * Opens level 8 with the entity list, and puts the camera in front of one npc.
+ *
+ * @remarks
+ * The models arrive after the level (one FTL per model, read from the fixture data dir), so the tests wait for the view
+ * to say how many of them are on the screen. The search of the list opens every folder and leaves the rows of the
+ * `human_base` ones: the jump of the row puts the camera 300 units behind the entity, looking at its feet, and the aim
+ * goes up a few degrees to the body.
+ *
+ * @param page The page to drive.
+ *
+ * @returns The row of the entity and the canvas of the view.
+ */
+async function openTheEntity(page: Page): Promise<EntityRig> {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 1631, height: 850 })
+  await seedLayout(page, ENTITY_LAYOUT)
+  await page.goto(editorUrlForLevel(8))
+
+  const list = page.locator('[data-widget-kind="entity-list"]')
+  const stage = page.locator('[data-widget-kind="3d-view"] canvas.stage').first()
+  // the view says how many models of the entities it placed (the attribute is the one of the widget itself)
+  const view = page.locator('[data-widget-kind="3d-view"] [data-entity-models]').first()
+
+  await expect(stage).toBeVisible()
+
+  // the models of the entities of the level: the fixture data dir has two of the models of level 8 (five npcs and two
+  // markers), and the view counts the instances it placed
+  await expect
+    .poll(async () => {
+      return Number(await view.getAttribute('data-entity-models'))
+    })
+    .toBeGreaterThan(0)
+
+  await list.locator('input[aria-label="Search entities"]').fill('human_base')
+
+  const row = list.locator(`[data-entity-index="${String(NPC_ENTITY_INDEX)}"]`)
+
+  await expect(row).toHaveCount(1)
+  await expect(row).toHaveAttribute('data-selected', 'false')
+
+  // the jump of the row: the camera goes behind the entity, keeping its angles, so it looks at the feet of the npc
+  await row.locator('.jump').click()
+  await nextFrames(page, 2)
+
+  const jump = await readPose(page)
+  const pose = { ...jump, pitch: String(Number(jump.pitch) - AIM_ABOVE_THE_FEET) }
+
+  await writePose(page, pose)
+  await nextFrames(page, 2)
+
+  return { list, pose, row, stage }
+}
+
+/**
+ * Waits until the canvas draws another picture than the one given, and gives the new one.
+ *
+ * @remarks
+ * The picture of the canvas is the one of the render the browser presented last: a frame asked for at the end of a
+ * gesture may land after the screenshot of the moment (measured in firefox, 2026-11-28), so the test waits for the
+ * picture to change instead of taking the frame count for it.
+ *
+ * @param page The page of the test.
+ * @param stage The canvas of the view.
+ * @param before The picture the view has to leave behind.
+ *
+ * @returns The new picture.
+ */
+async function picturedAfter(page: Page, stage: Locator, before: Buffer): Promise<Buffer> {
+  let picture = await stage.screenshot()
+
+  await expect
+    .poll(
+      async () => {
+        await nextFrames(page, 2)
+
+        picture = await stage.screenshot()
+
+        const difference = await screenshotDifference(page, before, picture)
+
+        return difference.differing
+      },
+      { timeout: 5000 },
+    )
+    .toBeGreaterThan(0)
+
+  return picture
+}
+
+test('the view draws the models of the entities, and the E key takes them off the frame', async ({ page }) => {
+  const rig = await openTheEntity(page)
+
+  const shown = await rig.stage.screenshot()
+
+  await page.keyboard.press('e')
+
+  // the models of the npcs are the only thing the switch takes away: the picture changes where they stand
+  const hidden = await picturedAfter(page, rig.stage, shown)
+
+  await page.keyboard.press('e')
+
+  const back = await picturedAfter(page, rig.stage, hidden)
+  const restored = await screenshotDifference(page, shown, back)
+
+  // the models come back exactly: a still camera draws the same picture with them on
+  expect(restored.differing).toBe(0)
+})
+
+test('the entity list draws the outline of the selected entity on its model', async ({ page }) => {
+  const rig = await openTheEntity(page)
+
+  const plain = await rig.stage.screenshot()
+
+  await rig.row.locator('.name').click()
+  await expect(rig.row).toHaveAttribute('data-selected', 'true')
+
+  // the selection is a line around the model, a few pixels wide: the picture changes where it runs (the frame of the
+  // widget may come a moment after the click, so the test waits for it, not for a count of frames)
+  const picked = await picturedAfter(page, rig.stage, plain)
+
+  // the switch of the entities takes the model and its outline away together
+  await page.keyboard.press('e')
+  await picturedAfter(page, rig.stage, picked)
+})
+
+test('the crosshair picks the model of an entity, and the list follows', async ({ page, browserName }) => {
+  // the pick of the walkable view reads the gesture under the pointer lock: that is chromium only in this suite
+  test.skip(browserName !== 'chromium', 'the pointer lock of the walkable view needs chromium here')
+  test.setTimeout(120_000)
+
+  const rig = await openTheEntity(page)
+
+  // the lock is a click of its own, and chromium moves the pointer into the middle of the locked element with it: the
+  // aim of the jump is written again under the lock, so the crosshair stands on the body of the npc
+  await lockPointer(page, rig.stage)
+  await writePose(page, rig.pose)
+  await nextFrames(page, 2)
+
+  // the click of the crosshair reads the model under it: a frame of the view may come after the press, so the click is
+  // made again while the row says nothing is picked
+  await expect
+    .poll(
+      async () => {
+        await page.mouse.down()
+        await page.mouse.up()
+        await nextFrames(page, 2)
+
+        return await rig.row.getAttribute('data-selected')
+      },
+      { timeout: 5000 },
+    )
+    .toBe('true')
+})

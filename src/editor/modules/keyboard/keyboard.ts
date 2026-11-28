@@ -3,6 +3,7 @@ import { keyboardActions, type KeyboardAction, type KeyboardActionId } from './a
 import {
   comboPartsOf,
   formatCombo,
+  hasSelectedText,
   isEditableTarget,
   isMacPlatform,
   matchesCombo,
@@ -43,6 +44,11 @@ export type KeyboardEventSource = {
  * A function key types nothing, so the editor may take it even while a field has the focus (see `handleKeyDown`).
  */
 const FUNCTION_KEY = /^F(?:[1-9]|1[0-2])$/u
+
+/**
+ * The actions a selected text of the page takes over: there the browser copies the text, not the level.
+ */
+const TEXT_CLIPBOARD_ACTIONS: ReadonlySet<KeyboardActionId> = new Set<KeyboardActionId>(['copySelection'])
 
 /**
  * The pressed key codes, so a `hold` action (the movement) can be read on every frame.
@@ -370,6 +376,12 @@ export function handleKeyDown(event: KeyboardDownEvent): KeyboardActionId | unde
       event.preventDefault?.()
     }
 
+    return undefined
+  }
+
+  // a selected text of the page is the one the author wants to copy: the browser copies it, and the editor does not take
+  // the key from it (2026-11-28, the owner)
+  if (TEXT_CLIPBOARD_ACTIONS.has(action.id) && hasSelectedText()) {
     return undefined
   }
 

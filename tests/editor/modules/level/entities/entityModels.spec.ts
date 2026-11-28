@@ -1,0 +1,202 @@
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Sphere, Vector3 } from 'three'
+import type { ArxInteractiveObject, ArxVector3 } from 'arx-convert/types'
+import { placeByEntityAngles } from '../../../../../src/editor/modules/level/entities/interactiveModel.ts'
+import {
+  entityModelIndexAt,
+  updateEntityModels,
+} from '../../../../../src/editor/modules/level/entities/entityModels.ts'
+
+/**
+ * The place the models of the tests stand at: the middle of the view.
+ */
+const ORIGIN: ArxVector3 = { x: 0, y: 0, z: 0 }
+
+/**
+ * Fills every field of an interactive object, so a test changes only what it needs.
+ *
+ * @param overrides The fields the test changes.
+ *
+ * @returns The interactive object of the DLF.
+ */
+function entity(overrides: Partial<ArxInteractiveObject> = {}): ArxInteractiveObject {
+  return {
+    name: 'npc/human_base',
+    position: ORIGIN,
+    orientation: { a: 0, b: 0, g: 0 },
+    identifier: 1,
+    ...overrides,
+  }
+}
+
+/**
+ * Builds the model of an entity, the way the load of the level clones it.
+ *
+ * @param index The index of the entity in the DLF list.
+ * @param place The local place of the entity, in the space of the level.
+ *
+ * @returns The group of the model, with a box in it.
+ */
+function instanceAt(index: number, place: ArxVector3 = ORIGIN): Group {
+  const instance = new Group()
+
+  instance.position.set(place.x, place.y, place.z)
+  instance.userData.entityIndex = index
+  instance.userData.bounds = new Sphere(new Vector3(0, 0, 0), 20)
+  instance.add(new Mesh(new BoxGeometry(10, 10, 10), new MeshBasicMaterial()))
+
+  return instance
+}
+
+/**
+ * Wraps the models of the entities into the group the view has.
+ *
+ * @param instances The model of every entity of the level.
+ *
+ * @returns The group of the models, with its matrices written.
+ */
+function modelsOf(...instances: Group[]): Group {
+  const models = new Group()
+
+  for (const instance of instances) {
+    models.add(instance)
+  }
+
+  models.updateMatrixWorld(true)
+
+  return models
+}
+
+/**
+ * A camera at the origin, looking along the negative Z axis, the way the view looks.
+ *
+ * @returns The camera of the test.
+ */
+function cameraOf(): PerspectiveCamera {
+  return new PerspectiveCamera(75, 1, 0.1, 1000)
+}
+
+/**
+ * A box of the level, at a place along the view of the camera.
+ *
+ * @param z How far the box stands in front of the camera.
+ *
+ * @returns The mesh of the box, with its matrices written.
+ */
+function wallAt(z: number): Mesh {
+  const mesh = new Mesh(new BoxGeometry(100, 100, 10), new MeshBasicMaterial())
+
+  mesh.position.set(0, 0, z)
+  mesh.updateMatrixWorld()
+
+  return mesh
+}
+
+void describe('updateEntityModels', () => {
+  void it('moves the model to the place of the entity', () => {
+    const instance = instanceAt(0)
+    const models = modelsOf(instance)
+    const moved = entity({ position: { x: 100, y: 200, z: 300 } })
+
+    updateEntityModels(models, [moved])
+
+    // the DLF keeps the place in the game's space, and the scene mirrors the two axes
+    assert.deepEqual(instance.position, new Vector3(-100, -200, 300))
+  })
+
+  void it('turns the model the way the game turns the entity', () => {
+    const instance = instanceAt(0)
+    const models = modelsOf(instance)
+    const turned = entity({ orientation: { a: 10, b: 45, g: -20 } })
+    const expected = new Group()
+
+    placeByEntityAngles(expected, turned.orientation)
+    updateEntityModels(models, [turned])
+
+    assert.notStrictEqual(instance.quaternion, undefined)
+    assert.ok(Math.abs(instance.quaternion.x - expected.quaternion.x) < 1e-6)
+    assert.ok(Math.abs(instance.quaternion.y - expected.quaternion.y) < 1e-6)
+    assert.ok(Math.abs(instance.quaternion.z - expected.quaternion.z) < 1e-6)
+    assert.ok(Math.abs(instance.quaternion.w - expected.quaternion.w) < 1e-6)
+  })
+
+  void it('leaves a child of the group without an index alone', () => {
+    const stray = new Group()
+    const models = modelsOf(instanceAt(0), stray)
+
+    updateEntityModels(models, [entity({ position: { x: 10, y: 0, z: 0 } })])
+
+    assert.deepEqual(stray.position, new Vector3(0, 0, 0))
+  })
+
+  void it('leaves a model the list no longer has alone', () => {
+    const instance = instanceAt(3, { x: 1, y: 2, z: 3 })
+    const models = modelsOf(instance)
+
+    updateEntityModels(models, [entity()])
+
+    assert.deepEqual(instance.position, new Vector3(1, 2, 3))
+  })
+})
+
+void describe('entityModelIndexAt', () => {
+  void it('reads the entity whose model stands under the crosshair', () => {
+    const models = modelsOf(instanceAt(2, { x: 0, y: 0, z: -50 }))
+
+    assert.equal(entityModelIndexAt(cameraOf(), models, []), 2)
+  })
+
+  void it('takes the nearer of the two models under the crosshair', () => {
+    const models = modelsOf(instanceAt(0, { x: 0, y: 0, z: -30 }), instanceAt(1, { x: 0, y: 0, z: -60 }))
+
+    assert.equal(entityModelIndexAt(cameraOf(), models, []), 0)
+  })
+
+  void it('gives nothing to pick when the crosshair misses the models', () => {
+    const models = modelsOf(instanceAt(0, { x: 100, y: 0, z: -50 }))
+
+    assert.equal(entityModelIndexAt(cameraOf(), models, []), undefined)
+  })
+
+  void it('leaves the models alone while the switch of the entities is off', () => {
+    const models = modelsOf(instanceAt(0, { x: 0, y: 0, z: -50 }))
+
+    models.visible = false
+
+    assert.equal(entityModelIndexAt(cameraOf(), models, []), undefined)
+  })
+
+  void it('leaves a model behind the level alone: the wall is what the author looks at', () => {
+    const models = modelsOf(instanceAt(0, { x: 0, y: 0, z: -50 }))
+
+    assert.equal(entityModelIndexAt(cameraOf(), models, [wallAt(-10)]), undefined)
+  })
+
+  void it('takes the model in front of the level', () => {
+    const models = modelsOf(instanceAt(0, { x: 0, y: 0, z: -10 }))
+
+    assert.equal(entityModelIndexAt(cameraOf(), models, [wallAt(-50)]), 0)
+  })
+
+  void it('skips a model whose bounds the load could not read', () => {
+    const instance = instanceAt(0, { x: 0, y: 0, z: -50 })
+
+    delete instance.userData.bounds
+
+    const models = modelsOf(instance)
+
+    assert.equal(entityModelIndexAt(cameraOf(), models, []), undefined)
+  })
+
+  void it('skips a child of the group without an index', () => {
+    const stray = new Group()
+
+    stray.userData.bounds = new Sphere(new Vector3(0, 0, 0), 20)
+    stray.add(new Mesh(new BoxGeometry(10, 10, 10), new MeshBasicMaterial()))
+
+    const models = modelsOf(stray)
+
+    assert.equal(entityModelIndexAt(cameraOf(), models, []), undefined)
+  })
+})

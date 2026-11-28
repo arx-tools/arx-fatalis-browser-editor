@@ -1,0 +1,224 @@
+import { Box3, Group, Raycaster, Sphere, Vector2, type Mesh, type Object3D, type PerspectiveCamera } from 'three'
+import type { ArxInteractiveObject } from 'arx-convert/types'
+import type { ArxMap } from '../../../../generator/ArxMap.ts'
+import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
+import { disposeModelGroups, loadInteractiveModel, modelPathOf, placeByEntityAngles } from './interactiveModel.ts'
+
+/**
+ * The middle of the view, in normalized device coordinates: where the crosshair of the walkable view is.
+ */
+const CROSSHAIR_POINT = new Vector2(0, 0)
+
+/**
+ * The models of the entities of a level, as one group over the scene.
+ *
+ * @remarks
+ * Every interactive object of the DLF gets the model the game draws at its place, the one its script asks for or its
+ * own name (`modelPathOf`). The **cache is by the path of the model**: the levels share their models (the level 11 has
+ * 445 entities, most of them a `human_base`), so an FTL is loaded once, and the instances are clones that share the
+ * geometries and the materials of it: the draw calls are the only cost of an instance. A model the data directory does
+ * not have leaves the entity without a picture, and the editor says it once per path (the level is still editable).
+ *
+ * The pieces of the model are **not** the pieces of the level: they are not pickable, they do not take part in the
+ * selection, and the group is drawn over the mesh of the level (the game draws its interactive objects over the scene
+ * the same way). The group carries the index of the entity of every instance in `userData.entityIndex`, and the bounds
+ * of the model in `userData.bounds`, so the pick and the outline can read them back.
+ */
+export type EntityModels = {
+  /**
+   * The group of the models, one group for each entity of the level.
+   */
+  readonly group: Group
+  /**
+   * Frees the geometries and the materials of the models.
+   */
+  readonly dispose: () => void
+}
+
+/**
+ * Reads the bounds of the model of an entity, in the local space of the model.
+ *
+ * @param template The group of the model the instance is a clone of.
+ *
+ * @returns The sphere around the model, which is what the pick of the crosshair tests first.
+ */
+function boundingSphereOf(template: Group): Sphere {
+  return new Box3().setFromObject(template).getBoundingSphere(new Sphere())
+}
+
+/**
+ * Loads the models of every entity of a level.
+ *
+ * @remarks
+ * An entity is drawn where the DLF puts it, with the angles the game turns it by (`placeByEntityAngles`). The load is
+ * one FTL per distinct model, in the order of the DLF list: the group of an instance is the clone of the template, so
+ * the instances of the same model cost their draw calls only.
+ *
+ * @param map The map the store loaded.
+ * @param fetchImpl The fetch to read the data directory with.
+ *
+ * @returns The group of the models, with the dispose of them.
+ */
+export async function loadEntityModels(map: ArxMap, fetchImpl: typeof fetch = fetch): Promise<EntityModels> {
+  const group = new Group()
+
+  group.name = 'entity-models'
+
+  const templates = new Map<string, Group | undefined>()
+  const bounds = new Map<string, Sphere>()
+
+  for (const [index, entity] of map.dlf.interactiveObjects.entries()) {
+    const modelPath = await modelPathOf(entity, fetchImpl)
+
+    if (!templates.has(modelPath)) {
+      const template = await loadInteractiveModel(modelPath, fetchImpl)
+
+      templates.set(modelPath, template)
+
+      if (template !== undefined) {
+        bounds.set(modelPath, boundingSphereOf(template))
+      }
+    }
+
+    const template = templates.get(modelPath)
+
+    if (template === undefined) {
+      // one line per model: a data directory without an FTL is a level the editor still opens
+      console.warn(`[entity-models] the data directory has no ${modelPath}.`)
+
+      continue
+    }
+
+    const instance = template.clone(true)
+
+    instance.position.copy(arxVector3toVector3(entity.position))
+    placeByEntityAngles(instance, entity.orientation)
+    instance.userData.entityIndex = index
+    instance.userData.bounds = bounds.get(modelPath)?.clone()
+    group.add(instance)
+  }
+
+  return {
+    group,
+    dispose: (): void => {
+      disposeModelGroups(group)
+    },
+  }
+}
+
+/**
+ * Moves the models to the places and the angles the entities have now.
+ *
+ * @remarks
+ * The instances are built once, when the level is attached, so an edit of an entity (the drop to the floor of the entity
+ * editor, and the undo or the redo of that step) has to write them. The matrices go with the write: the pick of the
+ * crosshair reads the bounds of the instance from its world matrix, and the next frame of the view has not drawn yet.
+ *
+ * @param models The group {@link loadEntityModels} built.
+ * @param entities The interactive objects of the level, in the order of the DLF.
+ */
+export function updateEntityModels(models: Group, entities: readonly ArxInteractiveObject[]): void {
+  for (const instance of models.children) {
+    if (!(instance instanceof Group)) {
+      continue
+    }
+
+    const index: unknown = instance.userData.entityIndex
+
+    if (typeof index !== 'number') {
+      continue
+    }
+
+    const entity = entities.at(index)
+
+    if (entity === undefined) {
+      continue
+    }
+
+    instance.position.copy(arxVector3toVector3(entity.position))
+    placeByEntityAngles(instance, entity.orientation)
+    instance.updateMatrixWorld(true)
+  }
+}
+
+/**
+ * Reads the entity whose model the crosshair of a view points at.
+ *
+ * @remarks
+ * The markers of the first slice picked a sprite at the place of the entity; the models are the things the author sees,
+ * so the ray reads their triangles (2026-11-28, the owner). The cost is kept down by the bounds of every model: a ray
+ * that misses the sphere of an instance is not a raycast on the model (the level 11 has 445 entities), and a model
+ * **behind the level is not the target** of the crosshair, the way the model of the player is not: the wall is what the
+ * author looks at.
+ *
+ * @param camera The camera of the view.
+ * @param models The group {@link loadEntityModels} built.
+ * @param level The meshes of the level, the thing that hides a model.
+ *
+ * @returns The index of the entity in the DLF list, or `undefined` when no model is under the crosshair.
+ */
+export function entityModelIndexAt(
+  camera: PerspectiveCamera,
+  models: Group,
+  level: readonly Mesh[],
+): number | undefined {
+  if (!models.visible) {
+    return undefined
+  }
+
+  camera.updateMatrixWorld()
+
+  const raycaster = new Raycaster()
+
+  raycaster.near = camera.near
+  raycaster.far = camera.far
+  raycaster.setFromCamera(CROSSHAIR_POINT, camera)
+
+  const sphere = new Sphere()
+  const candidates: Array<{ readonly instance: Object3D; readonly index: number }> = []
+
+  for (const instance of models.children) {
+    const { bounds, entityIndex } = instance.userData as { bounds?: unknown; entityIndex?: unknown }
+
+    if (typeof entityIndex !== 'number' || !(bounds instanceof Sphere)) {
+      continue
+    }
+
+    sphere.copy(bounds).applyMatrix4(instance.matrixWorld)
+
+    // the ray misses the model of the entity: the triangles of it are not read (the level 11 has 445 of these)
+    if (!raycaster.ray.intersectsSphere(sphere)) {
+      continue
+    }
+
+    candidates.push({ instance, index: entityIndex })
+  }
+
+  // no model is near the crosshair: the level is not read at all, the pick of the face behind the models follows this
+  // call on the same frame, and a long ray of the level costs 11,6 ms on level 11 (measured, see `pickInterval.ts`)
+  if (candidates.length === 0) {
+    return undefined
+  }
+
+  const wallHit = raycaster.intersectObjects([...level], false)[0]
+  let nearestDistance = camera.far
+
+  if (wallHit !== undefined) {
+    nearestDistance = wallHit.distance
+  }
+
+  let nearest: number | undefined
+
+  for (const candidate of candidates) {
+    const hit = raycaster.intersectObject(candidate.instance, true)[0]
+
+    if (hit === undefined || hit.distance >= nearestDistance) {
+      continue
+    }
+
+    nearest = candidate.index
+    nearestDistance = hit.distance
+  }
+
+  return nearest
+}

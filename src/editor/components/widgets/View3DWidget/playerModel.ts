@@ -2,7 +2,7 @@ import { Vector3, type Box3, type Material, type Mesh, type MeshBasicMaterial, t
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { GENERATOR_MODELS, GENERATOR_MODEL_TEXTURES } from '../../../../generator/assets.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
-import { loadInteractiveModelViews } from '../../../modules/level/entities/entitySpike.ts'
+import { loadInteractiveModelViews } from '../../../modules/level/entities/interactiveModel.ts'
 import { PLAYER_EYE_HEIGHT, playerSpawnOf } from '../../../modules/level/entities/playerSpawn.ts'
 
 /**

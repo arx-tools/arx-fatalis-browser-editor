@@ -422,3 +422,33 @@ export function isEditableTarget(target: unknown): boolean {
 
   return ['INPUT', 'SELECT', 'TEXTAREA'].includes(element.tagName)
 }
+
+/**
+ * Tells whether the page holds a selected text of its own.
+ *
+ * @remarks
+ * The selection of the level (the faces, the lights, the entities) lives in the stores of the editor, not in the page: a
+ * text selection is the author's, and it is there to be copied. A collapsed selection (a caret) is not one, so the
+ * editor keeps its hotkeys there (2026-11-28, the owner: Ctrl+C took the faces of the level while the name of an entity
+ * was selected in the editor).
+ *
+ * A field keeps its own selection apart (`HTMLInputElement.selectionStart`), and a focused field is the `typing` mode,
+ * where the hotkeys of the editor do not run at all: this test is about the text of the widgets.
+ *
+ * @returns True when a text of the page is selected, and the selection is not empty.
+ */
+export function hasSelectedText(): boolean {
+  const page = globalThis as { getSelection?: () => Selection | null }
+
+  if (typeof page.getSelection !== 'function') {
+    return false
+  }
+
+  const selection = page.getSelection()
+
+  if (selection === null || selection.isCollapsed) {
+    return false
+  }
+
+  return selection.toString().trim() !== ''
+}

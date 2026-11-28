@@ -68,8 +68,12 @@ const picked = computed(() => {
 })
 
 /**
- * The line of the widget about what it edits: the name of the entity and its identifier, the spawn, or the invitation to
- * pick one.
+ * The line of the widget about what it edits: the name of the entity (the identifier is the end of it), the spawn, or the
+ * invitation to pick one.
+ *
+ * @remarks
+ * The name the game gives an entity carries its identifier (`goblin_base_0040`), so the line does not spell the number
+ * again (2026-11-28, the owner).
  */
 const pickedText = computed<string>(() => {
   const pick = picked.value
@@ -82,7 +86,7 @@ const pickedText = computed<string>(() => {
     return 'Player spawn'
   }
 
-  return `${entityNameOf(pick.entity)} (#${String(pick.entity.identifier)})`
+  return entityNameOf(pick.entity)
 })
 
 /**

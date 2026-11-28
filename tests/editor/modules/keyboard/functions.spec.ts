@@ -6,13 +6,14 @@ import {
   getComboId,
   getKeyLabel,
   getModifierOfKey,
+  hasSelectedText,
   isEditableTarget,
   isMacPlatform,
+  type KeyboardEventLike,
   matchesCombo,
-  pressedModifiers,
   resolveKeys,
   resolveModifiers,
-  type KeyboardEventLike,
+  pressedModifiers,
 } from '../../../../src/editor/modules/keyboard/functions.ts'
 
 /**
@@ -255,5 +256,66 @@ void describe('matchesCombo with a character', () => {
       matchesCombo({ altKey: false, code: 'KeyZ', ctrlKey: false, key: 'y', metaKey: false, shiftKey: false }, combo),
       true,
     )
+  })
+})
+
+/**
+ * Puts a selection of the page on the global object for one test.
+ *
+ * @param text The text of the selection, or `undefined` when the page can not report one.
+ *
+ * @returns The undo of the stub.
+ */
+function withSelectedText(text: string | undefined): () => void {
+  const page = globalThis as unknown as { getSelection?: () => unknown }
+  const previous = page.getSelection
+  const collapsed = text === undefined || text === ''
+
+  if (text === undefined) {
+    page.getSelection = undefined
+  } else {
+    page.getSelection = (): unknown => {
+      return {
+        isCollapsed: collapsed && text === '',
+        toString: (): string => {
+          return text
+        },
+      }
+    }
+  }
+
+  return (): void => {
+    page.getSelection = previous
+  }
+}
+
+void describe('hasSelectedText', () => {
+  void it('finds the text the author selected on the page', () => {
+    const undo = withSelectedText('lamp_human_palace_0009')
+
+    assert.equal(hasSelectedText(), true)
+    undo()
+  })
+
+  void it('leaves the hotkeys alone while nothing is selected', () => {
+    const undo = withSelectedText('')
+
+    assert.equal(hasSelectedText(), false)
+    undo()
+  })
+
+  void it('leaves a selection of whitespace alone', () => {
+    // a drag over the space between the widgets of the dock is not a text to copy
+    const undo = withSelectedText(' '.repeat(3))
+
+    assert.equal(hasSelectedText(), false)
+    undo()
+  })
+
+  void it('says nothing of a page without a selection API', () => {
+    const undo = withSelectedText(undefined)
+
+    assert.equal(hasSelectedText(), false)
+    undo()
   })
 })

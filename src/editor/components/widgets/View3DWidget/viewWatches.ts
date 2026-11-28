@@ -5,6 +5,7 @@ import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
 import { activeFaceGroups } from '../../../modules/groups/groupState.ts'
 import { levelRevision } from '../../../modules/level/edit/editing.ts'
 import { entitiesRevision } from '../../../modules/level/edit/entityEditing.ts'
+import { updateEntityModels } from '../../../modules/level/entities/entityModels.ts'
 import { lightsRevision } from '../../../modules/level/edit/lightEditing.ts'
 import { isDynamicLightsVisible, isStaticLightsVisible } from '../../../modules/level/edit/dynamicLights.ts'
 import { lightingProfile } from '../../../modules/level/edit/lightingProfile.ts'
@@ -25,7 +26,6 @@ import {
   isRoomColorsVisible,
   isWireframeVisible,
 } from '../shared/levelDisplay.ts'
-import { setEntityMarkerHighlight, updateEntityMarkers } from '../shared/entityMarkers.ts'
 import { updateLightMarkers, type LightMarkerTextures } from '../shared/lightMarkers.ts'
 import type { LevelWireframe } from '../shared/levelScene.ts'
 import type { LightRadiusSpheres } from '../shared/lightRadiusSpheres.ts'
@@ -33,6 +33,7 @@ import type { LightSelectionOverlay } from '../shared/lightSelectionOverlay.ts'
 import { normalsLayers, type NormalsOverlay } from '../shared/normalsOverlay.ts'
 import type { PortalOverlay } from '../shared/portalOverlay.ts'
 import { editedLightOf } from './editedLight.ts'
+import type { EntityOutline } from './entityOutline.ts'
 import type { FrameLoop } from './frameLoop.ts'
 import { applyRoomHighlight, repaintRooms, scheduleNormals, updateVisibility, type OverlayHost } from './overlays.ts'
 import type { SelectionDrag } from './useSelectionDrag.ts'
@@ -46,7 +47,7 @@ import type { SelectionDrag } from './useSelectionDrag.ts'
  */
 export type ViewWatchesHost = {
   readonly dragSelection: () => SelectionDrag
-  readonly entityMarkers: () => Group | undefined
+  readonly entityOutline: () => EntityOutline | undefined
   readonly lightMarkers: () => Group | undefined
   readonly lightRadiusSpheres: () => LightRadiusSpheres | undefined
   readonly lightSelection: () => LightSelectionOverlay | undefined
@@ -56,7 +57,7 @@ export type ViewWatchesHost = {
   readonly normals: () => NormalsOverlay | undefined
   readonly overlays: OverlayHost
   readonly portalLines: () => PortalOverlay | undefined
-  readonly spikeEntity: () => Group | undefined
+  readonly entityModels: () => Group | undefined
   readonly wireframe: () => LevelWireframe | undefined
 }
 
@@ -165,39 +166,33 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
     },
   )
 
-  // the entities of the level are a switch like the lights: they stay in the scene, and the switch takes them off the
-  // frame (TODO 239: the door of level 0 is the first one)
+  // the entities of the level are a switch like the lights: the models stay in the scene, and the switch takes them off
+  // the frame. The pick and the selection mark them with the outline of the model (TODO 306)
 
   const stopEntities = watch(
     [isEntitiesVisible, entitySelectionStore.entity, entitySelectionStore.hover],
     ([visible, selected, hover]) => {
-      const entity = host.spikeEntity()
+      const models = host.entityModels()
 
-      if (entity !== undefined) {
-        entity.visible = visible
+      if (models !== undefined) {
+        models.visible = visible
       }
 
-      const markers = host.entityMarkers()
-
-      if (markers !== undefined) {
-        markers.visible = visible
-        setEntityMarkerHighlight(markers, selected, hover)
-      }
-
+      host.entityOutline()?.set(models, selected, hover)
       host.loop().requestRender()
     },
   )
 
-  // an entity that moved takes its marker with it: the markers are built once, and the rows of the list read the place
+  // an entity that moved takes its model with it: the models are built once, and the rows of the list read the place
   // from the DLF again (the entity editor, and the undo or the redo of its step)
   const stopEntitiesRevision = watch(entitiesRevision, () => {
-    const markers = host.entityMarkers()
+    const models = host.entityModels()
     const map = host.loadedMap()
 
-    if (markers !== undefined && map !== undefined) {
-      updateEntityMarkers(markers, map.entities)
-      // the rings stand on the markers: a moved marker leaves the ring of the selection behind without this
-      setEntityMarkerHighlight(markers, entitySelectionStore.entity.value, entitySelectionStore.hover.value)
+    if (models !== undefined && map !== undefined) {
+      updateEntityModels(models, map.entities)
+      // the outline stands on the model: a moved model leaves the outline of the moment behind without this
+      host.entityOutline()?.set(models, entitySelectionStore.entity.value, entitySelectionStore.hover.value)
     }
 
     host.loop().requestRender()

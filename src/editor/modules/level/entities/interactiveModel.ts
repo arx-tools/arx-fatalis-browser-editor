@@ -1,5 +1,6 @@
 import {
   Box3,
+  Color,
   BufferGeometry,
   DoubleSide,
   Float32BufferAttribute,
@@ -12,28 +13,21 @@ import {
   type Texture,
 } from 'three'
 import { FTL } from 'arx-convert'
-import type { ArxFTL, ArxInteractiveObject, ArxRotation } from 'arx-convert/types'
+import type { ArxFace, ArxFTL, ArxInteractiveObject, ArxRotation } from 'arx-convert/types'
 import { explode } from 'node-pkware/simple'
-import type { ArxMap } from '../../../../generator/ArxMap.ts'
+import { blendModeOf, blendTransOf, type PolygonBlendMode } from '../../../../generator/polygons.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
 import { decodeTextureBitmap } from '../../textures/image.ts'
-import { createLevelTexture } from '../edit/levelTextures/load.ts'
+import { applyBlend, transColorOf } from '../edit/levelTextures/blend.ts'
+import { createLevelTexture, loadMissingTexture } from '../edit/levelTextures/load.ts'
 import { ALPHA_CUTOUT } from '../edit/levelTextures/paint.ts'
 import { readDataFile } from '../source/dataDir.ts'
+import { entityKindOf } from './entityRows.ts'
 
 /**
- * The entity of the spike: the throne room door of level 0.
- *
- * @remarks
- * The owner named it `light_door_0113` (2026-11-17): the game calls the model `fix_inter/light_door`, and the number at
- * the end of the name is the identifier of the instance. It is the first entity the editor draws from the FTL.
+ * The color of a face of a model whose texture the browser can not read.
  */
-const SPIKE_ENTITY = { name: 'fix_inter/light_door', identifier: 113 } as const
-
-/**
- * The color of a model the spike does not texture yet.
- */
-const SPIKE_MATERIAL_COLOR = 0x8a_7a_66
+const MODEL_COLOR = 0x8a_7a_66
 
 /**
  * The axes the game turns an entity around.
@@ -41,6 +35,15 @@ const SPIKE_MATERIAL_COLOR = 0x8a_7a_66
 const X_AXIS = new Vector3(1, 0, 0)
 const Y_AXIS = new Vector3(0, 1, 0)
 const Z_AXIS = new Vector3(0, 0, 1)
+
+/**
+ * The placeholder the faces of a model without a texture draw with, kept between the loads of the levels.
+ *
+ * @remarks
+ * The texture is the editor's own (`jorge-[stone].jpg`, the file a new map of the generator stands on) and it is shared by
+ * every model and by the paint of the level: a model frees its own maps only (see `disposeMaterial`).
+ */
+let placeholderTexture: Texture | undefined
 
 /**
  * Turns the angles of a DLF entity into radians.
@@ -54,38 +57,246 @@ function degreesToRadians(degrees: number): number {
 }
 
 /**
+ * Reads the two paths of an entity in the data directory: the model, and the script that may ask for another one.
+ *
+ * @remarks
+ * The name of a DLF object is a **folder and the model inside it** (`system/marker` → `system/marker/marker.ftl`), except
+ * the objects whose file name is not the name of their folder: the game writes those with the `.asl` extension kept
+ * (`fix_inter/floor_bag/flour_bag.asl`), and the folder of the model is the parent, with the last part as the file
+ * (`fix_inter/floor_bag/flour_bag.ftl`). The script of one instance sits in a folder of its own, named with the four
+ * digit identifier (`fix_inter/light_door/light_door_0113/light_door.asl`): a file named with the identifier beside the
+ * model is not the shape of the game, and the `USE_MESH` of a door then reads as a missing script (measured: the door of
+ * the throne room of level 0 showed its plain model, 2026-11-28).
+ *
+ * @param entity The interactive object of the DLF.
+ *
+ * @returns The path of the model and the path of the script, inside the data directory.
+ */
+export function entityPathsOf(entity: Pick<ArxInteractiveObject, 'identifier' | 'name'>): {
+  readonly model: string
+  readonly script: string
+} {
+  const modelName = entityKindOf(entity.name)
+  let folder = entity.name
+
+  // the name keeps the `.asl` when the file of the object is not in a folder of its own name (see above)
+  if (entity.name.endsWith('.asl')) {
+    folder = entity.name.slice(0, entity.name.lastIndexOf('/'))
+  }
+
+  return {
+    model: `graph/obj3d/interactive/${folder}/${modelName}.ftl`,
+    script: `graph/obj3d/interactive/${folder}/${modelName}_${String(entity.identifier).padStart(4, '0')}/${modelName}.asl`,
+  }
+}
+
+/**
  * Reads the mesh an entity's script asks for, or the one of the entity itself.
  *
  * @remarks
  * An entity's ASL can switch its model in the `ON LOAD` block (`USE_MESH "door_double_throne\\door_double_throne.teo"`),
  * and the scripts of the game use that a lot: the `light_door_0113` of the throne chamber draws the double throne door,
- * not the light door its name says. The path of the script is the one the game uses: the folder of the entity and the
- * name with the four digit identifier beside it (`light_door/light_door_0113/light_door.asl`), and the mesh of the
- * `USE_MESH` is relative to the fixed interactive folder.
+ * not the light door its name says. The path of the script is the one the game uses ({@link entityPathsOf}), and the mesh
+ * of the `USE_MESH` is relative to the fixed interactive folder.
  *
  * @param entity The interactive object of the DLF.
- * @param modelName The last part of the name of the entity, like `light_door`.
  * @param fetchImpl The fetch to read the data directory with.
  *
  * @returns The path of the FTL to load.
  */
-async function modelOf(entity: ArxInteractiveObject, modelName: string, fetchImpl: typeof fetch): Promise<string> {
-  const own = `graph/obj3d/interactive/${entity.name}/${modelName}.ftl`
-  const scriptPath = `graph/obj3d/interactive/${entity.name}/${modelName}_${String(entity.identifier).padStart(4, '0')}/${modelName}.asl`
-  const script = await readDataFile(scriptPath, fetchImpl)
+export async function modelPathOf(entity: ArxInteractiveObject, fetchImpl: typeof fetch): Promise<string> {
+  const paths = entityPathsOf(entity)
+  const script = await readDataFile(paths.script, fetchImpl)
 
   if (script === undefined) {
-    return own
+    return paths.model
   }
 
   const match = /use_mesh\s+"(?<mesh>[^"]+)"/iu.exec(new TextDecoder().decode(script))
   const requested = match?.groups?.mesh
 
   if (requested === undefined) {
-    return own
+    return paths.model
   }
 
   return `graph/obj3d/interactive/fix_inter/${requested.replaceAll('\\', '/').replace(/\.teo$/iu, '')}.ftl`
+}
+
+/**
+ * Tells whether a face of a model has a texture the editor can draw it with.
+ *
+ * @remarks
+ * The game draws a **flat** face (the face type 0), and a face whose texture container is missing, **without a
+ * texture** (`src/graphics/data/Mesh.cpp`: `facetype == 0 || texturecontainer[texid] == NULL`). The data of the game
+ * carries such faces: 171 of the 239 faces of the guard helm of the game, and 3 of the 1344 of a goblin (measured
+ * 2026-11-28 over the 803 FTLs of the game, 55 of them have a face like this).
+ *
+ * @param ftl The model the face belongs to.
+ * @param face The face to read.
+ *
+ * @returns True when the face draws with the material of a texture container of the model.
+ */
+export function isTexturedFace(ftl: Pick<ArxFTL, 'textureContainers'>, face: ArxFace): boolean {
+  if (face.faceType === 0) {
+    return false
+  }
+
+  return face.textureIdx >= 0 && face.textureIdx < ftl.textureContainers.length
+}
+
+/**
+ * Tells whether a model has a face the editor draws with the placeholder of the generator.
+ *
+ * @remarks
+ * Such a face has no texture of its own (see {@link isTexturedFace}), and the game draws it without one. The editor
+ * draws it with the placeholder of the generator (`jorge-[stone].jpg`, the texture a new map of the Arx Level Generator
+ * stands on), so the author sees where the model has a face without a texture. The placeholder is the **editor's**: the
+ * models are the game's files, so it never goes into the archive of an export (2026-11-28, the owner).
+ *
+ * @param ftl The model to read.
+ *
+ * @returns True when a face of the model takes the placeholder.
+ */
+export function hasPlaceholderFace(ftl: Pick<ArxFTL, 'faces' | 'textureContainers'>): boolean {
+  return ftl.faces.some((face) => {
+    return !isTexturedFace(ftl, face)
+  })
+}
+
+/**
+ * The index of the material the faces without a texture draw with: the one after the textures of the model.
+ *
+ * @param ftl The model the face belongs to.
+ * @param face The face to read.
+ *
+ * @returns The index of the texture container of the face, or the index of the placeholder.
+ */
+function materialIndexOf(ftl: Pick<ArxFTL, 'textureContainers'>, face: ArxFace): number {
+  if (!isTexturedFace(ftl, face)) {
+    return ftl.textureContainers.length
+  }
+
+  return face.textureIdx
+}
+
+/**
+ * What a face of a model draws with: a texture of the model (or the placeholder), and a blend mode.
+ */
+export type ModelMaterialSlot = {
+  /**
+   * The index of the texture container the face draws with, or the index of the placeholder.
+   */
+  readonly textureIdx: number
+  /**
+   * How the game blends the face.
+   */
+  readonly blend: PolygonBlendMode
+  /**
+   * The brightness the game multiplies the texture with.
+   */
+  readonly trans: number
+}
+
+/**
+ * The key a slot of a model is told apart with.
+ *
+ * @param slot The texture, the blend mode and the brightness the faces of the slot draw with.
+ *
+ * @returns The key, like `1|subtractive|1.95`.
+ */
+export function slotKeyOf(slot: ModelMaterialSlot): string {
+  return `${String(slot.textureIdx)}|${slot.blend}|${slot.trans.toFixed(2)}`
+}
+
+/**
+ * Reads the slot of a face: what its material is made of.
+ *
+ * @remarks
+ * The game sorts the faces of a model into batches by their blend mode and their brightness (`GetNewVertexList` in
+ * `AnimationRender.cpp`): a **blood decal** is a `POLY_TRANS` face with a negative `transval`, which the engine puts into
+ * the **subtractive** batch, so it takes its color away from the wall it lies on instead of drawing its own (the texture
+ * of a decal says what it takes away). The face type of an FTL is the flag set of the engine (`PolyType`), so the rule of
+ * the level's faces (`blendModeOf`, `blendTransOf`) reads the same numbers here (2026-11-28, the owner).
+ *
+ * @param ftl The model the face belongs to.
+ * @param face The face to read.
+ *
+ * @returns The texture, the blend mode and the brightness of the face.
+ */
+function slotOfFace(ftl: Pick<ArxFTL, 'textureContainers'>, face: ArxFace): ModelMaterialSlot {
+  // the transval of an FTL face is optional in the format: a face without one is an opaque face
+  const polygon = { flags: face.faceType, transval: face.transval ?? 0 }
+
+  return {
+    textureIdx: materialIndexOf(ftl, face),
+    blend: blendModeOf(polygon),
+    // the key of a run of the level holds the brightness in hundredths, and the faces of one slot have to land on the
+    // same material
+    trans: Math.round(blendTransOf(polygon) * 100) / 100,
+  }
+}
+
+/**
+ * Reads the slots of a model, in the order its materials are built: one for every texture and blend mode it uses.
+ *
+ * @param ftl The model to read.
+ *
+ * @returns The slots, without a repetition.
+ */
+export function modelSlotsOf(ftl: Pick<ArxFTL, 'faces' | 'textureContainers'>): readonly ModelMaterialSlot[] {
+  const slots = new Map<string, ModelMaterialSlot>()
+
+  for (const face of ftl.faces) {
+    const slot = slotOfFace(ftl, face)
+    const key = slotKeyOf(slot)
+
+    if (!slots.has(key)) {
+      slots.set(key, slot)
+    }
+  }
+
+  return slots.values().toArray()
+}
+
+/**
+ * Builds the material of a slot of a model.
+ *
+ * @remarks
+ * The map is the texture of the container of the slot, the placeholder for the faces the model has no texture for, or no
+ * map at all when the data directory has no file: then the material draws the flat color of the model at the brightness
+ * of the face. The alpha cut stays on every material (the game cuts the holes of a texture whatever it does with it), and
+ * the blend mode is the one of the game (see `applyBlend`).
+ *
+ * @param slot The texture, the blend mode and the brightness the faces of the slot draw with.
+ * @param textures The texture of every container of the model, when the data directory has it.
+ * @param placeholder The placeholder the faces without a texture draw with, when there is one.
+ *
+ * @returns The material that draws the faces of the slot, with the texture, the alpha cut and the blend of its faces.
+ */
+function materialOfSlot(
+  slot: ModelMaterialSlot,
+  textures: ReadonlyArray<Texture | undefined>,
+  placeholder: Texture | undefined,
+): MeshBasicMaterial {
+  let map = placeholder
+
+  if (slot.textureIdx < textures.length) {
+    map = textures[slot.textureIdx]
+  }
+
+  const material = new MeshBasicMaterial({ map: map ?? null, side: DoubleSide })
+
+  // The game cuts the holes of a texture with the alpha it has (`PopOneTriangleList` in `AnimationRender.cpp`), and a
+  // BMP's black pixels are the color key of the file (`applyColorKey`): without the cut, the ring handle of the
+  // door draws the black panel of its texture atlas instead of the wood behind it.
+  material.alphaTest = ALPHA_CUTOUT
+  applyBlend(material, slot)
+
+  if (map === undefined) {
+    material.color.copy(transColorOf(slot.trans)).multiply(new Color(MODEL_COLOR))
+  }
+
+  return material
 }
 
 /**
@@ -94,20 +305,22 @@ async function modelOf(entity: ArxInteractiveObject, modelName: string, fetchImp
  * @remarks
  * The FTL names its textures the way the game reads them (`[wood]_palace_double_door01.bmp`), and the files themselves
  * are in the texture folder of the data directory: the face's own `textureIdx` picks the material, so the panels and
- * the metal of the door keep their own texture.
+ * the metal of the door keep their own texture. A material is made for a **slot** and not for a container alone (see
+ * {@link modelSlotsOf}): the faces of a model with a blend mode (a blood decal, a flame) are drawn in a material of
+ * their own, the way the game batches them.
  *
  * @param ftl The model of the entity.
  * @param fetchImpl The fetch to read the data directory with.
  * @param textureUrls The urls of the files the build carries, by the name the containers store.
  *
- * @returns A material for each texture container of the model.
+ * @returns A material for each slot of the model, in the order of {@link modelSlotsOf}.
  */
 async function materialsOf(
   ftl: ArxFTL,
   fetchImpl: typeof fetch,
   textureUrls: Readonly<Record<string, string>> = {},
 ): Promise<MeshBasicMaterial[]> {
-  const materials: MeshBasicMaterial[] = []
+  const textures: Array<Texture | undefined> = []
 
   for (const container of ftl.textureContainers) {
     const fromDataDir = await readDataFile(`graph/obj3d/textures/${container.filename}`, fetchImpl)
@@ -128,25 +341,31 @@ async function materialsOf(
       try {
         map = createLevelTexture(await decodeTextureBitmap(container.filename, bytes))
       } catch {
-        // a texture the browser can not read stays the flat color of the spike
+        // a texture the browser can not read stays the flat color of the model
       }
     }
 
-    const material = new MeshBasicMaterial({ map: map ?? null, side: DoubleSide })
-
-    // The game cuts the holes of a texture with the alpha it has (`PopOneTriangleList` in `AnimationRender.cpp`), and a
-    // BMP's black pixels are the color key of the file (`applyColorKey`): without the cut, the ring handle of the
-    // door draws the black panel of its texture atlas instead of the wood behind it.
-    material.alphaTest = ALPHA_CUTOUT
-
-    if (map === undefined) {
-      material.color.setHex(SPIKE_MATERIAL_COLOR)
-    }
-
-    materials.push(material)
+    textures.push(map)
   }
 
-  return materials
+  // the faces the model has no texture for draw with the placeholder of the generator. The material of the slot is
+  // always there, even when the file of the placeholder is not (a build without it): a group whose material index is out
+  // of range has no material, and the pick of the entities reads the `side` of that nothing
+  let placeholder: Texture | undefined
+
+  if (hasPlaceholderFace(ftl)) {
+    try {
+      placeholderTexture = await loadMissingTexture()
+      placeholder = placeholderTexture
+    } catch {
+      // the editor draws a flat color instead, the way it does for a texture it can not read
+      placeholder = undefined
+    }
+  }
+
+  return modelSlotsOf(ftl).map((slot) => {
+    return materialOfSlot(slot, textures, placeholder)
+  })
 }
 
 /**
@@ -198,22 +417,48 @@ type OmittedFaces = {
 }
 
 /**
+ * Reads the index of the material of every slot of a model, by the key of the slot.
+ *
+ * @remarks
+ * The materials of a model are built in the order of {@link modelSlotsOf}, and the groups of its geometry point into
+ * that list: the two walks have to read the same order, so both key the slots the same way.
+ *
+ * @param ftl The model to read.
+ *
+ * @returns The index of the material of every slot.
+ */
+function slotIndicesOf(ftl: Pick<ArxFTL, 'faces' | 'textureContainers'>): Map<string, number> {
+  return new Map(
+    modelSlotsOf(ftl).map((slot, index) => {
+      return [slotKeyOf(slot), index]
+    }),
+  )
+}
+
+/**
  * Builds the geometry of the faces of an FTL.
  *
  * @remarks
  * A face whose any corner is in `omitted.vertices` stays out: the game hides a whole face when one of its vertices is
  * in the selection (`ARX_INTERACTIVE_Show_Hide_1st` in `src/scene/Interactive.cpp`). A face of a texture in
- * `omitted.textures` stays out as well, which is how the gore of a whole body disappears.
+ * `omitted.textures` stays out as well, which is how the gore of a whole body disappears. A face the model has no
+ * texture for goes into the group **after the last texture** (see {@link materialIndexOf}), where the placeholder of the
+ * generator is: a face whose vertices the file does not have stays out, so the corners of the triangles and the groups
+ * of the textures stay in step.
  *
  * @param ftl The model to read.
  * @param omitted The faces to leave out, or `undefined` for all of them.
  *
  * @returns The geometry of the model, with a group for every run of faces of the same texture.
  */
-function geometryOfModel(ftl: ArxFTL, omitted?: OmittedFaces): BufferGeometry {
+export function geometryOfModel(
+  ftl: Pick<ArxFTL, 'faces' | 'textureContainers' | 'vertices'>,
+  omitted?: OmittedFaces,
+): BufferGeometry {
   const positions: number[] = []
   const uvs: number[] = []
   const materialIndices: number[] = []
+  const slots = slotIndicesOf(ftl)
   const textures = omitted?.textures
   const vertices = omitted?.vertices
 
@@ -228,22 +473,34 @@ function geometryOfModel(ftl: ArxFTL, omitted?: OmittedFaces): BufferGeometry {
       continue
     }
 
+    const corners: Vector3[] = []
+
     for (const index of face.vertexIdx) {
       const vertex = ftl.vertices[index]
 
       if (vertex === undefined) {
-        continue
+        corners.length = 0
+        break
       }
 
-      const point = arxVector3toVector3(vertex.vector)
-      positions.push(point.x, point.y, point.z)
+      corners.push(arxVector3toVector3(vertex.vector))
+    }
+
+    if (corners.length !== 3) {
+      continue
+    }
+
+    for (const corner of corners) {
+      positions.push(corner.x, corner.y, corner.z)
     }
 
     for (let corner = 0; corner < 3; corner++) {
       uvs.push(face.u[corner], face.v[corner])
     }
 
-    materialIndices.push(face.textureIdx)
+    const slot = slotOfFace(ftl, face)
+
+    materialIndices.push(slots.get(slotKeyOf(slot)) ?? 0)
   }
 
   const geometry = new BufferGeometry()
@@ -497,37 +754,30 @@ export function placeByEntityAngles(group: Group, orientation: ArxRotation): voi
 }
 
 /**
- * Loads the model of the spike entity, and puts it at the place and the angle of the entity.
+ * Loads the model of one interactive object, and puts it at the place and the angle of the entity.
  *
  * @remarks
- * The POC reads one FTL from the data directory, builds a mesh from its triangles and gives it a flat color: no
- * animation, no texture and no group of the model (TODO 235). The FTL is the game's own model file, so the shape is the
- * one the game draws.
+ * The path is the one the entity's script asks for or its own name ({@link modelPathOf}), the FTL is the game's own
+ * model file, so the shape is the one the game draws. The DLF position is the local space of the level: the scene
+ * position of the FTS is the offset the camera adds at load, and the map's own polygons are drawn in this same local
+ * space (`ArxMap.finalize` keeps the two together).
  *
- * @param map The map the store loaded.
+ * @param entity The interactive object of the DLF.
  * @param fetchImpl The fetch to read the data directory with.
  *
- * @returns The group of the model, or `undefined` when the level has no such entity.
+ * @returns The group of the model, or `undefined` when the data directory has no such model.
  */
-export async function loadSpikeEntityModel(map: ArxMap, fetchImpl: typeof fetch = fetch): Promise<Group | undefined> {
-  const entity = map.dlf.interactiveObjects.find((object) => {
-    return object.name === SPIKE_ENTITY.name && object.identifier === SPIKE_ENTITY.identifier
-  })
-
-  if (entity === undefined) {
-    return undefined
-  }
-
-  const modelName = entity.name.split('/').at(-1) ?? entity.name
-  const modelPath = await modelOf(entity, modelName, fetchImpl)
+export async function loadEntityModelOf(
+  entity: ArxInteractiveObject,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Group | undefined> {
+  const modelPath = await modelPathOf(entity, fetchImpl)
   const group = await loadInteractiveModel(modelPath, fetchImpl)
 
   if (group === undefined) {
     return undefined
   }
 
-  // the DLF position is the local space of the level: the scene position of the FTS is the offset the camera adds at
-  // load, and the map's own polygons are drawn in this same local space (`ArxMap.finalize` keeps the two together)
   group.position.copy(arxVector3toVector3(entity.position))
   placeByEntityAngles(group, entity.orientation)
 
@@ -540,7 +790,9 @@ export async function loadSpikeEntityModel(map: ArxMap, fetchImpl: typeof fetch 
  * @param material The material of a face of the model.
  */
 function disposeMaterial(material: Material): void {
-  if (material instanceof MeshBasicMaterial) {
+  // the placeholder of the generator is the editor's own texture, shared by every model and by the paint of the level:
+  // the dispose of a model frees its own maps only
+  if (material instanceof MeshBasicMaterial && material.map !== placeholderTexture) {
     material.map?.dispose()
   }
 
@@ -548,29 +800,42 @@ function disposeMaterial(material: Material): void {
 }
 
 /**
- * Takes the model of the spike entity out of the scene.
+ * Takes the meshes of a model out of the scene, and frees them.
  *
- * @param group The group {@link loadSpikeEntityModel} built.
+ * @remarks
+ * The models of the entities are a group over the scene, one group per entity and the meshes of the FTL under it: the
+ * walk takes every mesh, and frees a geometry or a material only once, because the instances of a model share them.
+ *
+ * @param group The group {@link loadEntityModelOf} built, or the group of a level's entities.
  */
-export function disposeSpikeEntityModel(group: Group): void {
-  for (const child of group.children) {
+export function disposeModelGroups(group: Group): void {
+  const geometries = new Set<BufferGeometry>()
+  const materials = new Set<Material>()
+
+  group.traverse((child) => {
     if (!(child instanceof Mesh)) {
-      continue
+      return
     }
 
-    const geometry = child.geometry as BufferGeometry
-
-    geometry.dispose()
+    geometries.add(child.geometry as BufferGeometry)
 
     const material = child.material as Material | Material[]
 
     if (Array.isArray(material)) {
       for (const entry of material) {
-        disposeMaterial(entry)
+        materials.add(entry)
       }
     } else {
-      disposeMaterial(material)
+      materials.add(material)
     }
+  })
+
+  for (const geometry of geometries) {
+    geometry.dispose()
+  }
+
+  for (const material of materials) {
+    disposeMaterial(material)
   }
 
   group.clear()

@@ -486,3 +486,81 @@ void describe('onKeyboardToggle', () => {
     assert.equal(ref.value, false)
   })
 })
+
+void describe('a selected text of the page', () => {
+  /**
+   * Puts a selection of the page on the global object for one test.
+   *
+   * @param text The text of the selection, or `undefined` for no selection at all.
+   *
+   * @returns The undo of the stub.
+   */
+  function withSelectedText(text: string | undefined): () => void {
+    const page = globalThis as unknown as { getSelection?: () => unknown }
+    const previous = page.getSelection
+
+    if (text === undefined) {
+      page.getSelection = undefined
+    } else {
+      page.getSelection = (): unknown => {
+        return {
+          isCollapsed: text === '',
+          toString: (): string => {
+            return text
+          },
+        }
+      }
+    }
+
+    return (): void => {
+      page.getSelection = previous
+    }
+  }
+
+  void it('takes Ctrl+C from the editor, so the browser copies the text', () => {
+    let calls = 0
+
+    onKeyboardAction('copySelection', () => {
+      calls = calls + 1
+    })
+
+    const undo = withSelectedText('lamp_human_palace_0009')
+    const { event, preventDefaultCalls } = createEvent('KeyC', { mods: ['ctrl'] })
+
+    assert.equal(handleKeyDown({ ...event, key: 'c' }), undefined)
+    assert.equal(calls, 0)
+    // the key is the browser's: the copy of the text needs the default of the event
+    assert.equal(preventDefaultCalls(), 0)
+    undo()
+  })
+
+  void it('copies the selection of the level while nothing is selected on the page', () => {
+    let calls = 0
+
+    onKeyboardAction('copySelection', () => {
+      calls = calls + 1
+    })
+
+    const undo = withSelectedText(undefined)
+    const { event, preventDefaultCalls } = createEvent('KeyC', { mods: ['ctrl'] })
+
+    assert.equal(handleKeyDown({ ...event, key: 'c' }), 'copySelection')
+    assert.equal(calls, 1)
+    assert.equal(preventDefaultCalls(), 1)
+    undo()
+  })
+
+  void it('keeps the other hotkeys while a text is selected', () => {
+    let calls = 0
+
+    onKeyboardAction('toggleMesh', () => {
+      calls = calls + 1
+    })
+
+    const undo = withSelectedText('lamp_human_palace_0009')
+
+    assert.equal(handleKeyDown(createEvent('KeyM').event), 'toggleMesh')
+    assert.equal(calls, 1)
+    undo()
+  })
+})

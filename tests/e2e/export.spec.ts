@@ -9,6 +9,7 @@ import { unpackArxFile } from '../../src/generator/files.ts'
 import {
   E2E_LEVEL,
   editorUrl,
+  editorUrlForLevel,
   openZip,
   readPose,
   seedLayout,
@@ -502,4 +503,35 @@ test('the faces that stand past the map are cut down to it at the export', async
   })
 
   expect(outside).toHaveLength(0)
+})
+
+test('the export says which entities have no floor under them', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 850 })
+
+  await seedLayout(page, testLayout)
+
+  // the level 0 is the intro of the game, and it kept the entities of the design it had before the rebuild: the level
+  // has no floor under some of them (the palace lamps), and the game draws an entity in the room it stands in
+  await page.goto(editorUrlForLevel(0))
+  await waitForLevel(page)
+
+  await page.locator('header button[aria-label="Export the level as a zip"]').click()
+
+  const dialog = page.locator('[role="dialog"][aria-label="Export Map"]')
+
+  await expect(dialog).toBeVisible()
+
+  // the two fixed objects the design of the palace left outside the level, and the dialog reads them when it opens: the
+  // author sees the report before the archive is written (2026-11-28, the owner). The items and the cameras of a cutscene
+  // are not read (a script puts an item into an inventory), and the order is the one of the DLF
+  const stranded =
+    '2 entities stand outside the level (nothing is under them or near them), so the game may not show them: public_notice_0018, lamp_human_palace_room_0002.'
+
+  await expect(dialog.locator('.notices')).toContainText(stranded)
+
+  await Promise.all([page.waitForEvent('download'), dialog.locator('.export').click()])
+
+  // the report of the export adds its own lines beside the one of the level, and does not write it twice
+  await expect(dialog.locator('.notice')).toHaveCount(1)
+  await expect(dialog.locator('.notices')).toContainText(stranded)
 })

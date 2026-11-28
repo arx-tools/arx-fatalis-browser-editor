@@ -167,7 +167,7 @@ test('the entity editor drops the picked entity to the floor, and the undo takes
 
   // the pick of the row is the one of the widget: the name of the game, and the identifier
   await expect(editor.locator('.picked')).toHaveAttribute('data-picked', 'entity')
-  await expect(editor.locator('.picked .value')).toHaveText('camera_0027 (#27)')
+  await expect(editor.locator('.picked .value')).toHaveText('camera_0027')
   await expect(drop).toBeEnabled()
 
   // the place before the drop: the jump of the row stands 300 units behind the entity, at its height
@@ -222,7 +222,7 @@ test('the entity editor drops the picked entity to the floor, and the undo takes
   await expect(undo).toBeDisabled()
 
   await snake.locator('.name').click()
-  await expect(editor.locator('.picked .value')).toHaveText('snake_woman_base_0010 (#10)')
+  await expect(editor.locator('.picked .value')).toHaveText('snake_woman_base_0010')
 
   await drop.click()
 

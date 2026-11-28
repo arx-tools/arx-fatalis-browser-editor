@@ -1,18 +1,5 @@
 import type { ArxPolygon } from 'arx-convert/types'
-import {
-  Color,
-  CustomBlending,
-  DoubleSide,
-  FrontSide,
-  MeshBasicMaterial,
-  OneFactor,
-  OneMinusSrcColorFactor,
-  SRGBColorSpace,
-  SrcColorFactor,
-  ZeroFactor,
-  type Side,
-  type Texture,
-} from 'three'
+import { DoubleSide, FrontSide, MeshBasicMaterial, SRGBColorSpace, type Side, type Texture } from 'three'
 import type { ArxMap } from '../../../../../generator/ArxMap.ts'
 import type { FlatColor } from '../../../../../generator/flatColors.ts'
 import { createLevelMaterial } from '../../../../../generator/meshes.ts'
@@ -23,6 +10,7 @@ import {
   isWater,
   type PolygonBlendMode,
 } from '../../../../../generator/polygons.ts'
+import { applyBlend } from './blend.ts'
 
 /**
  * The alpha cut of the material of a face: the texels of the texture below it are not drawn.
@@ -154,75 +142,6 @@ function sideOf(doubleSided: boolean): Side {
   }
 
   return FrontSide
-}
-
-/**
- * The gray the game multiplies the texture of a face with.
- *
- * @remarks
- * The game sets the vertex color of a blended face to `gray(trans)` (`ComputePortalVertexBuffer`), which is why a light
- * ray is dim and a torch's flame is not. The value is an **sRGB** gray: the game works on the bytes of the texture, and
- * the texture of the renderer is sRGB too.
- *
- * @param trans The brightness of the key.
- *
- * @returns The color of the material.
- */
-function transColorOf(trans: number): Color {
-  const gray = Math.min(1, Math.max(0, trans))
-
-  return new Color().setRGB(gray, gray, gray, SRGBColorSpace)
-}
-
-/**
- * Puts the blend mode of a key on a material.
- *
- * @remarks
- * The modes are the ones of the game:
- *
- * - `opaque` draws as it is;
- * - `alpha` blends with the alpha of the texture, which is the color key of the BMP (its black pixels are the holes);
- * - `additive` adds the texture to what is behind it (a light ray, a glow) — black adds nothing, so it is invisible;
- * - `multiplicative` multiplies the two;
- * - `subtractive` darkens what is behind it with the texture (`dst * (1 - src)`), the way a flame darkens a wall.
- *
- * A blended face writes no depth: what stands behind it must stay visible through its holes.
- *
- * @param material The material to set up.
- * @param key The key it draws.
- */
-function applyBlend(material: MeshBasicMaterial, key: PaintKey): void {
-  material.color.copy(transColorOf(key.trans))
-
-  if (key.blend === 'opaque') {
-    return
-  }
-
-  material.transparent = true
-  material.depthWrite = false
-
-  if (key.blend === 'alpha') {
-    return
-  }
-
-  material.blending = CustomBlending
-
-  if (key.blend === 'additive') {
-    material.blendSrc = OneFactor
-    material.blendDst = OneFactor
-
-    return
-  }
-
-  if (key.blend === 'multiplicative') {
-    material.blendSrc = ZeroFactor
-    material.blendDst = SrcColorFactor
-
-    return
-  }
-
-  material.blendSrc = ZeroFactor
-  material.blendDst = OneMinusSrcColorFactor
 }
 
 /**

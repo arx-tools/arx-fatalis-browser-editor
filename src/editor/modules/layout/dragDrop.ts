@@ -17,13 +17,7 @@ export type DragOptions = {
    * The widget name shown on the ghost.
    */
   readonly label: string
-  /**
-   * Where the pointer was when the drag was armed.
-   */
   readonly clientX: number
-  /**
-   * Where the pointer was when the drag was armed.
-   */
   readonly clientY: number
   /**
    * The pointer that has to be released to finish the drag.

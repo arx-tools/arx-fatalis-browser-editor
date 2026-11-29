@@ -95,9 +95,6 @@ export type InteractiveModelOptions = {
  * The meshes of an interactive model: the whole one, and the variant the game draws in first person.
  */
 export type InteractiveModelViews = {
-  /**
-   * The mesh of the whole model.
-   */
   readonly whole: Mesh
   /**
    * The mesh without the faces of the selection, hidden by default.

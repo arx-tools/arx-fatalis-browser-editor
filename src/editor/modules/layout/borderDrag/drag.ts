@@ -1,3 +1,13 @@
+/**
+ * The pointer side of a border drag of the dock.
+ *
+ * @remarks
+ * Lumino drives the borders with the pointer events of the document, and it keeps its own layout: this module catches
+ * the press, reads the dock as a {@link DragBoard}, and holds the locked splits at their size by hand while the border
+ * moves ({@link holdSplit}). What the drag *means* — which lock it resizes, whether it resized anything — is the
+ * geometry of [`model.ts`](model.ts).
+ */
+
 import type { Widget } from '@lumino/widgets'
 import { lockedBoxOf, type LayoutNode, type LayoutNodeSplit, type LockBox } from '../layoutNode.ts'
 import { widgetKind } from '../widgetDefinition.ts'
@@ -20,16 +30,6 @@ import {
   type HeldChild,
   type HeldSplit,
 } from './locks.ts'
-
-/**
- * The pointer side of a border drag of the dock.
- *
- * @remarks
- * Lumino drives the borders with the pointer events of the document, and it keeps its own layout: this module catches
- * the press, reads the dock as a {@link DragBoard}, and holds the locked splits at their size by hand while the border
- * moves ({@link holdSplit}). What the drag *means* — which lock it resizes, whether it resized anything — is the
- * geometry of [`model.ts`](model.ts).
- */
 
 /**
  * The state of a border drag.

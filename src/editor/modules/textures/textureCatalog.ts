@@ -1,13 +1,3 @@
-import JSZip from 'jszip'
-import { computed, shallowRef, watch, type ComputedRef, type ShallowRef } from 'vue'
-import { BLANK_LEVEL_TEXTURE, GENERATOR_ASSETS } from '../../../generator/assets.ts'
-import type { ArxMap } from '../../../generator/ArxMap.ts'
-import { dataDirState, listDataDirTextures, readDataFile } from '../level/source/dataDir.ts'
-import { TEXTURE_FOLDER } from '../level/source/dataDir/url.ts'
-import { decodeTextureBitmap } from './image.ts'
-import { groupOf, type TextureGroup } from './search.ts'
-import type { TextureEntry } from './textureEntry.ts'
-
 /**
  * The textures the editor can paint a face with.
  *
@@ -21,6 +11,16 @@ import type { TextureEntry } from './textureEntry.ts'
  * The widget shows the entries of {@link textureCatalog.entries}, and the thumbnails are read on demand
  * ({@link loadBitmap}): a data directory has a few thousand textures, and a page of the list is a hundred of them.
  */
+
+import JSZip from 'jszip'
+import { computed, shallowRef, watch, type ComputedRef, type ShallowRef } from 'vue'
+import { BLANK_LEVEL_TEXTURE, GENERATOR_ASSETS } from '../../../generator/assets.ts'
+import type { ArxMap } from '../../../generator/ArxMap.ts'
+import { dataDirState, listDataDirTextures, readDataFile } from '../level/source/dataDir.ts'
+import { TEXTURE_FOLDER } from '../level/source/dataDir/url.ts'
+import { decodeTextureBitmap } from './image.ts'
+import { groupOf, type TextureGroup } from './search.ts'
+import type { TextureEntry } from './textureEntry.ts'
 
 /**
  * The extensions a texture may have.

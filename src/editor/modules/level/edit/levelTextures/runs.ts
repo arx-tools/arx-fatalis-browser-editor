@@ -1,10 +1,3 @@
-import { isQuad } from 'arx-convert/utils'
-import type { ArxPolygon } from 'arx-convert/types'
-import type { BufferAttribute, BufferGeometry } from 'three'
-import type { ArxMap } from '../../../../../generator/ArxMap.ts'
-import type { TextureRun } from '../../../../../generator/arxMap/textureRuns.ts'
-import { paintKeyOf, paintKeyOfPolygon, type PaintKey } from './paint.ts'
-
 /**
  * The runs of the faces of a level that draw with the same material.
  *
@@ -20,6 +13,13 @@ import { paintKeyOf, paintKeyOfPolygon, type PaintKey } from './paint.ts'
  * not the order of the polygons.
  */
 
+import { isQuad } from 'arx-convert/utils'
+import type { ArxPolygon } from 'arx-convert/types'
+import type { BufferAttribute, BufferGeometry } from 'three'
+import type { ArxMap } from '../../../../../generator/ArxMap.ts'
+import type { TextureRun } from '../../../../../generator/arxMap/textureRuns.ts'
+import { paintKeyOf, paintKeyOfPolygon, type PaintKey } from './paint.ts'
+
 /**
  * One run of the faces of the level that draw with the same material.
  */
@@ -32,9 +32,6 @@ export type FaceRun = {
    * How many vertices the run holds: three for a triangle, six for a quad.
    */
   readonly count: number
-  /**
-   * What the run draws with.
-   */
   readonly key: PaintKey
 }
 

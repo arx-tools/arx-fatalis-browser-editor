@@ -1,6 +1,3 @@
-import type { ManifestAuthor, ManifestProject } from '../../../generator/manifest.ts'
-import { NEW_QUEST_LEVEL_INDEX } from '../level/blankLevel.ts'
-
 /**
  * The values the export dialog lets the user set, and the rules they follow.
  *
@@ -10,6 +7,9 @@ import { NEW_QUEST_LEVEL_INDEX } from '../level/blankLevel.ts'
  * directory, and the **author** of the level with their page. The rules are here, away from the `.vue`, so they are
  * unit-tested.
  */
+
+import type { ManifestAuthor, ManifestProject } from '../../../generator/manifest.ts'
+import { NEW_QUEST_LEVEL_INDEX } from '../level/blankLevel.ts'
 
 /**
  * The smallest index the dialog accepts: the level 0 is the first one of the game.

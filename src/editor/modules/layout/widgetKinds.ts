@@ -83,9 +83,6 @@ export const WIDGET_KINDS = {
    */
   groupInspector: 'group-inspector',
   /**
-   * The faces of the selection into a room.
-   */
-  /**
    * The textures a face can be painted with.
    */
   textures: 'textures',

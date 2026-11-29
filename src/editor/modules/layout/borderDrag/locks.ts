@@ -1,16 +1,3 @@
-import type { Widget } from '@lumino/widgets'
-import { lockedBoxOf, lockWidgetTo, type LayoutNode, type LayoutNodeSplit, type LockBox } from '../layoutNode.ts'
-import {
-  axisOfSplit,
-  borderAxisOf,
-  gapsOf,
-  isSameBox,
-  parentOfSplits,
-  parentSplitsOf,
-  type BorderAxis,
-  type DragRect,
-} from './geometry.ts'
-
 /**
  * The locks a border drag writes: which locked widgets a pressed border resizes, and by how much.
  *
@@ -23,6 +10,19 @@ import {
  *
  * The boxes are [`geometry.ts`](geometry.ts); the pointer is [`drag.ts`](drag.ts).
  */
+
+import type { Widget } from '@lumino/widgets'
+import { lockedBoxOf, lockWidgetTo, type LayoutNode, type LayoutNodeSplit, type LockBox } from '../layoutNode.ts'
+import {
+  axisOfSplit,
+  borderAxisOf,
+  gapsOf,
+  isSameBox,
+  parentOfSplits,
+  parentSplitsOf,
+  type BorderAxis,
+  type DragRect,
+} from './geometry.ts'
 
 /**
  * Which axis of a locked widget a border resizes.

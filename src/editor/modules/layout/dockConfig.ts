@@ -1,14 +1,3 @@
-import type { DockLayout, Widget } from '@lumino/widgets'
-import {
-  emptyLayout,
-  lockedBoxOf,
-  pickSizes,
-  type ChildSize,
-  type LayoutNode,
-  type LayoutNodeSplit,
-  type LockBox,
-} from './layoutNode.ts'
-
 /**
  * The lumino side of the layout: the dock config, and the lock a child of a split carries.
  *
@@ -21,6 +10,17 @@ import {
  * The tree itself — its types, the equality of two layouts, the parser of the storage — is
  * [`layoutNode.ts`](layoutNode.ts).
  */
+
+import type { DockLayout, Widget } from '@lumino/widgets'
+import {
+  emptyLayout,
+  lockedBoxOf,
+  pickSizes,
+  type ChildSize,
+  type LayoutNode,
+  type LayoutNodeSplit,
+  type LockBox,
+} from './layoutNode.ts'
 
 /**
  * The weight of a size, as lumino's config wants it.

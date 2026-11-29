@@ -48,9 +48,6 @@ export type LayoutNode = LayoutNodeEmpty | LayoutNodeSplit | LayoutNodeWidget
  * tree has to deal with an empty child.
  */
 export type LayoutNodeEmpty = {
-  /**
-   * The discriminated type of the node.
-   */
   readonly type: 'empty'
 }
 
@@ -94,9 +91,6 @@ export function flexSizes(...ratios: number[]): ChildSize[] {
  * A split area: its children follow each other along the orientation, and `sizes` gives their shares.
  */
 export type LayoutNodeSplit = {
-  /**
-   * The discriminated type of the node.
-   */
   readonly type: 'split'
   /**
    * The axis of the split: `horizontal` puts the children side by side.
@@ -116,9 +110,6 @@ export type LayoutNodeSplit = {
  * A widget: its kind is the leaf of the tree.
  */
 export type LayoutNodeWidget = {
-  /**
-   * The discriminated type of the node.
-   */
   readonly type: 'widget'
   /**
    * The identifier of the widget kind.

@@ -1,6 +1,3 @@
-import type { ChildSize, LayoutNode } from '../layoutNode.ts'
-import { splitSizes, sum, type ChildFit, type LayoutSpace, type WidgetFit } from './split.ts'
-
 /**
  * The plan of a layout: the size of every child of every split.
  *
@@ -10,6 +7,9 @@ import { splitSizes, sum, type ChildFit, type LayoutSpace, type WidgetFit } from
  * to its neighbors. The walk here gives every split its box, asks the allocator ([`split.ts`](split.ts)) for the size
  * of its children, and goes on with the box each child got.
  */
+
+import type { ChildSize, LayoutNode } from '../layoutNode.ts'
+import { splitSizes, sum, type ChildFit, type LayoutSpace, type WidgetFit } from './split.ts'
 
 /**
  * Reads the limits of one widget along one axis.

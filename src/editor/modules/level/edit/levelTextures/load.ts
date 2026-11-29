@@ -1,9 +1,3 @@
-import JSZip from 'jszip'
-import { RepeatWrapping, SRGBColorSpace, Texture } from 'three'
-import { BLANK_LEVEL_TEXTURE, GENERATOR_ASSETS } from '../../../../../generator/assets.ts'
-import { hasGameFlatColor, registerFlatColor } from '../../../../../generator/flatColors.ts'
-import { averageColorOfImage, decodeTextureBitmap } from '../../../textures/image.ts'
-
 /**
  * Where the textures of a level come from, and how a file becomes a texture.
  *
@@ -15,6 +9,12 @@ import { averageColorOfImage, decodeTextureBitmap } from '../../../textures/imag
  * [`paint.ts`](paint.ts), and the module that puts the two together is the facade
  * [`../levelTextures.ts`](../levelTextures.ts).
  */
+
+import JSZip from 'jszip'
+import { RepeatWrapping, SRGBColorSpace, Texture } from 'three'
+import { BLANK_LEVEL_TEXTURE, GENERATOR_ASSETS } from '../../../../../generator/assets.ts'
+import { hasGameFlatColor, registerFlatColor } from '../../../../../generator/flatColors.ts'
+import { averageColorOfImage, decodeTextureBitmap } from '../../../textures/image.ts'
 
 /**
  * The extensions of the image files a zip may carry.
@@ -242,13 +242,6 @@ export function createLevelTexture(image: TexImageSource): Texture {
   return texture
 }
 
-/**
- * Decodes the textures of a level.
- *
- * @param files The bytes of the textures, by the name the level calls them.
- *
- * @returns The textures, by the same names. A file the browser can not decode is left out.
- */
 /**
  * Learns the flat color of a texture the table of the game does not know, from the average of its own pixels.
  *

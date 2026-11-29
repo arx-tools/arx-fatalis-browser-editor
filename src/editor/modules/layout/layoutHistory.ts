@@ -1,6 +1,3 @@
-import { factoryPreset, factoryPresets, defaultLayout, type PresetId } from './layoutPresets.ts'
-import { collectKinds, layoutEquals, parseLayoutNode, type LayoutNode } from './layoutNode.ts'
-
 /**
  * The history of one layout: the states it went through, and where the user is in them.
  *
@@ -13,6 +10,9 @@ import { collectKinds, layoutEquals, parseLayoutNode, type LayoutNode } from './
  * The history is stored (`persistedRef`), so a reload keeps what the user did to every layout. The keys of the browser
  * (`Ctrl+Z`/`Ctrl+Y`) belong to the **map** history: the layout steps are the buttons of the dropdown only.
  */
+
+import { factoryPreset, factoryPresets, defaultLayout, type PresetId } from './layoutPresets.ts'
+import { collectKinds, layoutEquals, parseLayoutNode, type LayoutNode } from './layoutNode.ts'
 
 /**
  * The states of one layout and the place the user is in them.

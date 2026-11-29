@@ -22,13 +22,7 @@ export const MIN_WIDGET_WIDTH = 80
  * The box a node of the layout occupies.
  */
 export type LayoutSpace = {
-  /**
-   * The width of the box.
-   */
   readonly width: number
-  /**
-   * The height of the box.
-   */
   readonly height: number
 }
 

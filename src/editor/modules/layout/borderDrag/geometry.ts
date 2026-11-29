@@ -1,5 +1,3 @@
-import type { LayoutNode, LayoutNodeSplit } from '../layoutNode.ts'
-
 /**
  * The geometry of the borders of the dock: the boxes of the tree, the gaps between them and the handles.
  *
@@ -11,6 +9,8 @@ import type { LayoutNode, LayoutNodeSplit } from '../layoutNode.ts'
  *
  * The **locks** the drag writes are [`locks.ts`](locks.ts); the pointer is [`drag.ts`](drag.ts).
  */
+
+import type { LayoutNode, LayoutNodeSplit } from '../layoutNode.ts'
 
 /**
  * The axis a border of the dock resizes.
@@ -34,13 +34,7 @@ export type DragRect = {
    * The distance of the top edge from the top edge of the viewport.
    */
   readonly top: number
-  /**
-   * The width of the box.
-   */
   readonly width: number
-  /**
-   * The height of the box.
-   */
   readonly height: number
 }
 

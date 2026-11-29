@@ -38,13 +38,7 @@ export type FaceGroup = {
  * One row of the group inspector: a group and how many of its faces are in the level.
  */
 export type FaceGroupRow = {
-  /**
-   * The id of the group inside its level.
-   */
   readonly id: number
-  /**
-   * The name the author gave the group; an empty text means the default of the id.
-   */
   readonly name: string
   /**
    * What the row shows: the name of the group, or the default of the id.

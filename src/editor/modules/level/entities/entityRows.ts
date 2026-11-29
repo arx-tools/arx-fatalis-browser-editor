@@ -60,9 +60,6 @@ export type EntityRow = {
    * The name the entity has in the game: the model and the identifier on four digits, like `light_door_0113`.
    */
   readonly entityName: string
-  /**
-   * The category of the entity.
-   */
   readonly category: EntityCategory
   /**
    * Where the entity stands, in the game's coordinates.
@@ -74,9 +71,6 @@ export type EntityRow = {
  * A group of rows of the entity list: one category.
  */
 export type EntitySection = {
-  /**
-   * The category the rows belong to.
-   */
   readonly category: EntityCategory
   /**
    * The word the list writes over the rows.

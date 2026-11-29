@@ -1,3 +1,20 @@
+/**
+ * The textures of a level: where they come from, and how they land on the faces.
+ *
+ * @remarks
+ * A level of the original game draws with the flat gray of the generator, because the textures of the game are in the
+ * PAK files the editor does not read. The zip of a custom level carries its own textures (the ones that are not the
+ * game's), and its manifest lists them — so a level opened from a zip can be **painted**, and the containers the zip
+ * does not have stay flat. The paint puts one material per container on the solid mesh, grouped on the geometry the
+ * level already has, so the picking (which reads the triangle order) stays right.
+ *
+ * This module is the facade: the **state** of the paint (the materials, the textures and the placeholder of the level
+ * on the screen), the **runs** the groups of the geometry are built from, and the **orchestration** of a paint
+ * (`paintLevel`, `repaintLevelTextures`) and of the edits that re-paint (`startLevelTextures`). The loading of the
+ * files is [`load.ts`](levelTextures/load.ts), and what a texture does on a face is
+ * [`paint.ts`](levelTextures/paint.ts).
+ */
+
 import { watch } from 'vue'
 import type { Material, Mesh, Texture } from 'three'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
@@ -40,29 +57,9 @@ import {
 import { levelStore } from './levelStore.ts'
 
 /**
- * The textures of a level: where they come from, and how they land on the faces.
- *
- * @remarks
- * A level of the original game draws with the flat gray of the generator, because the textures of the game are in the
- * PAK files the editor does not read. The zip of a custom level carries its own textures (the ones that are not the
- * game's), and its manifest lists them — so a level opened from a zip can be **painted**, and the containers the zip
- * does not have stay flat. The paint puts one material per container on the solid mesh, grouped on the geometry the
- * level already has, so the picking (which reads the triangle order) stays right.
- *
- * This module is the facade: the **state** of the paint (the materials, the textures and the placeholder of the level
- * on the screen), the **runs** the groups of the geometry are built from, and the **orchestration** of a paint
- * (`paintLevel`, `repaintLevelTextures`) and of the edits that re-paint (`startLevelTextures`). The loading of the
- * files is [`load.ts`](levelTextures/load.ts), and what a texture does on a face is
- * [`paint.ts`](levelTextures/paint.ts).
- */
-
-/**
  * What the paint put on a map, so it can be put back.
  */
 type PaintedLevel = {
-  /**
-   * The mesh the paint touched.
-   */
   readonly mesh: Mesh
   /**
    * The material the mesh had before, to put back.
@@ -251,9 +248,6 @@ let lastZipData: ArrayBuffer | undefined
  * The level of the last paint and the textures it was painted with.
  */
 type PaintedTextures = {
-  /**
-   * The map of the level.
-   */
   readonly map: ArxMap
   /**
    * The textures the paint found, by the name the level calls them.

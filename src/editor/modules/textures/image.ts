@@ -1,5 +1,3 @@
-import type { FlatColor } from '../../../generator/flatColors.ts'
-
 /**
  * The images of the game, read the way the game reads them.
  *
@@ -11,6 +9,9 @@ import type { FlatColor } from '../../../generator/flatColors.ts'
  * The editor decodes a texture with this module: the texture of a face (`levelTextures`), the thumbnail of the texture
  * list and the image the user drops on it are all the same file read the same way.
  */
+
+import type { FlatColor } from '../../../generator/flatColors.ts'
+
 /**
  * The MIME type of a texture.
  *

@@ -31,9 +31,6 @@ export type ExportTexture = {
    * Where the file goes in the archive, like `graph/obj3d/textures/jorge-[stone].jpg`.
    */
   readonly path: string
-  /**
-   * The bytes of the file.
-   */
   readonly bytes: ArrayBuffer
 }
 

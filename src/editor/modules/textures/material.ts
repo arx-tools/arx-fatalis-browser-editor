@@ -34,14 +34,6 @@ export const TEXTURE_MATERIALS = ['stone', 'wood', 'wet', 'gravel', 'metal', 'ic
 export type TextureMaterial = (typeof TEXTURE_MATERIALS)[number]
 
 /**
- * The bracketed pieces of a texture name: the place the game writes the material of a surface.
- *
- * @remarks
- * Every bracketed piece of the name is read (`[stone]`, `(fabric)`, `(fabrics)`, `[wood]`), and the material of the name
- * is the first alias of one of them — a `[stone]_moss_wall.bmp` is stone. A name without a bracket is not a material
- * texture, whatever the letters of it are: `item_stone_riddle.jpg` is an item.
- */
-/**
  * The bracketed pieces of a name, in lower case.
  *
  * @remarks
@@ -91,9 +83,6 @@ function bracketedPiecesOf(name: string): string[] {
  * The aliases of a material: the pieces of a texture name that make it one.
  */
 export type MaterialAliases = {
-  /**
-   * The material the aliases give.
-   */
   readonly material: TextureMaterial
   /**
    * The pieces of a name the game looks for, in the order it looks for them.

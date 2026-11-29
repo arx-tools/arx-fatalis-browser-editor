@@ -34,9 +34,6 @@ export type LevelStoreOptions = {
  * the view read them directly
  */
 export type LevelStore = {
-  /**
-   * Where the loading is.
-   */
   readonly status: Ref<LoadingStatus>
   /**
    * How far the load is, and what it is doing.
@@ -50,9 +47,6 @@ export type LevelStore = {
    * The map of the level, once it is built.
    */
   readonly map: ShallowRef<ArxMap | undefined>
-  /**
-   * The message of a failed load.
-   */
   readonly error: Ref<string | undefined>
   /**
    * Starts the load of the level the editor opens with.

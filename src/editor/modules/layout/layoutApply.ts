@@ -1,3 +1,16 @@
+/**
+ * The managed layout of the dock: the sizes, the locks and the rebuild of the tree.
+ *
+ * @remarks
+ * This is the half of the shell that puts a layout tree on the dock. It is a factory of its own (a **context** in, a
+ * small interface out) so the lock logic can be tested without a Vue app and without a shell: the pieces it needs from
+ * the shell are the dock, the host element, the widget registry and four callbacks.
+ *
+ * A rebuild of the dock is a `restoreLayout` of lumino, which fires `layoutModified` — the dock echoes the change back
+ * to the caller. The flag `isRebuilding` and the tree of the last pass (`appliedTree`) are what tell the caller that an
+ * echo is not a change of the user.
+ */
+
 import { DockLayout, type DockPanel, type Widget } from '@lumino/widgets'
 import { planLayout } from './contentFit/plan.ts'
 import { MIN_WIDGET_HEIGHT, MIN_WIDGET_WIDTH, type WidgetFit } from './contentFit/split.ts'
@@ -15,19 +28,6 @@ import {
 import { defaultLayout, factoryPresets } from './layoutPresets.ts'
 import { WIDGET_KINDS } from './widgetKinds.ts'
 import { createWidget, widgetKind, type WidgetDefinition } from './widgetDefinition.ts'
-
-/**
- * The managed layout of the dock: the sizes, the locks and the rebuild of the tree.
- *
- * @remarks
- * This is the half of the shell that puts a layout tree on the dock. It is a factory of its own (a **context** in, a
- * small interface out) so the lock logic can be tested without a Vue app and without a shell: the pieces it needs from
- * the shell are the dock, the host element, the widget registry and four callbacks.
- *
- * A rebuild of the dock is a `restoreLayout` of lumino, which fires `layoutModified` — the dock echoes the change back
- * to the caller. The flag `isRebuilding` and the tree of the last pass (`appliedTree`) are what tell the caller that an
- * echo is not a change of the user.
- */
 
 /**
  * What the applied layout needs from the shell.

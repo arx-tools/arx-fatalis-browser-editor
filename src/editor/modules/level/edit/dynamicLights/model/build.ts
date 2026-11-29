@@ -284,23 +284,6 @@ function boundsOf(vertices: Int32Array, positions: Float32Array): Sphere {
 }
 
 /**
- * Builds the dynamic light layer of a level.
- *
- * @remarks
- * The build walks the level once for the light mask and the palette of the corners, once for every burning semi-dynamic
- * light over the corners it may reach, and once to group the pairs by the corner. That is the expensive half of the
- * layer (a good part of a frame on the biggest level), so the frame only reads the result: a geometry or a light change
- * builds the model again, a flicker frame does not.
- *
- * The pair list is stored by corner (`starts`): a corner takes the sum of its lights, which is the same order the game's
- * `ApplyTileLights` adds them in. The weights are in the game's units, so a frame multiplies them with the flicker
- * color of the lights and adds the result to the baked color.
- *
- * @param map The level to read.
- *
- * @returns The model, or `undefined` when the level has no solid geometry to light.
- */
-/**
  * Reads the inputs the weights of a light are built from.
  *
  * @param light The light of the level.
@@ -318,7 +301,17 @@ function weightsOfLight(light: ArxLight): LightWeightSnapshot {
 }
 
 /**
- * Builds the layer of a level: the weights of the lights on every corner they reach.
+ * Builds the dynamic light layer of a level.
+ *
+ * @remarks
+ * The build walks the level once for the light mask and the palette of the corners, once for every burning semi-dynamic
+ * light over the corners it may reach, and once to group the pairs by the corner. That is the expensive half of the
+ * layer (a good part of a frame on the biggest level), so the frame only reads the result: a geometry or a light change
+ * builds the model again, a flicker frame does not.
+ *
+ * The pair list is stored by corner (`starts`): a corner takes the sum of its lights, which is the same order the game's
+ * `ApplyTileLights` adds them in. The weights are in the game's units, so a frame multiplies them with the flicker
+ * color of the lights and adds the result to the baked color.
  *
  * @param map The level to read.
  *

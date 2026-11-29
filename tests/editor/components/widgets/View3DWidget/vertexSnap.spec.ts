@@ -9,7 +9,7 @@ import { Settings } from '../../../../../src/generator/Settings.ts'
 void describe('createVertexSnap', () => {
   void it('reads a frame of a drag and frees the marker', () => {
     const files = createBlankLevelFiles(FLAT_PRESET)
-    const map = new ArxMap(files.dlf, files.fts, files.llf, new Settings({ seed: '1' }))
+    const map = new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })
     const camera = new PerspectiveCamera(60, 800 / 600, 0.1, 10_000)
     const canvas = { clientWidth: 800, clientHeight: 600 } as unknown as HTMLCanvasElement
     const scene = new Scene()
@@ -35,7 +35,7 @@ void describe('createVertexSnap', () => {
 
   void it('has no axes on the screen-space handle', () => {
     const files = createBlankLevelFiles(FLAT_PRESET)
-    const map = new ArxMap(files.dlf, files.fts, files.llf, new Settings({ seed: '1' }))
+    const map = new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })
     const camera = new PerspectiveCamera(60, 1, 0.1, 10_000)
     const canvas = { clientWidth: 800, clientHeight: 600 } as unknown as HTMLCanvasElement
     const scene = new Scene()

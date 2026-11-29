@@ -279,7 +279,7 @@ function copyNameOf(name: string, copy: number): string {
   const stem = textureStemOf(name)
   const extension = name.slice(stem.length)
 
-  return `${stem}~${String(copy)}${extension}`
+  return `${stem}~${copy}${extension}`
 }
 
 /**

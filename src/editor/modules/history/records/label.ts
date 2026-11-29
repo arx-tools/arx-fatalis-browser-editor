@@ -37,10 +37,10 @@ function spawnLabelOf(record: SetSpawnRecord): string {
  */
 function entityPositionLabelOf(record: SetEntityPositionRecord): string {
   if (record.indices.length === 1) {
-    return `Move entity ${String(record.indices[0])}`
+    return `Move entity ${record.indices[0]}`
   }
 
-  return `Move ${String(record.indices.length)} entities`
+  return `Move ${record.indices.length} entities`
 }
 
 /**
@@ -55,7 +55,7 @@ function importLabelOf(record: ImportMeshRecord): string {
     return 'Import a face'
   }
 
-  return `Import ${String(record.polygons.length)} faces`
+  return `Import ${record.polygons.length} faces`
 }
 
 /**
@@ -100,23 +100,23 @@ function isFaceStep(record: HistoryRecord): record is FaceStepRecord {
  */
 export function labelOf(record: HistoryRecord): string {
   if (record.kind === 'setTexture') {
-    return `Set texture on ${String(record.faces.length)} face(s)`
+    return `Set texture on ${record.faces.length} face(s)`
   }
 
   if (record.kind === 'setRoom') {
     if (record.to === -1) {
-      return `Take ${String(record.faces.length)} face(s) out of their room`
+      return `Take ${record.faces.length} face(s) out of their room`
     }
 
-    return `Move ${String(record.faces.length)} face(s) to room ${String(record.to)}`
+    return `Move ${record.faces.length} face(s) to room ${record.to}`
   }
 
   if (record.kind === 'deleteRooms') {
-    return `Delete ${String(new Set(record.from).size)} room(s)`
+    return `Delete ${new Set(record.from).size} room(s)`
   }
 
   if (record.kind === 'setRoomName') {
-    return `Rename room ${String(record.room)}`
+    return `Rename room ${record.room}`
   }
 
   if (record.kind === 'createFaceGroup') {
@@ -124,19 +124,19 @@ export function labelOf(record: HistoryRecord): string {
   }
 
   if (record.kind === 'renameFaceGroup') {
-    return `Rename group ${String(record.groupId)}`
+    return `Rename group ${record.groupId}`
   }
 
   if (record.kind === 'deleteFaceGroups') {
-    return `Delete ${String(record.groups.length)} group(s)`
+    return `Delete ${record.groups.length} group(s)`
   }
 
   if (record.kind === 'setLight') {
     if (record.indices.length === 1) {
-      return `Edit light ${String(record.indices[0])}`
+      return `Edit light ${record.indices[0]}`
     }
 
-    return `Edit ${String(record.indices.length)} lights`
+    return `Edit ${record.indices.length} lights`
   }
 
   if (record.kind === 'setSpawn') {
@@ -153,19 +153,19 @@ export function labelOf(record: HistoryRecord): string {
 
   if (record.kind === 'setUv') {
     if (record.faces.length === 1) {
-      return `Move the uv of face ${String(record.faces[0])}`
+      return `Move the uv of face ${record.faces[0]}`
     }
 
-    return `Move the uv of ${String(record.faces.length)} face(s)`
+    return `Move the uv of ${record.faces.length} face(s)`
   }
 
   if (isFaceStep(record)) {
-    return `${FACE_STEP_VERBS[record.kind]} ${String(record.faces.length)} face(s)`
+    return `${FACE_STEP_VERBS[record.kind]} ${record.faces.length} face(s)`
   }
 
   if (record.kind === 'pasteFaces') {
-    return `Paste ${String(record.polygons.length)} face(s)`
+    return `Paste ${record.polygons.length} face(s)`
   }
 
-  return `Delete ${String(record.faces.length)} face(s)`
+  return `Delete ${record.faces.length} face(s)`
 }

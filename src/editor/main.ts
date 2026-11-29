@@ -1,9 +1,7 @@
 /**
  * The entry point of the new shell.
  *
- * The parts of the old app that are not ported yet are archived under `src/_old/` (it is not built and not
- * typechecked). Everything below `src/editor/` is the new editor; the shared `src/generator/` modules stay
- * where they are.
+ * Everything below `src/editor/` is the editor; the shared `src/generator/` modules stay where they are.
  */
 
 import { createApp } from 'vue'

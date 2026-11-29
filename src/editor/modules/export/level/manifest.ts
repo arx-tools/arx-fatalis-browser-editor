@@ -183,7 +183,7 @@ export function renumberedRoomNamesOf(
       continue
     }
 
-    renamed[String(renumbering.get(id) ?? id)] = name
+    renamed[(renumbering.get(id) ?? id).toString()] = name
   }
 
   return renamed

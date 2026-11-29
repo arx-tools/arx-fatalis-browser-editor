@@ -32,7 +32,7 @@ export function entityPathsOf(entity: Pick<ArxInteractiveObject, 'identifier' | 
 
   return {
     model: `graph/obj3d/interactive/${folder}/${modelName}.ftl`,
-    script: `graph/obj3d/interactive/${folder}/${modelName}_${String(entity.identifier).padStart(4, '0')}/${modelName}.asl`,
+    script: `graph/obj3d/interactive/${folder}/${modelName}_${entity.identifier.toString().padStart(4, '0')}/${modelName}.asl`,
   }
 }
 

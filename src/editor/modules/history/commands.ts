@@ -633,7 +633,7 @@ function importMeshCommandOf(record: ImportMeshRecord, level: MutableLevel): His
 function pasteFacesCommandOf(record: PasteFacesRecord, level: MutableLevel): HistoryCommand {
   let inserted: readonly ArxPolygon[] = []
   let appended = 0
-  let label = `Paste ${String(record.polygons.length)} faces`
+  let label = `Paste ${record.polygons.length} faces`
 
   if (record.polygons.length === 1) {
     label = 'Paste face'

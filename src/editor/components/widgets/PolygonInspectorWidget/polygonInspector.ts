@@ -108,7 +108,7 @@ export function inspectorRows(inspected: InspectedPolygon | undefined): Inspecto
     shape = 'Quad'
   }
 
-  let texture = `#${String(polygon.textureContainerId)}`
+  let texture = `#${polygon.textureContainerId}`
 
   if (textureName !== undefined) {
     texture = textureName
@@ -121,11 +121,11 @@ export function inspectorRows(inspected: InspectedPolygon | undefined): Inspecto
   }
 
   return [
-    { label: 'Index', value: String(index) },
+    { label: 'Index', value: index.toString() },
     { label: 'Shape', value: shape },
     { label: 'Texture', value: texture },
     { label: 'Area', value: formatCount(Math.round(polygon.area)) },
-    { label: 'Room', value: String(polygon.room) },
+    { label: 'Room', value: polygon.room.toString() },
     { label: 'Flags', value: flags },
   ]
 }

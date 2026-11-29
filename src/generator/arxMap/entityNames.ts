@@ -60,5 +60,5 @@ export function entityKindOf(name: string): string {
  * @returns The name of the entity in the game.
  */
 export function entityNameOf(object: ArxInteractiveObject): string {
-  return `${entityKindOf(object.name)}_${String(object.identifier).padStart(4, '0')}`
+  return `${entityKindOf(object.name)}_${object.identifier.toString().padStart(4, '0')}`
 }

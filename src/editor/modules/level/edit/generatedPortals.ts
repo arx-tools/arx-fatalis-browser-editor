@@ -58,7 +58,7 @@ function signatureOf(portal: ArxMap['fts']['portals'][number]): string {
       .join(',')
   })
 
-  return `${String(portal.room1)}:${String(portal.room2)}:${corners.join(';')}`
+  return `${portal.room1}:${portal.room2}:${corners.join(';')}`
 }
 
 /**

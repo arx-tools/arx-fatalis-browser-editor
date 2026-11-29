@@ -152,14 +152,14 @@ const selectionLabel = computed(() => {
   }
 
   if (foundRooms.value.length === 0) {
-    return `${String(selected.value)} face(s) without a room`
+    return `${selected.value} face(s) without a room`
   }
 
   if (foundRooms.value.length === 1) {
-    return `${String(selected.value)} face(s) in room ${String(foundRooms.value[0])}`
+    return `${selected.value} face(s) in room ${foundRooms.value[0]}`
   }
 
-  return `${String(selected.value)} face(s) in ${String(foundRooms.value.length)} rooms`
+  return `${selected.value} face(s) in ${foundRooms.value.length} rooms`
 })
 
 /**
@@ -293,7 +293,7 @@ const moveTitle = computed(() => {
     return 'The selected faces are in this room already'
   }
 
-  return `Move the selected faces into room ${String(moveTarget.value)}`
+  return `Move the selected faces into room ${moveTarget.value}`
 })
 
 /**

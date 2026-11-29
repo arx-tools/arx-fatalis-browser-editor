@@ -42,7 +42,7 @@ function floorOf(map: ArxMap): ArxPolygon[] {
 function blankMap(preset?: NewLevelPreset): ArxMap {
   const files = createBlankLevelFiles(preset)
 
-  return new ArxMap(files.dlf, files.fts, files.llf, new Settings({ seed: '123456789' }))
+  return new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '123456789' }) })
 }
 
 void describe('createBlankLevelFiles', () => {

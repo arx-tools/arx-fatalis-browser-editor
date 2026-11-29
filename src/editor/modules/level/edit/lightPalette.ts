@@ -51,7 +51,7 @@ function spheresOf(changed: readonly LightPaletteChange[]): LightSphere[] {
       }
 
       const { x, y, z } = light.position
-      const key = `${String(x)},${String(y)},${String(z)},${String(light.fallEnd)}`
+      const key = `${x},${y},${z},${light.fallEnd}`
 
       if (!seen.has(key)) {
         seen.add(key)

@@ -11,7 +11,7 @@ import { Settings } from '../../../../../src/generator/Settings.ts'
 void describe('createEdgeSnap', () => {
   void it('reads a frame of a drag and frees the line', () => {
     const files = createBlankLevelFiles(FLAT_PRESET)
-    const map = new ArxMap(files.dlf, files.fts, files.llf, new Settings({ seed: '1' }))
+    const map = new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })
     const camera = new PerspectiveCamera(60, 800 / 600, 0.1, 10_000)
     const canvas = { clientWidth: 800, clientHeight: 600 } as unknown as HTMLCanvasElement
     const scene = new Scene()
@@ -36,7 +36,7 @@ void describe('createEdgeSnap', () => {
 
   void it('rails on the X and the Z edges alike', () => {
     const files = createBlankLevelFiles(FLAT_PRESET)
-    const map = new ArxMap(files.dlf, files.fts, files.llf, new Settings({ seed: '1' }))
+    const map = new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })
     const selected = structuredClone(map.polygons[0])
     const left = structuredClone(map.polygons[0])
     const below = structuredClone(map.polygons[0])
@@ -83,7 +83,7 @@ void describe('createEdgeSnap', () => {
 
   void it('rails on the side edge of a real quad, not on its diagonals', () => {
     const files = createBlankLevelFiles(FLAT_PRESET)
-    const map = new ArxMap(files.dlf, files.fts, files.llf, new Settings({ seed: '1' }))
+    const map = new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })
     const selected = structuredClone(map.polygons[0])
     const target = structuredClone(map.polygons[0])
 
@@ -132,7 +132,7 @@ void describe('createEdgeSnap', () => {
     // the map of the owner (2026-11-21): the face in the hole, and the floor around it. The camera is the one the map
     // was exported with, so the lift of the face brings its front edge onto the far edge of the hole on the canvas.
     const files = createBlankLevelFiles(FLAT_PRESET)
-    const map = new ArxMap(files.dlf, files.fts, files.llf, new Settings({ seed: '1' }))
+    const map = new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })
     const selected = structuredClone(map.polygons[0])
     const floor = structuredClone(map.polygons[0])
 
@@ -180,7 +180,7 @@ void describe('createEdgeSnap', () => {
 
   void it('has no edge on the screen-space handle', () => {
     const files = createBlankLevelFiles(FLAT_PRESET)
-    const map = new ArxMap(files.dlf, files.fts, files.llf, new Settings({ seed: '1' }))
+    const map = new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })
     const camera = new PerspectiveCamera(60, 1, 0.1, 10_000)
     const canvas = { clientWidth: 800, clientHeight: 600 } as unknown as HTMLCanvasElement
     const scene = new Scene()

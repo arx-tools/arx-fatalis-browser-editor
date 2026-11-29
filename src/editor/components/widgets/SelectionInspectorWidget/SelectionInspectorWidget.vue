@@ -224,13 +224,13 @@ const rows = computed<InspectorRow[]>(() => {
     {
       kind: 'lights',
       label: 'Lights',
-      value: String(selectedLightCount.value),
+      value: selectedLightCount.value.toString(),
       empty: selectedLightCount.value === 0,
     },
     {
       kind: 'entities',
       label: 'Entities',
-      value: String(selectedEntityCount.value),
+      value: selectedEntityCount.value.toString(),
       empty: selectedEntityCount.value === 0,
     },
     {

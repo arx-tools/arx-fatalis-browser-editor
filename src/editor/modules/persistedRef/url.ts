@@ -91,7 +91,7 @@ export function defaultUrlSerialize(value: unknown): string | undefined {
   }
 
   if (typeof value === 'number' || typeof value === 'boolean') {
-    return String(value)
+    return value.toString()
   }
 
   if (

@@ -126,7 +126,7 @@ async function levelFilesOfDataDir(
   dataDir: string | undefined,
 ): Promise<LevelFiles | undefined> {
   const names = levelFileNames(level)
-  const folder = `graph/levels/level${String(level)}`
+  const folder = `graph/levels/level${level}`
   const [dlf, fts, llf] = await Promise.all([
     readDataFile(`${folder}/${names.dlf}`, fetchImpl, undefined, dataDir),
     readDataFile(`${folder}/${names.fts}`, fetchImpl, undefined, dataDir),
@@ -138,7 +138,7 @@ async function levelFilesOfDataDir(
   }
 
   if (dlf === undefined || fts === undefined || llf === undefined) {
-    throw new Error(`The data directory has no complete level ${String(level)}.`)
+    throw new Error(`The data directory has no complete level ${level}.`)
   }
 
   return { dlf, fts, llf }
@@ -168,7 +168,7 @@ export async function fetchDataDirLevelFiles(
   const files = await levelFilesOfDataDir(level, fetchImpl, dataDir)
 
   if (files === undefined) {
-    throw new Error(`The data directory ${dataDir} has no level ${String(level)}.`)
+    throw new Error(`The data directory ${dataDir} has no level ${level}.`)
   }
 
   return files
@@ -217,7 +217,7 @@ export function createOriginalLevelSource(
   const dataDir = dataDirFromUrl(url)
 
   return {
-    label: `Level ${String(level)}`,
+    label: `Level ${level}`,
     level,
     load: async (fetchImpl: typeof fetch = fetch): Promise<LevelFiles> => {
       // the folder picked in the header and the remembered handle come first, then the data directory of the url: a
@@ -231,7 +231,7 @@ export function createOriginalLevelSource(
       // a data directory the editor has (the picked folder, or the folder of the url) that does not hold the level is
       // a level the editor can not open, and the view says so
       if (dataDir !== undefined || hasDataDir()) {
-        throw new Error(`The data directory has no level ${String(level)}.`)
+        throw new Error(`The data directory has no level ${level}.`)
       }
 
       // no data directory at all: the level of the game has no source, and the notice over the editor asks for the
@@ -314,7 +314,7 @@ export async function loadLevel(
   // what the level is made with: the seed today, and whatever a level needs later (the lighting mode, the
   // level it comes from), so this stays the one place to build it
   const settings = new Settings({ seed: levelSeed.value })
-  const map = new ArxMap(files.dlf, files.fts, files.llf, settings, unpacked)
+  const map = new ArxMap(files.dlf, files.fts, files.llf, { settings, unpacked })
 
   // the level made its own seed when it had none: the ref writes it in the url, so the level comes back
   levelSeed.value = map.settings.seed

@@ -53,7 +53,7 @@ const selectionLabel = computed<string>(() => {
     return 'No faces are selected'
   }
 
-  return `${String(selected.value)} face(s) selected`
+  return `${selected.value} face(s) selected`
 })
 
 /**

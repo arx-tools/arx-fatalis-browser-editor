@@ -74,11 +74,11 @@ function measure(): void {
   let height = 'auto'
 
   if (lock?.width !== undefined) {
-    width = String(Math.round(box.width))
+    width = Math.round(box.width).toString()
   }
 
   if (lock?.height !== undefined) {
-    height = String(Math.round(box.height))
+    height = Math.round(box.height).toString()
   }
 
   size.value = `${width} × ${height}`

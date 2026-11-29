@@ -57,7 +57,7 @@ function opaqueKeyOf(name: string | undefined): PaintKey {
 function blankMap(): ArxMap {
   const files = createBlankLevelFiles(MINIMAL_PRESET)
 
-  return new ArxMap(files.dlf, files.fts, files.llf, new Settings({ seed: '1' }))
+  return new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })
 }
 
 void describe('applyColorKey', () => {

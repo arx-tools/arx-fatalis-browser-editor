@@ -106,7 +106,7 @@ function centerOf(polygon: ArxPolygon): ArxVector3 {
  * @returns The coordinate in hundredths: two polygons that meet share it.
  */
 function keyOfNumber(value: number): string {
-  return String(Math.round(value / EPSILON))
+  return Math.round(value / EPSILON).toString()
 }
 
 /**
@@ -319,7 +319,7 @@ function segmentsOf(edges: readonly BoundaryEdge[], polygons: readonly ArxPolygo
     const secondRoom = polygons[secondPolygon]?.room ?? 0
     const roomLow = Math.min(firstRoom, secondRoom)
     const roomHigh = Math.max(firstRoom, secondRoom)
-    const lineKey = `${keyOfVector(direction)}|${keyOfVector(moment)}|${String(roomLow)}|${String(roomHigh)}`
+    const lineKey = `${keyOfVector(direction)}|${keyOfVector(moment)}|${roomLow}|${roomHigh}`
     const fromAt = from.dot(direction)
     const toAt = to.dot(direction)
     let start = edge.from

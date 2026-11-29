@@ -20,7 +20,7 @@ import { Settings } from '../../../../../src/generator/Settings.ts'
 function mapOf(): ArxMap {
   const files = createBlankLevelFiles(FLAT_PRESET)
 
-  return new ArxMap(files.dlf, files.fts, files.llf, new Settings({ seed: '1' }))
+  return new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })
 }
 
 /**

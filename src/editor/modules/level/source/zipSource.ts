@@ -634,7 +634,7 @@ export function createZipUrlLevelSource(url: string, isDev = IS_DEVELOPMENT): Zi
       const response = await fetchImpl(zipFetchUrl(url, isDev))
 
       if (!response.ok) {
-        throw new Error(`Failed to download ${url}: ${String(response.status)} ${response.statusText}`)
+        throw new Error(`Failed to download ${url}: ${response.status} ${response.statusText}`)
       }
 
       data = await response.arrayBuffer()

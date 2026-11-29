@@ -153,7 +153,7 @@ function lightOf(position: ArxVector3): ArxLight {
  */
 function litFloor(options: { burning?: boolean } = {}): ArxMap {
   const files = createBlankLevelFiles(MINIMAL_PRESET)
-  const map = new ArxMap(files.dlf, files.fts, files.llf, new Settings({ seed: '1' }))
+  const map = new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })
   const colors: ArxColor[] = Array.from({ length: 4 }, () => {
     return { r: FLOOR_GRAY, g: FLOOR_GRAY, b: FLOOR_GRAY, a: 255 }
   })

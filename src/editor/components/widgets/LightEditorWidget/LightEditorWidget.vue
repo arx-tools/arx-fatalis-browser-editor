@@ -95,14 +95,14 @@ type NumberFieldName = (typeof NUMBER_FIELDS)[number]['name']
  * the red edge (2026-11-21, the owner).
  */
 const numberTexts = reactive<Record<NumberFieldName, string>>({
-  intensity: String(fields.intensity),
-  fallStart: String(fields.fallStart),
-  fallEnd: String(fields.fallEnd),
-  exRadius: String(fields.exRadius),
-  exFrequency: String(fields.exFrequency),
-  exSize: String(fields.exSize),
-  exSpeed: String(fields.exSpeed),
-  exFlareSize: String(fields.exFlareSize),
+  intensity: fields.intensity.toString(),
+  fallStart: fields.fallStart.toString(),
+  fallEnd: fields.fallEnd.toString(),
+  exRadius: fields.exRadius.toString(),
+  exFrequency: fields.exFrequency.toString(),
+  exSize: fields.exSize.toString(),
+  exSpeed: fields.exSpeed.toString(),
+  exFlareSize: fields.exFlareSize.toString(),
 })
 
 /**
@@ -322,7 +322,7 @@ function onNumberStep(name: NumberFieldName, direction: 1 | -1): void {
   }
 
   fields[name] = next
-  numberTexts[name] = String(next)
+  numberTexts[name] = next.toString()
   invalidNumberFields[name] = false
   writeLive()
   commit()
@@ -334,7 +334,7 @@ function onNumberStep(name: NumberFieldName, direction: 1 | -1): void {
  * @param name The field that lost the focus.
  */
 function onNumberBlur(name: NumberFieldName): void {
-  numberTexts[name] = String(fields[name])
+  numberTexts[name] = fields[name].toString()
   invalidNumberFields[name] = false
   commit()
 }
@@ -354,7 +354,7 @@ function load(current: Extract<LightSelection, { kind: 'ready' }>): void {
   Object.assign(fields, fieldsOfLight(current.light))
 
   for (const field of NUMBER_FIELDS) {
-    numberTexts[field.name] = String(fields[field.name])
+    numberTexts[field.name] = fields[field.name].toString()
     invalidNumberFields[field.name] = false
   }
 

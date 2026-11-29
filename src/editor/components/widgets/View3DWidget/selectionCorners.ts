@@ -10,7 +10,7 @@ import type { ArxMap } from '../../../../generator/ArxMap.ts'
  * @returns The key of the place, at a tenth of a unit.
  */
 export function placeKeyOf(position: ArxVector3): string {
-  return `${String(Math.round(position.x * 10))},${String(Math.round(position.y * 10))},${String(Math.round(position.z * 10))}`
+  return `${Math.round(position.x * 10)},${Math.round(position.y * 10)},${Math.round(position.z * 10)}`
 }
 
 /**

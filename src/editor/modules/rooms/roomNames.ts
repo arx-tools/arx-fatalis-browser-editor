@@ -99,7 +99,7 @@ function saveRoomNames(): void {
   const names: Record<string, string> = {}
 
   for (const [room, name] of roomNames.value) {
-    names[String(room)] = name
+    names[room.toString()] = name
   }
 
   writeRoomNamesOf(activeMapId, activeFingerprint, names)
@@ -217,7 +217,7 @@ export function roomNamesJson(): Record<string, string> | undefined {
   const names: Record<string, string> = {}
 
   for (const [room, name] of roomNames.value) {
-    names[String(room)] = name
+    names[room.toString()] = name
   }
 
   return names

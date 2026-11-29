@@ -308,7 +308,7 @@ function entityRowElementOf(index: number): HTMLElement | null {
   }
 
   for (const row of element.querySelectorAll<HTMLElement>(':scope [data-entity-index]')) {
-    if (row.dataset.entityIndex === String(index)) {
+    if (row.dataset.entityIndex === index.toString()) {
       return row
     }
   }

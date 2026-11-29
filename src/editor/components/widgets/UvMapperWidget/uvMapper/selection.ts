@@ -21,7 +21,7 @@ function textureOf(polygon: ArxPolygon, textureNameOf: (textureContainerId: numb
   const name = textureNameOf(polygon.textureContainerId)
 
   if (name === undefined) {
-    return `#${String(polygon.textureContainerId)}`
+    return `#${polygon.textureContainerId}`
   }
 
   return name

@@ -83,7 +83,7 @@ const snappingTooltip = computed<string>(() => {
  * 2026-11-21, the same reason the camera form is text), and the value is a whole number between 1 and 80, written out
  * by this ref. The ref below is the one the snaps read.
  */
-const thresholdText = ref<string>(String(snapThresholdPx.value))
+const thresholdText = ref<string>(snapThresholdPx.value.toString())
 
 /**
  * The farthest a snap may take the selection, in pixels, between the allowed ends.
@@ -97,7 +97,7 @@ function clamped(value: number): number {
 }
 
 watch(snapThresholdPx, (value) => {
-  thresholdText.value = String(value)
+  thresholdText.value = value.toString()
 })
 
 /**
@@ -127,7 +127,7 @@ function onThresholdInput(raw: string): void {
     return
   }
 
-  thresholdText.value = String(snapThresholdPx.value)
+  thresholdText.value = snapThresholdPx.value.toString()
 }
 
 /**
@@ -137,14 +137,14 @@ function onThresholdInput(raw: string): void {
  */
 function stepThreshold(direction: 1 | -1): void {
   snapThresholdPx.value = clamped(snapThresholdPx.value + direction)
-  thresholdText.value = String(snapThresholdPx.value)
+  thresholdText.value = snapThresholdPx.value.toString()
 }
 
 /**
  * Puts the number of the setting back into the field, when the focus leaves it.
  */
 function onThresholdBlur(): void {
-  thresholdText.value = String(snapThresholdPx.value)
+  thresholdText.value = snapThresholdPx.value.toString()
 }
 </script>
 

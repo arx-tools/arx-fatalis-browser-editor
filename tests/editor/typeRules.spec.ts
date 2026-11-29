@@ -25,8 +25,8 @@ async function codeFilesOf(root: string): Promise<string[]> {
       continue
     }
 
-    // the ambient types of the tools and the archived code of `_old` are not the code the rule is about
-    if (file.endsWith('.d.ts') || file.includes(`${path.sep}_old${path.sep}`)) {
+    // the ambient types of the tools are not the code the rule is about
+    if (file.endsWith('.d.ts')) {
       continue
     }
 

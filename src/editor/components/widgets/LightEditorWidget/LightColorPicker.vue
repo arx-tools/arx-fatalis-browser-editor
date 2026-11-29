@@ -53,7 +53,7 @@ watch(
  * The color of the swatch, in the way CSS writes it.
  */
 const cssColor = computed(() => {
-  return `rgb(${String(props.modelValue.r)} ${String(props.modelValue.g)} ${String(props.modelValue.b)})`
+  return `rgb(${props.modelValue.r} ${props.modelValue.g} ${props.modelValue.b})`
 })
 
 /**
@@ -116,7 +116,7 @@ function setPart(part: 'h' | 's' | 'l', value: number): void {
 
 <template>
   <div class="LightColorPicker">
-    <div class="swatch" :style="{ width: `${String(patchSize)}px` }">
+    <div class="swatch" :style="{ width: `${patchSize}px` }">
       <ColorSwatch :color="cssColor" fill :radius="4" border="strong" />
     </div>
     <div ref="slidersElement" class="sliders">

@@ -216,12 +216,12 @@ export function strandedTextOf(names: readonly string[]): string {
   let more = ''
 
   if (rest > 0) {
-    more = ` and ${String(rest)} more`
+    more = ` and ${rest} more`
   }
 
   if (names.length === 1) {
     return `1 entity stands outside the level (nothing is under it or near it), so the game may not show it: ${listed[0] ?? ''}.`
   }
 
-  return `${String(names.length)} entities stand outside the level (nothing is under them or near them), so the game may not show them: ${listed.join(', ')}${more}.`
+  return `${names.length} entities stand outside the level (nothing is under them or near them), so the game may not show them: ${listed.join(', ')}${more}.`
 }

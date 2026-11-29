@@ -218,6 +218,7 @@ async function importMesh(): Promise<void> {
     if (error instanceof Error) {
       failure.value = error.message
     } else {
+      // eslint-disable-next-line no-restricted-syntax -- the value is unknown, and the wrapper is the coercion that can not throw
       failure.value = String(error)
     }
   } finally {

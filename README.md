@@ -13,10 +13,9 @@ The editor is being rebuilt as a **dock based shell**: a thin header and a dock 
 layout can be rearranged (and later saved) by the user. The new code lives under `src/editor/`
 (`state/`, `keyboard/` and the shell itself); the shared generator modules stay in `src/generator/`.
 
-The **previous app's remaining reference is under `src/_old/`** (the anchor graph and its export, with
-the old bake and converter they import; the old shell was deleted on 2026-11-21 as migrated). It is
-neither built nor typechecked nor linted: it stays in the repository until the anchor backlog is
-ported. The rest of the old app lives in the widgets of the new shell.
+The old app is **gone**: the `src/_old/` archive was deleted on 2026-11-29, and its features either live
+in the widgets of the new shell or wait for their own ticket (the anchor graph, which is rebuilt from
+the lessons of the archive: see `.infos/notes/2026-11-29-anchor-graf-tanulsagok.md`).
 
 ## Development
 

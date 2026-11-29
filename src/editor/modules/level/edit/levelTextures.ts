@@ -544,7 +544,7 @@ export async function paintLevel(map: ArxMap, zipData?: ArrayBuffer, onProgress?
 
   // the user has to know what came from where: the rest of the containers is what the placeholder stands in for
   console.info(
-    `Textures: ${String(painted)} of ${String(names.length)} painted, ${String(zipFiles.size)} from the zip, ${String(fromDataDir.length)} from the data dir.`,
+    `Textures: ${painted} of ${names.length} painted, ${zipFiles.size} from the zip, ${fromDataDir.length} from the data dir.`,
   )
 
   // the paint changed the colors under the views (and the base gray of a load): without the step the view keeps the

@@ -57,7 +57,7 @@ const CORNER_NAMES = ['A', 'B', 'C', 'D'] as const
  * @returns The letter of the corner, or its number when the letters are used up.
  */
 export function cornerNameOf(index: number): string {
-  return CORNER_NAMES[index] ?? String(index + 1)
+  return CORNER_NAMES[index] ?? (index + 1).toString()
 }
 
 /**

@@ -98,7 +98,7 @@ function lightOf(
  */
 function litFloor(options: { gray?: number; flat?: number } = {}): ArxMap {
   const files = createBlankLevelFiles(MINIMAL_PRESET)
-  const map = new ArxMap(files.dlf, files.fts, files.llf, new Settings({ seed: '1' }))
+  const map = new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })
   const gray = options.gray ?? FLOOR_GRAY
   const colors: ArxColor[] = Array.from({ length: 4 }, () => {
     return { r: gray, g: gray, b: gray, a: 255 }

@@ -368,7 +368,7 @@ function lightRowElementOf(index: number): HTMLElement | null {
   }
 
   for (const row of element.querySelectorAll<HTMLElement>(':scope [data-light-index]')) {
-    if (row.dataset.lightIndex === String(index)) {
+    if (row.dataset.lightIndex === index.toString()) {
       return row
     }
   }

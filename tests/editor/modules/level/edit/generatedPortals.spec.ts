@@ -17,7 +17,7 @@ import { Settings } from '../../../../../src/generator/Settings.ts'
  */
 function flatMap(): ArxMap {
   const files = createBlankLevelFiles(FLAT_PRESET)
-  const map = new ArxMap(files.dlf, files.fts, files.llf, new Settings({ seed: '1' }))
+  const map = new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })
 
   // the blank file has the rooms 0 and 1: the room 2 of the test needs a record for its portal list
   map.fts.rooms.push({ portals: [], polygons: [] })

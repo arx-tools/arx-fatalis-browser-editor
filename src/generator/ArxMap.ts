@@ -98,6 +98,26 @@ export type FaceRoom = {
 }
 
 /**
+ * What a caller hands the map beside its three files.
+ *
+ * @remarks
+ * The files are the level itself, and they stay positional: every caller has them. What the level is *made* with (the
+ * settings of the generator, the seed among them) and the parts a caller already unpacked (the editor, so it can say
+ * which file it works on and how far the unpack is) travel in this object, so the constructor reads as the map it makes
+ * (2026-11-29, TODO 63).
+ */
+export type ArxMapOptions = {
+  /**
+   * What the level is made with: the seed, and whatever a level needs later.
+   */
+  readonly settings?: Settings
+  /**
+   * The three files, already unpacked, when the caller unpacked them itself.
+   */
+  readonly unpacked?: LevelFileBuffers
+}
+
+/**
  * A level of the game: its three parsed files and the meshes built from them.
  *
  * @remarks
@@ -366,30 +386,22 @@ export class ArxMap {
    * @param dlf The packed DLF file: the general description of the level.
    * @param fts The packed FTS file: the scene and the mesh.
    * @param llf The packed LLF file: the lighting of the level.
-   * @param settings What the level is made with: the seed, and whatever a level needs later.
-   * @param unpacked The three files, already unpacked, when the caller unpacked them itself: the editor does, so it can
-   * say which file it works on and how far the unpack is. A caller without them hands the packed files, and the
-   * constructor unpacks them.
+   * @param options What the level is made with, and the parts a caller already unpacked.
    *
    * @throws When a file is not a valid Arx file of its format.
    */
-  // eslint-disable-next-line max-params -- the three files, the settings, and the parts a caller already unpacked
-  constructor(
-    dlf: ArrayBuffer,
-    fts: ArrayBuffer,
-    llf: ArrayBuffer,
-    settings: Settings = new Settings(),
-    unpacked?: LevelFileBuffers,
-  ) {
+  constructor(dlf: ArrayBuffer, fts: ArrayBuffer, llf: ArrayBuffer, options: ArxMapOptions = {}) {
     // the settings first: their constructor starts the generator, so every random number of the level comes
     // from the seed they carry
+    const settings = options.settings ?? new Settings()
+
     this.settings = settings
 
     this.fingerprint = fingerprintOf(fts)
     this.source = { dlf, fts, llf }
-    this.dlf = DLF.load(unpacked?.dlf ?? unpackArxFile(dlf, 'dlf'))
-    this.fts = FTS.load(unpacked?.fts ?? unpackArxFile(fts, 'fts'))
-    this.llf = LLF.load(unpacked?.llf ?? unpackArxFile(llf, 'llf'))
+    this.dlf = DLF.load(options.unpacked?.dlf ?? unpackArxFile(dlf, 'dlf'))
+    this.fts = FTS.load(options.unpacked?.fts ?? unpackArxFile(fts, 'fts'))
+    this.llf = LLF.load(options.unpacked?.llf ?? unpackArxFile(llf, 'llf'))
     this.player = new Player(this.dlf)
 
     const textureNames = new Map<number, string>()

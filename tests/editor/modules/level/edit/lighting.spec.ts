@@ -33,7 +33,7 @@ function litFace(): ArxPolygon {
 void describe('bakeLighting', () => {
   void it('bakes the faces the editor added, so a profile change does not leave them black', async () => {
     const files = createBlankLevelFiles(FLAT_PRESET)
-    const map = new ArxMap(files.dlf, files.fts, files.llf, new Settings({ seed: '1' }))
+    const map = new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })
 
     levelStore.map.value = map
     lightingProfile.value = 'Arx'

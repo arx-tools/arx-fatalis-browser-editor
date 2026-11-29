@@ -60,7 +60,7 @@ function lightOf(
  */
 function litFloor(): ArxMap {
   const files = createBlankLevelFiles(MINIMAL_PRESET)
-  const map = new ArxMap(files.dlf, files.fts, files.llf, new Settings({ seed: '1' }))
+  const map = new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })
   const colors: ArxColor[] = Array.from({ length: 4 }, () => {
     return { r: 255, g: 255, b: 255, a: 255 }
   })

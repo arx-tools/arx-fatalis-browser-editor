@@ -662,7 +662,7 @@ export async function scanLevelNumbers(fetchImpl: typeof fetch = fetch, isDev = 
 
   const numbers: number[] = []
   const reads = Array.from({ length: LEVEL_LIMIT }, async (_, level) => {
-    const folder = `graph/levels/level${String(level)}`
+    const folder = `graph/levels/level${level}`
     const fts = await readDataFile(`${folder}/fast.fts`, fetchImpl, isDev)
 
     if (fts === undefined) {
@@ -670,8 +670,8 @@ export async function scanLevelNumbers(fetchImpl: typeof fetch = fetch, isDev = 
     }
 
     const [dlf, llf] = await Promise.all([
-      readDataFile(`${folder}/level${String(level)}.dlf`, fetchImpl, isDev),
-      readDataFile(`${folder}/level${String(level)}.llf`, fetchImpl, isDev),
+      readDataFile(`${folder}/level${level}.dlf`, fetchImpl, isDev),
+      readDataFile(`${folder}/level${level}.llf`, fetchImpl, isDev),
     ])
 
     if (dlf === undefined || llf === undefined) {

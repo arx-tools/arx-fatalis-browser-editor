@@ -560,12 +560,12 @@ export const mapGroups = computed<MapGroupEntry[]>(() => {
     return { id, group: 'blank', label: entry.label, edited: edited.has(id) }
   })
   const arx: MapEntry[] = arxLevels.value.map((level) => {
-    const id = `arx:${String(level)}`
+    const id = `arx:${level}`
 
-    return { id, group: 'arx', label: `Level ${String(level)}`, edited: edited.has(id) }
+    return { id, group: 'arx', label: `Level ${level}`, edited: edited.has(id) }
   })
   const custom: MapEntry[] = customMaps.value.map((entry, index) => {
-    const id = `custom:${String(index)}`
+    const id = `custom:${index}`
 
     return { id, group: 'custom', label: pascalCaseOf(entry.label), edited: edited.has(id) }
   })
@@ -713,7 +713,7 @@ export function rememberCustomMap(label: string, data: ArrayBuffer): string {
 
   customMaps.value = [...customMaps.value, { label, data }]
 
-  return `custom:${String(index)}`
+  return `custom:${index}`
 }
 
 /**

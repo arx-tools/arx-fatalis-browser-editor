@@ -101,7 +101,7 @@ export type VertexSnap = {
  * @returns The key of its cell.
  */
 function cellKeyOf(position: ArxVector3): string {
-  return `${String(Math.floor(position.x / CELL_SIZE))},${String(Math.floor(position.y / CELL_SIZE))},${String(Math.floor(position.z / CELL_SIZE))}`
+  return `${Math.floor(position.x / CELL_SIZE)},${Math.floor(position.y / CELL_SIZE)},${Math.floor(position.z / CELL_SIZE)}`
 }
 
 /**
@@ -191,7 +191,7 @@ function cellsAround(position: ArxVector3): string[] {
   for (let x = (cellX ?? 0) - SEARCH_CELLS; x <= (cellX ?? 0) + SEARCH_CELLS; x = x + 1) {
     for (let y = (cellY ?? 0) - SEARCH_CELLS; y <= (cellY ?? 0) + SEARCH_CELLS; y = y + 1) {
       for (let z = (cellZ ?? 0) - SEARCH_CELLS; z <= (cellZ ?? 0) + SEARCH_CELLS; z = z + 1) {
-        cells.push(`${String(x)},${String(y)},${String(z)}`)
+        cells.push(`${x},${y},${z}`)
       }
     }
   }

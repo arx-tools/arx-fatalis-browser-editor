@@ -114,7 +114,7 @@ function cellIndex(map: ArxMap, x: number, z: number): number {
  */
 async function zipOfThePit(): Promise<Buffer> {
   const files = createBlankLevelFiles(FLAT_PRESET)
-  const map = new ArxMap(files.dlf, files.fts, files.llf, new Settings({ seed: '1' }))
+  const map = new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })
   const hole = [
     cellIndex(map, FLOOR.x - 50, FLOOR.z - 250),
     cellIndex(map, FLOOR.x + 50, FLOOR.z - 250),

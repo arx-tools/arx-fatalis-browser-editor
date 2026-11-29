@@ -13,5 +13,4 @@
   },
   "include": ["src/**/*", "tests/**/*", "vite.config.ts", "playwright.config.ts", "xo.config.ts"],
   // the old app is archived (see tsconfig.app.json)
-  "exclude": ["src/_old"]
 }

@@ -27,7 +27,7 @@ type Corner = {
  */
 function faceOf(vertices: readonly [Corner, Corner, Corner, Corner]): ArxPolygon {
   const files = createBlankLevelFiles(FLAT_PRESET)
-  const map = new ArxMap(files.dlf, files.fts, files.llf, new Settings({ seed: '1' }))
+  const map = new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })
   const base = map.polygons[0]
 
   if (base === undefined) {

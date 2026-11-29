@@ -51,10 +51,10 @@ export function exportZipNameOf(at: Date): string {
    * @returns The number, padded to two digits.
    */
   function pad(value: number): string {
-    return String(value).padStart(2, '0')
+    return value.toString().padStart(2, '0')
   }
 
-  const date = `${String(at.getFullYear())}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`
+  const date = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`
   const time = `${pad(at.getHours())}-${pad(at.getMinutes())}-${pad(at.getSeconds())}`
 
   return `arx-fatalis-browser-editor-export-${date}T${time}.zip`
@@ -294,10 +294,10 @@ export function exportLevelFiles(map: ArxMap, options: ExportOptions = {}): Leve
  */
 export function levelFilePath(level: number, kind: 'dlf' | 'fts' | 'llf'): string {
   if (kind === 'fts') {
-    return `game/graph/levels/level${String(level)}/fast.fts`
+    return `game/graph/levels/level${level}/fast.fts`
   }
 
-  return `graph/levels/level${String(level)}/level${String(level)}.${kind}`
+  return `graph/levels/level${level}/level${level}.${kind}`
 }
 
 /**

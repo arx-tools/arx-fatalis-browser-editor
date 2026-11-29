@@ -104,7 +104,7 @@ export type ModelMaterialSlot = {
  * @returns The key, like `1|subtractive|1.95`.
  */
 export function slotKeyOf(slot: ModelMaterialSlot): string {
-  return `${String(slot.textureIdx)}|${slot.blend}|${slot.trans.toFixed(2)}`
+  return `${slot.textureIdx}|${slot.blend}|${slot.trans.toFixed(2)}`
 }
 
 /**

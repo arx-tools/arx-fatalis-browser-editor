@@ -536,8 +536,8 @@ export async function levelNumbersInDirectory(root: FileSystemDirectoryHandle): 
 
     const [fts, dlf, llf] = await Promise.all([
       levelFileInDirectory(root, name, 'fast.fts'),
-      levelFileInDirectory(root, name, `level${String(level)}.dlf`),
-      levelFileInDirectory(root, name, `level${String(level)}.llf`),
+      levelFileInDirectory(root, name, `level${level}.dlf`),
+      levelFileInDirectory(root, name, `level${level}.llf`),
     ])
 
     if (fts !== undefined && dlf !== undefined && llf !== undefined) {

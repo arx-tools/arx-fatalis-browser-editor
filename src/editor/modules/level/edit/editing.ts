@@ -542,7 +542,7 @@ export function restoreMapHistory(id: string, map: ArxMap): void {
   if (skipped > 0) {
     // a step of another build (an unknown kind or version) can not be replayed: the rest is on the level, and the
     // author is told instead of the step being lost silently (the toast of the editor is TODO 66)
-    console.warn(`[history] ${String(skipped)} stored steps of ${id} could not be applied.`)
+    console.warn(`[history] ${skipped} stored steps of ${id} could not be applied.`)
   }
 
   selectionStore.clear()

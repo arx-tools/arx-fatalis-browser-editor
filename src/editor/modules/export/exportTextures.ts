@@ -64,7 +64,7 @@ async function readAssetOf(url: string): Promise<ArrayBuffer> {
   const response = await fetch(url)
 
   if (!response.ok) {
-    throw new Error(`The texture could not be read: ${url} (${String(response.status)})`)
+    throw new Error(`The texture could not be read: ${url} (${response.status})`)
   }
 
   return await response.arrayBuffer()

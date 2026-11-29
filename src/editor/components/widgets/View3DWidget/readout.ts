@@ -103,8 +103,8 @@ export const roomReadout = computed(() => {
   const name = roomNameOf(room)
 
   if (name === undefined) {
-    return `room ${String(room)}`
+    return `room ${room}`
   }
 
-  return `room ${String(room)} · ${name}`
+  return `room ${room} · ${name}`
 })

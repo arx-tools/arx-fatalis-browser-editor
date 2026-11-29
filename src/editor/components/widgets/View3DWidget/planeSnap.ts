@@ -216,7 +216,7 @@ function cellsAround(position: ArxVector3): string[] {
   for (let x = cellX - SEARCH_CELLS; x <= cellX + SEARCH_CELLS; x = x + 1) {
     for (let y = cellY - SEARCH_CELLS; y <= cellY + SEARCH_CELLS; y = y + 1) {
       for (let z = cellZ - SEARCH_CELLS; z <= cellZ + SEARCH_CELLS; z = z + 1) {
-        cells.push(`${String(x)},${String(y)},${String(z)}`)
+        cells.push(`${x},${y},${z}`)
       }
     }
   }
@@ -268,7 +268,7 @@ function cellsOfFace(polygon: ArxPolygon, perimeter: readonly number[]): string[
   for (let x = Math.floor(minX / CELL_SIZE); x <= Math.floor(maxX / CELL_SIZE); x = x + 1) {
     for (let y = Math.floor(minY / CELL_SIZE); y <= Math.floor(maxY / CELL_SIZE); y = y + 1) {
       for (let z = Math.floor(minZ / CELL_SIZE); z <= Math.floor(maxZ / CELL_SIZE); z = z + 1) {
-        cells.push(`${String(x)},${String(y)},${String(z)}`)
+        cells.push(`${x},${y},${z}`)
       }
     }
   }

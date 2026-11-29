@@ -92,7 +92,7 @@ function truncatedTextOf(clipped: number, dropped: number): string {
   }
 
   if (count > 1) {
-    return `${String(count)} faces are truncated from the export due to partially or fully being out of bounds.`
+    return `${count} faces are truncated from the export due to partially or fully being out of bounds.`
   }
 
   return ''
@@ -273,7 +273,7 @@ function historyOfArchive(): HistorySnapshot | undefined {
  */
 const label = computed(() => {
   if (state.value === 'packing') {
-    return `Packing… ${String(percent.value)}%`
+    return `Packing… ${percent.value}%`
   }
 
   if (state.value === 'done') {
@@ -330,7 +330,7 @@ function open(): void {
   }
 
   seed.value = levelSeed.value ?? ''
-  levelIndex.value = String(current.dlf.header.levelIdx)
+  levelIndex.value = current.dlf.header.levelIdx.toString()
 
   // the author and the page of the level are the ones the zip carries, and only while that zip is the level on the
   // screen: a value left from another map would sign this archive with them (2026-11-28, the owner: a flat level kept
@@ -420,7 +420,7 @@ async function exportIt(): Promise<void> {
         percent.value = value
       },
       {
-        levelIndex: levelIndexOf(String(levelIndex.value)),
+        levelIndex: levelIndexOf(levelIndex.value.toString()),
         // the corners that center the map, at the last minute: the level of the editor stays the way the author left it
         centerMap: centersMap.value,
         // the switches of the light layer: a layer that is off is not in the file, and a static-off level is dark.
@@ -460,7 +460,7 @@ async function exportIt(): Promise<void> {
     if (copies === 1) {
       notices.value.push('1 texture is copied, because a batch of a room may hold 65 535 indices.')
     } else if (copies > 1) {
-      notices.value.push(`${String(copies)} textures are copied, because a batch of a room may hold 65 535 indices.`)
+      notices.value.push(`${copies} textures are copied, because a batch of a room may hold 65 535 indices.`)
     }
 
     if (uncopied.length > 0) {
@@ -474,6 +474,7 @@ async function exportIt(): Promise<void> {
   } catch (error) {
     // the error the export throws is the reason the file is not there (a level without a polygon), and the dialog has
     // the room to say it: a toast of the editor is a later round
+    // eslint-disable-next-line no-restricted-syntax -- the value is unknown, and the wrapper is the coercion that can not throw
     let message = String(error)
 
     if (error instanceof Error) {

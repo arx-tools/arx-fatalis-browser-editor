@@ -16,11 +16,6 @@ const xoConfig: XoConfigItem[] = [
     scriptProject: './tsconfig.node.json',
   }),
   {
-    // the old app is archived under `src/_old/`: it is not built, not typechecked and not linted, it
-    // only has to stay readable as the reference of the previous behavior
-    ignores: ['src/_old/**'],
-  },
-  {
     // the flat colors are a data table of the game's textures (1727 entries on one line): prettier would
     // spread it over the file, and the table is read by name, not by eye
     ignores: ['src/generator/flat-colors.json'],
@@ -56,6 +51,26 @@ const xoConfig: XoConfigItem[] = [
     ignores: ['index.html'],
   },
   {
+    // the wrapper coercion of the coding rules: a template hole takes the value as it is, and anything else asks the
+    // value for its own text (`toString`) or compares it. The wrappers coerce everything (`Number(null)` and `Number('')`
+    // are `0`), which reads as a value that was there when it was not (2026-11-29, the owner, TODO 111)
+    files: ['src/**/*.ts', 'src/**/*.vue'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.name='String']",
+          message:
+            'Write the value into a template hole, or call its own toString(): String(x) coerces what it gets (TODO 111).',
+        },
+        {
+          selector: "CallExpression[callee.name='Boolean']",
+          message: 'Compare the value explicitly: Boolean(x) coerces what it gets (TODO 111).',
+        },
+      ],
+    },
+  },
+  {
     plugins: {
       'unused-imports': unusedImports,
     },
@@ -79,6 +94,26 @@ const xoConfig: XoConfigItem[] = [
       // the types inside the tags: the signature carries them
       'jsdoc/require-param-type': 'off',
       'jsdoc/require-returns-type': 'off',
+    },
+  },
+  {
+    // the wrapper coercion of the coding rules: a template hole takes the value as it is, and anything else asks the
+    // value for its own text (`toString`) or compares it. The wrappers coerce everything (`Number(null)` and `Number('')`
+    // are `0`), which reads as a value that was there when it was not (2026-11-29, the owner, TODO 111)
+    files: ['src/**/*.ts', 'src/**/*.vue'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.name='String']",
+          message:
+            'Write the value into a template hole, or call its own toString(): String(x) coerces what it gets (TODO 111).',
+        },
+        {
+          selector: "CallExpression[callee.name='Boolean']",
+          message: 'Compare the value explicitly: Boolean(x) coerces what it gets (TODO 111).',
+        },
+      ],
     },
   },
   {

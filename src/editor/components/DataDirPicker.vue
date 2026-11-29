@@ -418,7 +418,7 @@ async function loadDir(event: Event): Promise<void> {
   }
 
   await setPickedDataDir(files, name)
-  console.info(`Data dir: ${name}, ${String(files.length)} files (temporary).`)
+  console.info(`Data dir: ${name}, ${files.length} files (temporary).`)
   closeWhenTheFolderIsSeen()
   await afterDataDirChanged()
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
-import { OrthographicCamera, Vector2, type Mesh, type Vector3 } from 'three'
-import type { ArxLight, ArxPolygon, ArxVector3 } from 'arx-convert/types'
+import { OrthographicCamera, Vector2, type Vector3 } from 'three'
+import type { ArxPolygon } from 'arx-convert/types'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
 import { levelRevision } from '../../../modules/level/edit/editing.ts'
@@ -10,16 +10,9 @@ import { portalRevision } from '../../../modules/rooms/portalSync.ts'
 import { isDynamicLightsVisible, isStaticLightsVisible } from '../../../modules/level/edit/dynamicLights.ts'
 import { lightingProfile } from '../../../modules/level/edit/lightingProfile.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
-import { centerOfBounds, type CameraBounds } from '../shared/cameraBounds.ts'
+import { centerOfBounds } from '../shared/cameraBounds.ts'
 import { gamePositionToWorld } from '../camera/cameraPose.ts'
-import {
-  addPreviewLights,
-  attachWireframe,
-  gameBoundsOf,
-  previewMaterial,
-  viewMeshesOf,
-  type LevelWireframe,
-} from '../shared/levelScene.ts'
+import { addPreviewLights } from '../shared/levelScene.ts'
 import {
   isLightsVisible,
   isMeshVisible,
@@ -27,20 +20,13 @@ import {
   isRoomColorsVisible,
   isWireframeVisible,
 } from '../shared/levelDisplay.ts'
-import { attachPortalLines, type PortalOverlay } from '../shared/portalOverlay.ts'
 import { activeFaceGroups } from '../../../modules/groups/groupState.ts'
 import { inGroupOf, selectedGroupPolygons } from '../../../modules/groups/groupSelection.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { hoverRoom, litRooms } from '../../../modules/rooms/roomStore.ts'
 import { pickRoom } from '../../../modules/rooms/roomSelection.ts'
-import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
 import { DISABLED_MARKER_GRAY, DISABLED_MARKER_OPACITY, isLightDisabled, isLightMuted } from '../shared/lightMarkers.ts'
-import {
-  createPolygonSelectionOverlay,
-  pickPolygonAt,
-  type PolygonSelectionOverlay,
-} from '../View3DWidget/polygonSelection.ts'
-import { createRoomOverlay, positionSnapshotOf, roomsNeedRepaint, type RoomOverlay } from '../shared/roomOverlay.ts'
+import { pickPolygonAt } from '../View3DWidget/polygonSelection.ts'
 import {
   FIELD_OF_VIEW,
   createViewScene,
@@ -50,6 +36,7 @@ import {
 } from '../shared/viewScene.ts'
 import type { CameraViewMode } from './cameraAlign.ts'
 import { frameFixedView } from './fixedView.ts'
+import { createFixedViewLevel, type FixedViewLevel } from './fixedViewLevel.ts'
 import { useFixedViewPointer } from './useFixedViewPointer.ts'
 import { markerPoint, markerState, type MarkerState } from './cameraMarker.ts'
 
@@ -98,22 +85,15 @@ const zoomLabel = computed(() => {
 })
 
 let view: ViewScene<OrthographicCamera> | undefined
-let shown: Mesh[] = []
-let rooms: RoomOverlay | undefined
-let portalLines: PortalOverlay | undefined
 
 /**
- * The revision of the rooms the colors of the room map were written from.
+ * The level the view draws: the wrappers and the overlays of the map, over the scene of this widget.
  *
  * @remarks
- * A move of the faces into another room does not change the geometry, so the revision of the rooms is what tells the
- * view that the colors of the map are stale (2026-11-15).
+ * It is built in the mount, when the scene exists, and it is read again when a map arrives. The widget keeps the scene,
+ * the camera and the switches; the level holds what the map brought.
  */
-let paintedRoomRevision = roomRevision.value
-let wireframe: LevelWireframe | undefined
-let player: ArxVector3 | undefined
-let bounds: CameraBounds | undefined
-let scenePosition: ArxVector3 | undefined
+let level: FixedViewLevel | undefined
 let observer: ResizeObserver | undefined
 let frame = 0
 
@@ -144,17 +124,6 @@ let stopWatchingRoom: (() => void) | undefined
 let stopWatchingSelection: (() => void) | undefined
 let stopWatchingGroups: (() => void) | undefined
 let stopWatchingLights: (() => void) | undefined
-
-/**
- * The lights of the level: their place in the space of the meshes, and the light itself.
- *
- * @remarks
- * The fixed views draw a **fixed yellow dot** for every light (2026-11-19, the owner: the colored shapes of the walkable
- * view read as a smudge on a plan, and the dots are what the views had before). The dots are a 2D overlay over the
- * canvas, and not sprites of the scene. A light whose layer is switched off is left out: the small views show the level,
- * and a disabled light draws nothing.
- */
-let lightMarks: Array<{ position: Vector3; light: ArxLight }> = []
 
 /**
  * The color of the dot of a light, in the fixed views.
@@ -210,7 +179,7 @@ function drawLights(target: ViewScene<OrthographicCamera>): void {
   const halfWidth = width / 2
   const halfHeight = height / 2
 
-  for (const mark of lightMarks) {
+  for (const mark of level?.lightMarks() ?? []) {
     const point = mark.position.clone().project(target.camera)
 
     if (Math.abs(point.z) > 1) {
@@ -248,16 +217,6 @@ function drawLights(target: ViewScene<OrthographicCamera>): void {
 
   context.globalAlpha = 1
 }
-
-/**
- * The fill of the selection, over the level of the map.
- *
- * @remarks
- * The fixed views show **which** faces are selected, the way the walkable view does: the same yellow fill,
- * over the surfaces of the map. The selection is one store for the whole editor, so a face selected in the
- * walkable view is filled here too, and a fill made here shows up there.
- */
-let selectionOverlay: PolygonSelectionOverlay | undefined
 
 /**
  * Draws the next frame, at most once per animation frame.
@@ -322,6 +281,9 @@ function requestRender(): void {
  * @param target The view the marker belongs to.
  */
 function updateMarker(target: ViewScene<OrthographicCamera>): void {
+  const player = level?.player()
+  const scenePosition = level?.scenePosition()
+
   if (player === undefined || scenePosition === undefined) {
     marker.value = { x: 0, y: 0, visible: false, clamped: false, degrees: 0, arrow: false }
 
@@ -352,6 +314,9 @@ function updateMarker(target: ViewScene<OrthographicCamera>): void {
  * @returns The point to frame, or `undefined` while there is nothing to frame.
  */
 function viewTarget(): Vector3 | undefined {
+  const player = level?.player()
+  const scenePosition = level?.scenePosition()
+
   if (zoom.value > 1) {
     if (player === undefined || scenePosition === undefined) {
       return undefined
@@ -359,6 +324,8 @@ function viewTarget(): Vector3 | undefined {
 
     return markerPoint(cameraStore.pose.value, player, scenePosition)
   }
+
+  const bounds = level?.bounds()
 
   if (bounds === undefined || scenePosition === undefined) {
     return undefined
@@ -375,6 +342,9 @@ function viewTarget(): Vector3 | undefined {
  * direction, so a link that carries a walkable pose does not move the previews.
  */
 function frameView(): void {
+  const bounds = level?.bounds()
+  const scenePosition = level?.scenePosition()
+
   if (view === undefined || bounds === undefined || scenePosition === undefined) {
     return
   }
@@ -412,7 +382,7 @@ const pointer = useFixedViewPointer({
     return view
   },
   scenePosition: () => {
-    return scenePosition
+    return level?.scenePosition()
   },
   mode: () => {
     return props.mode
@@ -433,7 +403,7 @@ const pointer = useFixedViewPointer({
     const doubledWidth = widthShare * 2
     const doubledHeight = heightShare * 2
     const point = new Vector2(doubledWidth - 1, 1 - doubledHeight)
-    const index = pickPolygonAt(target.camera, point, shown, map.triangleToPolygon)
+    const index = pickPolygonAt(target.camera, point, level?.meshes() ?? [], map.triangleToPolygon)
 
     if (index === undefined) {
       return undefined
@@ -483,6 +453,14 @@ function resize(): void {
 }
 
 /**
+ * Takes the level out of the scene, and lets it go.
+ */
+function disposeLevel(): void {
+  level?.dispose()
+  level = undefined
+}
+
+/**
  * The polygons of the selection, as the map holds them.
  *
  * @param map The level of the view.
@@ -503,157 +481,6 @@ function selectedPolygonsOf(map: ArxMap): ArxPolygon[] {
   return polygons
 }
 
-/**
- * Shows or hides the meshes of the level.
- *
- * @param visible Whether the level's surfaces should be drawn.
- */
-function setMeshVisible(visible: boolean): void {
-  const showRooms = visible && isRoomColorsVisible.value
-
-  for (const mesh of shown) {
-    mesh.visible = visible && !showRooms
-  }
-
-  if (rooms !== undefined) {
-    rooms.mesh.visible = showRooms
-  }
-
-  // the portal outline is drawn over the surfaces, so it goes with the mesh like the room map does
-  portalLines?.setVisible(visible && isPortalsVisible.value)
-}
-
-/**
- * Recolors the room map after an edit.
- *
- * @remarks
- * An edit refills the geometry of the level in place: the color attribute of the room map is not refilled with it,
- * so the map is colored again when its vertex count no longer matches the geometry — or when the rooms of the faces
- * were written (a move into another room leaves the buffers as they were).
- */
-function repaintRooms(): void {
-  const map = levelStore.map.value
-
-  if (map === undefined || rooms === undefined) {
-    return
-  }
-
-  if (
-    roomsNeedRepaint({
-      level: positionSnapshotOf(map),
-      painted: rooms.painted,
-      paintedRevision: paintedRoomRevision,
-      revision: roomRevision.value,
-    })
-  ) {
-    paintedRoomRevision = roomRevision.value
-    rooms.repaint(map)
-  }
-}
-
-/**
- * Reads the box of the level and frames the view to it.
- *
- * @param map The map the store loaded.
- */
-function showMap(map: ArxMap): void {
-  if (view === undefined) {
-    return
-  }
-
-  // the small views keep the flat, neutral face of the level: their own material, so a later texture or
-  // lighting round can not repaint them
-  // the whole level is one mesh, so the flat material draws every polygon: the faces of a fully transparent texture
-  // (the walls of the game, the holes of a color key) are cut by the alpha test of the walkable view, not here — the
-  // map is a silhouette, and the few faces of a stairwell do not change it
-  shown = viewMeshesOf(map.solidMeshes, previewMaterial())
-
-  for (const mesh of shown) {
-    view.scene.add(mesh)
-  }
-
-  // the room map shares the geometry of the level, so the small views show the same rooms
-  rooms = createRoomOverlay(map)
-  paintedRoomRevision = roomRevision.value
-
-  // the map paints the lit rooms only while it is on: the switch of the map applies the set when it comes on
-  if (isRoomColorsVisible.value) {
-    rooms.setHighlight(litRooms.value)
-  }
-
-  view.scene.add(rooms.mesh)
-  setMeshVisible(isMeshVisible.value)
-
-  // the small views draw the same wireframe as the walkable one, from the same geometry
-  wireframe = attachWireframe(view.scene, map.wireframeGeometry)
-  wireframe.setVisible(isWireframeVisible.value)
-
-  // the portal outline, in the space of the same meshes
-  portalLines = attachPortalLines(view.scene, map.fts.portals, arxVector3toVector3(map.scenePosition))
-  portalLines.setVisible(isMeshVisible.value && isPortalsVisible.value)
-
-  // the lights of the LLF: the fixed views draw a dot for every light, in the overlay above the canvas
-  lightMarks = map.lights.map((light) => {
-    return { position: arxVector3toVector3(light.position), light }
-  })
-
-  // the fill of the selection, in the space of the same meshes
-  selectionOverlay = createPolygonSelectionOverlay(view.scene, arxVector3toVector3(map.scenePosition))
-  selectionOverlay.setHighlight(selectedPolygonsOf(map), undefined, inGroupOf(selectedGroupPolygons.value))
-
-  stopWatchingSelection = watch(selectionStore.polygons, () => {
-    selectionOverlay?.setHighlight(selectedPolygonsOf(map), undefined, inGroupOf(selectedGroupPolygons.value))
-    requestRender()
-  })
-
-  // a group colors the fill without touching the selection: making or taking apart a group repaints the view too
-  stopWatchingGroups = watch(activeFaceGroups, () => {
-    selectionOverlay?.setHighlight(selectedPolygonsOf(map), undefined, inGroupOf(selectedGroupPolygons.value))
-    requestRender()
-  })
-
-  scenePosition = map.scenePosition
-  player = map.player.position
-  bounds = gameBoundsOf(map.meshes, map.scenePosition)
-  frameView()
-}
-
-/**
- * Takes the map out of the scene again.
- *
- * @remarks
- * The geometry and the material belong to the store: this only removes the wrappers of this widget, so
- * the level stays usable for every other view.
- */
-function hideMap(): void {
-  for (const mesh of shown) {
-    view?.scene.remove(mesh)
-  }
-
-  shown = []
-
-  if (rooms !== undefined) {
-    view?.scene.remove(rooms.mesh)
-    rooms.dispose()
-    rooms = undefined
-  }
-
-  wireframe?.dispose()
-  wireframe = undefined
-  portalLines?.dispose()
-  portalLines = undefined
-  selectionOverlay?.dispose()
-  selectionOverlay = undefined
-  // the watches of the selection, the groups, the switches and the edits are the widget's, and not the map's: they are
-  // registered once, in the mount, and their callbacks read the map on every change. Stopping them here left the view
-  // following the level it drew first, and the second level of a session (the picker of the data dir, a reload of the
-  // same map) took the switches with it (2026-11-20, the owner: the dots of a fixed view kept the state of the load)
-  lightMarks = []
-  player = undefined
-  bounds = undefined
-  marker.value = { x: 0, y: 0, visible: false, clamped: false, degrees: 0, arrow: false }
-}
-
 onMounted(() => {
   const target = canvas.value
 
@@ -665,6 +492,32 @@ onMounted(() => {
   // the marker of the camera read the same place at any depth
   view = createViewScene(target, new OrthographicCamera(-1, 1, 1, -1, 0.1, 10_000))
   addPreviewLights(view.scene)
+
+  // the level of this view: the wrappers and the overlays over the geometry of the store, with the switches and the
+  // selection read on every change through the getters (the module: `fixedViewLevel.ts`)
+  const levelOfView = createFixedViewLevel({
+    scene: view.scene,
+    isMeshVisible: () => {
+      return isMeshVisible.value
+    },
+    isRoomColorsVisible: () => {
+      return isRoomColorsVisible.value
+    },
+    isPortalsVisible: () => {
+      return isPortalsVisible.value
+    },
+    isWireframeVisible: () => {
+      return isWireframeVisible.value
+    },
+    litRooms: () => {
+      return litRooms.value
+    },
+    roomRevision: () => {
+      return roomRevision.value
+    },
+  })
+
+  level = levelOfView
 
   observer = new ResizeObserver(() => {
     resize()
@@ -694,11 +547,14 @@ onMounted(() => {
     },
     (map, previous) => {
       if (previous !== undefined) {
-        hideMap()
+        levelOfView.hide()
+        marker.value = { x: 0, y: 0, visible: false, clamped: false, degrees: 0, arrow: false }
       }
 
       if (map !== undefined) {
-        showMap(map)
+        levelOfView.show(map)
+        levelOfView.setSelection(selectedPolygonsOf(map), inGroupOf(selectedGroupPolygons.value))
+        frameView()
       }
     },
     { immediate: true },
@@ -731,7 +587,7 @@ onMounted(() => {
 
 // the wireframe is a switch of every view at once: the same ref is read by the walkable view too
 stopWatchingWireframe = watch(isWireframeVisible, (visible) => {
-  wireframe?.setVisible(visible)
+  level?.setWireframeVisible(visible)
   requestRender()
 })
 
@@ -739,12 +595,12 @@ stopWatchingWireframe = watch(isWireframeVisible, (visible) => {
 // so the mesh and the wireframe of the scene already draw the new faces. What an edit does need is a frame:
 // the views draw on demand, so without this the canvas would keep the picture of the level before the edit.
 stopWatchingEdit = watch(levelRevision, () => {
-  repaintRooms()
+  level?.repaintRooms()
 
   const current = levelStore.map.value
 
   if (current !== undefined) {
-    selectionOverlay?.setHighlight(selectedPolygonsOf(current), undefined, inGroupOf(selectedGroupPolygons.value))
+    level?.setSelection(selectedPolygonsOf(current), inGroupOf(selectedGroupPolygons.value))
   }
 
   requestRender()
@@ -753,13 +609,13 @@ stopWatchingEdit = watch(levelRevision, () => {
 // a replay of the stored steps writes the rooms without a level revision (only the room revision moves): the room map
 // has to be painted again for it, or a map that came back from the storage stays in the color of the empty rooms
 stopWatchingRoomRevision = watch(roomRevision, () => {
-  repaintRooms()
+  level?.repaintRooms()
   requestRender()
 })
 
 // the mesh is a switch of every view as well: off, the map keeps the wireframe and the marker only
 stopWatchingMesh = watch(isMeshVisible, () => {
-  setMeshVisible(isMeshVisible.value)
+  level?.setMeshVisible(isMeshVisible.value)
   requestRender()
 })
 
@@ -769,7 +625,7 @@ stopWatchingLights = watch([isLightsVisible, isStaticLightsVisible, isDynamicLig
 })
 
 stopWatchingPortals = watch(isPortalsVisible, () => {
-  setMeshVisible(isMeshVisible.value)
+  level?.setMeshVisible(isMeshVisible.value)
   requestRender()
 })
 
@@ -779,19 +635,19 @@ stopWatchingPortalRevision = watch(portalRevision, () => {
   const map = levelStore.map.value
 
   if (map !== undefined) {
-    portalLines?.setPortals(map.fts.portals, arxVector3toVector3(map.scenePosition))
+    level?.setPortals(map)
   }
 
-  setMeshVisible(isMeshVisible.value)
+  level?.setMeshVisible(isMeshVisible.value)
   requestRender()
 })
 
 stopWatchingRooms = watch(isRoomColorsVisible, () => {
-  setMeshVisible(isMeshVisible.value)
+  level?.setMeshVisible(isMeshVisible.value)
 
   // the highlight is painted only while the map is on, and the lit set may have changed while it was off
   if (isRoomColorsVisible.value) {
-    rooms?.setHighlight(litRooms.value)
+    level?.setHighlight(litRooms.value)
     // a pointer that stood still while the map was off has a hover to show now
     pointer.refreshHover()
   } else {
@@ -808,9 +664,31 @@ stopWatchingRoom = watch(litRooms, (picked) => {
     return
   }
 
-  rooms?.setHighlight(picked)
+  level?.setHighlight(picked)
   requestRender()
 })
+
+/**
+ * Writes the selection into the fill of the level.
+ *
+ * @remarks
+ * The selection and the groups are the **widget's**, not the map's: the watches are registered once, and the callback
+ * reads the level of the moment. They used to be registered in the map's own show, which added a pair for every level
+ * of a session over the map of the first one, and left the second level's fill following the faces of the first
+ * (2026-11-29).
+ */
+function writeSelection(): void {
+  const map = levelStore.map.value
+
+  if (map !== undefined) {
+    level?.setSelection(selectedPolygonsOf(map), inGroupOf(selectedGroupPolygons.value))
+  }
+
+  requestRender()
+}
+
+stopWatchingSelection = watch(selectionStore.polygons, writeSelection)
+stopWatchingGroups = watch(activeFaceGroups, writeSelection)
 
 onBeforeUnmount(() => {
   stopWatching?.()
@@ -872,6 +750,8 @@ onBeforeUnmount(() => {
     clearTimeout(watchdog)
     watchdog = undefined
   }
+
+  disposeLevel()
 
   if (view !== undefined) {
     disposeViewScene(view)

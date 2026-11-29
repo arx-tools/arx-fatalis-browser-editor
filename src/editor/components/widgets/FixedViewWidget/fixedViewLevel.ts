@@ -1,0 +1,364 @@
+import type { ArxLight, ArxPolygon, ArxVector3 } from 'arx-convert/types'
+import type { Mesh, Scene, Vector3 } from 'three'
+import type { ArxMap } from '../../../../generator/ArxMap.ts'
+import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
+import {
+  attachWireframe,
+  gameBoundsOf,
+  previewMaterial,
+  viewMeshesOf,
+  type LevelWireframe,
+} from '../shared/levelScene.ts'
+import { attachPortalLines, type PortalOverlay } from '../shared/portalOverlay.ts'
+import { createRoomOverlay, positionSnapshotOf, roomsNeedRepaint, type RoomOverlay } from '../shared/roomOverlay.ts'
+import { createPolygonSelectionOverlay, type PolygonSelectionOverlay } from '../View3DWidget/polygonSelection.ts'
+import type { CameraBounds } from '../shared/cameraBounds.ts'
+
+/**
+ * The dot of a light on the plan of a fixed view.
+ */
+export type LightMark = {
+  /**
+   * The place of the light, in the space of the meshes.
+   */
+  readonly position: Vector3
+  /**
+   * The light the dot stands for.
+   */
+  readonly light: ArxLight
+}
+
+/**
+ * What the level of a fixed view reads from the widget.
+ */
+export type FixedViewLevelOptions = {
+  /**
+   * The scene the wrappers and the overlays of the level go into.
+   */
+  readonly scene: Scene
+  /**
+   * Whether the surfaces of the level are on.
+   *
+   * @returns True while the mesh switch of the editor is on.
+   */
+  readonly isMeshVisible: () => boolean
+  /**
+   * Whether the room map is on.
+   *
+   * @returns True while the room colors are shown.
+   */
+  readonly isRoomColorsVisible: () => boolean
+  /**
+   * Whether the portal outline is on.
+   *
+   * @returns True while the portals are shown.
+   */
+  readonly isPortalsVisible: () => boolean
+  /**
+   * Whether the wireframe is on.
+   *
+   * @returns True while the wireframe switch of the editor is on.
+   */
+  readonly isWireframeVisible: () => boolean
+  /**
+   * The rooms the room map highlights, or an empty set for none.
+   *
+   * @returns The rooms of the inspector: the hover, the picked ones.
+   */
+  readonly litRooms: () => ReadonlySet<number>
+  /**
+   * The revision of the rooms: a move into another room leaves the geometry as it was.
+   *
+   * @returns The number the room colors were written from.
+   */
+  readonly roomRevision: () => number
+}
+
+/**
+ * The level a fixed view draws: the wrappers, the overlays and the box of the map.
+ *
+ * @remarks
+ * The wrappers (a mesh, a wireframe, the portal outline, the room map and the fill of the selection) can only stand in
+ * **one** scene, so every 3D widget builds its own set over the geometry and the materials of the store (see
+ * `viewMeshesOf`). This is the set of a fixed view: the widget owns the scene and the camera, and the level here holds
+ * what the map brought.
+ *
+ * The level is read again when a map arrives, and it is taken out of the scene when another map comes or the widget
+ * goes away. The switches of the editor and the selection are not the level's: the widget reads them on every change
+ * and writes them into the level with {@link FixedViewLevel.setMeshVisible} and
+ * {@link FixedViewLevel.setSelection}.
+ */
+export type FixedViewLevel = {
+  /**
+   * The point the camera of the walkable view stands on, in the coordinates of the game.
+   *
+   * @returns The point, or `undefined` while there is no level.
+   */
+  readonly player: () => ArxVector3 | undefined
+  /**
+   * The box of the level, for the framing of the view.
+   *
+   * @returns The box, or `undefined` while there is no level.
+   */
+  readonly bounds: () => CameraBounds | undefined
+  /**
+   * The wrappers of the level, for a ray of the view.
+   *
+   * @returns The meshes of this view, in the order of the level; empty while there is no level.
+   */
+  readonly meshes: () => readonly Mesh[]
+  /**
+   * The scene position of the level, the origin of the conversion between the game's and the scene's space.
+   *
+   * @returns The position, or `undefined` while there is no level.
+   */
+  readonly scenePosition: () => ArxVector3 | undefined
+  /**
+   * The lights of the level, with the place of each in the space of the meshes.
+   *
+   * @returns The dots the view draws, in the order of the level.
+   */
+  readonly lightMarks: () => readonly LightMark[]
+  /**
+   * Reads a map into the scene.
+   *
+   * @param map The level the store loaded.
+   */
+  readonly show: (map: ArxMap) => void
+  /**
+   * Takes the level out of the scene again, and frees the wrappers of this view.
+   */
+  readonly hide: () => void
+  /**
+   * Shows or hides the surfaces, the room map and the portal outline, by the switches of the editor.
+   *
+   * @param visible Whether the level should be drawn at all.
+   */
+  readonly setMeshVisible: (visible: boolean) => void
+  /**
+   * Shows or hides the wireframe of the level.
+   *
+   * @param visible Whether the lines should be drawn.
+   */
+  readonly setWireframeVisible: (visible: boolean) => void
+  /**
+   * Reads the portals of a level again.
+   *
+   * @remarks
+   * The portals of a flat level come from its rooms: a room edit rebuilds them, and the outline follows without a new
+   * level.
+   *
+   * @param map The level of the view.
+   */
+  readonly setPortals: (map: ArxMap) => void
+  /**
+   * Paints the rooms the inspector highlights on the room map.
+   *
+   * @param highlighted The rooms, or an empty set for none.
+   */
+  readonly setHighlight: (highlighted: ReadonlySet<number>) => void
+  /**
+   * Reads the selection into the fill of the view.
+   *
+   * @param polygons The selected polygons, in any order.
+   * @param inGroup Whether a polygon is in one of the selected groups, which colors it differently.
+   */
+  readonly setSelection: (polygons: readonly ArxPolygon[], inGroup: (polygon: ArxPolygon) => boolean) => void
+  /**
+   * Colors the room map again after an edit, when its buffers are stale.
+   */
+  readonly repaintRooms: () => void
+  /**
+   * Frees the level and takes it out of the scene.
+   */
+  readonly dispose: () => void
+}
+
+/**
+ * Builds the level of a fixed view over a scene.
+ *
+ * @param options What the level reads from the widget.
+ *
+ * @returns The level, with nothing in the scene yet.
+ */
+export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewLevel {
+  let map: ArxMap | undefined
+  let meshes: Mesh[] = []
+  let rooms: RoomOverlay | undefined
+  let wireframe: LevelWireframe | undefined
+  let portalLines: PortalOverlay | undefined
+  let selection: PolygonSelectionOverlay | undefined
+  let marks: LightMark[] = []
+  let player: ArxVector3 | undefined
+  let bounds: CameraBounds | undefined
+  let scenePosition: ArxVector3 | undefined
+  /**
+   * The revision of the rooms the colors of the room map were written from.
+   */
+  let paintedRevision = options.roomRevision()
+
+  /**
+   * Shows or hides the surfaces, the room map and the portal outline.
+   *
+   * @param visible Whether the level should be drawn at all.
+   */
+  function setMeshVisible(visible: boolean): void {
+    const showRooms = visible && options.isRoomColorsVisible()
+
+    for (const mesh of meshes) {
+      mesh.visible = visible && !showRooms
+    }
+
+    if (rooms !== undefined) {
+      rooms.mesh.visible = showRooms
+    }
+
+    // the portal outline is drawn over the surfaces, so it goes with the mesh like the room map does
+    portalLines?.setVisible(visible && options.isPortalsVisible())
+  }
+
+  /**
+   * Colors the room map again when its buffers are stale.
+   */
+  function repaintRooms(): void {
+    if (map === undefined || rooms === undefined) {
+      return
+    }
+
+    const revision = options.roomRevision()
+
+    if (
+      roomsNeedRepaint({
+        level: positionSnapshotOf(map),
+        painted: rooms.painted,
+        paintedRevision,
+        revision,
+      })
+    ) {
+      paintedRevision = revision
+      rooms.repaint(map)
+    }
+  }
+
+  /**
+   * Reads a map into the scene.
+   *
+   * @param next The level the store loaded.
+   */
+  function show(next: ArxMap): void {
+    map = next
+
+    // the small views keep the flat, neutral face of the level: their own material, so a later texture or
+    // lighting round can not repaint them
+    // the whole level is one mesh, so the flat material draws every polygon: the faces of a fully transparent texture
+    // (the walls of the game, the holes of a color key) are cut by the alpha test of the walkable view, not here — the
+    // map is a silhouette, and the few faces of a stairwell do not change it
+    meshes = viewMeshesOf(next.solidMeshes, previewMaterial())
+
+    for (const mesh of meshes) {
+      options.scene.add(mesh)
+    }
+
+    // the room map shares the geometry of the level, so the small views show the same rooms
+    rooms = createRoomOverlay(next)
+    paintedRevision = options.roomRevision()
+
+    // the map paints the lit rooms only while it is on: the switch of the map applies the set when it comes on
+    if (options.isRoomColorsVisible()) {
+      rooms.setHighlight(options.litRooms())
+    }
+
+    options.scene.add(rooms.mesh)
+    setMeshVisible(options.isMeshVisible())
+
+    // the small views draw the same wireframe as the walkable one, from the same geometry
+    wireframe = attachWireframe(options.scene, next.wireframeGeometry)
+    wireframe.setVisible(options.isWireframeVisible())
+
+    // the portal outline, in the space of the same meshes
+    portalLines = attachPortalLines(options.scene, next.fts.portals, arxVector3toVector3(next.scenePosition))
+    portalLines.setVisible(options.isMeshVisible() && options.isPortalsVisible())
+
+    // the lights of the LLF: the fixed views draw a dot for every light, in the overlay above the canvas
+    marks = next.lights.map((light) => {
+      return { position: arxVector3toVector3(light.position), light }
+    })
+
+    // the fill of the selection, in the space of the same meshes
+    selection = createPolygonSelectionOverlay(options.scene, arxVector3toVector3(next.scenePosition))
+
+    scenePosition = next.scenePosition
+    player = next.player.position
+    bounds = gameBoundsOf(next.meshes, next.scenePosition)
+  }
+
+  /**
+   * Takes the level out of the scene again.
+   *
+   * @remarks
+   * The geometry and the material belong to the store: this only removes the wrappers of this widget, so the level
+   * stays usable for every other view.
+   */
+  function hide(): void {
+    for (const mesh of meshes) {
+      options.scene.remove(mesh)
+    }
+
+    meshes = []
+
+    if (rooms !== undefined) {
+      options.scene.remove(rooms.mesh)
+      rooms.dispose()
+      rooms = undefined
+    }
+
+    wireframe?.dispose()
+    wireframe = undefined
+    portalLines?.dispose()
+    portalLines = undefined
+    selection?.dispose()
+    selection = undefined
+    marks = []
+    map = undefined
+    player = undefined
+    bounds = undefined
+    scenePosition = undefined
+  }
+
+  return {
+    player: (): ArxVector3 | undefined => {
+      return player
+    },
+    bounds: (): CameraBounds | undefined => {
+      return bounds
+    },
+    meshes: (): readonly Mesh[] => {
+      return meshes
+    },
+    scenePosition: (): ArxVector3 | undefined => {
+      return scenePosition
+    },
+    lightMarks: (): readonly LightMark[] => {
+      return marks
+    },
+    show,
+    hide,
+    setMeshVisible,
+    setWireframeVisible: (visible: boolean): void => {
+      wireframe?.setVisible(visible)
+    },
+    setPortals: (next: ArxMap): void => {
+      portalLines?.setPortals(next.fts.portals, arxVector3toVector3(next.scenePosition))
+    },
+    setHighlight: (highlighted: ReadonlySet<number>): void => {
+      rooms?.setHighlight(highlighted)
+    },
+    setSelection: (polygons: readonly ArxPolygon[], inGroup: (polygon: ArxPolygon) => boolean): void => {
+      selection?.setHighlight(polygons, undefined, inGroup)
+    },
+    repaintRooms,
+    dispose: (): void => {
+      hide()
+    },
+  }
+}

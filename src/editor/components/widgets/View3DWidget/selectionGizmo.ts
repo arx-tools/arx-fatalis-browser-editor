@@ -1,36 +1,15 @@
-import type { ArxVector3 } from 'arx-convert/types'
 import { MathUtils, Object3D, Quaternion, Vector2, Vector3, type Camera, type Scene } from 'three'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { watch } from 'vue'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
-import { commandOf } from '../../../modules/history/commands.ts'
-import {
-  createRotateFacesRecord,
-  createScaleFacesRecord,
-  createTranslateFacesRecord,
-} from '../../../modules/history/records/faces.ts'
-import { bumpLevelRevision, levelRevision, runStep } from '../../../modules/level/edit/editing.ts'
-import {
-  bakeDragOf,
-  footprintOfFaces,
-  footprintUnionOf,
-  type ShadowFootprint,
-} from '../../../modules/level/edit/lightPalette.ts'
-import { castsShadowsOf, lightingProfile } from '../../../modules/level/edit/lightingProfile.ts'
-import { accelerateRaycast } from '../../../../generator/meshes/bvh.ts'
+import { levelRevision } from '../../../modules/level/edit/editing.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { rotateVisible, scaleVisible, transformVisible } from '../shared/editModes.ts'
-import {
-  rotationSnapDegrees,
-  rotationSnapFor,
-  snapEdgeEnabled,
-  snapEnabled,
-  snapModifierHeld,
-  snapPlaneEnabled,
-  snapVertexEnabled,
-} from '../shared/snapping.ts'
+import { rotationSnapDegrees, rotationSnapFor, snapModifierHeld } from '../shared/snapping.ts'
+import { GAME_TURN } from './gizmo/frame.ts'
+import { createPressGuard } from './gizmo/press.ts'
 import {
   anchorOfPoint,
   isOnView,
@@ -40,14 +19,8 @@ import {
   type Surface,
   type SurfaceAnchor,
 } from './gizmoPlace.ts'
-import { createEdgeSnap, type EdgeSnap, type EdgeSnapResult } from './edgeSnap.ts'
-import { createPlaneSnap, type PlaneSnap, type PlaneSnapResult } from './planeSnap.ts'
 import type { SurfaceHit } from './polygonSelection.ts'
-import { createVertexSnap, type VertexSnap, type VertexSnapResult } from './vertexSnap.ts'
-import { GAME_TURN } from './gizmo/frame.ts'
-import { createPressGuard } from './gizmo/press.ts'
-import { steeredScaleOf } from './gizmo/scale.ts'
-import { turnAxisAngleOf } from './gizmo/turn.ts'
+import { createSelectionDrag } from './selectionDrag.ts'
 import { selectionCenterOf } from './selectionCenter.ts'
 
 /**
@@ -162,7 +135,6 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
   options.scene.add(helper)
   options.scene.add(proxy)
 
-  let dragging = false
   const pressGuard = createPressGuard()
   let map: ArxMap | undefined
   let faces: number[] = []
@@ -170,26 +142,6 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
    * Which gizmo the selection carries, or `undefined` when the author put both of them away with `E` and `Q`.
    */
   let mode: 'rotate' | 'scale' | 'translate' | undefined
-  let startWorld = { x: 0, y: 0, z: 0 }
-  let applied: ArxVector3 = { x: 0, y: 0, z: 0 }
-  /**
-   * The middle of the selection at the press, in the coordinates of the level: the point a turn turns around.
-   */
-  let pivot: ArxVector3 | undefined
-  /**
-   * The quaternion of the gizmo at the press, and the turn the model has taken since it.
-   */
-  let startQuaternion = new Quaternion()
-  let appliedTurn = new Quaternion()
-  /**
-   * The scale the model has taken since the press.
-   */
-  let appliedScale: ArxVector3 = { x: 1, y: 1, z: 1 }
-  /**
-   * The box the faces of the drag stood in at the frame before, so the shadow they cast follows the mouse and the place
-   * they have left takes the light of its own back.
-   */
-  let dragFootprint: ShadowFootprint | undefined
   /**
    * The points of the selection the handle may stand on, sampled when the selection is read.
    *
@@ -224,28 +176,26 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
    * How many faces the level had when the anchor was read: a delete or an insert moves the faces of the list.
    */
   let placedPolygonCount: number | undefined
-  /**
-   * The snap of the translate drag, when it is on. The vertices are collected at the first frame that needs them.
-   */
-  let vertexSnap: VertexSnap | undefined
-  /**
-   * The edge rail of the translate drag: the face under a corner, and its edge along the drag.
-   */
-  let edgeSnap: EdgeSnap | undefined
-  /**
-   * The plane snap of the translate drag: the face a corner of the selection lands on.
-   */
-  let planeSnap: PlaneSnap | undefined
-  /**
-   * The move the model had taken when the snaps were built.
-   *
-   * @remarks
-   * The snaps read the corners and the targets from the level **as it is when they are built**. A drag that starts
-   * without the magnet builds them later, and the selection has already moved by then: the snaps have to see that
-   * move taken out of the translation, or their sources would be one move ahead of the model and the snap would land
-   * beside the plane (the case of 2026-11-21, Shift in the middle of a drag).
-   */
-  let snapStart: ArxVector3 = { x: 0, y: 0, z: 0 }
+
+  const drag = createSelectionDrag({
+    scene: options.scene,
+    camera: options.camera,
+    canvas: options.canvas,
+    controls,
+    proxy,
+    pressGuard,
+    level: (): ArxMap | undefined => {
+      return map
+    },
+    faces: (): readonly number[] => {
+      return faces
+    },
+    mode: (): 'rotate' | 'scale' | 'translate' | undefined => {
+      return mode
+    },
+    // eslint-disable-next-line no-use-before-define -- the drag calls it only at a release, long after the setup
+    onStep: sync,
+  })
 
   /**
    * The gizmo the switches of the edit modes ask for, or `undefined` when neither is on.
@@ -428,7 +378,7 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
    * proxy (its position is the start of the gesture), so it waits for the release.
    */
   function place(): void {
-    if (dragging || mode === undefined || map === undefined || surface === undefined) {
+    if (mode === undefined || map === undefined || surface === undefined || drag.isDragging()) {
       return
     }
 
@@ -465,7 +415,7 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
    * Reads the selection and puts the gizmo on the surface of it, at the point the camera looks at.
    */
   function sync(): void {
-    if (dragging) {
+    if (drag.isDragging()) {
       return
     }
 
@@ -521,475 +471,6 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
     options.onRender()
   }
 
-  /**
-   * Whether the translate drag snaps to the vertices: the magnet, or Shift for the length of the drag.
-   *
-   * @returns True when the corner of the selection should take the nearest vertex.
-   */
-  function isSnapActive(): boolean {
-    return snapEnabled.value || snapModifierHeld.value
-  }
-
-  /**
-   * Puts the markers of the snaps away, except the one that won the frame.
-   *
-   * @param winner The snap whose marker stays, or `undefined` for none of them.
-   */
-  function hideSnapsExcept(winner: 'edge' | 'vertex' | 'plane' | undefined): void {
-    if (winner !== 'edge') {
-      edgeSnap?.hide()
-    }
-
-    if (winner !== 'vertex') {
-      vertexSnap?.hide()
-    }
-
-    if (winner !== 'plane') {
-      planeSnap?.hide()
-    }
-  }
-
-  /**
-   * Tells whether a snap would pull the selection against the drag.
-   *
-   * @remarks
-   * A snap is there to bring the selection to a target the author is dragging it to: once the drag has gone past the
-   * target, the correction points back, and holding the selection would fight the drag (a face lifted past a floor
-   * stayed on it while the pointer kept going). Such a target is let go at once, so the selection passes it.
-   *
-   * @param correction The move the snap asks for, on the axes of the drag.
-   * @param movement The translation of the drag since the snaps were built.
-   *
-   * @returns True when the correction runs against the drag.
-   */
-  function opposes(correction: ArxVector3, movement: ArxVector3): boolean {
-    const x = correction.x * movement.x
-    const y = correction.y * movement.y
-    const z = correction.z * movement.z
-    const dot = x + y + z
-    const length = Math.abs(movement.x) + Math.abs(movement.y) + Math.abs(movement.z)
-
-    // a drag that has not moved yet has no direction: every target is ahead of it
-    if (length < 1e-6) {
-      return false
-    }
-
-    return dot < 0
-  }
-
-  /**
-   * Reads the correction of the snaps of a translate frame.
-   *
-   * @remarks
-   * The edge rail wins when it has a target: the side of the selection rides on the edge of the level, and the vertex of
-   * a corner would pull it off the rail on every frame (the zig-zag of a drag along the edge). The vertex is the target
-   * when no edge is near, which is the precise snap of a corner. The plane snap is the last of the three: it lands a
-   * corner on a face, which is the loose target of a drag toward a surface, and the two precise ones go before it. The
-   * marker of the one that lost is put away.
-   *
-   * @param total The raw translation of the drag, in the coordinates of the level.
-   *
-   * @returns The correction to add to the translation.
-   */
-  function snapCorrectionOf(total: ArxVector3): ArxVector3 {
-    const active = isSnapActive()
-    let vertex: VertexSnapResult | undefined
-    let edge: EdgeSnapResult | undefined
-    let plane: PlaneSnapResult | undefined
-    // the snaps were built from the level as it stood at `snapStart`: the move since then is the translation they read
-    const sinceBuild: ArxVector3 = {
-      x: total.x - snapStart.x,
-      y: total.y - snapStart.y,
-      z: total.z - snapStart.z,
-    }
-
-    if (edgeSnap !== undefined && active && snapEdgeEnabled.value) {
-      edge = edgeSnap.snap(sinceBuild, controls.axis)
-    }
-
-    if (vertexSnap !== undefined && active && snapVertexEnabled.value) {
-      vertex = vertexSnap.snap(sinceBuild, controls.axis)
-    }
-
-    if (planeSnap !== undefined && active && snapPlaneEnabled.value) {
-      plane = planeSnap.snap(sinceBuild, controls.axis)
-    }
-
-    if (edge?.target !== undefined && !opposes(edge.correction, sinceBuild)) {
-      hideSnapsExcept('edge')
-
-      return edge.correction
-    }
-
-    if (vertex?.target !== undefined && !opposes(vertex.correction, sinceBuild)) {
-      hideSnapsExcept('vertex')
-
-      return vertex.correction
-    }
-
-    if (plane?.target !== undefined && !opposes(plane.correction, sinceBuild)) {
-      hideSnapsExcept('plane')
-
-      return plane.correction
-    }
-
-    hideSnapsExcept(undefined)
-
-    return { x: 0, y: 0, z: 0 }
-  }
-
-  /**
-   * Builds the snaps of the drag from the level the selection is on.
-   *
-   * @remarks
-   * They are built on the first frame that needs them, not at the press: a drag that started before the magnet or Shift
-   * was on has to snap too, and a drag that never snaps pays nothing for the targets of the level.
-   */
-  function startSnaps(): void {
-    if (map === undefined || faces.length === 0) {
-      return
-    }
-
-    snapStart = { x: applied.x, y: applied.y, z: applied.z }
-    vertexSnap = createVertexSnap(map, faces, {
-      camera: options.camera,
-      canvas: options.canvas,
-      scene: options.scene,
-    })
-    edgeSnap = createEdgeSnap(map, faces, {
-      camera: options.camera,
-      canvas: options.canvas,
-      scene: options.scene,
-    })
-    planeSnap = createPlaneSnap(map, faces, {
-      camera: options.camera,
-      canvas: options.canvas,
-      scene: options.scene,
-    })
-  }
-
-  /**
-   * Frees the snaps and their markers.
-   */
-  function stopSnaps(): void {
-    vertexSnap?.dispose()
-    vertexSnap = undefined
-    edgeSnap?.dispose()
-    edgeSnap = undefined
-    planeSnap?.dispose()
-    planeSnap = undefined
-  }
-
-  /**
-   * Bakes the light of the frame of a drag: the faces the drag moved, and the shadow they cast on the corners under them.
-   *
-   * @remarks
-   * The bake of the step at the release writes the whole level; a drag runs on every pointer move, so a frame bakes only
-   * what the motion changes (see `bakeDragOf`), and the profile without the shadows pays for the moved faces alone.
-   *
-   * The tree of the raycast of the level (the BVH) is built again here: a drag moves the faces without the step that
-   * rebuilds it, so the rays of the shadows would test the place the mesh **used to stand** and the shadow would stay
-   * where it was until the release (2026-11-27, the owner: the shadow of a drag followed the mouse only when the button
-   * came up). The rebuild of a level is a few milliseconds at most.
-   */
-  function bakeDragFrameOf(): void {
-    if (map === undefined || faces.length === 0) {
-      return
-    }
-
-    if (castsShadowsOf(lightingProfile.value)) {
-      const mesh = map.solidMeshes[0]
-
-      if (mesh !== undefined) {
-        accelerateRaycast(mesh, { indirect: true })
-      }
-    }
-
-    const current = footprintOfFaces(map, faces)
-
-    if (current === undefined) {
-      return
-    }
-
-    // the frame bakes where the faces are now and where they were at the frame before: the box stays small, and a drag
-    // that runs long does not grow it into the whole level (the limit of a frame is `DRAG_BAKE_LIMIT` corners)
-    let box = current
-
-    if (dragFootprint !== undefined) {
-      box = footprintUnionOf(dragFootprint, current)
-    }
-
-    bakeDragOf(map, faces, box)
-    dragFootprint = current
-  }
-
-  /**
-   * Scales the selected faces by the scale the gizmo has taken since the press.
-   *
-   * @remarks
-   * The proxy starts the drag in its own size, so its scale is the whole of the gesture: the faces take the factor of
-   * it against the last frame (a step), the way a move takes the travel of the arrows. The factors are kept away from
-   * zero (`MIN_SCALE_FACTOR` of `ArxMap`): a face turned into a line could not be undone, and the proxy is written back
-   * to the clamped numbers so the gizmo shows what the faces do.
-   */
-  function scaleSelection(): void {
-    if (map === undefined || pivot === undefined) {
-      return
-    }
-
-    const total = steeredScaleOf({ x: proxy.scale.x, y: proxy.scale.y, z: proxy.scale.z }, controls.axis === 'XYZ')
-
-    proxy.scale.set(total.x, total.y, total.z)
-
-    const step = {
-      x: total.x / appliedScale.x,
-      y: total.y / appliedScale.y,
-      z: total.z / appliedScale.z,
-    }
-
-    if (step.x === 1 && step.y === 1 && step.z === 1) {
-      return
-    }
-
-    map.polygons.scale(faces, pivot, step)
-    appliedScale = total
-    pressGuard.touch()
-    bumpLevelRevision()
-    bakeDragFrameOf()
-  }
-
-  /**
-   * Turns the selected faces by the turn the gizmo has taken since the press.
-   *
-   * @remarks
-   * The rings turn the proxy, and the model follows by the **step** between this frame and the last one, the way a move
-   * follows the travel of the arrows: a drag runs this on every frame, so the faces are turned in place and the geometry
-   * is not built again. The turn is in the scene of the mesh, and the level takes it with the mirrored axis (the mirror
-   * of the scene is a half turn around Z, so the angle stays).
-   */
-  function turnSelection(): void {
-    if (map === undefined || pivot === undefined) {
-      return
-    }
-
-    // the turn of the drag since the press: the proxy stands in the game's frame at the press, so the turn of it is
-    // the delta of the world
-    const total = proxy.quaternion.clone().multiply(startQuaternion.clone().invert())
-    const step = total.clone().multiply(appliedTurn.clone().invert())
-
-    if (Math.abs(step.w) > 1 - 1e-9) {
-      return
-    }
-
-    const turn = turnAxisAngleOf(step)
-    const axis = arxVector3toVector3(turn.axis)
-
-    map.polygons.rotate(faces, { angle: turn.angle, axis: { x: axis.x, y: axis.y, z: axis.z }, pivot })
-    appliedTurn = total
-    pressGuard.touch()
-    bumpLevelRevision()
-    bakeDragFrameOf()
-  }
-
-  /**
-   * Moves the selected faces by what the gizmo did since the press, and snaps them.
-   *
-   * @remarks
-   * The model follows the raw travel of the proxy plus the correction of the snap of this frame, so letting the snap go
-   * takes the correction back instead of leaving the selection at the last snapped place.
-   */
-  function translateSelection(): void {
-    if (map === undefined) {
-      return
-    }
-
-    const world = {
-      x: proxy.position.x - startWorld.x,
-      y: proxy.position.y - startWorld.y,
-      z: proxy.position.z - startWorld.z,
-    }
-    const total = arxVector3toVector3(world)
-
-    if (vertexSnap === undefined && isSnapActive()) {
-      startSnaps()
-    }
-
-    const correction = snapCorrectionOf(total)
-    const snapped = { x: total.x + correction.x, y: total.y + correction.y, z: total.z + correction.z }
-    const step = { x: snapped.x - applied.x, y: snapped.y - applied.y, z: snapped.z - applied.z }
-
-    if (step.x === 0 && step.y === 0 && step.z === 0) {
-      return
-    }
-
-    map.polygons.translate(faces, step)
-    applied = snapped
-    pressGuard.touch()
-    bumpLevelRevision()
-    bakeDragFrameOf()
-  }
-
-  /**
-   * Moves or turns the selected faces by what the gizmo did since the press.
-   */
-  function onObjectChange(): void {
-    if (!dragging || map === undefined) {
-      return
-    }
-
-    if (mode === 'rotate') {
-      turnSelection()
-
-      return
-    }
-
-    if (mode === 'scale') {
-      scaleSelection()
-
-      return
-    }
-
-    translateSelection()
-  }
-
-  /**
-   * Starts a drag: the faces, the point the gizmo stood on, and the state a turn is measured from.
-   */
-  function onMouseDown(): void {
-    if (map === undefined || faces.length === 0) {
-      return
-    }
-
-    dragging = true
-    applied = { x: 0, y: 0, z: 0 }
-    startWorld = { x: proxy.position.x, y: proxy.position.y, z: proxy.position.z }
-    startQuaternion = proxy.quaternion.clone()
-    appliedTurn = new Quaternion()
-    appliedScale = { x: 1, y: 1, z: 1 }
-    dragFootprint = undefined
-    pivot = selectionCenterOf(map, faces)
-  }
-
-  /**
-   * Ends a drag of the scale gizmo: the model goes back to where the press found it, and one step scales it once.
-   *
-   * @remarks
-   * The same reason as the turn: a drag of the handles is a stream of small scales, and the step of the undo scales by
-   * the inverse of the factors of the whole drag, so the faces have to stand where the press found them. A drag that
-   * scaled nothing is a click of the view.
-   */
-  function endScaleDrag(): void {
-    if (map === undefined || pivot === undefined) {
-      return
-    }
-
-    if (appliedScale.x === 1 && appliedScale.y === 1 && appliedScale.z === 1) {
-      return
-    }
-
-    pressGuard.touch()
-
-    const inverse = { x: 1 / appliedScale.x, y: 1 / appliedScale.y, z: 1 / appliedScale.z }
-
-    map.polygons.scale(faces, pivot, inverse)
-
-    const command = commandOf(createScaleFacesRecord(faces, pivot, appliedScale), map)
-
-    if (command !== undefined) {
-      runStep(command)
-    }
-
-    appliedScale = { x: 1, y: 1, z: 1 }
-    sync()
-  }
-
-  /**
-   * Ends a drag of the rotate gizmo: the model goes back to where the press found it, and one step turns it once.
-   *
-   * @remarks
-   * A drag of the rings is a stream of small turns, and every one of them leaves the model a hair off the place it
-   * started from: the undo of the step turns the faces by the axis and the angle of the whole drag, so the model has to
-   * stand where the press found it before the step applies it. A drag that turned nothing is a click of the view.
-   */
-  function endTurnDrag(): void {
-    if (map === undefined || pivot === undefined) {
-      return
-    }
-
-    const turn = turnAxisAngleOf(appliedTurn)
-
-    if (turn.angle === 0) {
-      return
-    }
-
-    pressGuard.touch()
-
-    const axis = arxVector3toVector3(turn.axis)
-    const levelAxis = { x: axis.x, y: axis.y, z: axis.z }
-
-    map.polygons.rotate(faces, { angle: -turn.angle, axis: levelAxis, pivot })
-
-    const command = commandOf(createRotateFacesRecord(faces, pivot, levelAxis, turn.angle), map)
-
-    if (command !== undefined) {
-      runStep(command)
-    }
-
-    appliedTurn = new Quaternion()
-    sync()
-  }
-
-  /**
-   * Ends a drag: the model goes back to where the drag started, and the step adds the whole move or turn once.
-   */
-  function onMouseUp(): void {
-    pressGuard.touch()
-
-    if (!dragging) {
-      return
-    }
-
-    dragging = false
-    stopSnaps()
-
-    if (map === undefined) {
-      return
-    }
-
-    if (mode === 'rotate') {
-      endTurnDrag()
-
-      return
-    }
-
-    if (mode === 'scale') {
-      endScaleDrag()
-
-      return
-    }
-
-    if (applied.x === 0 && applied.y === 0 && applied.z === 0) {
-      // a click on the gizmo that moved nothing is a click of the view: it may lock the camera
-      return
-    }
-
-    pressGuard.touch()
-
-    const total = applied
-    const back = { x: -total.x, y: -total.y, z: -total.z }
-
-    map.polygons.translate(faces, back)
-
-    const command = commandOf(createTranslateFacesRecord(faces, total), map)
-
-    if (command !== undefined) {
-      runStep(command)
-    }
-
-    applied = { x: 0, y: 0, z: 0 }
-    sync()
-  }
-
   const stop = watch(
     [levelStore.map, selectionStore.polygons, levelRevision, transformVisible, rotateVisible, scaleVisible],
     sync,
@@ -997,9 +478,9 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
   )
 
   controls.addEventListener('change', options.onRender)
-  controls.addEventListener('objectChange', onObjectChange)
-  controls.addEventListener('mouseDown', onMouseDown)
-  controls.addEventListener('mouseUp', onMouseUp)
+  controls.addEventListener('objectChange', drag.update)
+  controls.addEventListener('mouseDown', drag.start)
+  controls.addEventListener('mouseUp', drag.end)
 
   return {
     place,
@@ -1012,11 +493,11 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
     dispose: (): void => {
       stop()
       stopSnapSetting()
-      stopSnaps()
+      drag.dispose()
       controls.removeEventListener('change', options.onRender)
-      controls.removeEventListener('objectChange', onObjectChange)
-      controls.removeEventListener('mouseDown', onMouseDown)
-      controls.removeEventListener('mouseUp', onMouseUp)
+      controls.removeEventListener('objectChange', drag.update)
+      controls.removeEventListener('mouseDown', drag.start)
+      controls.removeEventListener('mouseUp', drag.end)
       controls.detach()
       controls.dispose()
       options.scene.remove(helper)

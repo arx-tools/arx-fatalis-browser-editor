@@ -10,6 +10,7 @@ import {
   seedLayout,
   selectionCount,
   waitForLevel,
+  waitForLoadingCover,
   writePose,
 } from './support/editor.ts'
 
@@ -146,6 +147,10 @@ test('a new page starts at the top of the list, and the name of a tile is a capt
   const textures = page.locator('[data-widget-kind="textures"]')
 
   await expect(textures).toBeVisible()
+
+  // the level is painted and open before the files come: the paint of the level publishes the textures of the level, and
+  // a file dropped before it is gone with the custom group the publish starts again (2026-11-29)
+  await waitForLoadingCover(page)
 
   // the texture of a generator that is one pixel: the files of the drop have to be images, and their bytes are not read
   // for anything but a thumbnail

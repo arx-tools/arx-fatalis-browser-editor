@@ -396,6 +396,24 @@ export async function nextFrames(page: Page, count = 2): Promise<void> {
 }
 
 /**
+ * Waits for the loading cover of the level to go away.
+ *
+ * @remarks
+ * The cover is over the whole page until the paint of the level is done, and that paint **publishes the textures of the
+ * level**: a texture dropped into the list before it is gone with the custom group the publish starts again, and the
+ * list falls back to the placeholder (2026-11-29, the `textures` spec). A spec without the statistics widget has no
+ * other signal of the load, so it waits on the cover itself. The two frames come first: the cover renders on the tick
+ * after the mount of the app, and a check before it would see no cover at all and read a loading level as open.
+ *
+ * @param page The page to wait for.
+ */
+export async function waitForLoadingCover(page: Page): Promise<void> {
+  await nextFrames(page)
+
+  await expect(page.locator('.LoadingOverlay')).toHaveCount(0, { timeout: 60_000 })
+}
+
+/**
  * Takes the pointer lock, with a real click in the middle of the walkable view.
  *
  * @remarks

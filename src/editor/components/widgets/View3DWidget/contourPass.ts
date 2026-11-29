@@ -132,8 +132,13 @@ export function createContourPass(
   let dirty = true
   /**
    * The matrices the mask was drawn through: the world and the projection of the camera.
+   *
+   * @remarks
+   * They are kept in doubles: the elements of a three matrix are plain numbers, and a float copy would round the
+   * projection (1.3032253728412058 becomes 1.3032253980636597), so the comparison would never see the same camera
+   * twice and the mask would be drawn on every frame of a still camera.
    */
-  const maskCamera = new Float32Array(32)
+  const maskCamera = new Float64Array(32)
   let maskCameraKnown = false
 
   /**

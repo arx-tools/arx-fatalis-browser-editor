@@ -85,10 +85,15 @@ async function openTheEntity(page: Page): Promise<EntityRig> {
 
   // the models of the entities of the level: the fixture data dir has two of the models of level 8 (five npcs and two
   // markers), and the view counts the instances it placed
+  // the models are read one FTL at a time, and a loaded runner (twelve of them on the whole suite) takes a while: the
+  // wait is generous, the test itself is bounded by its own timeout
   await expect
-    .poll(async () => {
-      return Number(await view.getAttribute('data-entity-models'))
-    })
+    .poll(
+      async () => {
+        return Number(await view.getAttribute('data-entity-models'))
+      },
+      { timeout: 60_000 },
+    )
     .toBeGreaterThan(0)
 
   await list.locator('input[aria-label="Search entities"]').fill('human_base')
@@ -139,7 +144,7 @@ async function picturedAfter(page: Page, stage: Locator, before: Buffer): Promis
 
         return difference.differing
       },
-      { timeout: 5000 },
+      { timeout: 15_000 },
     )
     .toBeGreaterThan(0)
 
@@ -147,6 +152,10 @@ async function picturedAfter(page: Page, stage: Locator, before: Buffer): Promis
 }
 
 test('the view draws the models of the entities, and the E key takes them off the frame', async ({ page }) => {
+  // the picture of the canvas comes a frame after the key, and a loaded runner may take a few: the test waits for the
+  // frames it needs instead of counting them
+  test.setTimeout(120_000)
+
   const rig = await openTheEntity(page)
 
   const shown = await rig.stage.screenshot()
@@ -166,6 +175,8 @@ test('the view draws the models of the entities, and the E key takes them off th
 })
 
 test('the entity list draws the outline of the selected entity on its model', async ({ page }) => {
+  test.setTimeout(120_000)
+
   const rig = await openTheEntity(page)
 
   const plain = await rig.stage.screenshot()

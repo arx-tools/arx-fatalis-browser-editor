@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import { PLAYER_EYE_HEIGHT, type SpawnOwner } from '../../../../../src/generator/Player.ts'
 import {
-  PLAYER_EYE_HEIGHT,
   playerEyeOf,
   playerSpawnOf,
   setPlayerSpawn,
   spawnFromCameraOf,
   type PlayerSpawn,
-  type SpawnOwner,
 } from '../../../../../src/editor/modules/level/entities/playerSpawn.ts'
 
 /**

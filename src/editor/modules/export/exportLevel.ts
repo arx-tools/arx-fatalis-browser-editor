@@ -540,10 +540,3 @@ export async function exportLevelZip(
     floor: prepared.floor,
   }
 }
-
-// the builders of the files live under `level/`, and the dialog, the specs and the e2e read them from here
-export * from './level/dlf.ts'
-export * from './level/fts.ts'
-export * from './level/llf.ts'
-export * from './level/manifest.ts'
-export type { ExportLights, ExportOptions, TextureCopyReader } from './level/options.ts'

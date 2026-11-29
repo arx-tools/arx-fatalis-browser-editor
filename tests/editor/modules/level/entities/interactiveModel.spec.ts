@@ -2,13 +2,13 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { ArxFace, ArxFaceType, ArxFTL } from 'arx-convert/types'
 import {
-  entityPathsOf,
   geometryOfModel,
   goreTexturesOf,
   hasPlaceholderFace,
   isTexturedFace,
   modelSlotsOf,
-} from '../../../../../src/editor/modules/level/entities/interactiveModel.ts'
+} from '../../../../../src/editor/modules/level/entities/interactiveModel/geometry.ts'
+import { entityPathsOf } from '../../../../../src/editor/modules/level/entities/interactiveModel/paths.ts'
 
 /**
  * A model whose textures are the names given.

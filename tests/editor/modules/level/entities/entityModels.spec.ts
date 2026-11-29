@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Sphere, Vector3 } from 'three'
 import type { ArxInteractiveObject, ArxVector3 } from 'arx-convert/types'
-import { placeByEntityAngles } from '../../../../../src/editor/modules/level/entities/interactiveModel.ts'
+import { placeByEntityAngles } from '../../../../../src/editor/modules/level/entities/interactiveModel/views.ts'
 import {
   entityModelIndexAt,
   updateEntityModels,

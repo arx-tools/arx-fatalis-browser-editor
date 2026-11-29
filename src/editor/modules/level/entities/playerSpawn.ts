@@ -2,8 +2,6 @@ import type { ArxVector3 } from 'arx-convert/types'
 import { shallowRef, type ShallowRef } from 'vue'
 import { PLAYER_EYE_HEIGHT, type SpawnOwner } from '../../../../generator/Player.ts'
 
-export { PLAYER_EYE_HEIGHT, PLAYER_MODEL_HEIGHT, type SpawnOwner } from '../../../../generator/Player.ts'
-
 /**
  * Where the player of a level stands and where it faces.
  *

@@ -20,18 +20,16 @@ import { EDITOR_GROUPS_PATH, EDITOR_ROOMS_PATH } from '../../../../src/editor/mo
 import { SETTINGS_PATH, SOURCE_FOLDER } from '../../../../src/editor/modules/level/source/editorSettings.ts'
 import type { StoredPose } from '../../../../src/editor/modules/level/source/maps/mapPoses.ts'
 import {
-  buildExportDlf,
-  buildExportManifest,
-  buildExportFts,
-  buildExportLlf,
-  cellOrderedPolygonsOf,
-  renumberedRoomNamesOf,
   exportLevelFiles,
   exportLevelZip,
   prepareExportOf,
   exportZipNameOf,
   levelFilePath,
 } from '../../../../src/editor/modules/export/exportLevel.ts'
+import { buildExportDlf } from '../../../../src/editor/modules/export/level/dlf.ts'
+import { buildExportFts, cellOrderedPolygonsOf } from '../../../../src/editor/modules/export/level/fts.ts'
+import { buildExportLlf } from '../../../../src/editor/modules/export/level/llf.ts'
+import { buildExportManifest, renumberedRoomNamesOf } from '../../../../src/editor/modules/export/level/manifest.ts'
 import { ArxMap } from '../../../../src/generator/ArxMap.ts'
 import { unpackArxFile } from '../../../../src/generator/files.ts'
 import { bakeLlfColors } from '../../../../src/generator/lighting.ts'

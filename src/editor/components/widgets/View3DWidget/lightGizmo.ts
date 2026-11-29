@@ -13,7 +13,8 @@ import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { refreshLightPalette, type LightPaletteChange } from '../../../modules/level/edit/lightPalette.ts'
 import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
 import { scaleVisible, transformVisible } from '../shared/editModes.ts'
-import { GAME_TURN, createPressGuard } from './gizmo.ts'
+import { GAME_TURN } from './gizmo/frame.ts'
+import { createPressGuard } from './gizmo/press.ts'
 
 /**
  * The place of a light in the space of the scene.

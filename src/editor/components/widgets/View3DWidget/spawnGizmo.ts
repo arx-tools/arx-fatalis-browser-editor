@@ -6,16 +6,18 @@ import { commandOf } from '../../../modules/history/commands.ts'
 import { createSetSpawnRecord } from '../../../modules/history/records/spawn.ts'
 import { runStep } from '../../../modules/level/edit/editing.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
+import { PLAYER_MODEL_HEIGHT } from '../../../../generator/Player.ts'
 import {
   isPlayerSelected,
-  PLAYER_MODEL_HEIGHT,
   playerSpawnOf,
   setPlayerSpawn,
   spawnRevision,
   type PlayerSpawn,
 } from '../../../modules/level/entities/playerSpawn.ts'
 import { rotateVisible, transformVisible } from '../shared/editModes.ts'
-import { GAME_TURN, createPressGuard, turnAxisAngleOf } from './gizmo.ts'
+import { GAME_TURN } from './gizmo/frame.ts'
+import { createPressGuard } from './gizmo/press.ts'
+import { turnAxisAngleOf } from './gizmo/turn.ts'
 
 /**
  * The spawn of a level, moved by an offset of the world of the view.

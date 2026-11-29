@@ -2,7 +2,8 @@ import { Box3, Group, Raycaster, Sphere, Vector2, type Mesh, type Object3D, type
 import type { ArxInteractiveObject } from 'arx-convert/types'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
-import { disposeModelGroups, loadInteractiveModel, modelPathOf, placeByEntityAngles } from './interactiveModel.ts'
+import { modelPathOf } from './interactiveModel/paths.ts'
+import { disposeModelGroups, loadInteractiveModel, placeByEntityAngles } from './interactiveModel/views.ts'
 
 /**
  * The middle of the view, in normalized device coordinates: where the crosshair of the walkable view is.

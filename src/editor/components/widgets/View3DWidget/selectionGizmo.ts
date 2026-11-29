@@ -44,7 +44,10 @@ import { createEdgeSnap, type EdgeSnap, type EdgeSnapResult } from './edgeSnap.t
 import { createPlaneSnap, type PlaneSnap, type PlaneSnapResult } from './planeSnap.ts'
 import type { SurfaceHit } from './polygonSelection.ts'
 import { createVertexSnap, type VertexSnap, type VertexSnapResult } from './vertexSnap.ts'
-import { GAME_TURN, createPressGuard, steeredScaleOf, turnAxisAngleOf } from './gizmo.ts'
+import { GAME_TURN } from './gizmo/frame.ts'
+import { createPressGuard } from './gizmo/press.ts'
+import { steeredScaleOf } from './gizmo/scale.ts'
+import { turnAxisAngleOf } from './gizmo/turn.ts'
 import { selectionCenterOf } from './selectionCenter.ts'
 
 /**

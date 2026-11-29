@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { Quaternion, Vector3 } from 'three'
-import { steeredScaleOf, turnAxisAngleOf } from '../../../../../src/editor/components/widgets/View3DWidget/gizmo.ts'
+import { steeredScaleOf } from '../../../../../src/editor/components/widgets/View3DWidget/gizmo/scale.ts'
+import { turnAxisAngleOf } from '../../../../../src/editor/components/widgets/View3DWidget/gizmo/turn.ts'
 import { MIN_SCALE_FACTOR } from '../../../../../src/generator/ArxMap.ts'
 
 /**

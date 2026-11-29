@@ -21,9 +21,6 @@ withDefaults(
      * What a click does, when it needs more than the name.
      */
     readonly tooltip?: string
-    /**
-     * Whether the button can be pressed.
-     */
     readonly disabled?: boolean
   }>(),
   {

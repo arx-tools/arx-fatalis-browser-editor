@@ -13,17 +13,11 @@ import { ChevronDown, Minus } from 'lucide-vue-next'
  * it, and the lists that need a stripe keep it on their own rows.
  */
 const props = defineProps<{
-  /**
-   * The label of the row.
-   */
   readonly label: string
   /**
    * The value the row shows on the right, before the arrow: the count of the faces, of the entities of a folder.
    */
   readonly value?: string
-  /**
-   * Whether the content is on the screen.
-   */
   readonly open: boolean
   /**
    * Whether the row has nothing to show.
@@ -35,9 +29,6 @@ const props = defineProps<{
   readonly empty?: boolean
 }>()
 
-/**
- * The row asks its list to fold or unfold it.
- */
 const emit = defineEmits<{
   toggle: []
 }>()

@@ -16,9 +16,6 @@ import { useTemplateRef } from 'vue'
  */
 const props = withDefaults(
   defineProps<{
-    /**
-     * The text of the field.
-     */
     readonly modelValue: string
     /**
      * The name of the field, for the screen reader.
@@ -32,9 +29,6 @@ const props = withDefaults(
      * Whether the text in the field is not a number the widget can use: the field shows the edge of the mistake.
      */
     readonly invalid?: boolean
-    /**
-     * Whether the field is read only.
-     */
     readonly disabled?: boolean
     /**
      * Whether the arrow keys step the value (the widget handles the `step` event), or leave the caret alone.
@@ -49,9 +43,6 @@ const props = withDefaults(
   },
 )
 
-/**
- * The text of the field, or the arrow the widget asked for.
- */
 const emit = defineEmits<{
   'update:modelValue': [value: string]
   step: [direction: 1 | -1]
@@ -73,11 +64,6 @@ function selectAll(): void {
   field.value?.select()
 }
 
-/**
- * Writes the typed text into the model.
- *
- * @param event The input of the field.
- */
 function onInput(event: Event): void {
   emit('update:modelValue', (event.target as HTMLInputElement).value)
 }

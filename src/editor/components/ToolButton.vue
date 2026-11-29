@@ -17,9 +17,6 @@ withDefaults(
      * What the tool does, when it needs more than its name.
      */
     readonly tooltip?: string
-    /**
-     * Whether the tool can be pressed.
-     */
     readonly disabled?: boolean
   }>(),
   {

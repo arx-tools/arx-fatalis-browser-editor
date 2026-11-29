@@ -32,9 +32,6 @@ const rest = computed<number>(() => {
   return Math.max(persistenceProblems.value.length - 1, 0)
 })
 
-/**
- * Whether the list of the problems is open.
- */
 const isListOpen = ref(false)
 
 /**

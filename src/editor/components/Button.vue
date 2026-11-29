@@ -9,9 +9,6 @@
  */
 withDefaults(
   defineProps<{
-    /**
-     * The text of the button.
-     */
     readonly label: string
     /**
      * The tone of the button: the plain plate, the finished action, or the failed one.

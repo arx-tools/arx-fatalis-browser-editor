@@ -15,13 +15,7 @@ import { useTemplateRef } from 'vue'
  * shape filter, the room list across the inspector).
  */
 defineProps<{
-  /**
-   * The text of the field.
-   */
   readonly modelValue: string
-  /**
-   * The hint of the empty field.
-   */
   readonly placeholder: string
   /**
    * The name of the field, for the screen reader.
@@ -29,9 +23,6 @@ defineProps<{
   readonly label: string
 }>()
 
-/**
- * The text of the field, as the next value of the widget's query.
- */
 const emit = defineEmits<{
   'update:modelValue': [value: string]
 }>()
@@ -52,11 +43,6 @@ function selectAll(): void {
   field.value?.select()
 }
 
-/**
- * Writes the typed text into the query.
- *
- * @param event The input of the field.
- */
 function onInput(event: Event): void {
   emit('update:modelValue', (event.target as HTMLInputElement).value)
 }

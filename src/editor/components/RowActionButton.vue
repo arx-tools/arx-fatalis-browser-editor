@@ -32,9 +32,6 @@ withDefaults(
      * Whether the hover of the action is the danger color: the delete of a row.
      */
     readonly danger?: boolean
-    /**
-     * Whether the action can be pressed.
-     */
     readonly disabled?: boolean
   }>(),
   {

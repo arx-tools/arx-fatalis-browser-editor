@@ -13,9 +13,6 @@
  */
 const props = withDefaults(
   defineProps<{
-    /**
-     * Whether the switch is on.
-     */
     readonly pressed: boolean
     /**
      * The name of the switch, for the screen reader and the default tooltip.
@@ -46,9 +43,6 @@ const props = withDefaults(
   },
 )
 
-/**
- * The next value of the switch.
- */
 const emit = defineEmits<{
   'update:pressed': [value: boolean]
 }>()

@@ -18,13 +18,7 @@
  * so the controls of the rows still start at the same x.
  */
 defineProps<{
-  /**
-   * The text of the caption.
-   */
   readonly label: string
-  /**
-   * The id of the control the caption belongs to.
-   */
   readonly for?: string
   /**
    * Whether the caption sits beside the control (the settings rows), or above it (the thin widgets).

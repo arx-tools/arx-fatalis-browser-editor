@@ -27,21 +27,12 @@ const presets = computed(() => {
   return shell.value?.presets.value ?? []
 })
 
-/**
- * The preset the dropdown shows as selected.
- */
 const selectedPreset = computed(() => {
   return shell.value?.selectedPreset.value ?? 'viewer'
 })
 
-/**
- * Tells whether the preset menu is open.
- */
 const isPresetOpen = ref(false)
 
-/**
- * The name of the selected preset, which the button of the menu shows.
- */
 const selectedLabel = computed(() => {
   return (
     presets.value.find((preset) => {
@@ -63,58 +54,31 @@ const selectedShortcut = computed(() => {
   })?.shortcut
 })
 
-/**
- * Puts the chosen preset on the dock and closes the menu.
- *
- * @param id The identifier of the preset.
- */
 function choosePreset(id: string): void {
   shell.value?.applyPreset(id)
   isPresetOpen.value = false
 }
 
-/**
- * Takes a layout one step back in its own history.
- *
- * @param id The identifier of the preset.
- */
 function undoPreset(id: PresetId): void {
   shell.value?.undoPreset(id)
 }
 
-/**
- * Makes the step a layout took back again.
- *
- * @param id The identifier of the preset.
- */
 function redoPreset(id: PresetId): void {
   shell.value?.redoPreset(id)
 }
 
-/**
- * Opens or closes the preset menu.
- */
 function togglePresets(): void {
   isPresetOpen.value = !isPresetOpen.value
 }
 
-/**
- * Tells whether the widget picker is open.
- */
 const isPickerOpen = computed(() => {
   return shell.value?.pickerOpen.value === true
 })
 
-/**
- * Tells whether the layout edit mode is on.
- */
 const isEditing = computed(() => {
   return shell.value?.isEditing.value === true
 })
 
-/**
- * Turns the layout edit mode on or off.
- */
 function toggleEditing(): void {
   const current = shell.value
 
@@ -152,9 +116,6 @@ function placePicker(): void {
   pickerLeft.value = center - frame.left
 }
 
-/**
- * Opens or closes the widget picker.
- */
 function togglePicker(): void {
   shell.value?.setPickerOpen(!isPickerOpen.value)
 }
@@ -173,9 +134,6 @@ watch(isPickerOpen, async (open) => {
   placePicker()
 })
 
-/**
- * Closes the picker.
- */
 function closePicker(): void {
   shell.value?.setPickerOpen(false)
 }

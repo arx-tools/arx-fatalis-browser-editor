@@ -13,9 +13,6 @@ import { onBeforeUnmount, onMounted } from 'vue'
  * the `actions` slot.
  */
 defineProps<{
-  /**
-   * The title of the dialog.
-   */
   readonly title: string
   /**
    * Whether the dialog needs the wider box: a long path in an input has to be read whole (2026-11-10, the owner).
@@ -24,9 +21,6 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{
-  /**
-   * The dialog asks to be closed.
-   */
   close: []
 }>()
 

@@ -27,9 +27,6 @@ const text = computed(() => {
   return 'The link you are trying to open refers to a map that requires the Arx data dir to be set.'
 })
 
-/**
- * The label of the button that connects the folder.
- */
 const connectLabel = computed(() => {
   if (mapNeedingDataDir.value?.hasChanges === true) {
     return 'Reconnect now and load level'
@@ -38,9 +35,6 @@ const connectLabel = computed(() => {
   return 'Connect data dir and load level'
 })
 
-/**
- * The label of the button that starts a blank level instead.
- */
 const laterLabel = computed(() => {
   if (mapNeedingDataDir.value?.hasChanges === true) {
     return 'Reconnect later and start a blank map'

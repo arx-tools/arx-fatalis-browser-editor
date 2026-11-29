@@ -22,9 +22,6 @@ import { loadRoomNamesOf } from '../modules/rooms/roomNamesStart.ts'
 // the input, and the input is out of the way because the button is what the user sees
 const zipInput = useTemplateRef<HTMLInputElement>('zipInput')
 
-/**
- * Opens the file picker of the level.
- */
 function chooseZip(): void {
   zipInput.value?.click()
 }

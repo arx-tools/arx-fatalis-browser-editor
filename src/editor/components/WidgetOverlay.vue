@@ -5,13 +5,7 @@ import { formatSize } from '../modules/format.ts'
 import { lockedSidesOfNode, type LockBox } from '../modules/layout/layoutNode.ts'
 
 const props = defineProps<{
-  /**
-   * The name of the widget, shown on the plate.
-   */
   label: string
-  /**
-   * Whether the widget is locked to its size when the plate is drawn.
-   */
   locked: boolean
 }>()
 
@@ -100,9 +94,6 @@ onBeforeUnmount(() => {
   observer = undefined
 })
 
-/**
- * Toggles the lock of the widget.
- */
 function toggleLock(): void {
   isLocked.value = !isLocked.value
   emit('toggleLock')

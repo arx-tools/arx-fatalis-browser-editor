@@ -21,9 +21,6 @@ import { levelStore } from '../modules/level/edit/levelStore.ts'
  * its kind, and the words fall back to the middle of the window while the dock has no such widget.
  */
 
-/**
- * The step of the load, and how far it is.
- */
 const progress = computed(() => {
   return levelStore.progress.value
 })

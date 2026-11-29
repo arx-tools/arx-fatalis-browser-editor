@@ -12,7 +12,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 const SHIELD_LINGER = 200
 
 /**
- * Whether the window has the focus.
+ * Whether the window has lost its focus: the veil is up while it is.
  *
  * @remarks
  * It drives the **veil**: a window left alone dims after a while, like a screensaver. The veil goes away the
@@ -36,9 +36,6 @@ const shielded = ref(false)
  */
 let shieldTimer: ReturnType<typeof setTimeout> | undefined
 
-/**
- * Starts the veil, and puts the shield up.
- */
 function onWindowBlur(): void {
   if (shieldTimer !== undefined) {
     clearTimeout(shieldTimer)

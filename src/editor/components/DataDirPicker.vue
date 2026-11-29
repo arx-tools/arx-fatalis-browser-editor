@@ -219,9 +219,6 @@ const stateNote = computed(() => {
   return undefined
 })
 
-/**
- * What the button says in a tooltip: the state of the folder and what pressing it does.
- */
 const buttonTooltip = computed(() => {
   let text = 'Set up the Arx data dir'
 
@@ -238,16 +235,10 @@ const buttonTooltip = computed(() => {
   return text
 })
 
-/**
- * Opens the setup dialog.
- */
 function openSetup(): void {
   isDataDirSetupOpen.value = true
 }
 
-/**
- * Closes the setup dialog.
- */
 function closeSetup(): void {
   isDataDirSetupOpen.value = false
 }

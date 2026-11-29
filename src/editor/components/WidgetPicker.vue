@@ -6,9 +6,6 @@ import { pickerRows } from '../modules/layout/pickerRows.ts'
 import { useEditorShell } from '../modules/shell/editorShellContext.ts'
 
 const emit = defineEmits<{
-  /**
-   * The picker has to be closed: the caller hides it.
-   */
   close: []
 }>()
 
@@ -37,11 +34,6 @@ function spotlight(kind: string | null): void {
   shell.value?.editor.spotlight(kind)
 }
 
-/**
- * Removes the widget of a placed row from the dock.
- *
- * @param kind The kind of the widget to remove.
- */
 function remove(kind: string): void {
   shell.value?.removeWidgetByKind(kind)
   spotlight(null)

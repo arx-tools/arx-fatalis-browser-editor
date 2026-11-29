@@ -23,17 +23,7 @@ import NumberField from './NumberField.vue'
 import Button from './Button.vue'
 
 /**
- * Where the export is.
- */
-type ExportState = 'idle' | 'packing' | 'done' | 'failed'
-
-/**
- * How long the mark of the end of an export stays on the button, in milliseconds.
- */
-const MARK_LINGER_MS = 2000
-
-/**
- * The way out of the level: a dialog with the two values a mod is known by, and the export itself.
+ * The export dialog of the level: the two values a mod is known by, and the export itself.
  *
  * @remarks
  * The button opens the **export dialog** (2026-11-06, the owner's request): the seed the level was made with (the one
@@ -42,28 +32,24 @@ const MARK_LINGER_MS = 2000
  * header — and the archive is built from the map in the memory (see `exportLevel.ts`), so a delete of the editor is in
  * the file and a level opened from a zip or from the data directory comes out the same way.
  */
+type ExportState = 'idle' | 'packing' | 'done' | 'failed'
+
+/**
+ * How long the mark of the end of an export stays on the button, in milliseconds.
+ */
+const MARK_LINGER_MS = 2000
+
 const isOpen = ref(false)
 
-/**
- * What the export does now.
- */
 const state = ref<ExportState>('idle')
 
-/**
- * How far the packing is, in percent, while it runs.
- */
 const percent = ref(0)
 
-/**
- * The reason of a failed export, when one failed.
- */
 const failure = ref('')
 
 /**
- * What the archive took from the textures of the level, as the dialog says it when the export is done.
- */
-/**
- * What the archive left of the level, in the notices of the dialog: the faces the square of the map cut.
+ * What the export found, as the Notices of the dialog: the faces the square of the map cut, the tile under a spawn
+ * without a floor, and the textures the split of a batch copied.
  */
 const notices = ref<string[]>([])
 
@@ -139,9 +125,6 @@ const levelIndex = ref<string | number>('')
 
 let markTimer: ReturnType<typeof setTimeout> | undefined
 
-/**
- * The level on the screen.
- */
 const map = computed(() => {
   return levelStore.map.value
 })
@@ -212,9 +195,6 @@ const warningTexts = computed(() => {
   ]
 })
 
-/**
- * Whether there is a level to write.
- */
 const hasLevel = computed(() => {
   return map.value !== undefined
 })
@@ -268,9 +248,6 @@ function historyOfArchive(): HistorySnapshot | undefined {
   return snapshotOfHistory()
 }
 
-/**
- * The text of the export button of the current state.
- */
 const label = computed(() => {
   if (state.value === 'packing') {
     return `Packing… ${percent.value}%`
@@ -356,11 +333,6 @@ function close(): void {
   isOpen.value = false
 }
 
-/**
- * Shows the mark of the end of an export for a moment.
- *
- * @param mark What the export ended with.
- */
 function showMark(mark: 'done' | 'failed'): void {
   state.value = mark
 

@@ -29,9 +29,6 @@ import Modal from './Modal.vue'
  */
 const isOpen = ref(false)
 
-/**
- * The name of the file the author chose, for the dialog.
- */
 const fileName = ref('')
 
 /**
@@ -54,21 +51,12 @@ const rotation = ref({ x: 0, y: 0, z: 0 })
  */
 const busy = ref(false)
 
-/**
- * The reason of a failed import, when one failed.
- */
 const failure = ref('')
 
-/**
- * The level on the screen: the import writes it.
- */
 const map = computed(() => {
   return levelStore.map.value
 })
 
-/**
- * Whether the dialog has something to import.
- */
 const canImport = computed(() => {
   return !busy.value && raw.value !== undefined && map.value !== undefined
 })
@@ -84,9 +72,6 @@ const fileNameLabel = computed(() => {
   return fileName.value
 })
 
-/**
- * Whether the file field has a file yet.
- */
 const hasFileName = computed(() => {
   return fileName.value !== ''
 })
@@ -96,17 +81,11 @@ const hasFileName = computed(() => {
  */
 const fileInput = ref<HTMLInputElement>()
 
-/**
- * Opens the dialog.
- */
 function open(): void {
   failure.value = ''
   isOpen.value = true
 }
 
-/**
- * Closes the dialog.
- */
 function close(): void {
   if (busy.value) {
     return
@@ -115,9 +94,6 @@ function close(): void {
   isOpen.value = false
 }
 
-/**
- * Opens the picker of the file.
- */
 function chooseFile(): void {
   fileInput.value?.click()
 }

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { ArxMap } from '../../../../../src/generator/ArxMap.ts'
 import {
-  categoryOf,
   entityRowsOf,
   entitySectionsOf,
   searchRows,
@@ -24,20 +23,6 @@ function mapWith(objects: ReadonlyArray<readonly [string, number]>): ArxMap {
     },
   } as unknown as ArxMap
 }
-
-void describe('categoryOf', () => {
-  void it('reads the first segment of the name', () => {
-    assert.strictEqual(categoryOf('fix_inter/light_door'), 'fix_inter')
-    assert.strictEqual(categoryOf('items/provisions/pie'), 'items')
-    assert.strictEqual(categoryOf('npc/goblin_base'), 'npc')
-  })
-
-  void it('has no category for a name the game does not use', () => {
-    // the game works with the five folders, so a name outside them is not an entity the list can place
-    assert.strictEqual(categoryOf('weird/thing'), undefined)
-    assert.strictEqual(categoryOf('light_door'), undefined)
-  })
-})
 
 void describe('entityRowsOf', () => {
   void it('lists the entities in the order of the categories and their identifiers', () => {

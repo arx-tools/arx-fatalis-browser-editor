@@ -28,9 +28,9 @@ import {
   entityRowsOf,
   entitySectionsOf,
   searchRows,
-  type EntityCategory,
   type EntityRow,
 } from '../../../modules/level/entities/entityRows.ts'
+import type { EntityCategory } from '../../../../generator/arxMap/entityNames.ts'
 
 /**
  * The entities of the level, from the DLF.
@@ -134,7 +134,7 @@ function jumpTo(row: EntityRow): void {
     return
   }
 
-  // the DLF position of an entity is the local space of the level, which is where the spike draws the door of level 0
+  // the DLF position of an entity is the local space of the level, which is where the model of the door of level 0 is
   // (the map is `M(v - scenePosition)`), and the camera's pose is the game's own space: the way back is the inverse of
   // the one the view applies (2026-11-22, the owner: the jump of the rows went out of the level)
   const target = worldPositionToGame(arxVector3toVector3(row.position), map.scenePosition)

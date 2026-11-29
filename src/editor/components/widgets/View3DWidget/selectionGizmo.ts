@@ -2,7 +2,7 @@ import type { ArxVector3 } from 'arx-convert/types'
 import { MathUtils, Object3D, Quaternion, Vector2, Vector3, type Camera, type Scene } from 'three'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { watch } from 'vue'
-import { MIN_SCALE_FACTOR, type ArxMap } from '../../../../generator/ArxMap.ts'
+import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
 import { commandOf } from '../../../modules/history/commands.ts'
 import {
@@ -44,125 +44,13 @@ import { createEdgeSnap, type EdgeSnap, type EdgeSnapResult } from './edgeSnap.t
 import { createPlaneSnap, type PlaneSnap, type PlaneSnapResult } from './planeSnap.ts'
 import type { SurfaceHit } from './polygonSelection.ts'
 import { createVertexSnap, type VertexSnap, type VertexSnapResult } from './vertexSnap.ts'
+import { GAME_TURN, createPressGuard, steeredScaleOf, turnAxisAngleOf } from './gizmo.ts'
 import { selectionCenterOf } from './selectionCenter.ts'
-
-/**
- * How long after a drag of the gizmo the canvas counts as the gizmo's, and not as a click that locks the camera.
- *
- * @remarks
- * The click of the canvas comes after the release of the pointer, so a drag is over by then: the window is what tells
- * the two apart without a flag that a drag (which may fire no click) would leave behind. A click of the gizmo that
- * moved nothing does not start the window, so the user can click the middle of the view to walk again.
- */
-export const LOCK_GUARD_MS = 300
-
-/**
- * The turn between the frame of the scene and the frame of the game.
- *
- * @remarks
- * The level is built with `M(x, y, z) = (-x, -y, z)` (see `arxVector3toVector3`), a half turn around Z. The compass of
- * the corner is turned by it so its triad shows the game's axes; the gizmo gets the same turn, so its arrows point the
- * way the compass and the coordinate readout do: the green Y down the game's Y, the red X the game's X.
- */
-export const GAME_TURN = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.PI)
 
 /**
  * The crosshair of the walkable view: the middle of it, in normalized device coordinates.
  */
 const CROSSHAIR = new Vector2(0, 0)
-
-/**
- * How much of the scale the center handle makes a drag of the selection takes, as a factor of it.
- *
- * @remarks
- * The three arrows of the gizmo scale the selection along an axis, and the factor of the drag is the ratio of the pointer
- * to the pivot along that axis, which is a steady number. The **center handle** is the other way: `TransformControls`
- * scales it by the **distance of the pointer from the pivot**, against the distance the press started at, and the press
- * starts on the handle, which sits on the pivot. A few pixels of travel is then a big ratio, and the selection jumps.
- * The selection takes this much of that ratio, so the same drag steers: an eighth of it is about two hundred pixels of
- * travel for a doubling (2026-11-26, the owner: the center handle was too sensitive, and then still too quick at a
- * quarter).
- */
-const UNIFORM_SCALE_SPEED = 0.125
-
-/**
- * The scale the selection takes from the scale of the gizmo.
- *
- * @remarks
- * The arrows of the gizmo hand over the factor of the drag as it is, and the center handle takes
- * {@link UNIFORM_SCALE_SPEED} of it (see the constant). The factors are kept away from zero (`MIN_SCALE_FACTOR` of
- * `ArxMap`): a face turned into a line could not be undone.
- *
- * @param raw The scale of the gizmo, as the drag made it.
- * @param uniform Whether the drag is the center handle (the three axes at once).
- *
- * @returns The scale of the selection.
- */
-export function steeredScaleOf(raw: ArxVector3, uniform: boolean): ArxVector3 {
-  if (!uniform) {
-    return {
-      x: Math.max(MIN_SCALE_FACTOR, raw.x),
-      y: Math.max(MIN_SCALE_FACTOR, raw.y),
-      z: Math.max(MIN_SCALE_FACTOR, raw.z),
-    }
-  }
-
-  function steeredOf(factor: number): number {
-    const growth = (factor - 1) * UNIFORM_SCALE_SPEED
-
-    return Math.max(MIN_SCALE_FACTOR, 1 + growth)
-  }
-
-  return { x: steeredOf(raw.x), y: steeredOf(raw.y), z: steeredOf(raw.z) }
-}
-
-/**
- * The axis and the angle of a turn.
- */
-export type TurnAxisAngle = {
-  /**
-   * The unit axis of the turn.
-   */
-  readonly axis: Vector3
-  /**
-   * The angle of the turn, in radians, in the 0..π range of the **shorter** way around.
-   */
-  readonly angle: number
-}
-
-/**
- * Reads the axis and the angle of a quaternion, the way a step stores a turn.
- *
- * @remarks
- * A quaternion says the same rotation in two ways (the axis and the angle, or the negated axis and the negative angle),
- * and the record of a step keeps the shorter one: the angle is taken in 0..π, and a quaternion with a negative half
- * angle flips its axis instead. A quaternion with no turn at all has no axis: the Z axis is the one it reports, with an
- * angle of zero, which is a step nobody makes.
- *
- * @param turn The turn to read.
- *
- * @returns The axis and the angle of it.
- */
-export function turnAxisAngleOf(turn: Quaternion): TurnAxisAngle {
-  let half = MathUtils.clamp(turn.w, -1, 1)
-  let sign = 1
-
-  if (half < 0) {
-    half = -half
-    sign = -1
-  }
-
-  const angle = 2 * Math.acos(MathUtils.clamp(half, -1, 1))
-  const squared = half * half
-  const sine = Math.sqrt(Math.max(0, 1 - squared))
-  const axis = new Vector3(0, 0, sign)
-
-  if (sine > 1e-6) {
-    axis.set((sign * turn.x) / sine, (sign * turn.y) / sine, (sign * turn.z) / sine)
-  }
-
-  return { axis, angle }
-}
 
 /**
  * What the gizmo reads from the widget.
@@ -272,7 +160,7 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
   options.scene.add(proxy)
 
   let dragging = false
-  let lastPress = Number.NEGATIVE_INFINITY
+  const pressGuard = createPressGuard()
   let map: ArxMap | undefined
   let faces: number[] = []
   /**
@@ -862,7 +750,7 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
 
     map.polygons.scale(faces, pivot, step)
     appliedScale = total
-    lastPress = performance.now()
+    pressGuard.touch()
     bumpLevelRevision()
     bakeDragFrameOf()
   }
@@ -895,7 +783,7 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
 
     map.polygons.rotate(faces, { angle: turn.angle, axis: { x: axis.x, y: axis.y, z: axis.z }, pivot })
     appliedTurn = total
-    lastPress = performance.now()
+    pressGuard.touch()
     bumpLevelRevision()
     bakeDragFrameOf()
   }
@@ -933,7 +821,7 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
 
     map.polygons.translate(faces, step)
     applied = snapped
-    lastPress = performance.now()
+    pressGuard.touch()
     bumpLevelRevision()
     bakeDragFrameOf()
   }
@@ -996,7 +884,7 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
       return
     }
 
-    lastPress = performance.now()
+    pressGuard.touch()
 
     const inverse = { x: 1 / appliedScale.x, y: 1 / appliedScale.y, z: 1 / appliedScale.z }
 
@@ -1031,7 +919,7 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
       return
     }
 
-    lastPress = performance.now()
+    pressGuard.touch()
 
     const axis = arxVector3toVector3(turn.axis)
     const levelAxis = { x: axis.x, y: axis.y, z: axis.z }
@@ -1052,7 +940,7 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
    * Ends a drag: the model goes back to where the drag started, and the step adds the whole move or turn once.
    */
   function onMouseUp(): void {
-    lastPress = performance.now()
+    pressGuard.touch()
 
     if (!dragging) {
       return
@@ -1082,7 +970,7 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
       return
     }
 
-    lastPress = performance.now()
+    pressGuard.touch()
 
     const total = applied
     const back = { x: -total.x, y: -total.y, z: -total.z }
@@ -1116,7 +1004,7 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
       controls.enabled = enabled
     },
     canLock: (): boolean => {
-      return performance.now() - lastPress > LOCK_GUARD_MS
+      return pressGuard.isGizmoClick()
     },
     dispose: (): void => {
       stop()

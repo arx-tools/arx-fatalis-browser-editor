@@ -9,7 +9,6 @@ import { bumpLightingCacheVersion } from '../level/edit/lightingCache.ts'
 import { setPlayerSpawn } from '../level/entities/playerSpawn.ts'
 import {
   HISTORY_RECORD_VERSION,
-  type BuildTunnelRecord,
   type DeleteRoomsRecord,
   type HistoryRecord,
   type ImportMeshRecord,
@@ -50,80 +49,6 @@ function addPolygonsAtTheEndOf(level: MutableLevel, polygons: readonly ArxPolygo
   })
 
   level.polygons.insert(insertions)
-}
-
-/**
- * Builds the command of a tunnel.
- *
- * @remarks
- * The two halves are the two states of the level: the step takes the faces of the wall out and puts the faces of the
- * tunnel at the end of the list (adding the texture container and the lighting block first, when the step added them);
- * the undo takes the tunnel out, puts the wall back at its indices, and drops the container and the colors. The
- * polygons of the tunnel are the ones of the record, so the redo puts the same objects back.
- *
- * **Parked with the tunnel POC (2026-11-17):** the editor has no UI for it any more; the CSG-based tunnel digging will
- * replace it or reuse it.
- *
- * @param record The record of the step.
- * @param level The level the step changes.
- *
- * @returns The command, or undefined when a face of the wall is not in the level.
- */
-function buildTunnelCommandOf(record: BuildTunnelRecord, level: MutableLevel): HistoryCommand | undefined {
-  const removed: ArxPolygon[] = []
-  const portalsBefore = [...level.portals]
-
-  for (const index of record.removed) {
-    const polygon = level.polygons[index]
-
-    if (polygon === undefined) {
-      return undefined
-    }
-
-    removed.push(polygon)
-  }
-
-  return {
-    label: labelOf(record),
-    record,
-    apply: (): void => {
-      if (record.addedTexture) {
-        level.addTextureContainer(record.texture.id, record.texture.name)
-      }
-
-      if (record.lighting.length > 0) {
-        level.addLightingColors(record.lighting)
-      }
-
-      level.polygons.remove(removed)
-      addPolygonsAtTheEndOf(level, record.added)
-      level.setPortals([...portalsBefore, ...record.portals])
-    },
-    revert: (): void => {
-      level.polygons.remove(record.added)
-
-      const insertions: PolygonInsertion[] = []
-
-      for (const [position, index] of record.removed.entries()) {
-        const polygon = removed[position]
-
-        if (polygon !== undefined) {
-          insertions.push({ index, polygon })
-        }
-      }
-
-      level.polygons.insert(insertions)
-      level.setPortals(portalsBefore)
-
-      if (record.lighting.length > 0) {
-        level.removeLightingColors(record.lighting.length)
-      }
-
-      if (record.addedTexture) {
-        level.removeTextureContainer(record.texture.id)
-      }
-    },
-  }
 }
 
 /**
@@ -742,10 +667,6 @@ export function commandOf(record: HistoryRecord, level: MutableLevel): HistoryCo
   // kind, and that step is skipped rather than guessed at
   if (record.kind === 'setTexture') {
     return textureCommandOf(record, level)
-  }
-
-  if (record.kind === 'buildTunnel') {
-    return buildTunnelCommandOf(record, level)
   }
 
   if (record.kind === 'setRoom') {

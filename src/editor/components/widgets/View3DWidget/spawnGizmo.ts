@@ -15,7 +15,7 @@ import {
   type PlayerSpawn,
 } from '../../../modules/level/entities/playerSpawn.ts'
 import { rotateVisible, transformVisible } from '../shared/editModes.ts'
-import { GAME_TURN, LOCK_GUARD_MS, turnAxisAngleOf } from './selectionGizmo.ts'
+import { GAME_TURN, createPressGuard, turnAxisAngleOf } from './gizmo.ts'
 
 /**
  * The spawn of a level, moved by an offset of the world of the view.
@@ -136,7 +136,7 @@ export function createSpawnGizmo(options: SpawnGizmoOptions): SpawnGizmo {
   options.scene.add(proxy)
 
   let dragging = false
-  let lastPress = Number.NEGATIVE_INFINITY
+  const pressGuard = createPressGuard()
   /**
    * What the gizmo does now: the place of the spawn, or the yaw of the player.
    */
@@ -254,7 +254,7 @@ export function createSpawnGizmo(options: SpawnGizmoOptions): SpawnGizmo {
    * one of the release even after the level was edited in between.
    */
   function onMouseUp(): void {
-    lastPress = performance.now()
+    pressGuard.touch()
 
     if (!dragging) {
       return
@@ -281,7 +281,7 @@ export function createSpawnGizmo(options: SpawnGizmoOptions): SpawnGizmo {
       before.position.z !== after.position.z
 
     if (changed) {
-      lastPress = performance.now()
+      pressGuard.touch()
 
       const command = commandOf(createSetSpawnRecord(before, after), map)
 
@@ -307,7 +307,7 @@ export function createSpawnGizmo(options: SpawnGizmoOptions): SpawnGizmo {
       controls.enabled = enabled
     },
     canLock: (): boolean => {
-      return performance.now() - lastPress > LOCK_GUARD_MS
+      return pressGuard.isGizmoClick()
     },
     dispose: (): void => {
       stop()

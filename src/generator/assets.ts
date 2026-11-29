@@ -26,7 +26,7 @@ export const GENERATOR_ASSETS: Readonly<Record<string, string>> = {
  * @remarks
  * The walkable view draws the player of the level from the game's own model, and a level made from nothing has no data
  * directory to read it from: the generator carries the file, so the spawn of a blank level shows the body too (2026-11-26,
- * the owner). The textures of the model are not in the build: the model draws with the flat color of the spike, which is
+ * the owner). The textures of the model are not in the build: the model draws with its flat color, which is
  * the shape of a body and not a hole in the view.
  */
 export const GENERATOR_MODELS: Readonly<Record<string, string>> = {
@@ -37,7 +37,7 @@ export const GENERATOR_MODELS: Readonly<Record<string, string>> = {
  * The textures of the model of the player, by the name the containers of the FTL store.
  *
  * @remarks
- * The model draws with the flat color of the spike when a texture of it is missing, and a body of one color is not the
+ * The model draws with its flat color when a texture of it is missing, and a body of one color is not the
  * character: the generator carries the three textures of `human_base.ftl` (the head, the naked body and the gore) next
  * to the model, so a level made from nothing shows the player the way the game does (2026-11-26, the owner). The file
  * names keep the extension of the data directory (the container of the gore and of the body names a `bmp` that the game

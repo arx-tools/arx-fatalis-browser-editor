@@ -159,10 +159,6 @@ export function labelOf(record: HistoryRecord): string {
     return `Move the uv of ${String(record.faces.length)} face(s)`
   }
 
-  if (record.kind === 'buildTunnel') {
-    return `Build a tunnel of ${String(record.added.length)} face(s)`
-  }
-
   if (isFaceStep(record)) {
     return `${FACE_STEP_VERBS[record.kind]} ${String(record.faces.length)} face(s)`
   }

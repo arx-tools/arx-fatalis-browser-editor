@@ -277,7 +277,7 @@ export function resolveKeyboardMode(target: unknown, isLocked: boolean, hasOpenD
  *
  * @remarks
  * The mode decides whether an action runs, not whether its key reaches the browser: a function key the editor binds is
- * the editor's even while a field has the focus, where the action itself stays put (2026-11-22, the spike of the owner:
+ * the editor's even while a field has the focus, where the action itself stays put (2026-11-22, the owner:
  * the F3 find of Firefox, the F1 help and the F5 reload have to stay away).
  *
  * @param event The event to check.

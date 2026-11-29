@@ -96,7 +96,7 @@ export const isNormalsVisible = persistedRef<boolean>({
  *
  * @remarks
  * The entities are the interactive objects of the DLF, and the editor draws the ones the level holds (today the door of
- * level 0, from the spike of TODO 235). The switch is a view preference like the others, and its default is **on**: the
+ * level 0, the models of TODO 235). The switch is a view preference like the others, and its default is **on**: the
  * entities are part of the level, not a debug aid. The `E` toggles it (2026-11-22, the owner: the first slice of
  * TODO 239).
  */

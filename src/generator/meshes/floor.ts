@@ -1,8 +1,8 @@
 import { Raycaster, Vector3, type Intersection, type Mesh } from 'three'
 import type { ArxInteractiveObject, ArxVector3 } from 'arx-convert/types'
 import { MeshBVH } from 'three-mesh-bvh'
-import type { ArxMap } from '../../../../generator/ArxMap.ts'
-import { categoryOf, entityNameOf } from './entityRows.ts'
+import type { ArxMap } from '../ArxMap.ts'
+import { categoryOf, entityNameOf } from '../arxMap/entityNames.ts'
 
 /**
  * How far above the feet of an entity the ray starts, in the units of the game.

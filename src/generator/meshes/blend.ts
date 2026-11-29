@@ -8,7 +8,7 @@ import {
   ZeroFactor,
   type MeshBasicMaterial,
 } from 'three'
-import type { PolygonBlendMode } from '../../../../../generator/polygons.ts'
+import type { PolygonBlendMode } from '../polygons.ts'
 
 /**
  * What a material of a face needs of its key: how the face is blended, and how bright it is.

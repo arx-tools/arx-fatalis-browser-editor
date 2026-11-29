@@ -2,7 +2,7 @@ import type { ArxPolygon } from 'arx-convert/types'
 import { DoubleSide, FrontSide, MeshBasicMaterial, SRGBColorSpace, type Side, type Texture } from 'three'
 import type { ArxMap } from '../../../../../generator/ArxMap.ts'
 import type { FlatColor } from '../../../../../generator/flatColors.ts'
-import { createLevelMaterial } from '../../../../../generator/meshes.ts'
+import { applyBlend, createLevelMaterial } from '../../../../../generator/meshes.ts'
 import {
   blendModeOf,
   blendTransOf,
@@ -10,7 +10,6 @@ import {
   isWater,
   type PolygonBlendMode,
 } from '../../../../../generator/polygons.ts'
-import { applyBlend } from './blend.ts'
 
 /**
  * The alpha cut of the material of a face: the texels of the texture below it are not drawn.

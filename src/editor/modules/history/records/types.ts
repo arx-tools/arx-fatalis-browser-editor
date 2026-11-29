@@ -455,61 +455,6 @@ export type ScaleFacesRecord = {
 }
 
 /**
- * The step that takes a wall patch out and builds a tunnel between the two holes it leaves.
- *
- * @remarks
- * The holes are the rims of the two face groups of the patch, and the tunnel is the closed quad strip between them (see
- * the tunnel builder of the generator). The step is **one** step of the history: the faces of the wall go out and the
- * faces of the tunnel come in together, so the undo puts the wall back and takes the tunnel out in one move.
- *
- * The record carries the polygons of the tunnel, because they are not a part of the level before the step: a delete
- * record is a list of indices, a tunnel is the geometry the step makes. The faces of the wall stay indices (a replay
- * reads the same faces from the same level), and so do the container and the lighting block the new faces need.
- */
-export type BuildTunnelRecord = {
-  /**
-   * The version of the shape of this record, see {@link HISTORY_RECORD_VERSION}.
-   */
-  readonly version: number
-  /**
-   * What the step does, which names its payload.
-   */
-  readonly kind: 'buildTunnel'
-  /**
-   * The faces of the wall the step takes out, by their index in the level, sorted.
-   */
-  readonly removed: readonly number[]
-  /**
-   * The faces of the tunnel, in the order they take at the end of the level.
-   */
-  readonly added: readonly ArxPolygon[]
-  /**
-   * The container the new faces draw with.
-   */
-  readonly texture: TextureReference
-  /**
-   * Whether the step added the container of {@link BuildTunnelRecord.texture} to the level.
-   */
-  readonly addedTexture: boolean
-  /**
-   * The block of lighting colors the new faces read, appended to the palette of the level.
-   *
-   * @remarks
-   * A face reads as many colors as it has corners (four for a quad), so the block has four entries per face in the
-   * palette the export reads. An empty block means the step did not touch the palette.
-   */
-  readonly lighting: readonly ArxColor[]
-  /**
-   * The portals that join the tunnel to the rooms of its two openings.
-   *
-   * @remarks
-   * Without them the game does not render the room of the tunnel (it draws the rooms it can reach through the portals),
-   * so the step makes them with the faces: the undo takes them out with the tunnel.
-   */
-  readonly portals: readonly ArxPortal[]
-}
-
-/**
  * One light of a step: the light before the edit and the light after it.
  *
  * @remarks
@@ -743,7 +688,6 @@ export type SetSpawnRecord = {
 }
 
 export type HistoryRecord =
-  | BuildTunnelRecord
   | CreateFaceGroupRecord
   | DeleteFaceGroupsRecord
   | DeleteFacesRecord
@@ -933,34 +877,4 @@ export type FaceTextureChange = {
    * The id of the container the face draws with now.
    */
   readonly from: number
-}
-
-/**
- * What the builder of a tunnel says to the record.
- */
-export type BuildTunnelOptions = {
-  /**
-   * The faces of the wall the step takes out.
-   */
-  readonly removed: Iterable<number>
-  /**
-   * The polygons of the tunnel, in the order they take at the end of the level.
-   */
-  readonly added: readonly ArxPolygon[]
-  /**
-   * The container the new faces draw with.
-   */
-  readonly texture: TextureReference
-  /**
-   * Whether the step adds the container to the level.
-   */
-  readonly addedTexture: boolean
-  /**
-   * The colors the new faces read, appended to the palette.
-   */
-  readonly lighting: readonly ArxColor[]
-  /**
-   * The portals that join the tunnel to the rooms of its openings.
-   */
-  readonly portals: readonly ArxPortal[]
 }

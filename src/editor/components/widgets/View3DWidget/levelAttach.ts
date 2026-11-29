@@ -308,9 +308,9 @@ export function detachLevel(handles: LevelHandles, view: ViewScene<PerspectiveCa
 }
 
 /**
- * What the spike of the entity models reads from the widget.
+ * What the loader of the entity models reads from the widget.
  */
-export type SpikeContext = {
+export type EntityModelsContext = {
   readonly loop: FrameLoop
   readonly view: ViewScene<PerspectiveCamera>
 }
@@ -331,7 +331,7 @@ export type SpikeContext = {
  */
 export async function loadEntityModelsOf(
   map: ArxMap,
-  context: SpikeContext,
+  context: EntityModelsContext,
   isCurrent: () => boolean,
 ): Promise<Group | undefined> {
   const models = await loadEntityModels(map).catch((error: unknown) => {

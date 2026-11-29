@@ -410,7 +410,8 @@ function createScene(): void {
  *
  * @remarks
  * The layers themselves live in `levelAttach.ts`: this is where the widget keeps them, and hands them back on the way
- * out. The entity spike comes later, when its model arrives, and only while the same level is still on the screen.
+ * out. The models of the entities come later, when their files arrive, and only while the same level is still on the
+ * screen.
  *
  * @param map The map the store loaded.
  */

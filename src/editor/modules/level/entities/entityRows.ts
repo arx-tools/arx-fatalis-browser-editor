@@ -1,5 +1,12 @@
-import type { ArxInteractiveObject, ArxVector3 } from 'arx-convert/types'
+import type { ArxVector3 } from 'arx-convert/types'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
+import {
+  ENTITY_CATEGORY_IDS,
+  categoryOf,
+  entityKindOf,
+  entityNameOf,
+  type EntityCategory,
+} from '../../../../generator/arxMap/entityNames.ts'
 
 /**
  * How far the camera stands from an entity when the list jumps to it.
@@ -20,17 +27,10 @@ export const ENTITY_JUMP_DISTANCE = 300
  * `player` folder is not among them: the player is not an entity of a level, and the folder never holds one (the owner,
  * 2026-11-22).
  */
-export const ENTITY_CATEGORIES = [
-  { id: 'fix_inter', label: 'fix_inter' },
-  { id: 'items', label: 'items' },
-  { id: 'npc', label: 'npc' },
-  { id: 'system', label: 'system' },
-] as const
-
-/**
- * The slot an entity belongs to, read from the first segment of its name.
- */
-export type EntityCategory = (typeof ENTITY_CATEGORIES)[number]['id']
+export const ENTITY_CATEGORIES: ReadonlyArray<{ readonly id: EntityCategory; readonly label: string }> =
+  ENTITY_CATEGORY_IDS.map((id) => {
+    return { id, label: id }
+  })
 
 /**
  * One row of the entity list.
@@ -86,55 +86,6 @@ export type EntitySection = {
    * The rows of the category, in the order of their identifiers.
    */
   readonly rows: readonly EntityRow[]
-}
-
-/**
- * Reads the category of an entity out of its name.
- *
- * @param name The name of the DLF object.
- *
- * @returns Its category, or `other` when the first segment is not one the game uses.
- */
-export function categoryOf(name: string): EntityCategory | undefined {
-  const [segment] = name.split('/', 1)
-  const known = ENTITY_CATEGORIES.find((category) => {
-    return category.id === segment
-  })
-
-  // the game has the five folders and nothing else: a name outside them is not an entity the list can place
-  return known?.id
-}
-
-/**
- * Reads the model of an entity out of its path: the last segment, without the `.asl` some of them carry.
- *
- * @param name The name of the DLF object, like `fix_inter/light_door`.
- *
- * @returns The model, like `light_door`.
- */
-export function entityKindOf(name: string): string {
-  const segment = name.slice(name.lastIndexOf('/') + 1)
-
-  if (segment.endsWith('.asl')) {
-    return segment.slice(0, -4)
-  }
-
-  return segment
-}
-
-/**
- * Reads the name an entity has in the game: the model and the identifier on four digits, like `light_door_0113`.
- *
- * @remarks
- * The list and the entity editor write the same name (2026-11-22, the owner: the rows read the game's names), so the
- * rule lives here once.
- *
- * @param object The interactive object of the DLF.
- *
- * @returns The name of the entity in the game.
- */
-export function entityNameOf(object: ArxInteractiveObject): string {
-  return `${entityKindOf(object.name)}_${String(object.identifier).padStart(4, '0')}`
 }
 
 /**

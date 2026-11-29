@@ -1,44 +1,8 @@
-import type { ArxRotation, ArxVector3 } from 'arx-convert/types'
+import type { ArxVector3 } from 'arx-convert/types'
 import { shallowRef, type ShallowRef } from 'vue'
+import { PLAYER_EYE_HEIGHT, type SpawnOwner } from '../../../../generator/Player.ts'
 
-/**
- * How high the eye of the player is above its feet, in the game's units.
- *
- * @remarks
- * The `player` of the DLF stores the **eye** of the player, not its feet: the engine keeps the collision of the player
- * from `basePosition()` (the position minus `baseHeight()`), and `baseHeight()` is `-170` in the source of Arx
- * Libertatis (Y points down, so the feet are 170 below the eye). The old generator used 180 (a value found by trial and
- * error); the engine's 170 is the one the game puts on the floor (2026-11-25, the owner: the player of the minigame
- * stands on the ground).
- */
-export const PLAYER_EYE_HEIGHT = 170
-
-/**
- * How tall the model of the player is, in the game's units.
- *
- * @remarks
- * The game draws the player with the `human_base` model: its feet are at 0 and the top of its head at 180, while the eye
- * is at {@link PLAYER_EYE_HEIGHT} of it. The editor puts the gizmo of the spawn in the **middle** of that model, the way
- * the gizmo of a light stands at the light, so the spawn is edited where the player is on the screen.
- */
-export const PLAYER_MODEL_HEIGHT = 180
-
-/**
- * What the spawn of a level is read from, and written to: the player of the map, which is the player of the DLF header.
- *
- * @remarks
- * The shape is the one of the map's `player` (the `ArxMap` satisfies it), so a step of the history can write the spawn
- * against a level it holds without knowing the rest of the map.
- */
-export type SpawnOwner = {
-  /**
-   * The player of the level: the eye of the spawn, and the way it faces.
-   */
-  readonly player: {
-    readonly position: ArxVector3
-    readonly orientation: ArxRotation
-  }
-}
+export { PLAYER_EYE_HEIGHT, PLAYER_MODEL_HEIGHT, type SpawnOwner } from '../../../../generator/Player.ts'
 
 /**
  * Where the player of a level stands and where it faces.

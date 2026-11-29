@@ -3,13 +3,13 @@ import { describe, it } from 'node:test'
 import { BufferAttribute, BufferGeometry, Mesh, MeshBasicMaterial } from 'three'
 import { MeshBVH } from 'three-mesh-bvh'
 import type { ArxInteractiveObject, ArxVector3 } from 'arx-convert/types'
-import type { ArxMap } from '../../../../../src/generator/ArxMap.ts'
+import type { ArxMap } from '../../../src/generator/ArxMap.ts'
 import {
   entitiesWithoutFloorOf,
   floorBelow,
   STRANDED_NAMES_SHOWN,
   strandedTextOf,
-} from '../../../../../src/editor/modules/level/entities/entityFloor.ts'
+} from '../../../src/generator/meshes/floor.ts'
 
 /**
  * How wide the test floor is, from its middle to its side.

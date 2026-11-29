@@ -1,7 +1,7 @@
 import { ArxPolygonFlags, type ArxPolygon, type ArxVector3 } from 'arx-convert/types'
-import { MAP_LIMIT } from '../../../../generator/clipToMap.ts'
-import { polygonFillTriangles } from '../../../../generator/polygons.ts'
-import { PLAYER_EYE_HEIGHT, type SpawnOwner } from './playerSpawn.ts'
+import { MAP_LIMIT } from '../clipToMap.ts'
+import { polygonFillTriangles } from '../polygons.ts'
+import { PLAYER_EYE_HEIGHT, type SpawnOwner } from '../Player.ts'
 
 /**
  * How far under the eye of the player the floor of the spawn is looked for.

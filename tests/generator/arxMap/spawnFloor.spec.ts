@@ -11,7 +11,7 @@ import {
   spawnFeetOf,
   spawnFloorProbeOf,
   spawnOutsideMapOf,
-} from '../../../../../src/editor/modules/level/entities/spawnFloor.ts'
+} from '../../../src/generator/arxMap/spawnFloor.ts'
 
 /**
  * Builds a flat face of the test, a square of a hundred units, with its middle on a point.

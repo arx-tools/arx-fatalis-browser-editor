@@ -8,7 +8,6 @@ import { commandOf } from '../../history/commands.ts'
 import { createDeleteFacesRecord } from '../../history/records/faces.ts'
 import type { HistoryRecord, ImportMeshRecord, PasteFacesRecord, SetLightRecord } from '../../history/records/types.ts'
 import { onKeyboardAction } from '../../keyboard/keyboard.ts'
-import { bumpPortalRevision } from '../../rooms/portalSync.ts'
 import { selectionStore } from '../../selection/selectionStore.ts'
 import { refreshLightPalette, refreshLightPaletteOfFaces, type LightPaletteChange } from './lightPalette.ts'
 import { bumpLightingCacheVersion } from './lightingCache.ts'
@@ -62,7 +61,7 @@ export function bumpLevelRevision(): void {
  * @remarks
  * A change that takes faces out or puts them in drops the groups of the geometry (`refillGeometry`: a group is a root of
  * the BVH), so the paint has to build them again, or the solid mesh draws nothing. The steps do it themselves
- * (`withRevision`), and a change that is not a step of the history — an insert of a level, a spike — calls this.
+ * (`withRevision`), and a change that is not a step of the history — an insert of a level, the models — calls this.
  */
 export function bumpTextureRevision(): void {
   textureRevision.value = textureRevision.value + 1
@@ -172,7 +171,6 @@ function appendsFaces(record: HistoryRecord): record is ImportMeshRecord | Paste
  * group that hides a few of them. A light, a texture, a uv, a room, an entity or the spawn changes no shadow.
  */
 const OCCLUDER_STEPS = new Set<HistoryRecord['kind']>([
-  'buildTunnel',
   'createFaceGroup',
   'deleteFaceGroups',
   'deleteFaces',
@@ -208,12 +206,6 @@ function changesOccluders(record: HistoryRecord): boolean {
  */
 function bakeLightsOf(record: HistoryRecord): void {
   switch (record.kind) {
-    // a tunnel brings its portals and takes them out with itself: the outline and the room warnings follow them
-    case 'buildTunnel': {
-      bumpPortalRevision()
-      break
-    }
-
     // a light edit moves the markers and their shapes with the fields of the light, and the palette of the level with
     // the light itself (the undo and the redo take the palette back the same way the live edit moved it)
     case 'setLight': {

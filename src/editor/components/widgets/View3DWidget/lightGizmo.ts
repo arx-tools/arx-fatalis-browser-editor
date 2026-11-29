@@ -13,7 +13,7 @@ import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { refreshLightPalette, type LightPaletteChange } from '../../../modules/level/edit/lightPalette.ts'
 import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
 import { scaleVisible, transformVisible } from '../shared/editModes.ts'
-import { GAME_TURN, LOCK_GUARD_MS } from './selectionGizmo.ts'
+import { GAME_TURN, createPressGuard } from './gizmo.ts'
 
 /**
  * The place of a light in the space of the scene.
@@ -181,7 +181,7 @@ export function createLightGizmo(options: LightGizmoOptions): LightGizmo {
   options.scene.add(proxy)
 
   let dragging = false
-  let lastPress = Number.NEGATIVE_INFINITY
+  const pressGuard = createPressGuard()
   /**
    * What the gizmo does now: the place of the lights, or the two radii of their falloff.
    *
@@ -371,7 +371,7 @@ export function createLightGizmo(options: LightGizmoOptions): LightGizmo {
    * the view.
    */
   function onMouseUp(): void {
-    lastPress = performance.now()
+    pressGuard.touch()
 
     if (!dragging) {
       return
@@ -396,7 +396,7 @@ export function createLightGizmo(options: LightGizmoOptions): LightGizmo {
     }
 
     if (moved) {
-      lastPress = performance.now()
+      pressGuard.touch()
 
       const edits: SetLightEdit[] = []
 
@@ -439,7 +439,7 @@ export function createLightGizmo(options: LightGizmoOptions): LightGizmo {
       controls.enabled = enabled
     },
     canLock: (): boolean => {
-      return performance.now() - lastPress > LOCK_GUARD_MS
+      return pressGuard.isGizmoClick()
     },
     dispose: (): void => {
       stop()

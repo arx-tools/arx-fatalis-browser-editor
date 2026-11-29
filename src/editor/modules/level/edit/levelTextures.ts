@@ -237,7 +237,7 @@ function fillSharedMaterials(materials: Material[], textured: Material[], flat: 
 }
 
 /**
- * The level the paint is on: the spike paints one level at a time.
+ * The level the paint is on: the editor paints one level at a time.
  */
 let painted: PaintedLevel | undefined
 
@@ -681,7 +681,7 @@ async function repaintForRevision(): Promise<void> {
  * Starts the paint of the level, so the textures of a zip follow the level.
  *
  * @remarks
- * The spike paints one level: a new level starts flat (its textures are the ones of the zip it came with), and an edit
+ * The editor paints one level: a new level starts flat (its textures are the ones of the zip it came with), and an edit
  * of the painted level builds the groups of the geometry again, because the faces moved. Without this a delete would
  * draw the faces with the textures of their neighbors.
  */

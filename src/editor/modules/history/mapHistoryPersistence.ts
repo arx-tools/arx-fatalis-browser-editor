@@ -32,20 +32,11 @@ type PendingWrite = {
    * The steps, oldest first, the ones taken back included.
    */
   readonly records: readonly HistoryRecord[]
-  /**
-   * How many of the steps are on the level.
-   */
   readonly position: number
 }
 
-/**
- * The write the debounce is holding.
- */
 let pending: PendingWrite | undefined
 
-/**
- * The timer of the debounce.
- */
 let timer: ReturnType<typeof setTimeout> | undefined
 
 /**
@@ -79,11 +70,6 @@ function flush(): void {
   lastWritten = { id: write.id, fingerprint: write.fingerprint }
 }
 
-/**
- * Puts a write in the debounce.
- *
- * @param write The steps and the map they belong to.
- */
 function schedule(write: PendingWrite): void {
   pending = write
 

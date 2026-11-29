@@ -1,5 +1,3 @@
-import { DATA_DIR_PREFIXES, TEXTURE_FOLDER } from './dataDir/url.ts'
-
 /**
  * The folder the user gave the page with the directory picker of the browser (2026-11-10, the owner's request).
  *
@@ -15,6 +13,8 @@ import { DATA_DIR_PREFIXES, TEXTURE_FOLDER } from './dataDir/url.ts'
  * routes of the development server; a segment of the path is matched **case insensitively**, the way the server does,
  * because the game is a windows game and an extracted folder may carry upper case names (`GRAPH`).
  */
+
+import { DATA_DIR_PREFIXES, TEXTURE_FOLDER } from './dataDir/url.ts'
 
 /**
  * How much the browser lets the page read a folder it was given before.
@@ -60,21 +60,8 @@ const HANDLE_KEY = 'data-dir'
  * The store of the folder the user picked, so the browser remembers it for the next visit.
  */
 export type DataDirHandleStore = {
-  /**
-   * Reads the folder the browser remembered.
-   *
-   * @returns The handle, or `undefined` when there is none (or the browser can not keep one).
-   */
   readonly load: () => Promise<FileSystemDirectoryHandle | undefined>
-  /**
-   * Remembers the folder.
-   *
-   * @param handle The folder the user picked.
-   */
   readonly save: (handle: FileSystemDirectoryHandle) => Promise<void>
-  /**
-   * Forgets the folder.
-   */
   readonly forget: () => Promise<void>
 }
 

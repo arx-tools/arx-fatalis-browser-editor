@@ -1,3 +1,21 @@
+/**
+ * The data directory of the game: the folder the level files, the textures, the models and the scripts come from.
+ *
+ * @remarks
+ * The editor reads the level of a zip, and the textures a zip does not carry are the game's own. The game's files are
+ * on the disk of the user, and a page served over http can not read the disk — so the **url names the folder**
+ * (`?dataDir=…`), and everything is fetched from there.
+ *
+ * On the development server a `file://` url or an absolute path is a folder of the disk, served under a route of the
+ * server (`vite.config.ts`): one route for every file, the level files and the textures among them. Anywhere else the
+ * value is the base url of a folder that is served (a static host of the data directory).
+ *
+ * The folder is the one that holds `graph/`: `graph/levels/level8/fast.fts` is the scene of level 8,
+ * `graph/obj3d/textures/[stone]_human_wall1.bmp` is one of its textures. A data directory of the game may keep a level
+ * in two places at once (the dlf and the llf beside the map, the scene under `game/`), so a file is looked for in the
+ * folder itself and then under `game/`: {@link DATA_DIR_PREFIXES}.
+ */
+
 import { shallowRef } from 'vue'
 import { getUrlAdapter, readUrlValue, type UrlAdapter } from '../../persistedRef/url.ts'
 import {
@@ -21,24 +39,6 @@ import {
 } from './dataDirHandle.ts'
 
 /**
- * The data directory of the game: the folder the level files, the textures, the models and the scripts come from.
- *
- * @remarks
- * The editor reads the level of a zip, and the textures a zip does not carry are the game's own. The game's files are
- * on the disk of the user, and a page served over http can not read the disk — so the **url names the folder**
- * (`?dataDir=…`), and everything is fetched from there.
- *
- * On the development server a `file://` url or an absolute path is a folder of the disk, served under a route of the
- * server (`vite.config.ts`): one route for every file, the level files and the textures among them. Anywhere else the
- * value is the base url of a folder that is served (a static host of the data directory).
- *
- * The folder is the one that holds `graph/`: `graph/levels/level8/fast.fts` is the scene of level 8,
- * `graph/obj3d/textures/[stone]_human_wall1.bmp` is one of its textures. A data directory of the game may keep a level
- * in two places at once (the dlf and the llf beside the map, the scene under `game/`), so a file is looked for in the
- * folder itself and then under `game/`: {@link DATA_DIR_PREFIXES}.
- */
-
-/**
  * The url parameter that names the data directory of the game.
  */
 export const DATA_DIR_PARAMETER = 'dataDir'
@@ -51,9 +51,6 @@ export type DataDirFile = {
    * The path of the file inside the data directory, like `graph/obj3d/textures/wall.jpg`.
    */
   readonly path: string
-  /**
-   * The file itself.
-   */
   readonly file: File
 }
 

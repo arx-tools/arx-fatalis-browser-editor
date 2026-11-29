@@ -26,13 +26,7 @@ export const HISTORY_RECORD_VERSION = 1
  * The step that takes faces out of the level.
  */
 export type DeleteFacesRecord = {
-  /**
-   * The version of the shape of this record, see {@link HISTORY_RECORD_VERSION}.
-   */
   readonly version: number
-  /**
-   * What the step does, which names its payload.
-   */
   readonly kind: 'deleteFaces'
   /**
    * The faces the step takes out, by their index in the level.
@@ -49,13 +43,7 @@ export type DeleteFacesRecord = {
  * The step that pastes the faces of the clipboard into the level.
  */
 export type PasteFacesRecord = {
-  /**
-   * The version of the shape of this record, see {@link HISTORY_RECORD_VERSION}.
-   */
   readonly version: number
-  /**
-   * What the step does, which names its payload.
-   */
   readonly kind: 'pasteFaces'
   /**
    * The faces to put at the end of the level, as the clipboard holds them.
@@ -81,9 +69,6 @@ export type PasteFacesRecord = {
  * The texture a face draws with after a step of {@link SetTextureRecord}.
  */
 export type TextureReference = {
-  /**
-   * The id of the container in the level.
-   */
   readonly id: number
   /**
    * The name of the texture, relative to `graph/obj3d/textures`.
@@ -99,13 +84,7 @@ export type TextureReference = {
  * The step that paints faces with a texture.
  */
 export type SetTextureRecord = {
-  /**
-   * The version of the shape of this record, see {@link HISTORY_RECORD_VERSION}.
-   */
   readonly version: number
-  /**
-   * What the step does, which names its payload.
-   */
   readonly kind: 'setTexture'
   /**
    * The faces the step paints, by their index in the level, sorted.
@@ -137,13 +116,7 @@ export type SetTextureRecord = {
  * where it was. A face that belongs to no room takes `-1`, which is what the file says about it.
  */
 export type SetRoomRecord = {
-  /**
-   * The version of the shape of this record, see {@link HISTORY_RECORD_VERSION}.
-   */
   readonly version: number
-  /**
-   * What the step does, which names its payload.
-   */
   readonly kind: 'setRoom'
   /**
    * The faces the step moves, by their index in the level, sorted.
@@ -168,13 +141,7 @@ export type SetRoomRecord = {
  * the undo puts the rooms and the portals back together.
  */
 export type DeleteRoomsRecord = {
-  /**
-   * The version of the shape of this record, see {@link HISTORY_RECORD_VERSION}.
-   */
   readonly version: number
-  /**
-   * What the step does, which names its payload.
-   */
   readonly kind: 'deleteRooms'
   /**
    * The faces of the rooms, by their index in the level, sorted.
@@ -202,13 +169,7 @@ export type DeleteRoomsRecord = {
  * A room and the name the author gave it.
  */
 export type NamedRoom = {
-  /**
-   * The id of the room.
-   */
   readonly room: number
-  /**
-   * The name of the room.
-   */
   readonly name: string
 }
 
@@ -229,9 +190,6 @@ export type FaceGroupReference = {
    * The name the author gave the group; an empty text means the default of the id.
    */
   readonly name: string
-  /**
-   * The indices of the faces of the group.
-   */
   readonly faces: readonly number[]
   /**
    * Whether the group was drawn; `false` is a hidden group, and a missing value is a record of an older build.
@@ -247,17 +205,8 @@ export type FaceGroupReference = {
  * The step that renames a room.
  */
 export type SetRoomNameRecord = {
-  /**
-   * The version of the shape of this record, see {@link HISTORY_RECORD_VERSION}.
-   */
   readonly version: number
-  /**
-   * What the step does, which names its payload.
-   */
   readonly kind: 'setRoomName'
-  /**
-   * The id of the room.
-   */
   readonly room: number
   /**
    * The name the room had before the step.
@@ -273,13 +222,7 @@ export type SetRoomNameRecord = {
  * The step that makes a group of faces.
  */
 export type CreateFaceGroupRecord = {
-  /**
-   * The version of the shape of this record, see {@link HISTORY_RECORD_VERSION}.
-   */
   readonly version: number
-  /**
-   * What the step does, which names its payload.
-   */
   readonly kind: 'createFaceGroup'
   /**
    * The group the step makes.
@@ -291,13 +234,7 @@ export type CreateFaceGroupRecord = {
  * The step that renames a group.
  */
 export type RenameFaceGroupRecord = {
-  /**
-   * The version of the shape of this record, see {@link HISTORY_RECORD_VERSION}.
-   */
   readonly version: number
-  /**
-   * What the step does, which names its payload.
-   */
   readonly kind: 'renameFaceGroup'
   /**
    * The id of the group inside its level.
@@ -317,13 +254,7 @@ export type RenameFaceGroupRecord = {
  * The step that takes groups out of a level.
  */
 export type DeleteFaceGroupsRecord = {
-  /**
-   * The version of the shape of this record, see {@link HISTORY_RECORD_VERSION}.
-   */
   readonly version: number
-  /**
-   * What the step does, which names its payload.
-   */
   readonly kind: 'deleteFaceGroups'
   /**
    * The groups the step takes out.
@@ -340,13 +271,7 @@ export type DeleteFaceGroupsRecord = {
  * after. A step of one face is the same shape with one index.
  */
 export type SetUvRecord = {
-  /**
-   * The version of the shape of this record, see {@link HISTORY_RECORD_VERSION}.
-   */
   readonly version: number
-  /**
-   * What the step does, which names its payload.
-   */
   readonly kind: 'setUv'
   /**
    * The faces, by their index in the level.
@@ -371,13 +296,7 @@ export type SetUvRecord = {
  * let go, with the whole offset of the drag (the command applies it once, and the undo takes it back).
  */
 export type TranslateFacesRecord = {
-  /**
-   * The version of the shape of this record, see {@link HISTORY_RECORD_VERSION}.
-   */
   readonly version: number
-  /**
-   * What the step does, which names its payload.
-   */
   readonly kind: 'translateFaces'
   /**
    * The faces the step moves, by their index in the level, sorted.
@@ -398,13 +317,7 @@ export type TranslateFacesRecord = {
  * around (a quaternion has no memory of the other one), which is what a dragged ring gives anyway.
  */
 export type RotateFacesRecord = {
-  /**
-   * The version of the shape of this record, see {@link HISTORY_RECORD_VERSION}.
-   */
   readonly version: number
-  /**
-   * What the step does, which names its payload.
-   */
   readonly kind: 'rotateFaces'
   /**
    * The faces the step turns, by their index in the level, sorted.
@@ -432,13 +345,7 @@ export type RotateFacesRecord = {
  * inverse (a factor is never zero, see `MIN_SCALE_FACTOR` of `ArxMap`), so the record needs no second state.
  */
 export type ScaleFacesRecord = {
-  /**
-   * The version of the shape of this record, see {@link HISTORY_RECORD_VERSION}.
-   */
   readonly version: number
-  /**
-   * What the step does, which names its payload.
-   */
   readonly kind: 'scaleFaces'
   /**
    * The faces the step scales, by their index in the level, sorted.
@@ -487,13 +394,7 @@ export type SetLightEdit = {
  * the author touched.
  */
 export type SetLightRecord = {
-  /**
-   * The version of the shape of this record, see {@link HISTORY_RECORD_VERSION}.
-   */
   readonly version: number
-  /**
-   * What the step does, which names its payload.
-   */
   readonly kind: 'setLight'
   /**
    * The lights, by their index in the LLF, sorted.
@@ -559,13 +460,7 @@ export type EntityPositionEdit = {
  * writes it like any other.
  */
 export type ImportMeshRecord = {
-  /**
-   * The version of the shape of this record, see {@link HISTORY_RECORD_VERSION}.
-   */
   readonly version: number
-  /**
-   * What the step does, which names its payload.
-   */
   readonly kind: 'importMesh'
   /**
    * The faces to put at the end of the level, with their room and their container.
@@ -595,13 +490,7 @@ export type ImportMeshRecord = {
  * several entities writes them together, the indices sorted.
  */
 export type SetEntityPositionRecord = {
-  /**
-   * The version of the shape of this record, see {@link HISTORY_RECORD_VERSION}.
-   */
   readonly version: number
-  /**
-   * What the step does, which names its payload.
-   */
   readonly kind: 'setEntityPosition'
   /**
    * The entities, by their index in the DLF, sorted.
@@ -632,18 +521,6 @@ export type EntityPositionChange = {
 }
 
 /**
- * A step the way a JSON can hold it.
- *
- * @remarks
- * The command of the editor is a pair of closures (`apply`/`revert`), and a closure can not be written to a file. A
- * record is the **description** of the same step: the plain data it needs, without the code. Every command carries
- * one (see `HistoryCommand.record` in `../history.ts`), so what can be undone is exactly what can be stored — the two can not
- * drift apart.
- *
- * The union grows with the kinds of the steps: `deleteFaces` and `setTexture` today, `moveVertex`, `moveLight` and the
- * rest as they arrive.
- */
-/**
  * The spawn of a player, the way a step copies it.
  *
  * @remarks
@@ -669,13 +546,7 @@ export type SpawnSnapshot = {
  * back together, the way the keep of a light does.
  */
 export type SetSpawnRecord = {
-  /**
-   * The version of the shape of this record, see {@link HISTORY_RECORD_VERSION}.
-   */
   readonly version: number
-  /**
-   * What the step does, which names its payload.
-   */
   readonly kind: 'setSpawn'
   /**
    * The spawn before the step.
@@ -687,6 +558,18 @@ export type SetSpawnRecord = {
   readonly after: SpawnSnapshot
 }
 
+/**
+ * A step the way a JSON can hold it.
+ *
+ * @remarks
+ * The command of the editor is a pair of closures (`apply`/`revert`), and a closure can not be written to a file. A
+ * record is the **description** of the same step: the plain data it needs, without the code. Every command carries
+ * one (see `HistoryCommand.record` in `../history.ts`), so what can be undone is exactly what can be stored — the two can not
+ * drift apart.
+ *
+ * The union grows with the kinds of the steps: `deleteFaces` and `setTexture` today, `moveVertex`, `moveLight` and the
+ * rest as they arrive.
+ */
 export type HistoryRecord =
   | CreateFaceGroupRecord
   | DeleteFaceGroupsRecord
@@ -707,14 +590,6 @@ export type HistoryRecord =
   | TranslateFacesRecord
 
 /**
- * The part of the level a step may touch.
- *
- * @remarks
- * A step works on the level, but only on the side of it a command is allowed to change. Naming that side here keeps
- * the commands (and their tests) away from the whole `ArxMap` — a fake with three polygons is enough to prove that a
- * step goes out and comes back.
- */
-/**
  * The polygon list of a level, as a step changes it.
  *
  * @remarks
@@ -726,9 +601,6 @@ export type MutablePolygons = {
    * The polygon at an index of the list.
    */
   readonly [index: number]: ArxPolygon | undefined
-  /**
-   * How many polygons the list holds.
-   */
   readonly length: number
   /**
    * Takes polygons out, by identity.
@@ -742,30 +614,19 @@ export type MutablePolygons = {
    * @param insertions The polygons and their places.
    */
   insert(insertions: readonly PolygonInsertion[]): void
-  /**
-   * Moves the corners of faces.
-   *
-   * @param faces The faces to move.
-   * @param delta The offset.
-   */
   translate(faces: readonly number[], delta: ArxVector3): void
-  /**
-   * Turns the corners of faces around a point.
-   *
-   * @param faces The faces to turn.
-   * @param turn The pivot, the axis and the angle.
-   */
   rotate(faces: readonly number[], turn: PolygonTurn): void
-  /**
-   * Scales the corners of faces from a point.
-   *
-   * @param faces The faces to scale.
-   * @param pivot The point they scale from.
-   * @param scale The factors of the three axes.
-   */
   scale(faces: readonly number[], pivot: ArxVector3, scale: ArxVector3): void
 }
 
+/**
+ * The part of the level a step may touch.
+ *
+ * @remarks
+ * A step works on the level, but only on the side of it a command is allowed to change. Naming that side here keeps
+ * the commands (and their tests) away from the whole `ArxMap` — a fake with three polygons is enough to prove that a
+ * step goes out and comes back.
+ */
 export type MutableLevel = {
   /**
    * Every polygon of the level, in the order of the mesh, with the operations that change them.
@@ -779,65 +640,18 @@ export type MutableLevel = {
    * The portals of the level, as the FTS keeps them.
    */
   readonly portals: readonly ArxPortal[]
-  /**
-   * Replaces the portals of the level.
-   *
-   * @param portals The portals the level should have.
-   */
   setPortals(portals: readonly ArxPortal[]): void
-  /**
-   * Sets the texture container of faces.
-   *
-   * @param changes The faces and the container each of them takes.
-   */
   setFaceTextures(changes: readonly FaceTexture[]): void
-  /**
-   * Moves faces into rooms.
-   *
-   * @param changes The faces and the room each of them takes.
-   */
   setFaceRooms(changes: readonly FaceRoom[]): void
-  /**
-   * Adds a texture container to the level.
-   *
-   * @param id The id the container takes.
-   * @param filename The name of the texture.
-   */
   addTextureContainer(id: number, filename: string): void
-  /**
-   * Takes a texture container out of the level.
-   *
-   * @param id The id of the container.
-   */
   removeTextureContainer(id: number): void
-  /**
-   * Adds a block of colors to the lighting palette of the level.
-   *
-   * @param colors The colors to append.
-   */
   addLightingColors(colors: readonly ArxColor[]): void
-  /**
-   * Takes the last colors of the lighting palette out.
-   *
-   * @param count How many colors to take out.
-   */
   removeLightingColors(count: number): void
-  /**
-   * Sets the uv of the corners of a face.
-   *
-   * @param faceIndex The face in the level.
-   * @param uvs The uv of the corners, in the order they are stored.
-   */
   setFaceUvs(faceIndex: number, uvs: readonly FaceUv[]): void
   /**
    * The lights of the level, as the LLF holds them.
    */
   readonly lights: readonly ArxLight[]
-  /**
-   * Writes lights of the level, by their index in the LLF.
-   *
-   * @param changes The lights the step sets.
-   */
   setLights(changes: readonly LightChange[]): void
   /**
    * The interactive objects of the level, as the DLF holds them.
@@ -847,11 +661,6 @@ export type MutableLevel = {
    * the LLF), and writes the place of one through {@link setEntityPositions}.
    */
   readonly entities: readonly ArxInteractiveObject[]
-  /**
-   * Writes the places of entities of the level, by their index in the DLF.
-   *
-   * @param changes The entities the step sets.
-   */
   setEntityPositions(changes: readonly EntityPositionChange[]): void
   /**
    * The player of the level: the eye of the spawn, and the way it faces.
@@ -869,9 +678,6 @@ export type MutableLevel = {
  * The face and the container it has before a paint, the way a step writes it down.
  */
 export type FaceTextureChange = {
-  /**
-   * The index of the face in the level.
-   */
   readonly index: number
   /**
    * The id of the container the face draws with now.

@@ -1,6 +1,3 @@
-import { getLocalStorage, type StorageLike } from '../../../persistedRef/storage.ts'
-import { getUrlAdapter, readUrlValue, type UrlAdapter } from '../../../persistedRef/url.ts'
-
 /**
  * The name and the value of a map: the two forms the url and the storage carry.
  *
@@ -10,6 +7,9 @@ import { getUrlAdapter, readUrlValue, type UrlAdapter } from '../../../persisted
  * translation between the two, and the storage of the map of the last visit — nothing of the list of the maps is here,
  * that is [`../maps.ts`](../maps.ts).
  */
+
+import { getLocalStorage, type StorageLike } from '../../../persistedRef/storage.ts'
+import { getUrlAdapter, readUrlValue, type UrlAdapter } from '../../../persistedRef/url.ts'
 
 /**
  * The url parameter that names the map the editor opens.

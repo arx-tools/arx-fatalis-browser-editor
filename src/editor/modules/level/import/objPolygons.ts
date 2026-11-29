@@ -48,13 +48,7 @@ export type ObjImportOptions = {
    * the level: the FTS stores the vertices in the game's space, and the meshes are built as `M(v - scenePosition)`.
    */
   readonly origin: ArxVector3
-  /**
-   * The container the faces draw with.
-   */
   readonly textureContainerId: number
-  /**
-   * The room the faces go to.
-   */
   readonly room: number
 }
 

@@ -72,13 +72,7 @@ export type History = {
    * The steps that can be made again, the newest last.
    */
   readonly redoStack: ShallowRef<readonly HistoryCommand[]>
-  /**
-   * Whether there is a step to take back.
-   */
   readonly canUndo: ComputedRef<boolean>
-  /**
-   * Whether there is a step to make again.
-   */
   readonly canRedo: ComputedRef<boolean>
   /**
    * Every step that can be taken back, in the shape a JSON can hold.
@@ -99,19 +93,8 @@ export type History = {
    * no save yet, so the simple form is enough.
    */
   readonly edited: ComputedRef<boolean>
-  /**
-   * Does a change and puts it on the stack.
-   *
-   * @param command The step to run.
-   */
   readonly run: (command: HistoryCommand) => void
-  /**
-   * Takes the last step back.
-   */
   readonly undo: () => void
-  /**
-   * Makes the last undone step again.
-   */
   readonly redo: () => void
   /**
    * Drops every step, both ways.
@@ -131,11 +114,6 @@ export type History = {
    * @param command The step to put back.
    */
   readonly restoreApplied: (command: HistoryCommand) => void
-  /**
-   * Puts a step on the redo side without running it.
-   *
-   * @param command The step to put back.
-   */
   readonly restoreUndone: (command: HistoryCommand) => void
 }
 

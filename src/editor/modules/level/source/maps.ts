@@ -1,3 +1,14 @@
+/**
+ * The maps the editor can open: the blank presets it brings, the original levels of the data directory, and the zips
+ * that were opened in the session.
+ *
+ * @remarks
+ * The header shows them in one list (`Maps to open (N)`), grouped by where they come from. A level is chosen here, and
+ * switching one **replaces the map in the store** — the page does not load again, so the layout and the camera controls
+ * survive the change. The choice goes into the url (`?map=`) and into the browser, so a reload starts from the map of
+ * the last visit, and the camera from the pose that map was left at (see {@link moveCameraToPoseOfOpen}).
+ */
+
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { cameraAngle, cameraPosition } from '../../../components/widgets/camera/cameraState.ts'
 import { cameraStore } from '../../../components/widgets/camera/cameraStore.ts'
@@ -37,17 +48,6 @@ import {
 import { createZipLevelSource, isZipLevelSource } from './zipSource.ts'
 
 /**
- * The maps the editor can open: the blank presets it brings, the original levels of the data directory, and the zips
- * that were opened in the session.
- *
- * @remarks
- * The header shows them in one list (`Maps to open (N)`), grouped by where they come from. A level is chosen here, and
- * switching one **replaces the map in the store** — the page does not load again, so the layout and the camera controls
- * survive the change. The choice goes into the url (`?map=`) and into the browser, so a reload starts from the map of
- * the last visit, and the camera from the pose that map was left at (see {@link moveCameraToPoseOfOpen}).
- */
-
-/**
  * The group of a map, in the order the list shows them.
  */
 export type MapGroup = 'blank' | 'arx' | 'custom'
@@ -60,13 +60,7 @@ export type MapEntry = {
    * The value of the list, like `blank:minimal` or `arx:8`.
    */
   readonly id: string
-  /**
-   * Where the map comes from.
-   */
   readonly group: MapGroup
-  /**
-   * What the list shows.
-   */
   readonly label: string
   /**
    * Whether the map has steps on it (a change that can be taken back).
@@ -140,13 +134,7 @@ export function mapEntryOf(id: string, groups: readonly MapGroupEntry[]): MapEnt
  * One group of the list.
  */
 export type MapGroupEntry = {
-  /**
-   * Where the maps of the group come from.
-   */
   readonly group: MapGroup
-  /**
-   * The name of the group in the list.
-   */
   readonly label: string
   /**
    * The maps of the group, in order.

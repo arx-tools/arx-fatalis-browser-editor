@@ -39,9 +39,6 @@ export type ZipLevel = {
    * What the level is called: the name of the manifest, or the name of the zip.
    */
   readonly label: string
-  /**
-   * The three packed files of the level.
-   */
   readonly files: LevelFiles
   /**
    * The manifest of the zip, when it has one.

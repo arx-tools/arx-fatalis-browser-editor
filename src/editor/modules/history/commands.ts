@@ -1,3 +1,13 @@
+/**
+ * What a step of the history does: the command of a record.
+ *
+ * @remarks
+ * A record is the **shape** of a step, written so it can be stored and read back (see [`records.ts`](records.ts)); a
+ * command is the same step against a live level — the functions here read the polygons of the level, and give `undefined`
+ * when they are no longer there (a step of another level, or of a level that was edited under it). A record of another
+ * version, or of a kind this build does not know, gives no command either: the step is skipped rather than guessed at.
+ */
+
 import type { ArxColor, ArxPolygon } from 'arx-convert/types'
 import { isQuad } from 'arx-convert/utils'
 import type { FaceRoom, FaceTexture } from '../../../generator/ArxMap.ts'
@@ -26,16 +36,6 @@ import {
 } from './records/types.ts'
 import { labelOf } from './records/label.ts'
 import type { HistoryCommand } from './history.ts'
-
-/**
- * What a step of the history does: the command of a record.
- *
- * @remarks
- * A record is the **shape** of a step, written so it can be stored and read back (see [`records.ts`](records.ts)); a
- * command is the same step against a live level — the functions here read the polygons of the level, and give `undefined`
- * when they are no longer there (a step of another level, or of a level that was edited under it). A record of another
- * version, or of a kind this build does not know, gives no command either: the step is skipped rather than guessed at.
- */
 
 /**
  * Puts polygons at the end of the level.
@@ -447,22 +447,6 @@ function scaleFacesCommandOf(record: ScaleFacesRecord, level: MutableLevel): His
 }
 
 /**
- * Builds the command of a record: the step a replay runs.
- *
- * @remarks
- * It takes the polygons **from the level it is given**, so the same record runs on the level of the session (where a
- * user pressed the key) and on the level loaded from the files (where a reload replays the steps) — provided the
- * level is in the state the record was made on, which a replay in order gives.
- *
- * A record of another version, or of a kind this build does not know, gives **no command**: the step is skipped
- * rather than guessed at.
- *
- * @param record The record to build the step of.
- * @param level The level the step changes.
- *
- * @returns The command, or undefined when the record can not be read by this build.
- */
-/**
  * The colors a pasted face takes from the palette of the level.
  *
  * @remarks
@@ -658,6 +642,22 @@ function pasteFacesCommandOf(record: PasteFacesRecord, level: MutableLevel): His
   }
 }
 
+/**
+ * Builds the command of a record: the step a replay runs.
+ *
+ * @remarks
+ * It takes the polygons **from the level it is given**, so the same record runs on the level of the session (where a
+ * user pressed the key) and on the level loaded from the files (where a reload replays the steps) — provided the
+ * level is in the state the record was made on, which a replay in order gives.
+ *
+ * A record of another version, or of a kind this build does not know, gives **no command**: the step is skipped
+ * rather than guessed at.
+ *
+ * @param record The record to build the step of.
+ * @param level The level the step changes.
+ *
+ * @returns The command, or undefined when the record can not be read by this build.
+ */
 export function commandOf(record: HistoryRecord, level: MutableLevel): HistoryCommand | undefined {
   if (record.version !== HISTORY_RECORD_VERSION) {
     return undefined

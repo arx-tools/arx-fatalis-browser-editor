@@ -95,21 +95,6 @@ export function levelFileNames(level: number): { dlf: string; fts: string; llf: 
 }
 
 /**
- * Reads the three files of a level from the data directory of the game.
- *
- * @remarks
- * The folder of a level holds `fast.fts` (the scene) beside `level<N>.dlf` and `level<N>.llf`, under `graph/levels`
- * ({@link DATA_DIR_PREFIXES} carries the shapes a copy of the game may keep them in).
- *
- * @param dataDir The folder of the game's data.
- * @param level The number of the level.
- * @param fetchImpl The fetch to use; the tests pass a fake one.
- *
- * @returns The three files, ready for the generator.
- *
- * @throws When the folder has no such level: a level named by the url is not silently a blank one.
- */
-/**
  * Reads the three files of a level from the data directory of the session.
  *
  * @param level The number of the level.

@@ -279,9 +279,6 @@ export function writeMapPoses(poses: StoredPoses, storage?: StorageLike): void {
  * What the pose of a map that is opening depends on.
  */
 export type PoseForOpenQuery = {
-  /**
-   * The value of the map that is opening.
-   */
   readonly id: string
   /**
    * The key of the map's pose, see {@link poseKeyOf}.

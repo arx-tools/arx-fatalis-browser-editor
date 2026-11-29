@@ -28,9 +28,6 @@ import { entitySelectionStore } from '../../../modules/selection/entitySelection
  * a step of the history, so the undo puts the entity back where it was.
  */
 const props = defineProps<{
-  /**
-   * The label of the widget, from the widget definition.
-   */
   readonly label: string
 }>()
 

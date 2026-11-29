@@ -1,11 +1,3 @@
-import { ref, shallowRef, watch, type Ref, type ShallowRef } from 'vue'
-import { commandOf } from '../../../modules/history/commands.ts'
-import { createSetUvRecord } from '../../../modules/history/records/textures.ts'
-import { runStep } from '../../../modules/level/edit/editing.ts'
-import { movedCorner, numberOfText, sameUvs } from './uvMapper/geometry.ts'
-import { uvsOfFace } from './uvMapper/selection.ts'
-import type { ShownFace, UvPoint } from './uvMapper/types.ts'
-
 /**
  * The two uv fields under the square of the uv mapper: typing a corner instead of dragging it.
  *
@@ -17,6 +9,14 @@ import type { ShownFace, UvPoint } from './uvMapper/types.ts'
  * The widget tells the composable what it edits ({@link UvMapperFieldsContext.shown}), which corner is on
  * ({@link UvMapperFieldsContext.active}) and how to redraw; the typing itself lives here.
  */
+
+import { ref, shallowRef, watch, type Ref, type ShallowRef } from 'vue'
+import { commandOf } from '../../../modules/history/commands.ts'
+import { createSetUvRecord } from '../../../modules/history/records/textures.ts'
+import { runStep } from '../../../modules/level/edit/editing.ts'
+import { movedCorner, numberOfText, sameUvs } from './uvMapper/geometry.ts'
+import { uvsOfFace } from './uvMapper/selection.ts'
+import type { ShownFace, UvPoint } from './uvMapper/types.ts'
 
 /**
  * What the fields edit and how they redraw.

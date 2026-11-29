@@ -1,9 +1,3 @@
-import type { PerspectiveCamera } from 'three'
-import type { ViewScene } from '../shared/viewScene.ts'
-import type { CameraControls } from './cameraControls.ts'
-import type { OrientationGizmo } from './orientationGizmo.ts'
-import { isPickDue } from './pickInterval.ts'
-
 /**
  * The frame loop of the walkable view: when it draws, and how often it picks.
  *
@@ -17,6 +11,12 @@ import { isPickDue } from './pickInterval.ts'
  * {@link isPickDue}'s interval, and the frame it was held back on asks for one more when the interval is over — so a
  * camera that stops still outlines the face it stopped on.
  */
+
+import type { PerspectiveCamera } from 'three'
+import type { ViewScene } from '../shared/viewScene.ts'
+import type { CameraControls } from './cameraControls.ts'
+import type { OrientationGizmo } from './orientationGizmo.ts'
+import { isPickDue } from './pickInterval.ts'
 
 /**
  * What the loop reads from the view.
@@ -103,9 +103,6 @@ export type FrameLoop = {
 export function createFrameLoop(context: FrameLoopContext): FrameLoop {
   const { view, controls, pick, updateDrag, gizmo } = context
 
-  /**
-   * The frame the loop waits for, or `0` when none is asked for.
-   */
   /**
    * The frame of the locked loop: the chain that walks the camera while the pointer is locked.
    */

@@ -6,9 +6,6 @@ import { portalRevision } from '../../../modules/rooms/portalSync.ts'
 import WidgetHeading from '../../WidgetHeading.vue'
 import { mapStatisticsRows } from './mapStatistics.ts'
 
-/**
- * The label of the widget, from the widget definition.
- */
 const props = defineProps<{
   readonly label: string
 }>()

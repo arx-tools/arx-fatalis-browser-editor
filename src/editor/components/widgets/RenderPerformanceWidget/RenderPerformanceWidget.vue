@@ -13,9 +13,6 @@ import {
   type RenderPerformanceSample,
 } from '../shared/renderPerformance.ts'
 
-/**
- * The label of the widget, from the widget definition.
- */
 const props = defineProps<{
   readonly label: string
 }>()

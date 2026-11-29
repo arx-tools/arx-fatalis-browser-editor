@@ -24,9 +24,6 @@ import WidgetHeading from '../../WidgetHeading.vue'
 import { cameraStore } from '../camera/cameraStore.ts'
 import { faceGroupExtentOf, faceGroupJumpPoseOf } from './groupInspector.ts'
 
-/**
- * The label of the widget, from the widget definition.
- */
 const props = defineProps<{
   readonly label: string
 }>()

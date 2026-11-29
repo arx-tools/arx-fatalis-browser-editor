@@ -42,9 +42,6 @@ export type EditorGroup = {
  * The file the names of the rooms are kept in.
  */
 export type EditorRoomsFile = {
-  /**
-   * The version of the shape.
-   */
   readonly version: number
   /**
    * The names, by the id of the room as a text.
@@ -56,9 +53,6 @@ export type EditorRoomsFile = {
  * The file the groups of faces are kept in.
  */
 export type EditorGroupsFile = {
-  /**
-   * The version of the shape.
-   */
   readonly version: number
   /**
    * The groups of the level.

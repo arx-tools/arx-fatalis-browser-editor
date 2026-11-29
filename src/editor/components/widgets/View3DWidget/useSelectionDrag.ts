@@ -1,3 +1,17 @@
+/**
+ * The input of the walkable view: the pick of the crosshair, and the selection the pointer makes.
+ *
+ * @remarks
+ * The pointer is **locked** in this view, so the mouse does not move a cursor over the level: a press sweeps the faces
+ * under the crosshair while the camera turns, and the modifiers of the press decide what the sweep does (a new
+ * selection, an add, a take away). The double click takes the area the view shows around the face: the welded area of
+ * one texture while the level is textured, and the area (the room) of the face while the room map is on.
+ *
+ * The frame loop (`frameLoop.ts`) is what calls {@link SelectionDrag.pickUnderCrosshair} on the frames it draws and
+ * {@link SelectionDrag.updateDrag} while a sweep runs; this module is the gesture and the model it writes, with the
+ * view, the level and the overlay handed in as callbacks.
+ */
+
 import type { ArxPolygon, ArxVector3 } from 'arx-convert/types'
 import { Raycaster, Vector2, type Group, type PerspectiveCamera, type Mesh } from 'three'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
@@ -24,20 +38,6 @@ import {
   type PolygonSelectionOverlay,
   type SweepResult,
 } from './polygonSelection.ts'
-
-/**
- * The input of the walkable view: the pick of the crosshair, and the selection the pointer makes.
- *
- * @remarks
- * The pointer is **locked** in this view, so the mouse does not move a cursor over the level: a press sweeps the faces
- * under the crosshair while the camera turns, and the modifiers of the press decide what the sweep does (a new
- * selection, an add, a take away). The double click takes the area the view shows around the face: the welded area of
- * one texture while the level is textured, and the area (the room) of the face while the room map is on.
- *
- * The frame loop (`frameLoop.ts`) is what calls {@link SelectionDrag.pickUnderCrosshair} on the frames it draws and
- * {@link SelectionDrag.updateDrag} while a sweep runs; this module is the gesture and the model it writes, with the
- * view, the level and the overlay handed in as callbacks.
- */
 
 /**
  * How many faces a drag reads from the ray: enough to find the one that touches the selection under a face that does

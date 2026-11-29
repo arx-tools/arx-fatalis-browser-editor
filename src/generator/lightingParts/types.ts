@@ -95,14 +95,6 @@ export type LightGridCache = {
 }
 
 /**
- * What the bake of one corner reads.
- *
- * @remarks
- * The two vectors are the corner, and a walk writes them for every corner it bakes: the bake of a level builds one of
- * these and moves it from corner to corner, so the loop does not allocate a new context for each of the hundred thousand
- * corners of a big level.
- */
-/**
  * A mesh of the level the bake tests the light against.
  *
  * @remarks
@@ -122,6 +114,14 @@ export type Blocker = {
   readonly inverse: Matrix4
 }
 
+/**
+ * What the bake of one corner reads.
+ *
+ * @remarks
+ * The two vectors are the corner, and a walk writes them for every corner it bakes: the bake of a level builds one of
+ * these and moves it from corner to corner, so the loop does not allocate a new context for each of the hundred thousand
+ * corners of a big level.
+ */
 export type CornerBake = {
   /**
    * The position of the corner in the frame of the scene.

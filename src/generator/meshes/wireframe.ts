@@ -173,20 +173,6 @@ export function wireframeColorsOf(
 }
 
 /**
- * Builds the wireframe of the level: the perimeter of every polygon, as segments.
- *
- * @remarks
- * A view that colors its lines (a `colorOf` is given) gets the color of the face on every point, and with it the
- * normal of the corner and the two-sided flag of the face: the material needs the two to draw the line of a face the
- * camera sees from behind in the gray of the hidden geometry.
- *
- * @param polygons The faces of the level.
- * @param offset The scene position of the level, already mirrored.
- * @param colorOf The color of a face, in the color of the vertices; without it the geometry has only its points.
- *
- * @returns The geometry of the lines.
- */
-/**
  * The index of the points of the wireframe the level draws.
  *
  * @remarks

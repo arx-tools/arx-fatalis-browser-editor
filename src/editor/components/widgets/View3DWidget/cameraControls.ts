@@ -32,9 +32,6 @@ export type CameraControlsOptions = {
    * The element the pointer lock is requested on (the canvas of the view).
    */
   readonly canvas: HTMLCanvasElement
-  /**
-   * The camera to move.
-   */
   readonly camera: PerspectiveCamera
   /**
    * The scene position of the level, for the game ↔ three conversions.

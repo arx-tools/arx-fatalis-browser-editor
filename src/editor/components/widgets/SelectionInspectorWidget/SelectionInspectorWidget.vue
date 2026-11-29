@@ -15,9 +15,6 @@ import AccordionRow from '../../AccordionRow.vue'
 import SectionTitle from '../../SectionTitle.vue'
 import { GROUP_ORDER, selectionSummaryOf, type SelectionSummary } from './selectionInspector.ts'
 
-/**
- * The label of the widget, from the widget definition.
- */
 const props = defineProps<{
   readonly label: string
 }>()

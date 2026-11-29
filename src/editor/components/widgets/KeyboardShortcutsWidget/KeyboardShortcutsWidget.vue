@@ -37,9 +37,6 @@ const switches = { ...viewSwitches, ...editModeSwitches } as const satisfies Rec
  */
 const icons = { command: Command, 'mouse-left': MouseLeft }
 
-/**
- * The label of the widget, from the widget definition.
- */
 const props = withDefaults(
   defineProps<{
     readonly label: string
@@ -184,13 +181,6 @@ function isRowDisabled(row: HelpRow): boolean {
   return row.toggle !== undefined && !isToggleEnabled(row)
 }
 
-/**
- * The tooltip of the switch of a row, which says why it is disabled.
- *
- * @param row The row to read.
- *
- * @returns The tooltip of its eye button.
- */
 /**
  * The character of the branch of a row under its switch.
  *

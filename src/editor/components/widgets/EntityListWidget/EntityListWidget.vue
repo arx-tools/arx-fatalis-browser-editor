@@ -41,9 +41,6 @@ import type { EntityCategory } from '../../../../generator/arxMap/entityNames.ts
  * the identifier. The rows are read only: the pick and the transform of an entity come with TODO 240.
  */
 const props = defineProps<{
-  /**
-   * The label of the widget, from the widget definition.
-   */
   readonly label: string
 }>()
 

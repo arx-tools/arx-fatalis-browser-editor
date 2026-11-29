@@ -35,9 +35,6 @@ import WidgetHeading from '../../WidgetHeading.vue'
 import { isMeshVisible, isRoomColorsVisible, toggleRoomColors } from '../shared/levelDisplay.ts'
 import { roomProblemsOf, type RoomProblem } from '../../../modules/rooms/roomProblems.ts'
 
-/**
- * The label of the widget, from the widget definition.
- */
 const props = defineProps<{
   readonly label: string
 }>()

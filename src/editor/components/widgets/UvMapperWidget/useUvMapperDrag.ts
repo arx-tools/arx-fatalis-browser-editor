@@ -1,21 +1,3 @@
-import type { ShallowRef } from 'vue'
-import { commandOf } from '../../../modules/history/commands.ts'
-import { createSetUvRecord } from '../../../modules/history/records/textures.ts'
-import { runStep } from '../../../modules/level/edit/editing.ts'
-import {
-  containsFacePoint,
-  movedCorner,
-  movedUvs,
-  pannedBy,
-  sameUvs,
-  screenOfUv,
-  snappedPoint,
-  uvOfScreen,
-  zoomAfter,
-} from './uvMapper/geometry.ts'
-import { uvsOfFace } from './uvMapper/selection.ts'
-import type { ShownFace, StagePoint, UvPoint, UvView } from './uvMapper/types.ts'
-
 /**
  * The pointer of the uv mapper: the drag of a corner, the drag of the texture, and the wheel of the zoom.
  *
@@ -34,6 +16,24 @@ import type { ShownFace, StagePoint, UvPoint, UvView } from './uvMapper/types.ts
  * The widget owns the view (the size, the zoom, the pan and the reframe); the composable owns the gesture and the
  * corner/pan state it moves while it runs.
  */
+
+import type { ShallowRef } from 'vue'
+import { commandOf } from '../../../modules/history/commands.ts'
+import { createSetUvRecord } from '../../../modules/history/records/textures.ts'
+import { runStep } from '../../../modules/level/edit/editing.ts'
+import {
+  containsFacePoint,
+  movedCorner,
+  movedUvs,
+  pannedBy,
+  sameUvs,
+  screenOfUv,
+  snappedPoint,
+  uvOfScreen,
+  zoomAfter,
+} from './uvMapper/geometry.ts'
+import { uvsOfFace } from './uvMapper/selection.ts'
+import type { ShownFace, StagePoint, UvPoint, UvView } from './uvMapper/types.ts'
 
 /**
  * What the gesture reads and writes.

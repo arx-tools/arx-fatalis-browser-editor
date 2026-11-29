@@ -18,9 +18,6 @@ export const MAX_PARTICLES = 2200
  */
 const TARGET_FPS = 61
 
-/**
- * The texture a particle draws with.
- */
 export type ParticleTexture = 'fire' | 'smoke'
 
 /**

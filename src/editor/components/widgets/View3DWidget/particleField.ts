@@ -20,13 +20,6 @@ import {
 } from '../../../modules/particles/particleTextures.ts'
 
 /**
- * The vertex shader of a particle: a quad of the size of the particle, turned by its angle, always facing the camera.
- *
- * @remarks
- * The place of the particle is in the world of the view already (the field mirrors the game's axes when it writes the
- * buffer), so the quad is put around it in the space of the camera: `mvPosition.xy` is the plane the camera looks at.
- */
-/**
  * The world size of a particle of the size the game stores.
  *
  * @remarks
@@ -39,6 +32,13 @@ import {
  */
 const PARTICLE_SIZE_FACTOR = 4
 
+/**
+ * The vertex shader of a particle: a quad of the size of the particle, turned by its angle, always facing the camera.
+ *
+ * @remarks
+ * The place of the particle is in the world of the view already (the field mirrors the game's axes when it writes the
+ * buffer), so the quad is put around it in the space of the camera: `mvPosition.xy` is the plane the camera looks at.
+ */
 const VERTEX_SHADER = `
 attribute vec2 corner;
 attribute vec3 partPosition;
@@ -212,15 +212,6 @@ export function createParticleField(options: { readonly onRender: () => void; re
   createField('smoke')
 
   /**
-   * Asks for the textures of the field.
-   *
-   * @remarks
-   * The field is built when the view is, and the data directory of the session may arrive after it: a folder the browser
-   * remembers is read asynchronously, and an uploaded folder comes later still. Until it is there the particles draw
-   * with the placeholder of the level, so a change of the folder reads them again (2026-11-27, the owner: the fire of a
-   * level of the game drew the jorge pattern).
-   */
-  /**
    * Reads the texture of one field.
    *
    * @param kind The texture the field draws with.
@@ -253,6 +244,12 @@ export function createParticleField(options: { readonly onRender: () => void; re
 
   /**
    * Reads the textures of the fields of the view.
+   *
+   * @remarks
+   * The field is built when the view is, and the data directory of the session may arrive after it: a folder the browser
+   * remembers is read asynchronously, and an uploaded folder comes later still. Until it is there the particles draw
+   * with the placeholder of the level, so a change of the folder reads them again (2026-11-27, the owner: the fire of a
+   * level of the game drew the jorge pattern).
    */
   function loadTextures(): void {
     ready = 0

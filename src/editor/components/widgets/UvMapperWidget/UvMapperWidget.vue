@@ -27,9 +27,6 @@ import { useUvMapperDrag } from './useUvMapperDrag.ts'
 import { useUvMapperFields } from './useUvMapperFields.ts'
 import { useCornerList } from './useCornerList.ts'
 
-/**
- * The label of the widget, from the widget definition.
- */
 const props = defineProps<{
   readonly label: string
 }>()

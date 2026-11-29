@@ -5,9 +5,6 @@ import type { ArxMap } from '../../../../../generator/ArxMap.ts'
  * A point of the texture, in the 0..1 space of the uv.
  */
 export type UvPoint = {
-  /**
-   * The column of the texture, from the left.
-   */
   readonly u: number
   /**
    * The row of the texture, from the bottom (the way the renderer reads it).
@@ -19,13 +16,7 @@ export type UvPoint = {
  * A point of the widget, in pixels from the top left of its square.
  */
 export type StagePoint = {
-  /**
-   * The column, in pixels.
-   */
   readonly x: number
-  /**
-   * The row, in pixels.
-   */
   readonly y: number
 }
 
@@ -57,9 +48,6 @@ export type UvView = {
  * of corners they draw with.
  */
 export type ShownFace = {
-  /**
-   * The level the faces belong to.
-   */
   readonly map: ArxMap
   /**
    * The faces, all of them drawing with the same corners on the same texture.

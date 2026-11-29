@@ -191,14 +191,6 @@ const loop = createFrameLoop({
 })
 
 /**
- * The view takes part in the dynamic light layer: the layer asks it for a frame on every step of the flicker.
- *
- * @remarks
- * A frame of the layer redraws the scene of every view that holds the same level, so the layer knows the views by their
- * render, not by their widget. The registration is a constant of the setup: the view is one of them from the moment it
- * exists, and it leaves the layer when the widget goes away.
- */
-/**
  * What the overlays of the scene read: the bindings of this widget, as getters.
  *
  * @remarks
@@ -272,6 +264,14 @@ const watchHost: ViewWatchesHost = {
   },
 }
 
+/**
+ * The view takes part in the dynamic light layer: the layer asks it for a frame on every step of the flicker.
+ *
+ * @remarks
+ * A frame of the layer redraws the scene of every view that holds the same level, so the layer knows the views by their
+ * render, not by their widget. The registration is a constant of the setup: the view is one of them from the moment it
+ * exists, and it leaves the layer when the widget goes away.
+ */
 const unregisterDynamicLights = registerDynamicLightsView(
   () => {
     loop.requestRender()

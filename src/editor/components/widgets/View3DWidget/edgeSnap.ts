@@ -47,13 +47,7 @@ type GameEdge = {
  * An edge the rail may use, with the scene positions the marker needs.
  */
 type TargetEdge = GameEdge & {
-  /**
-   * The first end in the scene.
-   */
   readonly worldA: Vector3
-  /**
-   * The second end in the scene.
-   */
   readonly worldB: Vector3
 }
 
@@ -122,9 +116,6 @@ export type EdgeSnap = {
    * Hides the line of the target edge.
    */
   readonly hide: () => void
-  /**
-   * Frees the line.
-   */
   readonly dispose: () => void
 }
 

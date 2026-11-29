@@ -6,9 +6,6 @@ import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import WidgetHeading from '../../WidgetHeading.vue'
 import { inspectorRows } from './polygonInspector.ts'
 
-/**
- * The label of the widget, from the widget definition.
- */
 const props = defineProps<{
   readonly label: string
 }>()

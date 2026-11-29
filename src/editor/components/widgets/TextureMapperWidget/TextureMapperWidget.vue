@@ -32,9 +32,6 @@ import WidgetHeading from '../../WidgetHeading.vue'
 import { createRevealGate, revealRowIn } from '../shared/revealRow.ts'
 import { TEXTURES_PER_PAGE, texturePageOf } from './textureMapper.ts'
 
-/**
- * The label of the widget, from the widget definition.
- */
 const props = defineProps<{
   readonly label: string
 }>()

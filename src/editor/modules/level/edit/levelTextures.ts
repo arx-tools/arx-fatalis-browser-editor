@@ -21,6 +21,7 @@ import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { decodeTextureBitmap } from '../../textures/image.ts'
 import { publishLevelTextures } from '../../textures/textureCatalog.ts'
 import { readDataFile } from '../source/dataDir.ts'
+import { levelZipData } from '../source/levelZip.ts'
 import { TEXTURE_FOLDER } from '../source/dataDir/url.ts'
 import { flatColorOf, type FlatColor } from '../../../../generator/flatColors.ts'
 import { persistedRef } from '../../persistedRef/persistedRef.ts'
@@ -239,12 +240,6 @@ function fillSharedMaterials(materials: Material[], textured: Material[], flat: 
 let painted: PaintedLevel | undefined
 
 /**
- * The bytes of the zip the level of the last paint came from, so a repaint (a data directory picked after the load)
- * keeps the textures of the zip.
- */
-let lastZipData: ArrayBuffer | undefined
-
-/**
  * The level of the last paint and the textures it was painted with.
  */
 type PaintedTextures = {
@@ -453,7 +448,8 @@ export function paintZipTextures(map: ArxMap, textures: Map<string, Texture>, mi
  * and every decode moves the bar of the cover.
  */
 export async function paintLevel(map: ArxMap, zipData?: ArrayBuffer, onProgress?: LoadProgressHandler): Promise<void> {
-  lastZipData = zipData
+  // the zip is the level's, not the paint's: the models of the entities read it too (see `levelZip.ts`)
+  levelZipData.value = zipData
 
   const names = textureNamesOf(map)
   // every texture is read and then decoded, so the two walks together are the steps of the bar
@@ -620,8 +616,8 @@ async function fillMissingTextures(): Promise<void> {
 
   let zipFiles = new Map<string, ArrayBuffer>()
 
-  if (lastZipData !== undefined) {
-    zipFiles = await findTextureFiles(lastZipData, names)
+  if (levelZipData.value !== undefined) {
+    zipFiles = await findTextureFiles(levelZipData.value, names)
   }
 
   for (const name of names) {
@@ -696,7 +692,7 @@ export function startLevelTextures(): void {
 
       unpaintLevelTextures(paintedMap)
       current = undefined
-      lastZipData = undefined
+      levelZipData.value = undefined
     },
   )
 
@@ -767,5 +763,5 @@ export async function repaintLevelTextures(): Promise<void> {
     return
   }
 
-  await paintLevel(map, lastZipData)
+  await paintLevel(map, levelZipData.value)
 }

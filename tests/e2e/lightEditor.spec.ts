@@ -1,5 +1,22 @@
 import { expect, test, type Page } from '@playwright/test'
-import { editorUrl, nextFrames, screenshotDifference, waitForLayoutSettled } from './support/editor.ts'
+import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
+import { editorUrl, nextFrames, screenshotDifference, seedLayout, waitForLayoutSettled } from './support/editor.ts'
+
+/**
+ * The layout of the light work without the Light Editor: the list and the walkable view.
+ */
+const LIST_ONLY_LAYOUT = {
+  type: 'split',
+  orientation: 'horizontal',
+  sizes: [
+    { kind: 'fixed', px: 360 },
+    { kind: 'auto', ratio: 1 },
+  ],
+  children: [
+    { type: 'widget', kind: WIDGET_KINDS.lightInspector },
+    { type: 'widget', kind: WIDGET_KINDS.view3d },
+  ],
+} as const
 
 /**
  * Opens the Lighter preset, where the Light Editor and the Light Inspector sit under the controls.
@@ -494,4 +511,32 @@ test('a light that starts extinguished puts the level out at once', async ({ pag
   // the light is out: the floor goes dark, and the colors of the lit frame do not stay
   expect(difference.differing).toBeGreaterThan(50)
   expect(difference.firstSum).toBeGreaterThan(difference.secondSum)
+})
+
+/**
+ * A light picked before the widget was on the dock: the preset that shows the editor mounts it with the selection
+ * already in the store (2026-11-30, the owner).
+ *
+ * @remarks
+ * The fields of the editor are written by the watch of the selection, so a widget that mounts after the pick sees no
+ * change: without `immediate` the form would show its defaults (the zeros) until the next pick.
+ */
+test('the Light Editor reads a light that was picked before the widget was on the dock', async ({ page }) => {
+  // the editor is not on the dock while the light is picked
+  await seedLayout(page, LIST_ONLY_LAYOUT)
+  await page.goto(editorUrl())
+
+  await expect(page.locator('[data-widget-kind="light-editor"]')).toHaveCount(0)
+
+  await page.locator('[data-widget-kind="light-inspector"] [data-light-index="0"]').click()
+
+  // the preset that shows the editor: the widget mounts with the light already selected
+  await page.locator('header button[aria-label="Presets"]').click()
+  await page.locator('.preset-menu .preset-row', { hasText: 'Lighter' }).click()
+  await waitForLayoutSettled(page)
+
+  const intensity = page.locator('[data-widget-kind="light-editor"] input[aria-label="Intensity"]')
+
+  // the light of the level has an intensity, and the empty form shows the zero
+  await expect(intensity).not.toHaveValue('0')
 })

@@ -36,7 +36,7 @@ export const DATA_DIR_PREFIXES = ['', 'game/'] as const
  * The name is therefore matched by its **stem**, and the extensions are tried after it. The development server looks
  * the same way; a folder served as a url is asked file by file, so the caller does this walk.
  */
-const TEXTURE_EXTENSIONS = ['', '.jpg', '.bmp', '.png', '.jpeg'] as const
+export const TEXTURE_EXTENSIONS = ['', '.jpg', '.bmp', '.png', '.jpeg'] as const
 
 /**
  * The extensions a name may carry and the extensions of a texture.

@@ -8,6 +8,7 @@ import { registerDynamicLightsView } from '../../../modules/level/edit/dynamicLi
 import { registerParticlesView } from '../../../modules/particles/controller.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { dataDirState } from '../../../modules/level/source/dataDir.ts'
+import { levelZipData } from '../../../modules/level/source/levelZip.ts'
 import { getModifierOfKey } from '../../../modules/keyboard/functions.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
 import { renderPerformanceStore } from '../shared/renderPerformance.ts'
@@ -443,9 +444,14 @@ function loadModelsOf(map: ArxMap): void {
   const scene = view
   const generation = ++modelsGeneration
 
-  loadEntityModelsOf(map, { loop, view: scene }, () => {
-    return loadedMap === map && generation === modelsGeneration
-  })
+  loadEntityModelsOf(
+    map,
+    { loop, view: scene },
+    () => {
+      return loadedMap === map && generation === modelsGeneration
+    },
+    levelZipData.value,
+  )
     .then((group) => {
       if (group === undefined) {
         return

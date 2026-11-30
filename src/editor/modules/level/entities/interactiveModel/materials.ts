@@ -5,6 +5,7 @@ import { decodeTextureBitmap } from '../../../textures/image.ts'
 import { createLevelTexture, loadMissingTexture } from '../../edit/levelTextures/load.ts'
 import { ALPHA_CUTOUT } from '../../edit/levelTextures/paint.ts'
 import { readDataFile } from '../../source/dataDir.ts'
+import type { ZipFiles } from '../../source/zipFiles.ts'
 import { hasPlaceholderFace, modelSlotsOf, type ModelMaterialSlot } from './geometry.ts'
 
 /**
@@ -63,6 +64,35 @@ function materialOfSlot(
 }
 
 /**
+ * Reads the bytes of a texture of a model: from the zip of the level first, then from the data directory.
+ *
+ * @remarks
+ * A custom level carries the textures its models draw with, and the file of the zip wins over the game's own: a model
+ * the author re-textured draws the new texture, not the one of the installed game (2026-11-30, the owner).
+ *
+ * @param filename The name of the file the container stores.
+ * @param fetchImpl The fetch to read the data directory with.
+ * @param zipFiles The files of the zip the level came from, when it came from one.
+ *
+ * @returns The bytes of the file, or `undefined` when neither has it.
+ */
+async function textureBytesOf(
+  filename: string,
+  fetchImpl: typeof fetch,
+  zipFiles: ZipFiles | undefined,
+): Promise<ArrayBuffer | undefined> {
+  if (zipFiles !== undefined) {
+    const fromZip = await zipFiles.read(filename)
+
+    if (fromZip !== undefined) {
+      return fromZip
+    }
+  }
+
+  return await readDataFile(`graph/obj3d/textures/${filename}`, fetchImpl)
+}
+
+/**
  * Loads the textures of the model, and builds one material for each of them.
  *
  * @remarks
@@ -75,6 +105,7 @@ function materialOfSlot(
  * @param ftl The model of the entity.
  * @param fetchImpl The fetch to read the data directory with.
  * @param textureUrls The urls of the files the build carries, by the name the containers store.
+ * @param zipFiles The files of the zip the level came from, when it came from one: its textures win over the game's own.
  *
  * @returns A material for each slot of the model, in the order of {@link modelSlotsOf}.
  */
@@ -82,13 +113,13 @@ export async function materialsOf(
   ftl: ArxFTL,
   fetchImpl: typeof fetch,
   textureUrls: Readonly<Record<string, string>> = {},
+  zipFiles?: ZipFiles,
 ): Promise<MeshBasicMaterial[]> {
   const textures: Array<Texture | undefined> = []
 
   for (const container of ftl.textureContainers) {
-    const fromDataDir = await readDataFile(`graph/obj3d/textures/${container.filename}`, fetchImpl)
+    let bytes = await textureBytesOf(container.filename, fetchImpl, zipFiles)
     const url = textureUrls[container.filename]
-    let bytes: ArrayBuffer | undefined = fromDataDir
 
     if (bytes === undefined && url !== undefined) {
       const response = await fetchImpl(url)

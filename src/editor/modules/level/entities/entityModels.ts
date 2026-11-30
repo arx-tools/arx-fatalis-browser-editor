@@ -2,6 +2,7 @@ import { Box3, Group, Raycaster, Sphere, Vector2, type Mesh, type Object3D, type
 import type { ArxInteractiveObject } from 'arx-convert/types'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
+import type { ZipFiles } from '../source/zipFiles.ts'
 import { createMissingModel } from './interactiveModel/missingModel.ts'
 import { modelPathOf } from './interactiveModel/paths.ts'
 import { disposeModelGroups, loadInteractiveModel, placeByEntityAngles } from './interactiveModel/views.ts'
@@ -59,10 +60,15 @@ function boundingSphereOf(template: Group): Sphere {
  *
  * @param map The map the store loaded.
  * @param fetchImpl The fetch to read the data directory with.
+ * @param zipFiles The files of the zip the level came from, when it came from one: its models win over the game's own.
  *
  * @returns The group of the models, with the dispose of them.
  */
-export async function loadEntityModels(map: ArxMap, fetchImpl: typeof fetch = fetch): Promise<EntityModels> {
+export async function loadEntityModels(
+  map: ArxMap,
+  fetchImpl: typeof fetch = fetch,
+  zipFiles?: ZipFiles,
+): Promise<EntityModels> {
   const group = new Group()
 
   group.name = 'entity-models'
@@ -82,7 +88,7 @@ export async function loadEntityModels(map: ArxMap, fetchImpl: typeof fetch = fe
     const modelPath = await modelPathOf(entity, fetchImpl)
 
     if (!templates.has(modelPath)) {
-      const model = await loadInteractiveModel(modelPath, fetchImpl)
+      const model = await loadInteractiveModel(modelPath, fetchImpl, zipFiles)
       let template = model
 
       if (template === undefined) {

@@ -3,6 +3,7 @@ import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { WIREFRAME_WITHOUT_MESH, arxVector3toVector3 } from '../../../../generator/meshes.ts'
 import { loadEntityModels } from '../../../modules/level/entities/entityModels.ts'
 import { disposeModelGroups } from '../../../modules/level/entities/interactiveModel/views.ts'
+import { zipFilesOf, type ZipFiles } from '../../../modules/level/source/zipFiles.ts'
 import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
 import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
 import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
@@ -342,6 +343,7 @@ export type EntityModelsContext = {
  * @param map The map of the scene.
  * @param context The scene and the loop of the widget.
  * @param isCurrent Whether the level is still the one of the scene when the models arrive.
+ * @param zipData The bytes of the zip the level came from, when it came from one: the models of the zip are read from it.
  *
  * @returns The group of the models, or `undefined` when it could not be loaded.
  */
@@ -349,8 +351,15 @@ export async function loadEntityModelsOf(
   map: ArxMap,
   context: EntityModelsContext,
   isCurrent: () => boolean,
+  zipData?: ArrayBuffer,
 ): Promise<Group | undefined> {
-  const models = await loadEntityModels(map).catch((error: unknown) => {
+  let zipFiles: ZipFiles | undefined
+
+  if (zipData !== undefined) {
+    zipFiles = await zipFilesOf(zipData)
+  }
+
+  const models = await loadEntityModels(map, fetch, zipFiles).catch((error: unknown) => {
     console.warn('[entity-models] the models of the entities could not be loaded.', error)
 
     return undefined

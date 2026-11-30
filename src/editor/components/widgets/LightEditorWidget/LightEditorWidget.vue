@@ -368,19 +368,25 @@ function load(current: Extract<LightSelection, { kind: 'ready' }>): void {
   dirty = false
 }
 
-watch(selection, (current, previous) => {
-  // the draft of the old selection is a step of its own before the new one arrives
-  if (previous?.kind === 'ready') {
-    commit()
-  }
+watch(
+  selection,
+  (current, previous) => {
+    // the draft of the old selection is a step of its own before the new one arrives
+    if (previous?.kind === 'ready') {
+      commit()
+    }
 
-  if (current.kind === 'ready') {
-    load(current)
-  } else {
-    before = []
-    dirty = false
-  }
-})
+    if (current.kind === 'ready') {
+      load(current)
+    } else {
+      before = []
+      dirty = false
+    }
+  },
+  // the widget can mount with a light already selected (a preset that shows it, after a pick in a layout without it):
+  // the fields have to read the selection at the mount, not only on a change
+  { immediate: true },
+)
 
 // the steps that come from outside (the undo and the redo, another widget) move the fields with the level, but the draft
 // of a running edit is the source while it is dirty

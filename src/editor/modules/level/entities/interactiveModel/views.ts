@@ -4,6 +4,7 @@ import { explode } from 'node-pkware/simple'
 import { Group, Mesh, Quaternion, Vector3, type Box3, type BufferGeometry, type Material } from 'three'
 import { arxVector3toVector3 } from '../../../../../generator/meshes.ts'
 import { readDataFile } from '../../source/dataDir.ts'
+import type { ZipFiles } from '../../source/zipFiles.ts'
 import { boundsOfSelection, geometryOfModel, goreTexturesOf } from './geometry.ts'
 import { disposeMaterial, materialsOf } from './materials.ts'
 import { modelPathOf } from './paths.ts'
@@ -89,6 +90,14 @@ export type InteractiveModelOptions = {
    * model itself does).
    */
   readonly textureUrls?: Readonly<Record<string, string>>
+  /**
+   * The files of the zip the level came from, when it came from one.
+   *
+   * @remarks
+   * A custom level carries the models and the textures it uses, and the file of the zip wins over the game's own: a
+   * model the author added or re-textured draws what the zip has (2026-11-30, the owner).
+   */
+  readonly zipFiles?: ZipFiles
 }
 
 /**
@@ -126,9 +135,9 @@ export type InteractiveModelViews = {
  * @param modelPath The path of the FTL inside the data directory.
  * @param selectionName The name of the selection the first person variant keeps out.
  * @param fetchImpl The fetch to read the data directory with.
- * @param options What the view leaves out.
+ * @param options What the view reads and leaves out.
  *
- * @returns The meshes and the group of the model, or `undefined` when the data directory has no such file.
+ * @returns The meshes and the group of the model, or `undefined` when neither the zip nor the data directory has it.
  */
 export async function loadInteractiveModelViews(
   modelPath: string,
@@ -136,7 +145,16 @@ export async function loadInteractiveModelViews(
   fetchImpl: typeof fetch = fetch,
   options: InteractiveModelOptions = {},
 ): Promise<InteractiveModelViews | undefined> {
+  // the zip of a custom level carries the models of the level, and its file wins over the game's own
   let bytes = await readDataFile(modelPath, fetchImpl)
+
+  if (options.zipFiles !== undefined) {
+    const fromZip = await options.zipFiles.read(modelPath)
+
+    if (fromZip !== undefined) {
+      bytes = fromZip
+    }
+  }
 
   if (bytes === undefined && options.modelUrl !== undefined) {
     const response = await fetchImpl(options.modelUrl)
@@ -153,7 +171,7 @@ export async function loadInteractiveModelViews(
   }
 
   const ftl = FTL.load(unpackedFtlOf(bytes))
-  const materials = await materialsOf(ftl, fetchImpl, options.textureUrls)
+  const materials = await materialsOf(ftl, fetchImpl, options.textureUrls, options.zipFiles)
   let gore: Set<number> | undefined
 
   if (options.hideGore === true) {
@@ -197,14 +215,16 @@ export async function loadInteractiveModelViews(
  *
  * @param modelPath The path of the FTL inside the data directory.
  * @param fetchImpl The fetch to read the data directory with.
+ * @param zipFiles The files of the zip the level came from, when it came from one.
  *
- * @returns The group of the model, or `undefined` when the data directory has no such file.
+ * @returns The group of the model, or `undefined` when neither the zip nor the data directory has it.
  */
 export async function loadInteractiveModel(
   modelPath: string,
   fetchImpl: typeof fetch = fetch,
+  zipFiles?: ZipFiles,
 ): Promise<Group | undefined> {
-  const views = await loadInteractiveModelViews(modelPath, '', fetchImpl)
+  const views = await loadInteractiveModelViews(modelPath, '', fetchImpl, { zipFiles })
 
   return views?.group
 }

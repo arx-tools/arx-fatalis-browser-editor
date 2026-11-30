@@ -25,10 +25,14 @@ type OmittedFaces = {
  * Tells whether a face of a model has a texture the editor can draw it with.
  *
  * @remarks
- * The game draws a **flat** face (the face type 0), and a face whose texture container is missing, **without a
- * texture** (`src/graphics/data/Mesh.cpp`: `facetype == 0 || texturecontainer[texid] == NULL`). The data of the game
- * carries such faces: 171 of the 239 faces of the guard helm of the game, and 3 of the 1344 of a goblin (measured
- * 2026-11-28 over the 803 FTLs of the game, 55 of them have a face like this).
+ * The entities of the game are drawn by the animation renderer (`DrawEERIEInter_Render` in `AnimationRender.cpp`), and
+ * it skips a face only when it has no texture (`texid < 0`) or its container is missing: the **flags** of the face (its
+ * `faceType`) do not take the texture away. The `Draw3DObject` of `Mesh.cpp` has a `facetype == 0` rule, but that draws
+ * the effects of the spells, not the entities (2026-11-30, the owner: the trash bag of a custom level has every face 0
+ * with the `garbage_bag` texture, and the editor drew the placeholder on all of them).
+ *
+ * The data of the game carries faces with no texture at all (`textureIdx -1`): 171 of the 239 faces of the guard helm,
+ * and 3 of the 1344 of a goblin (measured 2026-11-28 over the 803 FTLs of the game, 55 of them have a face like this).
  *
  * @param ftl The model the face belongs to.
  * @param face The face to read.
@@ -36,10 +40,6 @@ type OmittedFaces = {
  * @returns True when the face draws with the material of a texture container of the model.
  */
 export function isTexturedFace(ftl: Pick<ArxFTL, 'textureContainers'>, face: ArxFace): boolean {
-  if (face.faceType === 0) {
-    return false
-  }
-
   return face.textureIdx >= 0 && face.textureIdx < ftl.textureContainers.length
 }
 

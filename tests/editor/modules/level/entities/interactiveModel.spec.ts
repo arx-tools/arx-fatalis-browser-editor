@@ -29,7 +29,8 @@ function modelOf(...names: string[]): { textureContainers: Array<{ filename: str
  * A face of the test: the three corners of the first triangle, with the given texture.
  *
  * @param textureIdx The index of the texture container the face draws with.
- * @param faceType The type of the face: 0 is flat (no texture), 1 is textured, the 4 bit of it is the transparency.
+ * @param faceType The flags of the face; 1 is the common opaque face, the 4 bit of it is the transparency. The texture
+ * does not depend on them.
  * @param transval The brightness the game blends the face with: under 0 the blend is subtractive.
  *
  * @returns The face of a model.
@@ -107,8 +108,8 @@ void describe('geometryOfModel', () => {
   })
 
   void it('draws a face the model has no texture for with the placeholder', () => {
-    // the game draws a flat face, and a face of a missing texture, without a texture: the editor draws the placeholder
-    // of the generator, in the group after the textures of the model
+    // the animation renderer of the game skips a face without a texture index, and the editor draws the placeholder of
+    // the generator in the group after the textures of the model
     const geometry = geometryOfModel(geometryModelOf([faceOf(-1, 0), faceOf(0)], 1))
 
     assert.equal(geometry.attributes.position?.count, 6)
@@ -188,8 +189,9 @@ void describe('isTexturedFace', () => {
     assert.equal(isTexturedFace({ textureContainers: [{ filename: 'a.bmp' }] }, faceOf(0)), true)
   })
 
-  void it('says a flat face is not textured', () => {
-    assert.equal(isTexturedFace({ textureContainers: [{ filename: 'a.bmp' }] }, faceOf(0, 0)), false)
+  void it('says a face of the texture container is textured, whatever its flags', () => {
+    // the flags of a face do not take the texture away: the trash bag of the game is a model of type 0 faces
+    assert.equal(isTexturedFace({ textureContainers: [{ filename: 'a.bmp' }] }, faceOf(0, 0)), true)
   })
 
   void it('says a face of a texture the model does not have is not textured', () => {

@@ -540,3 +540,17 @@ test('the Light Editor reads a light that was picked before the widget was on th
   // the light of the level has an intensity, and the empty form shows the zero
   await expect(intensity).not.toHaveValue('0')
 })
+
+/**
+ * The editor names the light it edits, so the author can tell which row of the list it is (2026-11-23, the owner).
+ */
+test('the Light Editor names the light it edits, like the list does', async ({ page }) => {
+  await openLighter(page)
+  await pickFirstLight(page)
+
+  const editor = page.locator('[data-widget-kind="light-editor"]')
+  const row = page.locator('[data-widget-kind="light-inspector"] .light').first()
+  const rowLabel = (await row.locator('.index').textContent()) ?? ''
+
+  await expect(editor.locator('.lights')).toHaveText(rowLabel)
+})

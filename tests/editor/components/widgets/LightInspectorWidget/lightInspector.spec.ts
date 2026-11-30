@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { ArxLightFlags, type ArxLight, type ArxVector3 } from 'arx-convert/types'
 import type { CameraPose } from '../../../../../src/editor/components/widgets/camera/cameraPose.ts'
+import { lightIndexLabelOf } from '../../../../../src/editor/modules/level/edit/lightEditing.ts'
 import {
   filteredLightRows,
   isDynamicLight,
-  lightIndexLabelOf,
   lightJumpPoseOf,
   lightPositionLabelOf,
   lightRowWindowOf,

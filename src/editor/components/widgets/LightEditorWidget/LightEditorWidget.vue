@@ -7,7 +7,12 @@ import { createSetLightRecord } from '../../../modules/history/records/lights.ts
 import type { LightChange, SetLightEdit } from '../../../modules/history/records/types.ts'
 import { runStep } from '../../../modules/level/edit/editing.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
-import { cloneLightOf, lightsRevision, touchLights } from '../../../modules/level/edit/lightEditing.ts'
+import {
+  cloneLightOf,
+  lightIndexLabelOf,
+  lightsRevision,
+  touchLights,
+} from '../../../modules/level/edit/lightEditing.ts'
 import { fallEndSphereVisible, fallStartSphereVisible } from '../../../modules/level/edit/lightSpheres.ts'
 import { refreshLightPalette, type LightPaletteChange } from '../../../modules/level/edit/lightPalette.ts'
 import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
@@ -156,6 +161,24 @@ function readSelection(): LightSelection {
  */
 const selection: ComputedRef<LightSelection> = computed(() => {
   return readSelection()
+})
+
+/**
+ * The names of the lights the editor edits, like `light 23, light 24`.
+ *
+ * @remarks
+ * The names are the labels of the Light Inspector's rows ({@link lightIndexLabelOf}), so the heading of the editor and
+ * the list say the same thing about the light of the moment (2026-11-23, the owner). The selection may hold lights the
+ * editor can not show together (the mismatch): the names are what tells which ones they are.
+ */
+const lightLabels = computed(() => {
+  return [...lightSelectionStore.lights.value]
+    .toSorted((one, other) => {
+      return one - other
+    })
+    .map((index) => {
+      return lightIndexLabelOf(index)
+    })
 })
 
 /**
@@ -493,6 +516,7 @@ const fallEndTooltip = computed<string>(() => {
 <template>
   <div class="LightEditorWidget">
     <WidgetHeading :label="props.label" />
+    <p v-if="lightLabels.length > 0" class="lights">{{ lightLabels.join(', ') }}</p>
     <Notice v-if="selection.kind === 'empty'" class="message">Select a light to edit.</Notice>
     <Notice v-else-if="selection.kind === 'mismatch'" class="message is-mismatch">
       {{ mismatchMessage }}
@@ -649,6 +673,15 @@ const fallEndTooltip = computed<string>(() => {
   // (2026-11-22, the owner)
   padding: 0 8px 8px;
   overflow: hidden;
+
+  .lights {
+    margin: 0;
+    padding: 6px 0 0;
+    color: $text-muted;
+    font-size: 12px;
+    // a selection of many lights wraps instead of running over the edge of the widget
+    overflow-wrap: anywhere;
+  }
 
   .message {
     margin: 0;

@@ -3,7 +3,7 @@ import { ScanSearch } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, shallowRef, useTemplateRef, watch } from 'vue'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
-import { lightsRevision } from '../../../modules/level/edit/lightEditing.ts'
+import { lightIndexLabelOf, lightsRevision } from '../../../modules/level/edit/lightEditing.ts'
 import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
 import { selectionModeOf, selectionStore } from '../../../modules/selection/selectionStore.ts'
 import type { LightMarkerShape } from '../shared/lightMarkers.ts'
@@ -19,7 +19,6 @@ import {
   filteredLightRows,
   LIGHT_HEADER_HEIGHT_FALLBACK,
   LIGHT_ROW_HEIGHT_FALLBACK,
-  lightIndexLabelOf,
   lightJumpPoseOf,
   lightPositionLabelOf,
   lightRowWindowOf,

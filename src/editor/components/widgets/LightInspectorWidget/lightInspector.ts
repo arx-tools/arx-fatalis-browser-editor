@@ -103,21 +103,6 @@ export function lightShapeLabelOf(shape: LightMarkerShape): string {
 export const LIGHT_JUMP_DISTANCE = 300
 
 /**
- * The label of a light in the list: its name, the index in `map.lights`.
- *
- * @remarks
- * The label is a word and a number, not a `#` and a padded number: the digits of the font are not monospace, so the
- * padding lined the rows up only by accident. The row gives the field a fixed width instead (2026-11-18, the owner).
- *
- * @param index The index of the light in `map.lights`.
- *
- * @returns The `light` and the number.
- */
-export function lightIndexLabelOf(index: number): string {
-  return `light ${index}`
-}
-
-/**
  * The pose the camera takes to look at a light.
  *
  * @remarks

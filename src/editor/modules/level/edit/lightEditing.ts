@@ -12,6 +12,21 @@ import { shallowRef, type ShallowRef } from 'vue'
 export const lightsRevision: ShallowRef<number> = shallowRef(0)
 
 /**
+ * The name a light has in the lists: the word and its index, like `light 23`.
+ *
+ * @remarks
+ * Every list of the lights names them the same way (the rows of the Light Inspector and the heading of the Light
+ * Editor), so the author can tell which light a widget edits (2026-11-23, the owner).
+ *
+ * @param index The index of the light in `map.lights`.
+ *
+ * @returns The `light` and the number.
+ */
+export function lightIndexLabelOf(index: number): string {
+  return `light ${index}`
+}
+
+/**
  * Gives the light with vectors of its own.
  *
  * @remarks

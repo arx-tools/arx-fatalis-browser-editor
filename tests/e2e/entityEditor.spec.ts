@@ -152,9 +152,9 @@ test('the entity editor drops the picked entity to the floor, and the undo takes
 
   await expect(list.locator('.AccordionRow').first()).toContainText('Player')
 
-  // nothing is picked: the widget says what it waits for, and the button can not be pressed
-  await expect(editor.locator('.picked')).toHaveAttribute('data-picked', 'none')
-  await expect(editor.locator('.picked .value')).toHaveText('Select an entity or the player spawn')
+  // nothing is picked: the heading says nothing, and the button can not be pressed
+  await expect(editor.locator('.EntityEditorWidget')).toHaveAttribute('data-picked', 'none')
+  await expect(editor.locator('.WidgetHeading .selection')).toHaveCount(0)
   await expect(drop).toBeDisabled()
 
   // the camera of the level is entity 0 of the DLF: it floats 160 units over the floor of the level
@@ -165,9 +165,9 @@ test('the entity editor drops the picked entity to the floor, and the undo takes
   await expect(row).toHaveCount(1)
   await row.locator('.name').click()
 
-  // the pick of the row is the one of the widget: the name of the game, and the identifier
-  await expect(editor.locator('.picked')).toHaveAttribute('data-picked', 'entity')
-  await expect(editor.locator('.picked .value')).toHaveText('camera_0027')
+  // the pick of the row is the one of the widget: the name of the game, in the heading
+  await expect(editor.locator('.EntityEditorWidget')).toHaveAttribute('data-picked', 'entity')
+  await expect(editor.locator('.WidgetHeading .selection')).toHaveText('camera_0027')
   await expect(drop).toBeEnabled()
 
   // the place before the drop: the jump of the row stands 300 units behind the entity, at its height
@@ -222,7 +222,7 @@ test('the entity editor drops the picked entity to the floor, and the undo takes
   await expect(undo).toBeDisabled()
 
   await snake.locator('.name').click()
-  await expect(editor.locator('.picked .value')).toHaveText('snake_woman_base_0010')
+  await expect(editor.locator('.WidgetHeading .selection')).toHaveText('snake_woman_base_0010')
 
   await drop.click()
 
@@ -253,8 +253,8 @@ test('the entity editor drops the spawn of the player to the floor', async ({ pa
   await player.locator('.name').click()
 
   // the row of the player is the pick of the spawn in the widget
-  await expect(editor.locator('.picked')).toHaveAttribute('data-picked', 'player')
-  await expect(editor.locator('.picked .value')).toHaveText('Player spawn')
+  await expect(editor.locator('.EntityEditorWidget')).toHaveAttribute('data-picked', 'player')
+  await expect(editor.locator('.WidgetHeading .selection')).toHaveText('Player spawn')
   await expect(drop).toBeEnabled()
 
   await drop.click()

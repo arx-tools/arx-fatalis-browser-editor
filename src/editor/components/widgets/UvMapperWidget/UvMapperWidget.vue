@@ -19,6 +19,7 @@ import type { TextureEntry } from '../../../modules/textures/textureEntry.ts'
 import Notice from '../../Notice.vue'
 import NumberField from '../../NumberField.vue'
 import ToolButton from '../../ToolButton.vue'
+import WidgetHeading from '../../WidgetHeading.vue'
 import { DEFAULT_ZOOM, centerOfUvs, cornerNameOf, perimeterOf, screenOfUv } from './uvMapper/geometry.ts'
 import { mismatchMessageOf, uvSelectionOf, uvsOfFace } from './uvMapper/selection.ts'
 import { maximizedUvs, quarteredUvs, turnedUvs } from './uvMapper/turn.ts'
@@ -162,19 +163,19 @@ const handles = shallowRef<Array<{ readonly index: number; readonly x: number; r
 const entry = shallowRef<TextureEntry | undefined>(undefined)
 
 /**
- * The name of the texture, for the caption of the widget.
+ * The name of the texture, for the heading of the widget.
  */
 const textureName = shallowRef<string | undefined>(undefined)
 
 /**
- * The name the caption of the widget shows: the file name of the texture when the editor has the file for it.
+ * The name the heading of the widget shows: the file name of the texture when the editor has the file for it.
  *
  * @remarks
  * A level may name a texture without the extension (`[glass]_windows2`), while the file is `[glass]_windows2.jpg`: the
- * user needs to read the file it is, so the caption takes the name of the file the catalog found for the texture, and
+ * user needs to read the file it is, so the heading takes the name of the file the catalog found for the texture, and
  * only falls back to the name of the container when the editor has no file for it.
  */
-const captionName = computed(() => {
+const selectionName = computed(() => {
   return entry.value?.name ?? textureName.value
 })
 
@@ -626,12 +627,14 @@ watch(
 
 <template>
   <div class="UvMapperWidget">
-    <div class="head">
-      <h2 class="label">{{ props.label }}</h2>
-      <span class="name">{{ captionName ?? 'no face' }}</span>
-      <span v-if="shown !== undefined && shown.indices.length > 1" class="faces">{{ shown.indices.length }} faces</span>
-      <span class="zoom">{{ zoomLabel }}</span>
-    </div>
+    <WidgetHeading :label="props.label" :selection="selectionName">
+      <template #actions>
+        <span v-if="shown !== undefined && shown.indices.length > 1" class="faces">
+          {{ shown.indices.length }} faces
+        </span>
+        <span class="zoom">{{ zoomLabel }}</span>
+      </template>
+    </WidgetHeading>
 
     <div ref="stage" class="stage">
       <div

@@ -7,61 +7,26 @@
   flex-direction: column;
   gap: 4px;
   height: 100%;
-  padding: 8px;
+  // the same inset as the other widgets of the info work: the heading's rule and the content start at the same place
+  // (2026-11-22, the owner)
+  padding: 0 8px 8px;
   overflow: hidden;
 }
 
-// The head of the widget: the name of the widget on the left, the **texture of the face** in the middle and the zoom on
-// the right (2026-11-05, the owner: they were in the footer, where the uv numbers are the thing to read).
-.head {
-  display: grid;
-  // the label, the name, the count of the faces and the zoom: the two `1fr` sides center the name, and the zoom is
-  // placed on the last column by itself (the count is only there for a selection of many faces, and the columns must not
-  // shift when it is missing)
-  grid-template-columns: 1fr auto auto 1fr;
-  align-items: baseline;
-  gap: 8px;
-  margin: 0 0 6px;
-  padding: 0 6px 5px;
-  border-bottom: 1px solid $border-dark;
-  font-size: 12px;
+// the two texts on the right of the heading (2026-11-30, the owner: they belong to the line of the title): the count of
+// the faces of a selection of many, and the zoom of the square
+.faces {
+  color: $text-strong;
+  font-size: 10px;
+  font-weight: normal;
+  white-space: nowrap;
+}
 
-  .label {
-    grid-column: 1;
-    margin: 0;
-    overflow: hidden;
-    color: $text-strong;
-    font-size: 12px;
-    font-weight: bold;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  // every text of the head is the light of the label (2026-11-09, the owner's request): the name of the texture, the
-  // count of the faces and the zoom used to be dimmer, and they are read as the same line as the name of the widget
-  .name {
-    grid-column: 2;
-    overflow: hidden;
-    color: $text-strong;
-    text-align: center;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .faces {
-    grid-column: 3;
-    color: $text-strong;
-    font-size: 10px;
-    white-space: nowrap;
-  }
-
-  .zoom {
-    grid-column: 4;
-    color: $text-strong;
-    font-size: 11px;
-    justify-self: end;
-    white-space: nowrap;
-  }
+.zoom {
+  color: $text-strong;
+  font-size: 11px;
+  font-weight: normal;
+  white-space: nowrap;
 }
 
 .stage {

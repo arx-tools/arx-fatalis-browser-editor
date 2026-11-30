@@ -132,10 +132,10 @@ test('the interface shows no em dash and no en dash', async ({ page }) => {
 
   expect(await dashesOf(page)).toEqual([])
 
-  // the two places on these widgets the dash used to be: the name of the uv mapper when no face is selected, and the
-  // range of the texture list. (The empty rows of the polygon inspector are the unit test's: a face is under the
-  // crosshair of a fresh page, so a row is never empty here.)
-  await expect(page.locator('[data-widget-kind="uv-mapper"] .head .name')).toHaveText('no face')
+  // the name of the uv mapper is empty when no face is selected: the heading shows no placeholder (2026-11-30, the
+  // owner), and the range of the texture list keeps the plain hyphen. (The empty rows of the polygon inspector are the
+  // unit test's: a face is under the crosshair of a fresh page, so a row is never empty here.)
+  await expect(page.locator('[data-widget-kind="uv-mapper"] .WidgetHeading .selection')).toHaveCount(0)
 
   const pager = page.locator('[data-widget-kind="textures"] .pager')
 

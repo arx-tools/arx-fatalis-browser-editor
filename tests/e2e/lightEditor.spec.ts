@@ -552,5 +552,5 @@ test('the Light Editor names the light it edits, like the list does', async ({ p
   const row = page.locator('[data-widget-kind="light-inspector"] .light').first()
   const rowLabel = (await row.locator('.index').textContent()) ?? ''
 
-  await expect(editor.locator('.lights')).toHaveText(rowLabel)
+  await expect(editor.locator('.WidgetHeading .selection')).toHaveText(rowLabel)
 })

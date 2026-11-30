@@ -65,18 +65,19 @@ const picked = computed(() => {
 })
 
 /**
- * The line of the widget about what it edits: the name of the entity (the identifier is the end of it), the spawn, or the
- * invitation to pick one.
+ * The name of the pick for the middle of the heading: the name of the entity (the identifier is the end of it), or the
+ * spawn, and `undefined` when nothing is picked.
  *
  * @remarks
- * The name the game gives an entity carries its identifier (`goblin_base_0040`), so the line does not spell the number
- * again (2026-11-28, the owner).
+ * The name the game gives an entity carries its identifier (`goblin_base_0040`), so the heading does not spell the number
+ * again (2026-11-28, the owner). The empty selection says nothing in the heading: the disabled button is what tells the
+ * author there is nothing to drop (2026-11-30, the owner).
  */
-const pickedText = computed<string>(() => {
+const pickedLabel = computed<string | undefined>(() => {
   const pick = picked.value
 
   if (pick === undefined) {
-    return 'Select an entity or the player spawn'
+    return undefined
   }
 
   if (pick.kind === 'player') {
@@ -184,13 +185,8 @@ function dropToFloor(): void {
 </script>
 
 <template>
-  <div class="EntityEditorWidget">
-    <WidgetHeading :label="props.label" />
-
-    <div class="picked" :data-picked="picked === undefined ? 'none' : picked.kind">
-      <span class="caption">Selection</span>
-      <span class="value" :class="{ 'is-empty': picked === undefined }">{{ pickedText }}</span>
-    </div>
+  <div class="EntityEditorWidget" :data-picked="picked === undefined ? 'none' : picked.kind">
+    <WidgetHeading :label="props.label" :selection="pickedLabel" />
 
     <Button
       class="drop"
@@ -218,31 +214,6 @@ function dropToFloor(): void {
   // the same inset as the other widgets of the work: the heading's rule and the content start at the same place
   padding: 0 8px 8px;
   overflow: auto;
-
-  .picked {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    min-width: 0;
-  }
-
-  .caption {
-    flex: none;
-    color: $text-muted;
-    font-size: 12px;
-  }
-
-  .value {
-    overflow: hidden;
-    color: $text;
-    font-size: 12px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .value.is-empty {
-    color: $text-subtle;
-  }
 
   .drop {
     flex: none;

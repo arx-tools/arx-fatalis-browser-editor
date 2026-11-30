@@ -515,8 +515,7 @@ const fallEndTooltip = computed<string>(() => {
 
 <template>
   <div class="LightEditorWidget">
-    <WidgetHeading :label="props.label" />
-    <p v-if="lightLabels.length > 0" class="lights">{{ lightLabels.join(', ') }}</p>
+    <WidgetHeading :label="props.label" :selection="lightLabels.join(', ')" />
     <Notice v-if="selection.kind === 'empty'" class="message">Select a light to edit.</Notice>
     <Notice v-else-if="selection.kind === 'mismatch'" class="message is-mismatch">
       {{ mismatchMessage }}
@@ -673,15 +672,6 @@ const fallEndTooltip = computed<string>(() => {
   // (2026-11-22, the owner)
   padding: 0 8px 8px;
   overflow: hidden;
-
-  .lights {
-    margin: 0;
-    padding: 6px 0 0;
-    color: $text-muted;
-    font-size: 12px;
-    // a selection of many lights wraps instead of running over the edge of the widget
-    overflow-wrap: anywhere;
-  }
 
   .message {
     margin: 0;

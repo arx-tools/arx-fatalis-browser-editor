@@ -34,6 +34,33 @@ export const Title: Story = {
 }
 
 /**
+ * The title with the name of the selection in the middle, and the actions of the widget on the right.
+ */
+export const WithSelection: Story = {
+  args: {
+    label: 'UV Mapper',
+    selection: 'jorge-[stone].jpg',
+  },
+  render: (args) => {
+    return {
+      components: { WidgetHeading },
+      setup() {
+        return { args }
+      },
+      template: `
+        <div style="width: 360px">
+          <WidgetHeading v-bind="args">
+            <template #actions>
+              <span style="color: #e6e0d4; font-size: 11px">0.8×</span>
+            </template>
+          </WidgetHeading>
+        </div>
+      `,
+    }
+  },
+}
+
+/**
  * The title with the action of the widget: the switch of a layer or a `+` of the info widgets.
  */
 export const WithAction: Story = {

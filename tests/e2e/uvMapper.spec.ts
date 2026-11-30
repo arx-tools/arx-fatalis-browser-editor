@@ -47,6 +47,8 @@ test('a corner dragged on the texture moves the uv of the face, and the undo tak
   // without a selection there is no face to edit, and the widget says so, under the frame of the square the texture would
   // be drawn in: the frame keeps the line at the bottom reading as its caption (2026-11-12, the owner)
   await expect(mapper.locator('.hint')).toHaveText('Select one face to edit its texture coordinates.')
+  // the heading says nothing about the empty selection: no `no face`, and no dash (2026-11-30, the owner)
+  await expect(mapper.locator('.WidgetHeading .selection')).toHaveCount(0)
   await expect(mapper.locator('.corner')).toHaveCount(0)
   await expect(mapper.locator('.square')).toBeVisible()
   await expect(mapper.locator('.square canvas')).toHaveCount(0)
@@ -75,7 +77,7 @@ test('a corner dragged on the texture moves the uv of the face, and the undo tak
 
   // the face is a quad of the level, and the widget shows its texture and its four corners
   await expect(mapper.locator('.corner')).toHaveCount(4)
-  await expect(mapper.locator('.head .name')).toHaveText(/\.(?:bmp|jpg|png)$/iu)
+  await expect(mapper.locator('.WidgetHeading .selection')).toHaveText(/\.(?:bmp|jpg|png)$/iu)
 
   // every corner has its own number and color, so four handles can be told apart
   await expect(mapper.locator('.corner .index')).toHaveText(['A', 'B', 'C', 'D'])
@@ -201,18 +203,18 @@ test('a corner dragged on the texture moves the uv of the face, and the undo tak
   // the wheel zooms the square, the way the fixed views zoom: the widget opens at 0.8 (the owner's request), and the
   // wheel takes it away from there. The wheel back puts it where it was, because the drags below are read in the pixels of
   // the square, and the blank level's face is the whole texture: a bigger square would push its corners out of the window
-  await expect(mapper.locator('.head .zoom')).toHaveText('0.8×')
+  await expect(mapper.locator('.WidgetHeading .zoom')).toHaveText('0.8×')
   await mapper.hover()
   await page.mouse.wheel(0, -300)
   await expect
     .poll(async () => {
-      return await mapper.locator('.head .zoom').textContent()
+      return await mapper.locator('.WidgetHeading .zoom').textContent()
     })
     .not.toBe('0.8×')
   await page.mouse.wheel(0, 300)
   await expect
     .poll(async () => {
-      return await mapper.locator('.head .zoom').textContent()
+      return await mapper.locator('.WidgetHeading .zoom').textContent()
     })
     .toBe('0.8×')
   await page.waitForTimeout(300)
@@ -537,7 +539,7 @@ test('a selection of faces with other uv shows the texture, and the message in t
     stage.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true }))
   })
 
-  await expect(mapper.locator('.head .zoom')).not.toHaveText('0.8×')
+  await expect(mapper.locator('.WidgetHeading .zoom')).not.toHaveText('0.8×')
 
   // the camera steps aside, and a shift click adds the face under the crosshair: same texture, other uv
   await writePose(page, { ...spawn, x: String(Number(spawn.x) + 150), pitch: '60' })
@@ -555,12 +557,12 @@ test('a selection of faces with other uv shows the texture, and the message in t
   await expect(mapper.locator('.turn')).toHaveCount(0)
   await expect(mapper.locator('.fields')).toHaveCount(0)
 
-  // the texture the faces are painted with is still there: its name in the head, and the square of it on the stage
-  await expect(mapper.locator('.head .name')).toHaveText(/\.(?:bmp|jpg|png)$/iu)
+  // the texture the faces are painted with is still there: its name in the heading, and the square of it on the stage
+  await expect(mapper.locator('.WidgetHeading .selection')).toHaveText(/\.(?:bmp|jpg|png)$/iu)
   await expect(mapper.locator('.square canvas')).toBeVisible()
 
   // and the view is back on the whole texture: the default zoom, from the middle of it
-  await expect(mapper.locator('.head .zoom')).toHaveText('0.8×')
+  await expect(mapper.locator('.WidgetHeading .zoom')).toHaveText('0.8×')
 })
 
 /**

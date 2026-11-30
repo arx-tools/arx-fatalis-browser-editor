@@ -230,6 +230,25 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
 }
 
 /**
+ * Takes the models of the entities out of the scene, and frees them.
+ *
+ * @remarks
+ * The models read the data directory of the level, and the widget reads them again when the directory changes
+ * (`TODO 352`): the old group goes before the new one arrives, so the scene never shows two sets of them.
+ *
+ * @param models The group {@link loadEntityModelsOf} built, or `undefined` when there is none.
+ * @param view The scene of the widget, or `undefined` when it is gone.
+ */
+export function detachEntityModels(models: Group | undefined, view: ViewScene<PerspectiveCamera> | undefined): void {
+  if (models === undefined) {
+    return
+  }
+
+  view?.scene.remove(models)
+  disposeModelGroups(models)
+}
+
+/**
  * Takes the light layer of the map out of the scene.
  *
  * @param handles The handles of the level.
@@ -269,10 +288,7 @@ function detachLightsAndEntity(handles: LevelHandles, view: ViewScene<Perspectiv
   entitySelectionStore.clear()
   entitySelectionStore.setHover(undefined)
 
-  if (entityModels !== undefined) {
-    view?.scene.remove(entityModels)
-    disposeModelGroups(entityModels)
-  }
+  detachEntityModels(entityModels, view)
 }
 
 /**

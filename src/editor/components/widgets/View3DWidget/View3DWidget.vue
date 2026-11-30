@@ -7,6 +7,7 @@ import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { registerDynamicLightsView } from '../../../modules/level/edit/dynamicLights.ts'
 import { registerParticlesView } from '../../../modules/particles/controller.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
+import { dataDirState } from '../../../modules/level/source/dataDir.ts'
 import { getModifierOfKey } from '../../../modules/keyboard/functions.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
 import { renderPerformanceStore } from '../shared/renderPerformance.ts'
@@ -43,7 +44,7 @@ import { cancelNormalsRebuild, type OverlayHost } from './overlays.ts'
 import { hasLevel, hud, roomReadout, snapActive, status, toggleMagnet } from './readout.ts'
 import { bindViewWatches, type ViewWatchesHost } from './viewWatches.ts'
 import type { EntityOutline } from './entityOutline.ts'
-import { attachLevel, detachLevel, loadEntityModelsOf } from './levelAttach.ts'
+import { attachLevel, detachEntityModels, detachLevel, loadEntityModelsOf } from './levelAttach.ts'
 import { loadPlayerModel, type PlayerModel } from './playerModel.ts'
 
 const host = useTemplateRef<HTMLElement>('host')
@@ -101,6 +102,22 @@ const hasPlayerModel = shallowRef(false)
  * the others.
  */
 const entityModelCount = shallowRef(0)
+
+/**
+ * How many of the models of the entities are the **sign** of a missing model (a data directory without the FTLs).
+ *
+ * @remarks
+ * The sign is a group of its own (`missing-model`, see `interactiveModel/missingModel.ts`), so the count of the signs
+ * is the count of the entities whose model the directory does not have: the author reads it, and a test can tell the
+ * models from the signs.
+ */
+const missingModelCount = shallowRef(0)
+
+/**
+ * The generation of the loads of the models: a data directory that changes under a load starts a new one.
+ */
+let modelsGeneration = 0
+
 let entityOutline: EntityOutline | undefined
 let portalLines: PortalOverlay | undefined
 
@@ -407,6 +424,74 @@ function createScene(): void {
 }
 
 /**
+ * Loads the models of the entities and of the player over the level that is already in the scene.
+ *
+ * @remarks
+ * The models read the data directory of the session, and the folder can arrive **after** the level: a custom level of
+ * the game opens without it (its textures and its models are the placeholders), and the folder picked later is what the
+ * models have to follow (`TODO 352`). The textures follow the directory on their own (the texture catalog watches it),
+ * the models are read again here. Every load takes a generation: a directory that changes again under a load makes the
+ * older one drop what it read, and the last one writes the scene.
+ *
+ * @param map The level of the scene.
+ */
+function loadModelsOf(map: ArxMap): void {
+  if (view === undefined) {
+    return
+  }
+
+  const scene = view
+  const generation = ++modelsGeneration
+
+  loadEntityModelsOf(map, { loop, view: scene }, () => {
+    return loadedMap === map && generation === modelsGeneration
+  })
+    .then((group) => {
+      if (group === undefined) {
+        return
+      }
+
+      // the directory changed again between the load and its arrival: this group is not the one of the scene
+      if (loadedMap !== map || generation !== modelsGeneration) {
+        detachEntityModels(group, scene)
+
+        return
+      }
+
+      entityModels = group
+      entityModelCount.value = group.children.length
+      missingModelCount.value = group.children.filter((child) => {
+        return child.name === 'missing-model'
+      }).length
+      // the selection may already be on an entity of the level: the outline of it waits for the models
+      entityOutline?.set(group, entitySelectionStore.entity.value, entitySelectionStore.hover.value)
+      loop.requestRender()
+    })
+    .catch(() => {
+      // a data directory without the models is not an error of the view: the entities are still in the list
+    })
+
+  // the model of the player: the spawn of the level, drawn as the human the game puts there (2026-11-24, the owner)
+  loadPlayerModel({ scene: scene.scene })
+    .then((model) => {
+      if (loadedMap !== map || generation !== modelsGeneration) {
+        model?.dispose()
+
+        return
+      }
+
+      playerModel = model
+      model?.placeAt(map)
+      model?.updateFor(scene.camera.position)
+      hasPlayerModel.value = model !== undefined
+      loop.requestRender()
+    })
+    .catch(() => {
+      // a data directory without the model is not an error of the view: the spawn is still editable in the list
+    })
+}
+
+/**
  * Shows a map: the layers of the level go into the scene, and the camera starts from the player of the level.
  *
  * @remarks
@@ -453,52 +538,8 @@ function showMap(map: ArxMap): void {
   loadedMap = map
   entityOutline = handles.entityOutline
 
-  const scene = view
-
   // TODO 200: the models of the entities of the DLF, loaded over the level that is already on the screen
-  loadEntityModelsOf(
-    map,
-    {
-      loop,
-      view: scene,
-    },
-    () => {
-      return loadedMap === map
-    },
-  )
-    .then((group) => {
-      if (group === undefined) {
-        return
-      }
-
-      entityModels = group
-      entityModelCount.value = group.children.length
-      // the selection may already be on an entity of the level: the outline of it waits for the models
-      entityOutline?.set(group, entitySelectionStore.entity.value, entitySelectionStore.hover.value)
-      loop.requestRender()
-    })
-    .catch(() => {
-      // a data directory without the models is not an error of the view: the entities are still in the list
-    })
-
-  // the model of the player: the spawn of the level, drawn as the human the game puts there (2026-11-24, the owner)
-  loadPlayerModel({ scene: scene.scene })
-    .then((model) => {
-      if (loadedMap !== map) {
-        model?.dispose()
-
-        return
-      }
-
-      playerModel = model
-      model?.placeAt(map)
-      model?.updateFor(scene.camera.position)
-      hasPlayerModel.value = model !== undefined
-      loop.requestRender()
-    })
-    .catch(() => {
-      // a data directory without the model is not an error of the view: the spawn is still editable in the list
-    })
+  loadModelsOf(map)
 
   loop.requestRender()
 }
@@ -544,6 +585,7 @@ function hideMap(): void {
   loadedMap = undefined
   entityModels = undefined
   entityModelCount.value = 0
+  missingModelCount.value = 0
 }
 
 /**
@@ -619,6 +661,26 @@ onMounted(() => {
         }
       },
     ),
+    // the models read the data directory of the level, and the folder can arrive after the level: the textures follow
+    // it on their own (the catalog watches it), the models are read again here (TODO 352)
+    watch(dataDirState, () => {
+      if (loadedMap === undefined) {
+        return
+      }
+
+      const map = loadedMap
+
+      detachEntityModels(entityModels, view)
+      entityModels = undefined
+      entityModelCount.value = 0
+      missingModelCount.value = 0
+      entityOutline?.set(undefined, undefined, undefined)
+      playerModel?.dispose()
+      playerModel = undefined
+      hasPlayerModel.value = false
+
+      loadModelsOf(map)
+    }),
   )
 
   globalThis.addEventListener('keydown', onModifierKey)
@@ -696,7 +758,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="host" class="View3DWidget" :data-player-model="hasPlayerModel" :data-entity-models="entityModelCount">
+  <div
+    ref="host"
+    class="View3DWidget"
+    :data-player-model="hasPlayerModel"
+    :data-entity-models="entityModelCount"
+    :data-missing-models="missingModelCount"
+  >
     <canvas ref="canvas" class="stage"></canvas>
     <!-- the crosshair marks the middle of the level: while the level loads, the status text is there -->
     <Crosshair v-if="status === '' && hasLevel" />

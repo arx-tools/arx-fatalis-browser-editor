@@ -1,5 +1,5 @@
 import type { ArxInteractiveObject } from 'arx-convert/types'
-import { entityKindOf } from '../../../../../generator/arxMap/entityNames.ts'
+import { categoryOf, entityKindOf } from '../../../../../generator/arxMap/entityNames.ts'
 import { readDataFile } from '../../source/dataDir.ts'
 
 /**
@@ -43,7 +43,10 @@ export function entityPathsOf(entity: Pick<ArxInteractiveObject, 'identifier' | 
  * An entity's ASL can switch its model in the `ON LOAD` block (`USE_MESH "door_double_throne\\door_double_throne.teo"`),
  * and the scripts of the game use that a lot: the `light_door_0113` of the throne chamber draws the double throne door,
  * not the light door its name says. The path of the script is the one the game uses ({@link entityPathsOf}), and the mesh
- * of the `USE_MESH` is relative to the fixed interactive folder.
+ * of the `USE_MESH` is relative to the folder of the **entity's category**, the way the engine builds it
+ * (`ARX_INTERACTIVE_USEMESH` in `Interactive.cpp`): a `npc` path under `npc/`, a `fix_inter` one under `fix_inter/`. The
+ * `human_base_0041` of level 0 asks for `HUMAN_FEMALE_BASE\TWEAKS\human_female_villager.TEO`, which is a model of the
+ * npc folder, and the fixed interactive prefix left it without a model.
  *
  * @param entity The interactive object of the DLF.
  * @param fetchImpl The fetch to read the data directory with.
@@ -65,5 +68,7 @@ export async function modelPathOf(entity: ArxInteractiveObject, fetchImpl: typeo
     return paths.model
   }
 
-  return `graph/obj3d/interactive/fix_inter/${requested.replaceAll('\\', '/').replace(/\.teo$/iu, '')}.ftl`
+  const category = categoryOf(entity.name) ?? 'fix_inter'
+
+  return `graph/obj3d/interactive/${category}/${requested.replaceAll('\\', '/').replace(/\.teo$/iu, '')}.ftl`
 }

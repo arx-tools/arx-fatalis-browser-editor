@@ -97,7 +97,8 @@ const hasPlayerModel = shallowRef(false)
  * @remarks
  * The models arrive after the level, one data directory read at a time, so a test that picks one, or an author who asks
  * the view, has to know when they are placed: the widget says it with an attribute of its own, the way the model of the
- * player has one. A model the data directory does not have is not counted.
+ * player has one. A model the data directory does not have is drawn as the sign of a missing model, and counted with
+ * the others.
  */
 const entityModelCount = shallowRef(0)
 let entityOutline: EntityOutline | undefined

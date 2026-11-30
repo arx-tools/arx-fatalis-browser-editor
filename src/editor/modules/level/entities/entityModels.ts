@@ -2,6 +2,7 @@ import { Box3, Group, Raycaster, Sphere, Vector2, type Mesh, type Object3D, type
 import type { ArxInteractiveObject } from 'arx-convert/types'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
+import { createMissingModel } from './interactiveModel/missingModel.ts'
 import { modelPathOf } from './interactiveModel/paths.ts'
 import { disposeModelGroups, loadInteractiveModel, placeByEntityAngles } from './interactiveModel/views.ts'
 
@@ -18,7 +19,8 @@ const CROSSHAIR_POINT = new Vector2(0, 0)
  * own name (`modelPathOf`). The **cache is by the path of the model**: the levels share their models (the level 11 has
  * 445 entities, most of them a `human_base`), so an FTL is loaded once, and the instances are clones that share the
  * geometries and the materials of it: the draw calls are the only cost of an instance. A model the data directory does
- * not have leaves the entity without a picture, and the editor says it once per path (the level is still editable).
+ * not have is a **sign of a missing model** at the place of the entity (two planes with the words on them, see
+ * `missingModel.ts`), so the place is not a hole: the editor says the path once, and the level stays editable.
  *
  * The pieces of the model are **not** the pieces of the level: they are not pickable, they do not take part in the
  * selection, and the group is drawn over the mesh of the level (the game draws its interactive objects over the scene
@@ -65,28 +67,40 @@ export async function loadEntityModels(map: ArxMap, fetchImpl: typeof fetch = fe
 
   group.name = 'entity-models'
 
-  const templates = new Map<string, Group | undefined>()
+  const templates = new Map<string, Group>()
   const bounds = new Map<string, Sphere>()
+  /**
+   * The sign of the models the data directory does not have: one sprite, shared by every missing model of the level.
+   *
+   * @remarks
+   * It is built with the models, before the load: a level of the game has every model of its data directory, and a
+   * level opened without one draws it for every entity whose model is missing.
+   */
+  const missingModel = createMissingModel()
 
   for (const [index, entity] of map.dlf.interactiveObjects.entries()) {
     const modelPath = await modelPathOf(entity, fetchImpl)
 
     if (!templates.has(modelPath)) {
-      const template = await loadInteractiveModel(modelPath, fetchImpl)
+      const model = await loadInteractiveModel(modelPath, fetchImpl)
+      let template = model
+
+      if (template === undefined) {
+        // one line per model: a data directory without an FTL is a level the editor still opens, and the place of its
+        // entities shows the sign of a missing model
+        template = missingModel
+        console.warn(
+          `[entity-models] the data directory has no ${modelPath}; the sign of a missing model stands in its place.`,
+        )
+      }
 
       templates.set(modelPath, template)
-
-      if (template !== undefined) {
-        bounds.set(modelPath, boundingSphereOf(template))
-      }
+      bounds.set(modelPath, boundingSphereOf(template))
     }
 
     const template = templates.get(modelPath)
 
     if (template === undefined) {
-      // one line per model: a data directory without an FTL is a level the editor still opens
-      console.warn(`[entity-models] the data directory has no ${modelPath}.`)
-
       continue
     }
 

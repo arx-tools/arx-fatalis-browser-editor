@@ -4,6 +4,7 @@ import type {
   RotateFacesRecord,
   ScaleFacesRecord,
   SetEntityPositionRecord,
+  SetEntityTransformRecord,
   SetSpawnRecord,
   TranslateFacesRecord,
 } from './types.ts'
@@ -41,6 +42,36 @@ function entityPositionLabelOf(record: SetEntityPositionRecord): string {
   }
 
   return `Move ${record.indices.length} entities`
+}
+
+/**
+ * The caption of a move and a turn of an entity.
+ *
+ * @param record The record of the step.
+ *
+ * @returns `Move entity 12` when the drag moved it, `Turn entity 12` when it only turned, and the plural of them.
+ */
+function entityTransformLabelOf(record: SetEntityTransformRecord): string {
+  const moved = record.before.some((before, at) => {
+    const after = record.after[at]
+
+    return (
+      before.position.x !== after?.position.x ||
+      before.position.y !== after?.position.y ||
+      before.position.z !== after?.position.z
+    )
+  })
+  let verb = 'Turn'
+
+  if (moved) {
+    verb = 'Move'
+  }
+
+  if (record.indices.length === 1) {
+    return `${verb} entity ${record.indices[0]}`
+  }
+
+  return `${verb} ${record.indices.length} entities`
 }
 
 /**
@@ -145,6 +176,10 @@ export function labelOf(record: HistoryRecord): string {
 
   if (record.kind === 'setEntityPosition') {
     return entityPositionLabelOf(record)
+  }
+
+  if (record.kind === 'setEntityTransform') {
+    return entityTransformLabelOf(record)
   }
 
   if (record.kind === 'importMesh') {

@@ -14,6 +14,7 @@ import { portalRevision } from '../../../modules/rooms/portalSync.ts'
 import { roomRevision } from '../../../modules/rooms/roomRevision.ts'
 import { litRooms } from '../../../modules/rooms/roomStore.ts'
 import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
+import { isPlayerHovered, isPlayerSelected } from '../../../modules/level/entities/playerSpawn.ts'
 import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
 import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
@@ -33,9 +34,10 @@ import type { LightSelectionOverlay } from '../shared/lightSelectionOverlay.ts'
 import { normalsLayers, type NormalsOverlay } from '../shared/normalsOverlay.ts'
 import type { PortalOverlay } from '../shared/portalOverlay.ts'
 import { editedLightOf } from './editedLight.ts'
-import type { EntityOutline } from './entityOutline.ts'
+import type { EntityOutline, PlayerOutline } from './entityOutline.ts'
 import type { FrameLoop } from './frameLoop.ts'
 import { applyRoomHighlight, repaintRooms, scheduleNormals, updateVisibility, type OverlayHost } from './overlays.ts'
+import type { PlayerModel } from './playerModel.ts'
 import type { SelectionDrag } from './useSelectionDrag.ts'
 
 /**
@@ -58,7 +60,25 @@ export type ViewWatchesHost = {
   readonly overlays: OverlayHost
   readonly portalLines: () => PortalOverlay | undefined
   readonly entityModels: () => Group | undefined
+  readonly playerModel: () => PlayerModel | undefined
   readonly wireframe: () => LevelWireframe | undefined
+}
+
+/**
+ * The player as the outline of the models reads it.
+ *
+ * @param host What the watches read from the widget.
+ *
+ * @returns The group of the player and its two states, or `undefined` before the model arrives.
+ */
+function playerOutlineOf(host: ViewWatchesHost): PlayerOutline | undefined {
+  const model = host.playerModel()
+
+  if (model === undefined) {
+    return undefined
+  }
+
+  return { group: model.group, selected: isPlayerSelected.value, hover: isPlayerHovered.value }
 }
 
 /**
@@ -170,15 +190,23 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
   // the frame. The pick and the selection mark them with the outline of the model (TODO 306)
 
   const stopEntities = watch(
-    [isEntitiesVisible, entitySelectionStore.entity, entitySelectionStore.hover],
+    [isEntitiesVisible, entitySelectionStore.entity, entitySelectionStore.hover, isPlayerSelected, isPlayerHovered],
     ([visible, selected, hover]) => {
       const models = host.entityModels()
+      const player = host.playerModel()
 
       if (models !== undefined) {
         models.visible = visible
       }
 
-      host.entityOutline()?.set(models, selected, hover)
+      // the model of the spawn is a model of the level too: the switch takes it off with the entities (2026-11-30, the
+      // owner)
+      if (player !== undefined) {
+        player.group.visible = visible
+      }
+
+      // the outline is built from the visible meshes: the switch has to rebuild it, not only move the models
+      host.entityOutline()?.set({ models, selected, hover, player: playerOutlineOf(host), force: true })
       host.loop().requestRender()
     },
   )
@@ -192,7 +220,12 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
     if (models !== undefined && map !== undefined) {
       updateEntityModels(models, map.entities)
       // the outline stands on the model: a moved model leaves the outline of the moment behind without this
-      host.entityOutline()?.set(models, entitySelectionStore.entity.value, entitySelectionStore.hover.value)
+      host.entityOutline()?.set({
+        models,
+        selected: entitySelectionStore.entity.value,
+        hover: entitySelectionStore.hover.value,
+        player: playerOutlineOf(host),
+      })
     }
 
     host.loop().requestRender()

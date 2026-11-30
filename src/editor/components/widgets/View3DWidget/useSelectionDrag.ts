@@ -22,7 +22,7 @@ import { inGroupOf, selectedGroupPolygons } from '../../../modules/groups/groupS
 import { isKeyDown } from '../../../modules/keyboard/keyboard.ts'
 import { fillAreaOf, type SelectionFill } from '../../../modules/selection/fillArea.ts'
 import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
-import { isPlayerSelected } from '../../../modules/level/entities/playerSpawn.ts'
+import { isPlayerHovered, isPlayerSelected } from '../../../modules/level/entities/playerSpawn.ts'
 import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
 import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
 import { selectionModeOf, selectionStore, type SelectionMode } from '../../../modules/selection/selectionStore.ts'
@@ -556,6 +556,8 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       const paint = overlay()
 
       if (scene === undefined || level === undefined || paint === undefined) {
+        isPlayerHovered.value = false
+
         return
       }
 
@@ -565,6 +567,7 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       const light = lightUnderCrosshair()
 
       if (light !== undefined) {
+        isPlayerHovered.value = false
         lightHoverStore.set(light)
         entitySelectionStore.setHover(undefined)
         crosshairStore.set(undefined)
@@ -582,6 +585,7 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       const entityHover = entityUnderCrosshair()
 
       entitySelectionStore.setHover(entityHover)
+      isPlayerHovered.value = false
 
       // the green outline of the face under the crosshair goes while an entity is aimed at: the white ring is the mark
       // of what the click takes, and a face behind it is not it (2026-11-24, the owner)
@@ -592,8 +596,11 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
         return
       }
 
-      // the model of the player is a target too: the outline of the face behind it goes while the crosshair is on it
+      // the model of the player is a target too: the outline of the face behind it goes while the crosshair is on it,
+      // and the model takes the white line of the hover (2026-11-30, the owner)
       if (playerUnderCrosshair()) {
+        isPlayerHovered.value = true
+        entitySelectionStore.setHover(undefined)
         crosshairStore.set(undefined)
         paint.setCursor([], dragMode ?? selectionModeOfKeys())
 

@@ -27,6 +27,7 @@ import {
   type RotateFacesRecord,
   type ScaleFacesRecord,
   type SetEntityPositionRecord,
+  type SetEntityTransformRecord,
   type SetLightRecord,
   type SetRoomRecord,
   type SetSpawnRecord,
@@ -273,6 +274,50 @@ function entityPositionCommandOf(record: SetEntityPositionRecord, level: Mutable
       level.setEntityPositions(
         record.before.map((position, at) => {
           return { index: record.indices[at], position }
+        }),
+      )
+    },
+  }
+}
+
+/**
+ * Builds the command of a move and a turn of an entity.
+ *
+ * @remarks
+ * The two halves are the two poses of the record: the step writes the place and the angles after the drag, the undo the
+ * ones of the press. The lists are aligned (the index and the two poses), and a record whose lists do not line up, or an
+ * entity the level no longer has, gives no command instead of writing the wrong index.
+ *
+ * @param record The record of the step.
+ * @param level The level the step changes.
+ *
+ * @returns The command, or undefined when an entity of the record is not in the level.
+ */
+function entityTransformCommandOf(record: SetEntityTransformRecord, level: MutableLevel): HistoryCommand | undefined {
+  if (record.before.length !== record.indices.length || record.after.length !== record.indices.length) {
+    return undefined
+  }
+
+  for (const index of record.indices) {
+    if (level.entities[index] === undefined) {
+      return undefined
+    }
+  }
+
+  return {
+    label: labelOf(record),
+    record,
+    apply: (): void => {
+      level.setEntityTransforms(
+        record.after.map((transform, at) => {
+          return { index: record.indices[at], position: transform.position, orientation: transform.orientation }
+        }),
+      )
+    },
+    revert: (): void => {
+      level.setEntityTransforms(
+        record.before.map((transform, at) => {
+          return { index: record.indices[at], position: transform.position, orientation: transform.orientation }
         }),
       )
     },
@@ -683,6 +728,10 @@ export function commandOf(record: HistoryRecord, level: MutableLevel): HistoryCo
 
   if (record.kind === 'setEntityPosition') {
     return entityPositionCommandOf(record, level)
+  }
+
+  if (record.kind === 'setEntityTransform') {
+    return entityTransformCommandOf(record, level)
   }
 
   if (record.kind === 'importMesh') {

@@ -138,15 +138,63 @@ export type MaskMesh = {
  * **outline of the model**, the line the phantom cursor of the faces draws (`contourPass.ts`, 2026-11-28, the owner).
  * The mask holds the level as a black occluder, so the outline of an entity behind a wall does not show through it.
  */
+/**
+ * The model of the player, and the two states the outline draws of it.
+ *
+ * @remarks
+ * The player is not an entity of the DLF: it has no index in the list, so the outline takes its group on its own. The
+ * states are the same two the models of the entities have: the white line of the crosshair, and the yellow line of the
+ * pick.
+ */
+export type PlayerOutline = {
+  /**
+   * The group of the model of the player, or `undefined` before the model arrives.
+   */
+  readonly group: Group
+  /**
+   * Whether the player is selected.
+   */
+  readonly selected: boolean
+  /**
+   * Whether the model of the player is under the crosshair.
+   */
+  readonly hover: boolean
+}
+
+/**
+ * The states the outline draws.
+ */
+export type OutlineStates = {
+  /**
+   * The group of the entity models of the level, or `undefined` before they arrive.
+   */
+  readonly models: Group | undefined
+  /**
+   * The index of the selected entity, or `undefined`.
+   */
+  readonly selected: number | undefined
+  /**
+   * The index of the entity under the crosshair, or `undefined`.
+   */
+  readonly hover: number | undefined
+  /**
+   * The model of the player and its states, or `undefined` when it is not on the screen.
+   */
+  readonly player?: PlayerOutline
+  /**
+   * Rebuilds the mask even when the two states are the same ones: the model of the player may swap to its first person
+   * variant, and the clones of the outline have to follow it (2026-11-30, the owner).
+   */
+  readonly force?: boolean
+}
+
 export type EntityOutline = {
   /**
-   * Outlines these entities, or takes the outline away.
+   * Outlines these entities and the player, or takes the outline away.
    *
-   * @param models The group of the entity models of the level, or `undefined` before they arrive.
-   * @param selected The index of the selected entity, or `undefined`.
-   * @param hover The index of the entity under the crosshair, or `undefined`.
+   * @param states What the outline draws.
    */
-  readonly set: (models: Group | undefined, selected: number | undefined, hover: number | undefined) => void
+  readonly set: (states: OutlineStates) => void
   /**
    * Draws the outline over the scene of the view.
    *
@@ -405,32 +453,39 @@ export function createEntityOutline(renderer: WebGLRenderer, occluders: readonly
   }
 
   return {
-    set: (models: Group | undefined, selected: number | undefined, hover: number | undefined): void => {
+    set: ({ models, selected, hover, player, force = false }): void => {
       // the places of the clones are read on every render, so a model that moved is a new picture even when the two
-      // indices are the same: the mask is drawn again on the next frame
+      // states are the same ones: the mask is drawn again on the next frame
       pass.markDirty()
 
-      if (models?.visible !== true) {
-        hovered = undefined
-        focused = undefined
-        hoverPairs = []
-        focusPairs = []
-        fill(hoverGroup, hoverPairs)
-        fill(focusGroup, focusPairs)
+      // the models of the entities may be off the frame while the player is still drawn: the two sources are read on
+      // their own, and the player is the stronger one when both are picked (the two selections exclude each other)
+      let instances = new Map<number, Object3D>()
 
-        return
+      if (models?.visible === true) {
+        instances = entityInstanceIndex(models)
       }
 
-      const instances = entityInstanceIndex(models)
-      const nextFocus = instanceOf(instances, selected)
-      // the selection is the stronger state: an entity that is both picked and under the crosshair is the yellow one
-      let nextHover = instanceOf(instances, hover)
+      let playerFocus: Group | undefined
+      let playerHover: Group | undefined
+
+      if (player?.selected === true) {
+        playerFocus = player.group
+      }
+
+      if (player?.hover === true) {
+        playerHover = player.group
+      }
+
+      const nextFocus = playerFocus ?? instanceOf(instances, selected)
+      // the selection is the stronger state: a thing that is both picked and under the crosshair is the yellow one
+      let nextHover = playerHover ?? instanceOf(instances, hover)
 
       if (nextHover === nextFocus) {
         nextHover = undefined
       }
 
-      if (nextHover === hovered && nextFocus === focused) {
+      if (!force && nextHover === hovered && nextFocus === focused) {
         return
       }
 

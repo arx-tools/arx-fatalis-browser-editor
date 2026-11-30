@@ -8,6 +8,7 @@ import type {
   ArxLLF,
   ArxPolygon,
   ArxPortal,
+  ArxRotation,
   ArxVector3,
 } from 'arx-convert/types'
 import { BufferAttribute, BufferGeometry, Mesh } from 'three'
@@ -475,8 +476,9 @@ export class ArxMap {
    * Writes the places of entities of the level, by their index in the DLF.
    *
    * @remarks
-   * The entity editor writes the place of an entity (drop to floor today, the transform later) and the step of the
-   * history writes it again on undo and redo, so the two paths go through this one, the way {@link setLights} serves the
+   * The entity editor writes the place of an entity (its drop to floor), and the gizmo of the entities its whole pose;
+   * the step of the history writes it again on undo and redo, so the two paths go through this one, the way
+   * {@link setLights} serves the
    * light editor. The vector of the entity is **written into** (and not replaced), so a snapshot the editor holds keeps
    * its own numbers: a live edit must not reach back into a step.
    *
@@ -490,6 +492,38 @@ export class ArxMap {
         entity.position.x = change.position.x
         entity.position.y = change.position.y
         entity.position.z = change.position.z
+      }
+    }
+  }
+
+  /**
+   * Writes the poses of entities of the level, by their index in the DLF.
+   *
+   * @remarks
+   * The gizmo of an entity writes the place and the angles of the entity on every frame of a drag, and the step of the
+   * history writes the same pose again on undo and redo, so the two paths go through this one. The vectors and the
+   * angles are **written into**, and not replaced, so a snapshot the gizmo holds keeps its own numbers: a live edit
+   * must not reach back into a step (2026-11-30, the owner).
+   *
+   * @param changes The entities, with the pose each of them takes.
+   */
+  setEntityTransforms(
+    changes: ReadonlyArray<{
+      readonly index: number
+      readonly position: ArxVector3
+      readonly orientation: ArxRotation
+    }>,
+  ): void {
+    for (const change of changes) {
+      const entity = this.dlf.interactiveObjects[change.index]
+
+      if (entity !== undefined) {
+        entity.position.x = change.position.x
+        entity.position.y = change.position.y
+        entity.position.z = change.position.z
+        entity.orientation.a = change.orientation.a
+        entity.orientation.b = change.orientation.b
+        entity.orientation.g = change.orientation.g
       }
     }
   }

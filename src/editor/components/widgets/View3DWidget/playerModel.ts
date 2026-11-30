@@ -1,4 +1,4 @@
-import { Vector3, type Box3, type Material, type Mesh, type MeshBasicMaterial, type Scene } from 'three'
+import { Vector3, type Box3, type Group, type Material, type Mesh, type MeshBasicMaterial, type Scene } from 'three'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { GENERATOR_MODELS, GENERATOR_MODEL_TEXTURES } from '../../../../generator/assets.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
@@ -131,12 +131,24 @@ export type PlayerModelOptions = {
    * The scene the model goes into.
    */
   readonly scene: Scene
+  /**
+   * Tells the view that the two variants of the model swapped.
+   *
+   * @remarks
+   * The outline of the player clones the visible meshes of the model: the first person variant is another mesh, so the
+   * clones of the outline are stale after a swap, and the view builds them again (2026-11-30, the owner).
+   */
+  readonly onVariantChange?: () => void
 }
 
 /**
  * The model of the player, and its place.
  */
 export type PlayerModel = {
+  /**
+   * The group of the model: the outline takes its meshes from it.
+   */
+  readonly group: Group
   /**
    * Puts the model to the spawn of the level, and turns it to its yaw.
    *
@@ -262,6 +274,7 @@ export async function loadPlayerModel(options: PlayerModelOptions): Promise<Play
     firstPersonShown = visible
     whole.visible = !visible
     firstPerson.visible = visible
+    options.onVariantChange?.()
   }
 
   /**
@@ -284,6 +297,7 @@ export async function loadPlayerModel(options: PlayerModelOptions): Promise<Play
   setOpacity(1)
 
   return {
+    group,
     placeAt: (map: ArxMap): void => {
       const spawn = playerSpawnOf(map)
 
@@ -302,7 +316,8 @@ export async function loadPlayerModel(options: PlayerModelOptions): Promise<Play
     },
     meshes: (): Mesh[] => {
       // the body of the player is not a target while the camera stands in it: the author looks through it at a face
-      if (firstPersonShown) {
+      // (and the switch of the entities takes it off the view, the way it takes the models of the entities away)
+      if (firstPersonShown || !group.visible) {
         return []
       }
 

@@ -521,6 +521,62 @@ export type EntityPositionChange = {
 }
 
 /**
+ * The pose of an entity: where it stands, and the angles the game turns its model by.
+ */
+export type EntityTransformSnapshot = {
+  /**
+   * The place of the entity, in the game's coordinates.
+   */
+  readonly position: ArxVector3
+  /**
+   * The angles of the entity, in degrees.
+   */
+  readonly orientation: ArxRotation
+}
+
+/**
+ * The step that moves and turns an entity.
+ *
+ * @remarks
+ * The two halves are two poses: the gizmo writes the level on every frame of a drag, and the step holds the pose of the
+ * press and the one of the release, so the undo puts the place and the angles back together (2026-11-30, the owner).
+ */
+export type SetEntityTransformRecord = {
+  readonly version: number
+  readonly kind: 'setEntityTransform'
+  /**
+   * The entities, by their index in the DLF, sorted.
+   */
+  readonly indices: readonly number[]
+  /**
+   * The poses before the step, in the order of {@link indices}.
+   */
+  readonly before: readonly EntityTransformSnapshot[]
+  /**
+   * The poses after it, in the same order.
+   */
+  readonly after: readonly EntityTransformSnapshot[]
+}
+
+/**
+ * A change of the pose of an entity, as the command and the level speak it.
+ */
+export type EntityTransformChange = {
+  /**
+   * The entity, by its index in the DLF.
+   */
+  readonly index: number
+  /**
+   * The place it takes.
+   */
+  readonly position: ArxVector3
+  /**
+   * The angles it takes, in degrees.
+   */
+  readonly orientation: ArxRotation
+}
+
+/**
  * The spawn of a player, the way a step copies it.
  *
  * @remarks
@@ -581,6 +637,7 @@ export type HistoryRecord =
   | RotateFacesRecord
   | ScaleFacesRecord
   | SetEntityPositionRecord
+  | SetEntityTransformRecord
   | SetLightRecord
   | SetRoomNameRecord
   | SetSpawnRecord
@@ -658,10 +715,12 @@ export type MutableLevel = {
    *
    * @remarks
    * The step of an entity reads the list to check that the entity it moves is still there (the way a light step checks
-   * the LLF), and writes the place of one through {@link setEntityPositions}.
+   * the LLF), and writes the place of one through {@link setEntityPositions}, or its pose through
+   * {@link setEntityTransforms}.
    */
   readonly entities: readonly ArxInteractiveObject[]
   setEntityPositions(changes: readonly EntityPositionChange[]): void
+  setEntityTransforms(changes: readonly EntityTransformChange[]): void
   /**
    * The player of the level: the eye of the spawn, and the way it faces.
    *

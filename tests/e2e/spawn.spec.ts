@@ -1,3 +1,4 @@
+import type { Buffer } from 'node:buffer'
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { DLF } from 'arx-convert'
@@ -10,9 +11,11 @@ import {
   lockPointer,
   nextFrames,
   readPose,
+  screenshotDifference,
   seedLayout,
   waitForLayoutSettled,
   writePose,
+  type CameraPoseFields,
 } from './support/editor.ts'
 
 /**
@@ -263,6 +266,84 @@ const PICK_LAYOUT = {
 } as const
 
 /**
+ * Opens the blank level with the model of the player on the screen, from a step back.
+ *
+ * @remarks
+ * The camera of a level starts at the spawn, inside the body of the player: the model fades and the first person variant
+ * stands in its place. The test steps 400 units back along the forward, so the whole model is in the view and the lines
+ * of the outline are readable.
+ *
+ * @param page The page of the test.
+ *
+ * @returns The row of the player, the canvas of the view, and the pose the camera stands at.
+ */
+async function openThePlayerModel(page: Page): Promise<{
+  readonly player: ReturnType<Page['locator']>
+  readonly pose: CameraPoseFields
+  readonly stage: ReturnType<Page['locator']>
+}> {
+  await seedLayout(page, PICK_LAYOUT)
+  await page.goto('/?map=blank-flat')
+
+  const list = page.locator('[data-widget-kind="entity-list"]')
+  const stage = page.locator('[data-widget-kind="3d-view"] canvas.stage').first()
+
+  await expect(list.locator('.AccordionRow').first()).toContainText('Player')
+  await waitForLayoutSettled(page)
+  await list.locator('.AccordionRow').first().locator('.head').click()
+
+  const player = list.locator('.player-row')
+
+  await expect(player).toHaveCount(1)
+  await expect(player).toHaveAttribute('data-selected', 'false')
+  await expect(page.locator('[data-widget-kind="3d-view"] [data-player-model]')).toHaveAttribute(
+    'data-player-model',
+    'true',
+  )
+
+  const pose = await readPose(page)
+  const eye = { x: Number(pose.x), y: Number(pose.y), z: Number(pose.z) }
+  const angle = { pitch: Number(pose.pitch), yaw: Number(pose.yaw) }
+  const stepped = jumpPoseOf({ position: eye, angle }, eye, 400)
+  const from = { ...pose, x: String(stepped.position.x), y: String(stepped.position.y), z: String(stepped.position.z) }
+
+  await writePose(page, from)
+  await nextFrames(page, 3)
+
+  return { player, pose: from, stage }
+}
+
+/**
+ * Waits until the canvas draws another picture than the one given, and gives the new one.
+ *
+ * @param page The page of the test.
+ * @param stage The canvas of the view.
+ * @param before The picture the view has to leave behind.
+ *
+ * @returns The new picture.
+ */
+async function picturedAfter(page: Page, stage: ReturnType<Page['locator']>, before: Buffer): Promise<Buffer> {
+  let picture = await stage.screenshot()
+
+  await expect
+    .poll(
+      async () => {
+        await nextFrames(page, 2)
+
+        picture = await stage.screenshot()
+
+        const difference = await screenshotDifference(page, before, picture)
+
+        return difference.differing
+      },
+      { timeout: 15_000 },
+    )
+    .toBeGreaterThan(0)
+
+  return picture
+}
+
+/**
  * Picks the spawn of the level under the crosshair of the walkable view.
  *
  * @remarks
@@ -345,4 +426,86 @@ test('the model of the generator picks the spawn of a blank level', async ({ pag
   await page.goto('/?map=blank-flat')
 
   await pickTheSpawn(page)
+})
+
+/**
+ * The model of the spawn takes the yellow line of a selection, the way the models of the entities do.
+ *
+ * @remarks
+ * The spawn is not an entity of the DLF, so its model had no outline: the pick selected it and the gizmo showed, but the
+ * model itself said nothing (2026-11-30, the owner). The outline is the one of the entity models: the selection is the
+ * yellow line, and it goes when the pick goes.
+ */
+test('the entity list draws the outline of the selected spawn', async ({ page }) => {
+  test.setTimeout(120_000)
+
+  const { player, stage } = await openThePlayerModel(page)
+  const plain = await stage.screenshot()
+
+  await player.click()
+  await expect(player).toHaveAttribute('data-selected', 'true')
+
+  await picturedAfter(page, stage, plain)
+
+  await player.click()
+  await expect(player).toHaveAttribute('data-selected', 'false')
+  await nextFrames(page, 3)
+
+  const back = await stage.screenshot()
+  const restored = await screenshotDifference(page, plain, back)
+
+  expect(restored.differing).toBe(0)
+})
+
+/**
+ * The crosshair puts the white line of a hover on the model of the spawn.
+ *
+ * @remarks
+ * The hover is the pick of the crosshair, not the selection: it follows the pointer, and it goes when the crosshair
+ * leaves the model (2026-11-30, the owner). The line is the same one the models of the entities show.
+ */
+test('the crosshair hovers the model of the spawn', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'the pointer lock of the walkable view needs chromium here')
+  test.setTimeout(120_000)
+
+  const { pose, stage } = await openThePlayerModel(page)
+  const view = page.locator('[data-widget-kind="3d-view"] [data-player-hover]')
+
+  await lockPointer(page, stage)
+  await writePose(page, pose)
+  await nextFrames(page, 3)
+
+  await expect(view).toHaveAttribute('data-player-hover', 'true')
+
+  await writePose(page, { ...pose, yaw: '90' })
+  await nextFrames(page, 3)
+
+  await expect(view).toHaveAttribute('data-player-hover', 'false')
+})
+
+/**
+ * The switch of the entities takes the model of the spawn off the frame, the way it takes the entity models.
+ *
+ * @remarks
+ * The model of the player is not an entity of the DLF, so the switch missed it: the models of the entities went off and
+ * the spawn stayed in front of the camera (2026-11-30, the owner). It is a model of the level too, so the `E` switch
+ * hides it and shows it back with the others.
+ */
+test('the entity switch takes the model of the spawn off with the entities', async ({ page }) => {
+  test.setTimeout(120_000)
+
+  const { stage } = await openThePlayerModel(page)
+  const shown = await stage.screenshot()
+
+  await page.keyboard.press('e')
+
+  await picturedAfter(page, stage, shown)
+
+  await page.keyboard.press('e')
+  await nextFrames(page, 3)
+
+  const back = await stage.screenshot()
+  const restored = await screenshotDifference(page, shown, back)
+
+  expect(restored.differing).toBe(0)
 })

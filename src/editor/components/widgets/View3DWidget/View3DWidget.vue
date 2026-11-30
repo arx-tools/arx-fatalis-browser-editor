@@ -30,21 +30,23 @@ import {
   type ViewScene,
 } from '../shared/viewScene.ts'
 import ToggleButton from '../../ToggleButton.vue'
-import { spawnRevision } from '../../../modules/level/entities/playerSpawn.ts'
+import { isPlayerHovered, isPlayerSelected, spawnRevision } from '../../../modules/level/entities/playerSpawn.ts'
 import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
+import { isEntitiesVisible } from '../shared/levelDisplay.ts'
 import type { CameraControls } from './cameraControls.ts'
 import { createFrameLoop } from './frameLoop.ts'
 import { useSelectionDrag } from './useSelectionDrag.ts'
 import { createOrientationGizmo, type OrientationGizmo } from './orientationGizmo.ts'
 import { pickSurfacePointsAt, type PolygonSelectionOverlay } from './polygonSelection.ts'
 import { createLightGizmo, type LightGizmo } from './lightGizmo.ts'
+import { createEntityGizmo, type EntityGizmo } from './entityGizmo.ts'
 import { createSpawnGizmo, type SpawnGizmo } from './spawnGizmo.ts'
 import { createParticleField, type ParticleField } from './particleField.ts'
 import { createSelectionGizmo, type SelectionGizmo } from './selectionGizmo.ts'
 import { cancelNormalsRebuild, type OverlayHost } from './overlays.ts'
 import { hasLevel, hud, roomReadout, snapActive, status, toggleMagnet } from './readout.ts'
 import { bindViewWatches, type ViewWatchesHost } from './viewWatches.ts'
-import type { EntityOutline } from './entityOutline.ts'
+import type { EntityOutline, PlayerOutline } from './entityOutline.ts'
 import { attachLevel, detachEntityModels, detachLevel, loadEntityModelsOf } from './levelAttach.ts'
 import { loadPlayerModel, type PlayerModel } from './playerModel.ts'
 
@@ -63,6 +65,10 @@ let lightGizmo: LightGizmo | undefined
  * The gizmo of the spawn of the player, or `undefined` before the view is built.
  */
 let spawnGizmo: SpawnGizmo | undefined
+/**
+ * The gizmo of the selected entity, or `undefined` before the view is built.
+ */
+let entityGizmo: EntityGizmo | undefined
 /**
  * The particles of the level in this view, or `undefined` before the view is built.
  */
@@ -121,6 +127,27 @@ let modelsGeneration = 0
 
 let entityOutline: EntityOutline | undefined
 let portalLines: PortalOverlay | undefined
+
+/**
+ * Hands the states of the entity models and of the player to the outline.
+ *
+ * @param force Rebuilds the mask even when the states are the same ones, for a swap of the player's variants.
+ */
+function syncEntityOutline(force = false): void {
+  let player: PlayerOutline | undefined
+
+  if (playerModel !== undefined) {
+    player = { group: playerModel.group, selected: isPlayerSelected.value, hover: isPlayerHovered.value }
+  }
+
+  entityOutline?.set({
+    models: entityModels,
+    selected: entitySelectionStore.entity.value,
+    hover: entitySelectionStore.hover.value,
+    player,
+    force,
+  })
+}
 
 let selection: PolygonSelectionOverlay | undefined
 
@@ -278,6 +305,9 @@ const watchHost: ViewWatchesHost = {
   entityModels: () => {
     return entityModels
   },
+  playerModel: () => {
+    return playerModel
+  },
   wireframe: () => {
     return wireframe
   },
@@ -414,6 +444,15 @@ function createScene(): void {
       loop.requestRender()
     },
   })
+  // the selected entity moves and turns with a gizmo of its own, while its model is on the screen
+  entityGizmo = createEntityGizmo({
+    scene: view.scene,
+    camera: view.camera,
+    canvas: target,
+    onRender: (): void => {
+      loop.requestRender()
+    },
+  })
   // the particles of the level: the fire of the lights, and the smoke it fades into
   particleField = createParticleField({
     scene: view.scene,
@@ -470,7 +509,7 @@ function loadModelsOf(map: ArxMap): void {
         return child.name === 'missing-model'
       }).length
       // the selection may already be on an entity of the level: the outline of it waits for the models
-      entityOutline?.set(group, entitySelectionStore.entity.value, entitySelectionStore.hover.value)
+      syncEntityOutline(true)
       loop.requestRender()
     })
     .catch(() => {
@@ -478,7 +517,14 @@ function loadModelsOf(map: ArxMap): void {
     })
 
   // the model of the player: the spawn of the level, drawn as the human the game puts there (2026-11-24, the owner)
-  loadPlayerModel({ scene: scene.scene })
+  loadPlayerModel({
+    scene: scene.scene,
+    onVariantChange: () => {
+      // the first person variant is another mesh: the clones of the outline are stale after the swap
+      syncEntityOutline(true)
+      loop.requestRender()
+    },
+  })
     .then((model) => {
       if (loadedMap !== map || generation !== modelsGeneration) {
         model?.dispose()
@@ -489,7 +535,14 @@ function loadModelsOf(map: ArxMap): void {
       playerModel = model
       model?.placeAt(map)
       model?.updateFor(scene.camera.position)
+      // the switch of the entities may be off when the model arrives: the spawn follows it like the entity models
+      if (model !== undefined) {
+        model.group.visible = isEntitiesVisible.value
+      }
+
       hasPlayerModel.value = model !== undefined
+      // the model may already be selected or under the crosshair: the outline of the player waits for the group
+      syncEntityOutline(true)
       loop.requestRender()
     })
     .catch(() => {
@@ -522,6 +575,9 @@ function showMap(map: ArxMap): void {
     },
     spawnGizmo: () => {
       return spawnGizmo
+    },
+    entityGizmo: () => {
+      return entityGizmo
     },
     loop,
     selectionGizmo: () => {
@@ -645,6 +701,16 @@ onMounted(() => {
   // the model of the player follows the spawn, fades while the camera stands on it, and turns to the first person
   // variant while the camera is in its body
   stopWatches.push(
+    // the model of the player is a model of the level too: the switch of the entities takes it off the frame with them
+    // (the watch of the entities itself may fire before the model arrives, so the widget follows the switch on its own)
+    watch(isEntitiesVisible, (visible) => {
+      if (playerModel !== undefined) {
+        playerModel.group.visible = visible
+      }
+
+      syncEntityOutline(true)
+      loop.requestRender()
+    }),
     watch(spawnRevision, () => {
       if (loadedMap !== undefined && playerModel !== undefined) {
         playerModel.placeAt(loadedMap)
@@ -680,10 +746,10 @@ onMounted(() => {
       entityModels = undefined
       entityModelCount.value = 0
       missingModelCount.value = 0
-      entityOutline?.set(undefined, undefined, undefined)
       playerModel?.dispose()
       playerModel = undefined
       hasPlayerModel.value = false
+      syncEntityOutline(true)
 
       loadModelsOf(map)
     }),
@@ -736,6 +802,8 @@ onBeforeUnmount(() => {
   lightGizmo = undefined
   spawnGizmo?.dispose()
   spawnGizmo = undefined
+  entityGizmo?.dispose()
+  entityGizmo = undefined
   particleField?.dispose()
   particleField = undefined
 
@@ -768,6 +836,7 @@ onBeforeUnmount(() => {
     ref="host"
     class="View3DWidget"
     :data-player-model="hasPlayerModel"
+    :data-player-hover="isPlayerHovered"
     :data-entity-models="entityModelCount"
     :data-missing-models="missingModelCount"
   >

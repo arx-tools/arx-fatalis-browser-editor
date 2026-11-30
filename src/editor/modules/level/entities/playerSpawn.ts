@@ -43,6 +43,16 @@ export const spawnRevision: ShallowRef<number> = shallowRef(0)
 export const isPlayerSelected: ShallowRef<boolean> = shallowRef(false)
 
 /**
+ * Whether the model of the player is under the crosshair.
+ *
+ * @remarks
+ * The hover is the pick of the view, not the selection: the outline of the model draws the white of a hover and the
+ * yellow of a selection, the way the models of the entities do (2026-11-30, the owner). The two are separate so a
+ * selected player that the crosshair leaves keeps its yellow line.
+ */
+export const isPlayerHovered: ShallowRef<boolean> = shallowRef(false)
+
+/**
  * Reads the spawn of a level.
  *
  * @param map The map to read.

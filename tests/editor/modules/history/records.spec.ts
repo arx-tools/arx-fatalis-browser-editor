@@ -7,6 +7,7 @@ import {
   type ArxLight,
   type ArxPolygon,
   type ArxPortal,
+  type ArxRotation,
   type ArxVector3,
 } from 'arx-convert/types'
 import { Quaternion, Vector3 } from 'three'
@@ -34,7 +35,10 @@ import {
 } from '../../../../src/editor/modules/history/records/types.ts'
 import { createSetLightRecord } from '../../../../src/editor/modules/history/records/lights.ts'
 import { createSetSpawnRecord } from '../../../../src/editor/modules/history/records/spawn.ts'
-import { createSetEntityPositionRecord } from '../../../../src/editor/modules/history/records/entities.ts'
+import {
+  createSetEntityPositionRecord,
+  createSetEntityTransformRecord,
+} from '../../../../src/editor/modules/history/records/entities.ts'
 import { createImportMeshRecord } from '../../../../src/editor/modules/history/records/import.ts'
 import { createDeleteRoomsRecord } from '../../../../src/editor/modules/history/records/rooms.ts'
 import { createSetTextureRecord, createSetUvRecord } from '../../../../src/editor/modules/history/records/textures.ts'
@@ -298,6 +302,26 @@ function fakeLevel(
             object.position.x = change.position.x
             object.position.y = change.position.y
             object.position.z = change.position.z
+          }
+        }
+      },
+      setEntityTransforms: (
+        changes: ReadonlyArray<{
+          readonly index: number
+          readonly position: ArxVector3
+          readonly orientation: ArxRotation
+        }>,
+      ): void => {
+        for (const change of changes) {
+          const object = entities[change.index]
+
+          if (object !== undefined) {
+            object.position.x = change.position.x
+            object.position.y = change.position.y
+            object.position.z = change.position.z
+            object.orientation.a = change.orientation.a
+            object.orientation.b = change.orientation.b
+            object.orientation.g = change.orientation.g
           }
         }
       },
@@ -1232,6 +1256,90 @@ void describe('commandOf an entity move', () => {
     const { level } = fakeLevel(2, 1)
     const record = createSetEntityPositionRecord([
       { index: 4, before: { x: 0, y: 0, z: 0 }, after: { x: 0, y: 1, z: 0 } },
+    ])
+
+    assert.equal(commandOf(record, level), undefined)
+  })
+})
+
+void describe('createSetEntityTransformRecord', () => {
+  void it('sorts the entities by their index, reads one twice once, and copies the two poses', () => {
+    const before = { position: { x: 1, y: 2, z: 3 }, orientation: { a: 10, b: 20, g: 30 } }
+    const after = { position: { x: 4, y: 5, z: 6 }, orientation: { a: 40, b: 50, g: 60 } }
+    const record = createSetEntityTransformRecord([
+      { index: 3, before, after },
+      { index: 1, before: { position: { x: 0, y: 0, z: 0 }, orientation: { a: 0, b: 0, g: 0 } }, after },
+      { index: 3, before: { position: { x: 9, y: 9, z: 9 }, orientation: { a: 9, b: 9, g: 9 } }, after },
+    ])
+
+    assert.deepEqual(record.indices, [1, 3])
+    assert.equal(record.kind, 'setEntityTransform')
+    assert.equal(record.version, HISTORY_RECORD_VERSION)
+    // the first edit of an entity is the one the step keeps, whatever came after it
+    assert.deepEqual(record.after[1], { position: { x: 4, y: 5, z: 6 }, orientation: { a: 40, b: 50, g: 60 } })
+
+    before.position.x = 100
+    after.orientation.b = 200
+
+    assert.deepEqual(record.before[1], { position: { x: 1, y: 2, z: 3 }, orientation: { a: 10, b: 20, g: 30 } })
+    assert.deepEqual(record.after[1], { position: { x: 4, y: 5, z: 6 }, orientation: { a: 40, b: 50, g: 60 } })
+  })
+
+  void it('writes the verb and the number of the entities in the caption', () => {
+    const still = { position: { x: 0, y: 0, z: 0 }, orientation: { a: 0, b: 0, g: 0 } }
+    const turned = { position: { x: 0, y: 0, z: 0 }, orientation: { a: 0, b: 90, g: 0 } }
+    const moved = { position: { x: 10, y: 0, z: 0 }, orientation: { a: 0, b: 0, g: 0 } }
+
+    assert.equal(labelOf(createSetEntityTransformRecord([{ index: 3, before: still, after: turned }])), 'Turn entity 3')
+    assert.equal(labelOf(createSetEntityTransformRecord([{ index: 3, before: still, after: moved }])), 'Move entity 3')
+    assert.equal(
+      labelOf(
+        createSetEntityTransformRecord([
+          { index: 1, before: still, after: turned },
+          { index: 2, before: still, after: turned },
+        ]),
+      ),
+      'Turn 2 entities',
+    )
+  })
+})
+
+void describe('commandOf an entity transform', () => {
+  void it('writes the place and the angles on apply, and puts them back on revert', () => {
+    const { level, entities } = fakeLevel(2, 2)
+    const command = commandOf(
+      createSetEntityTransformRecord([
+        {
+          index: 1,
+          before: { position: { x: 1, y: 0, z: 0 }, orientation: { a: 0, b: 0, g: 0 } },
+          after: { position: { x: 1, y: 240, z: 0 }, orientation: { a: 10, b: 90, g: 20 } },
+        },
+      ]),
+      level,
+    )
+
+    assert.notEqual(command, undefined)
+
+    command?.apply()
+    assert.deepEqual(entities[1]?.position, { x: 1, y: 240, z: 0 })
+    assert.deepEqual(entities[1]?.orientation, { a: 10, b: 90, g: 20 })
+    // the entity the step does not hold stays where it was
+    assert.deepEqual(entities[0]?.position, { x: 0, y: 0, z: 0 })
+    assert.deepEqual(entities[0]?.orientation, { a: 0, b: 0, g: 0 })
+
+    command?.revert()
+    assert.deepEqual(entities[1]?.position, { x: 1, y: 0, z: 0 })
+    assert.deepEqual(entities[1]?.orientation, { a: 0, b: 0, g: 0 })
+  })
+
+  void it('gives no command when an entity of the record is not in the level', () => {
+    const { level } = fakeLevel(2, 1)
+    const record = createSetEntityTransformRecord([
+      {
+        index: 4,
+        before: { position: { x: 0, y: 0, z: 0 }, orientation: { a: 0, b: 0, g: 0 } },
+        after: { position: { x: 0, y: 1, z: 0 }, orientation: { a: 0, b: 0, g: 0 } },
+      },
     ])
 
     assert.equal(commandOf(record, level), undefined)

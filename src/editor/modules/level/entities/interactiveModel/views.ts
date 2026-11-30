@@ -1,7 +1,17 @@
 import type { ArxInteractiveObject, ArxRotation } from 'arx-convert/types'
 import { FTL } from 'arx-convert'
 import { explode } from 'node-pkware/simple'
-import { Group, Mesh, Quaternion, Vector3, type Box3, type BufferGeometry, type Material } from 'three'
+import {
+  Euler,
+  Group,
+  MathUtils,
+  Mesh,
+  Quaternion,
+  Vector3,
+  type Box3,
+  type BufferGeometry,
+  type Material,
+} from 'three'
 import { arxVector3toVector3 } from '../../../../../generator/meshes.ts'
 import { readDataFile } from '../../source/dataDir.ts'
 import type { ZipFiles } from '../../source/zipFiles.ts'
@@ -230,7 +240,18 @@ export async function loadInteractiveModel(
 }
 
 /**
- * Turns a model the way the game turns a static entity.
+ * The degrees of an angle, kept in the range the game's `MAKEANGLE` keeps.
+ *
+ * @param angle The value to keep in the range of the game.
+ *
+ * @returns The angle in `[0, 360)`.
+ */
+export function normalizedDegreesOf(angle: number): number {
+  return ((angle % 360) + 360) % 360
+}
+
+/**
+ * The quaternion the game turns an entity with, from its `a`/`b`/`g` angles.
  *
  * @remarks
  * The game does not turn a static entity with `toRotationMatrix`: `RenderInter` (`Interactive.cpp`) sets the yaw to
@@ -239,18 +260,50 @@ export async function loadInteractiveModel(
  * the same `M`, so the rotation of the entity is `M * R * M^-1`: the roll keeps its sign, and the pitch and the yaw
  * turn to the other side. The double door of the throne room then stands in the plane of its arch, facing the stairs.
  *
- * @param group The model to turn.
  * @param orientation The orientation of the entity, in degrees.
+ *
+ * @returns The quaternion of the model in the scene of the editor.
  */
-export function placeByEntityAngles(group: Group, orientation: ArxRotation): void {
+export function entityQuaternionOf(orientation: ArxRotation): Quaternion {
   const pitch = degreesToRadians(-orientation.a)
   const yaw = degreesToRadians(orientation.b - 270)
   const roll = degreesToRadians(-orientation.g)
 
-  group.quaternion
+  return new Quaternion()
     .setFromAxisAngle(Z_AXIS, roll)
     .multiply(new Quaternion().setFromAxisAngle(X_AXIS, pitch))
     .multiply(new Quaternion().setFromAxisAngle(Y_AXIS, yaw))
+}
+
+/**
+ * The `a`/`b`/`g` angles of an entity, from the quaternion its model stands turned by.
+ *
+ * @remarks
+ * It is the inverse of {@link entityQuaternionOf}: the rotation is `Rz(-g) * Rx(-a) * Ry(b-270)`, the order `ZXY` of
+ * the Euler angles, and the three angles come back in the range of the game's `MAKEANGLE` (2026-11-30, the owner).
+ *
+ * @param quaternion The quaternion of the model.
+ *
+ * @returns The orientation of the entity, in degrees.
+ */
+export function entityAnglesOf(quaternion: Quaternion): ArxRotation {
+  const euler = new Euler().setFromQuaternion(quaternion, 'ZXY')
+
+  return {
+    a: normalizedDegreesOf(-MathUtils.radToDeg(euler.x)),
+    b: normalizedDegreesOf(MathUtils.radToDeg(euler.y) + 270),
+    g: normalizedDegreesOf(-MathUtils.radToDeg(euler.z)),
+  }
+}
+
+/**
+ * Turns a model the way the game turns a static entity.
+ *
+ * @param group The model to turn.
+ * @param orientation The orientation of the entity, in degrees.
+ */
+export function placeByEntityAngles(group: Group, orientation: ArxRotation): void {
+  group.quaternion.copy(entityQuaternionOf(orientation))
 }
 
 /**

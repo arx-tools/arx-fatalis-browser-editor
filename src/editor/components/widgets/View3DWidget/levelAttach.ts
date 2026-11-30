@@ -2,6 +2,7 @@ import type { Group, Mesh, PerspectiveCamera } from 'three'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { WIREFRAME_WITHOUT_MESH, arxVector3toVector3 } from '../../../../generator/meshes.ts'
 import { loadEntityModels } from '../../../modules/level/entities/entityModels.ts'
+import { isPlayerHovered } from '../../../modules/level/entities/playerSpawn.ts'
 import { disposeModelGroups } from '../../../modules/level/entities/interactiveModel/views.ts'
 import { zipFilesOf, type ZipFiles } from '../../../modules/level/source/zipFiles.ts'
 import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
@@ -25,6 +26,7 @@ import type { ViewScene } from '../shared/viewScene.ts'
 import { CameraControls } from './cameraControls.ts'
 import { editedLightOf } from './editedLight.ts'
 import type { FrameLoop } from './frameLoop.ts'
+import type { EntityGizmo } from './entityGizmo.ts'
 import type { LightGizmo } from './lightGizmo.ts'
 import {
   applyRoomHighlight,
@@ -59,6 +61,7 @@ export type LevelHandles = {
 export type LevelContext = {
   readonly canvas: HTMLCanvasElement
   readonly dragSelection: SelectionDrag
+  readonly entityGizmo: () => EntityGizmo | undefined
   readonly lightGizmo: () => LightGizmo | undefined
   readonly loop: FrameLoop
   readonly selectionGizmo: () => SelectionGizmo | undefined
@@ -183,12 +186,14 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
     canLock: (): boolean => {
       return (
         (context.selectionGizmo()?.canLock() ?? true) &&
+        (context.entityGizmo()?.canLock() ?? true) &&
         (context.lightGizmo()?.canLock() ?? true) &&
         (context.spawnGizmo()?.canLock() ?? true)
       )
     },
     onLockChange: (locked: boolean): void => {
       context.selectionGizmo()?.setEnabled(!locked)
+      context.entityGizmo()?.setEnabled(!locked)
       context.lightGizmo()?.setEnabled(!locked)
       context.spawnGizmo()?.setEnabled(!locked)
 
@@ -288,6 +293,8 @@ function detachLightsAndEntity(handles: LevelHandles, view: ViewScene<Perspectiv
   // the selected entity is an index of the level that went: a new level has a list of its own
   entitySelectionStore.clear()
   entitySelectionStore.setHover(undefined)
+  // the model of the player went with the level: the crosshair has nothing to hover over any more
+  isPlayerHovered.value = false
 
   detachEntityModels(entityModels, view)
 }

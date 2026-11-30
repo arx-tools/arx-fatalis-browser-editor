@@ -18,7 +18,7 @@ export const MAX_PARTICLES = 2200
  */
 const TARGET_FPS = 61
 
-export type ParticleTexture = 'fire' | 'smoke'
+export type ParticleTexture = 'fire' | 'smoke' | 'flare'
 
 /**
  * The bit of a particle's flags: the game's Y grows by the drag of the fall.

@@ -1,7 +1,8 @@
-import { ClampToEdgeWrapping, LinearFilter, SRGBColorSpace, Texture } from 'three'
+import { CanvasTexture, ClampToEdgeWrapping, LinearFilter, SRGBColorSpace, Texture } from 'three'
 import { createLevelTexture, loadMissingTexture } from '../level/edit/levelTextures/load.ts'
 import { readDataFile } from '../level/source/dataDir.ts'
 import { decodeTextureBitmap } from '../textures/image.ts'
+import { GENERATOR_PARTICLE_TEXTURES } from '../../../generator/assets.ts'
 import type { ParticleTexture } from './particles.ts'
 
 /**
@@ -13,12 +14,13 @@ const PARTICLE_FOLDER = 'graph/particles'
  * The file of every texture of the field.
  *
  * @remarks
- * The names are the game's own: the fire of a fireplace draws with `fire2`, and the smoke it fades into with `smoke`
- * (`ParticleTextures.cpp`).
+ * The names are the game's own: the fire of a fireplace draws with `fire2`, the smoke it fades into with `smoke`
+ * (`ParticleTextures.cpp`), and the flare of a light with `flare` (`LightFlare.cpp`).
  */
 const PARTICLE_FILES: Record<ParticleTexture, string> = {
   fire: 'fire2.bmp',
   smoke: 'smoke.bmp',
+  flare: 'flare.bmp',
 }
 
 /**
@@ -52,6 +54,32 @@ export type ParticleTextureSources = {
    * @returns The texture of the placeholder.
    */
   readonly placeholder: () => Promise<Texture>
+  /**
+   * Reads the glow that stands in for the flare the game's folder does not have.
+   *
+   * @remarks
+   * The flare is a light halo, and the placeholder of a missing texture is a checker: a glow of its own reads as a
+   * flare (2026-11-30, the owner).
+   *
+   * @returns The texture of the glow.
+   */
+  readonly flarePlaceholder?: () => Promise<Texture>
+  /**
+   * Reads the url of the texture the generator carries, by the name of the file.
+   *
+   * @param name The name of the file, like `fire2.bmp`.
+   *
+   * @returns The url of the build asset, or `undefined` when the generator has no such file.
+   */
+  readonly assetUrlOf?: (name: string) => string | undefined
+  /**
+   * Reads a build asset.
+   *
+   * @param url The url of the asset.
+   *
+   * @returns The bytes, or `undefined` when the asset can not be read.
+   */
+  readonly readAsset?: (url: string) => Promise<ArrayBuffer | undefined>
 }
 
 /**
@@ -73,6 +101,46 @@ export type ParticleTextures = {
 }
 
 /**
+ * Builds the glow that stands in for the flare of the game.
+ *
+ * @remarks
+ * The game's flare is a soft white halo on a black square, drawn additively. A canvas of the same shape is enough for a
+ * level without a data directory: the flare of the light still reads as a halo, and the real file replaces it when the
+ * folder arrives.
+ *
+ * @returns A 64 pixel white halo.
+ */
+function createFlareGlowTexture(): Texture {
+  const size = 64
+  const canvas = document.createElement('canvas')
+
+  canvas.width = size
+  canvas.height = size
+
+  const context = canvas.getContext('2d')
+
+  if (context !== null) {
+    const middle = size / 2
+    const glow = context.createRadialGradient(middle, middle, 0, middle, middle, middle)
+
+    glow.addColorStop(0, 'rgba(255, 255, 255, 0.95)')
+    glow.addColorStop(0.35, 'rgba(255, 255, 255, 0.55)')
+    glow.addColorStop(1, 'rgba(255, 255, 255, 0)')
+    context.fillStyle = glow
+    context.fillRect(0, 0, size, size)
+  }
+
+  const texture = new CanvasTexture(canvas)
+
+  texture.colorSpace = SRGBColorSpace
+  texture.wrapS = ClampToEdgeWrapping
+  texture.wrapT = ClampToEdgeWrapping
+  texture.magFilter = LinearFilter
+
+  return texture
+}
+
+/**
  * The sources of the page: the data directory of the session, the decoder of the browser, and the placeholder of the
  * level.
  *
@@ -83,6 +151,22 @@ function gameSourcesOf(): ParticleTextureSources {
     read: readDataFile,
     decode: decodeTextureBitmap,
     placeholder: loadMissingTexture,
+    assetUrlOf: (name: string): string | undefined => {
+      return GENERATOR_PARTICLE_TEXTURES[name]
+    },
+    readAsset: async (url: string): Promise<ArrayBuffer | undefined> => {
+      const response = await fetch(url)
+
+      if (!response.ok) {
+        return undefined
+      }
+
+      return await response.arrayBuffer()
+    },
+    // eslint-disable-next-line @typescript-eslint/require-await -- the glow is built synchronously, the source is a promise
+    flarePlaceholder: async (): Promise<Texture> => {
+      return createFlareGlowTexture()
+    },
   }
 }
 
@@ -110,8 +194,20 @@ export function createParticleTextures(sources: ParticleTextureSources = gameSou
    * @returns The texture, and whether the file of the game was there.
    */
   async function load(kind: ParticleTexture): Promise<{ readonly texture: Texture; readonly fromGame: boolean }> {
+    let bytes: ArrayBuffer | undefined
+
     try {
-      const bytes = await sources.read(`${PARTICLE_FOLDER}/${PARTICLE_FILES[kind]}`)
+      bytes = await sources.read(`${PARTICLE_FOLDER}/${PARTICLE_FILES[kind]}`)
+
+      // a level made from nothing has no data directory: the generator carries the game's particle files, so the fire
+      // and the smoke still draw the way the game does (2026-11-30, the owner)
+      if (bytes === undefined && sources.assetUrlOf !== undefined && sources.readAsset !== undefined) {
+        const url = sources.assetUrlOf(PARTICLE_FILES[kind])
+
+        if (url !== undefined) {
+          bytes = await sources.readAsset(url)
+        }
+      }
 
       if (bytes !== undefined) {
         const texture = createLevelTexture(await sources.decode(PARTICLE_FILES[kind], bytes))
@@ -125,6 +221,12 @@ export function createParticleTextures(sources: ParticleTextureSources = gameSou
       }
     } catch {
       // a data directory that can not be read is the same as one without the file: the placeholder of the level stands in
+    }
+
+    // the flare is a halo, not a surface: its placeholder is a glow of its own, the other fields take the placeholder of
+    // the level
+    if (kind === 'flare' && sources.flarePlaceholder !== undefined) {
+      return { texture: await sources.flarePlaceholder(), fromGame: false }
     }
 
     // the owner's rule: without a data directory the fire draws with the jorge pattern of the level, so a fireplace still

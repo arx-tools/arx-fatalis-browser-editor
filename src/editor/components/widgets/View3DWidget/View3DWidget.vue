@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import { Magnet } from 'lucide-vue-next'
-import { PerspectiveCamera, type Group, type Mesh } from 'three'
+import { PerspectiveCamera, Raycaster, type Group, type Mesh, type Vector3 } from 'three'
 import Crosshair from '../../Crosshair.vue'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { registerDynamicLightsView } from '../../../modules/level/edit/dynamicLights.ts'
 import { registerParticlesView } from '../../../modules/particles/controller.ts'
+import { registerFlareView } from '../../../modules/lightFlares/controller.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { dataDirState } from '../../../modules/level/source/dataDir.ts'
 import { levelZipData } from '../../../modules/level/source/levelZip.ts'
@@ -42,6 +43,7 @@ import { createLightGizmo, type LightGizmo } from './lightGizmo.ts'
 import { createEntityGizmo, type EntityGizmo } from './entityGizmo.ts'
 import { createSpawnGizmo, type SpawnGizmo } from './spawnGizmo.ts'
 import { createParticleField, type ParticleField } from './particleField.ts'
+import { createFlareField, type FlareField } from './flareField.ts'
 import { createSelectionGizmo, type SelectionGizmo } from './selectionGizmo.ts'
 import { cancelNormalsRebuild, type OverlayHost } from './overlays.ts'
 import { hasLevel, hud, roomReadout, snapActive, status, toggleMagnet } from './readout.ts'
@@ -73,6 +75,14 @@ let entityGizmo: EntityGizmo | undefined
  * The particles of the level in this view, or `undefined` before the view is built.
  */
 let particleField: ParticleField | undefined
+/**
+ * The flares of the lights in this view, or `undefined` before the view is built.
+ */
+let flareField: FlareField | undefined
+/**
+ * How many flares the last frame of the layer had.
+ */
+const flareCount = shallowRef(0)
 let shown: Mesh[] = []
 let wireframe: LevelWireframe | undefined
 let normals: NormalsOverlay | undefined
@@ -147,6 +157,47 @@ function syncEntityOutline(force = false): void {
     player,
     force,
   })
+}
+
+/**
+ * The ray of the occlusion of the flares: the level and the models hide a light from the camera.
+ */
+const flareRaycaster = new Raycaster()
+
+/**
+ * Tells whether the level or an entity hides a light from the camera.
+ *
+ * @remarks
+ * The game casts a ray from the camera to the light, twenty units short of it, and reads the scene and the entities: a
+ * flare behind a wall goes away (2026-11-30, the owner). The ray reads the level's own mesh and the models of the
+ * entities that are on the screen; the hidden group is not an occluder.
+ *
+ * @param from The camera.
+ * @param to The light.
+ *
+ * @returns True when something stands between the two.
+ */
+function isFlareOccluded(from: Vector3, to: Vector3): boolean {
+  const direction = to.clone().sub(from)
+  const distance = direction.length()
+
+  if (distance <= 20) {
+    return false
+  }
+
+  flareRaycaster.set(from, direction.normalize())
+  flareRaycaster.near = 0
+  flareRaycaster.far = distance - 20
+
+  if (flareRaycaster.intersectObjects(shown, false).length > 0) {
+    return true
+  }
+
+  if (entityModels !== undefined && entityModels.visible) {
+    return flareRaycaster.intersectObject(entityModels, true).length > 0
+  }
+
+  return false
 }
 
 let selection: PolygonSelectionOverlay | undefined
@@ -353,6 +404,39 @@ const unregisterParticles = registerParticlesView({
 })
 
 /**
+ * The view takes part in the layer of the flares: the layer hands it the flares of the frame, and it draws them.
+ *
+ * @remarks
+ * The flares are the halo of the lights of the dynamic layer, and the switch of the particles draws them too. The
+ * sprite of a flare has a screen-space size, so the view gives the layer the size of one pixel at a depth of one unit.
+ */
+const unregisterFlares = registerFlareView({
+  cameraOf: () => {
+    return view?.camera
+  },
+  pixelScaleOf: (): number => {
+    const camera = view?.camera
+    const element = view?.renderer.domElement
+
+    if (camera === undefined || element === undefined || element.clientHeight === 0) {
+      return 0
+    }
+
+    return (4 * Math.tan((camera.fov * Math.PI) / 360)) / element.clientHeight
+  },
+  isOccludedOf: isFlareOccluded,
+  update: (frames): void => {
+    flareCount.value = flareField?.update(frames) ?? 0
+  },
+  setVisible: (visible: boolean): void => {
+    flareField?.setVisible(visible)
+  },
+  render: () => {
+    loop.requestRender()
+  },
+})
+
+/**
  * Recolors the outline of the face under the crosshair when a modifier key goes down or up.
  *
  * @param event The key event of the window.
@@ -455,6 +539,13 @@ function createScene(): void {
   })
   // the particles of the level: the fire of the lights, and the smoke it fades into
   particleField = createParticleField({
+    scene: view.scene,
+    onRender: (): void => {
+      loop.requestRender()
+    },
+  })
+  // the flares of the lights are sprites over the level, the way the game draws them
+  flareField = createFlareField({
     scene: view.scene,
     onRender: (): void => {
       loop.requestRender()
@@ -776,6 +867,7 @@ onBeforeUnmount(() => {
 
   unregisterDynamicLights()
   unregisterParticles()
+  unregisterFlares()
 
   globalThis.removeEventListener('keydown', onModifierKey)
   globalThis.removeEventListener('keyup', onModifierKey)
@@ -806,6 +898,8 @@ onBeforeUnmount(() => {
   entityGizmo = undefined
   particleField?.dispose()
   particleField = undefined
+  flareField?.dispose()
+  flareField = undefined
 
   document.removeEventListener('visibilitychange', onVisibilityChange)
   observer?.disconnect()
@@ -836,6 +930,7 @@ onBeforeUnmount(() => {
     ref="host"
     class="View3DWidget"
     :data-player-model="hasPlayerModel"
+    :data-flares="flareCount"
     :data-player-hover="isPlayerHovered"
     :data-entity-models="entityModelCount"
     :data-missing-models="missingModelCount"

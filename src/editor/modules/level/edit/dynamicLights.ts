@@ -1,3 +1,4 @@
+import type { ArxLight } from 'arx-convert/types'
 import { Frustum, Matrix4, type BufferGeometry, type Camera } from 'three'
 import { watch } from 'vue'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
@@ -15,7 +16,7 @@ import {
   isDynamicLightModelStale,
   refreshDynamicLightBaseColors,
 } from './dynamicLights/model/refresh.ts'
-import type { DynamicLightModel } from './dynamicLights/model/types.ts'
+import type { DynamicLightColor, DynamicLightModel } from './dynamicLights/model/types.ts'
 
 /**
  * The delay of a rebuild after a change of the level or of its lights, in milliseconds.
@@ -92,6 +93,34 @@ const views = new Map<() => void, () => Camera | undefined>()
  * The model of the level on the screen, or `undefined` before a level arrives.
  */
 let model: DynamicLightModel | undefined
+
+/**
+ * The flicker color of a light in the last frame of the layer.
+ *
+ * @remarks
+ * The flare of a light has to burn with the same color as the light itself (the game reads the `rgb` of the dynamic
+ * light copy). The layer writes the color of every light on each frame of the flicker; a flare reads it back here, and
+ * falls back to its own flicker when the light is not in the model (2026-11-30, the owner).
+ *
+ * @param light The light of the LLF, as the map holds it.
+ *
+ * @returns The color of the frame, from 0 to 255, or `undefined` when the layer has no such light.
+ */
+export function dynamicLightColorOf(light: ArxLight): DynamicLightColor | undefined {
+  if (model === undefined) {
+    return undefined
+  }
+
+  const index = model.lights.indexOf(light)
+
+  if (index === -1) {
+    return undefined
+  }
+
+  const at = index * 3
+
+  return { r: model.lightColors[at], g: model.lightColors[at + 1], b: model.lightColors[at + 2] }
+}
 
 /**
  * Whether the level is dark under the layer: the static switch is off, and the color attribute is zero.

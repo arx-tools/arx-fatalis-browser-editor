@@ -109,6 +109,46 @@ void describe('createParticleTextures', () => {
     assert.equal(reads, 2)
   })
 
+  void it('reads the particle file of the generator when the data directory has none', async () => {
+    let assetReads = 0
+    const textures = createParticleTextures({
+      read: async () => {
+        await Promise.resolve()
+
+        return undefined
+      },
+      decode: async () => {
+        await Promise.resolve()
+
+        return image
+      },
+      placeholder: async () => {
+        await Promise.resolve()
+
+        return new Texture()
+      },
+      assetUrlOf: (name: string) => {
+        return `asset/${name}`
+      },
+      readAsset: async (url: string) => {
+        assetReads = assetReads + 1
+        await Promise.resolve()
+
+        assert.equal(url, 'asset/fire2.bmp')
+
+        return fileBytes
+      },
+    })
+
+    const fire = await textures.textureOf('fire')
+
+    assert.equal(fire.image, image)
+    assert.equal(assetReads, 1)
+    // the file of the generator is kept, the placeholder is not: the next call does not read it again
+    await textures.textureOf('fire')
+    assert.equal(assetReads, 1)
+  })
+
   void it('takes the placeholder when the file of the game can not be decoded', async () => {
     const placeholder = new Texture()
     const textures = createParticleTextures({

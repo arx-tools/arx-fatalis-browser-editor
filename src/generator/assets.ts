@@ -50,6 +50,21 @@ export const GENERATOR_MODEL_TEXTURES: Readonly<Record<string, string>> = {
 }
 
 /**
+ * The particle textures of the lights, by the file name the data directory keeps them at.
+ *
+ * @remarks
+ * A fire or a smoke light of a level made from nothing has no data directory to read its texture from: the generator
+ * carries the game's three particle files, so the fire, the smoke and the flare still show on a blank level (2026-11-30,
+ * the owner). The names are the ones the particle reader asks for, the same way {@link GENERATOR_MODEL_TEXTURES} keeps
+ * the names of the model containers.
+ */
+export const GENERATOR_PARTICLE_TEXTURES: Readonly<Record<string, string>> = {
+  'fire2.bmp': new URL('assets/fire2.bmp', import.meta.url).href,
+  'smoke.bmp': new URL('assets/smoke.bmp', import.meta.url).href,
+  'flare.bmp': new URL('assets/flare.bmp', import.meta.url).href,
+}
+
+/**
  * The texture a level made from nothing stands on.
  *
  * @remarks

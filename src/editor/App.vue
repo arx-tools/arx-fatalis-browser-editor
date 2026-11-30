@@ -13,6 +13,7 @@ import { startSnapModifier } from './components/widgets/shared/snapping.ts'
 import { startHelpPopup } from './modules/help/helpPopup.ts'
 import { startDynamicLights } from './modules/level/edit/dynamicLights.ts'
 import { startParticles } from './modules/particles/controller.ts'
+import { startLightFlares } from './modules/lightFlares/controller.ts'
 import { startLevelEditing } from './modules/level/edit/editing.ts'
 import { startPortalGeneration } from './modules/rooms/portalSync.ts'
 import { startSelection } from './modules/selection/selectionStore.ts'
@@ -139,6 +140,7 @@ onMounted(async () => {
   startLighting()
   startDynamicLights()
   startParticles()
+  startLightFlares()
   startTextureCatalog()
   startRoomSelection()
   startCurrentRoom()

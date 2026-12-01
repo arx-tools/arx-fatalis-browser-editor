@@ -13,6 +13,7 @@ import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { refreshLightPalette, type LightPaletteChange } from '../../../modules/level/edit/lightPalette.ts'
 import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
 import { scaleVisible, transformVisible } from '../shared/editModes.ts'
+import { drawGizmoAsDifference } from './gizmo/difference.ts'
 import { GAME_TURN } from './gizmo/frame.ts'
 import { createPressGuard } from './gizmo/press.ts'
 
@@ -173,6 +174,10 @@ export function createLightGizmo(options: LightGizmoOptions): LightGizmo {
   const controls = new TransformControls(options.camera, options.canvas)
   const proxy = new Object3D()
   const helper = controls.getHelper()
+
+  // the arrows are the difference of their color and the picture under them: a red arrow over a white flame turns cyan,
+  // so the light is on the picture whatever the particles of the flame add to it (2026-12-01, the owner)
+  drawGizmoAsDifference(helper)
 
   controls.setMode('translate')
   // the proxy carries the frame of the game, so the arrows point the way the compass and the readout do

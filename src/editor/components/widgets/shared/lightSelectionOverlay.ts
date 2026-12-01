@@ -1,4 +1,4 @@
-import { AdditiveBlending, CanvasTexture, Group, Sprite, SpriteMaterial, type Texture } from 'three'
+import { CanvasTexture, Group, Sprite, SpriteMaterial, type Texture } from 'three'
 import type { ArxLight } from 'arx-convert/types'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
 import { lightMarkerSizeOf } from './lightMarkers.ts'
@@ -12,6 +12,15 @@ const RING_TEXTURE_SIZE = 64
  * How much bigger the ring of a selected light is than its marker.
  */
 const RING_SCALE = 1.5
+
+/**
+ * The order the rings are drawn in, over the particles and the flares of the lights.
+ *
+ * @remarks
+ * The fire of a light is a layer of additive sprites (10, 20): a ring under it is washed out by the added light, so the
+ * rings go after the particles, the way the markers do (2026-12-01, the owner).
+ */
+const RING_RENDER_ORDER = 22
 
 /**
  * The yellow of the fill of a selected face, and of the ring of a focused light.
@@ -50,6 +59,20 @@ export function createRingTexture(filled: boolean): CanvasTexture {
     context.fillStyle = FOCUS_FILL
     context.fill()
   }
+
+  // the dark stroke under the white ones: the ring of a light in a white flame is a white-on-white line without it, and
+  // over the dark level the dark stroke only darkens the place a little (2026-12-01, the owner)
+  context.beginPath()
+  context.arc(center, center, center - 6, 0, Math.PI * 2)
+  context.strokeStyle = 'rgba(0, 0, 0, 0.8)'
+  context.lineWidth = 7
+  context.stroke()
+
+  context.beginPath()
+  context.arc(center, center, center - 11, 0, Math.PI * 2)
+  context.strokeStyle = 'rgba(0, 0, 0, 0.6)'
+  context.lineWidth = 4
+  context.stroke()
 
   context.beginPath()
   context.arc(center, center, center - 6, 0, Math.PI * 2)
@@ -132,25 +155,20 @@ export function createLightSelectionOverlay(): LightSelectionOverlay {
    *
    * @param light The light of the LLF.
    * @param texture The ring of its state.
-   * @param additive Whether the ring adds its light to the scene, the way the hover does.
    */
-  function addRing(light: ArxLight, texture: Texture, additive: boolean): void {
+  function addRing(light: ArxLight, texture: Texture): void {
     const material = new SpriteMaterial({
       map: texture,
       transparent: true,
       depthWrite: false,
       toneMapped: false,
     })
-
-    if (additive) {
-      material.blending = AdditiveBlending
-    }
-
     const sprite = new Sprite(material)
     const size = lightMarkerSizeOf(light) * RING_SCALE
 
-    // the ring belongs to the light display: it stays over the fill of the selected polygons, with the marker
-    sprite.renderOrder = 10
+    // the ring belongs to the light display: it stays over the fill of the selected polygons, with the marker, and over
+    // the fire of the light (the particles and the flares are under it)
+    sprite.renderOrder = RING_RENDER_ORDER
     sprite.scale.set(size, size, 1)
     sprite.position.copy(arxVector3toVector3(light.position))
     group.add(sprite)
@@ -169,7 +187,7 @@ export function createLightSelectionOverlay(): LightSelectionOverlay {
           continue
         }
 
-        addRing(light, focusTexture, false)
+        addRing(light, focusTexture)
       }
 
       if (hovered === undefined || selected.has(hovered)) {
@@ -182,7 +200,7 @@ export function createLightSelectionOverlay(): LightSelectionOverlay {
         return
       }
 
-      addRing(light, hoverTexture, true)
+      addRing(light, hoverTexture)
     },
     dispose: (): void => {
       clear()

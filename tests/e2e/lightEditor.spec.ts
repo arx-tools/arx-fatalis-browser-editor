@@ -368,8 +368,8 @@ test('the fields of the Light Editor follow the flags of the light', async ({ pa
 
   // a static light: no flicker, no fire numbers, no flare
   await setFlag('Semi-dynamic', false)
-  await setFlag('Spawn fire', false)
-  await setFlag('Spawn smoke', false)
+  await setFlag('Spawns fire', false)
+  await setFlag('Spawns smoke', false)
   await setFlag('Flare', false)
 
   await expect(editor.locator('.field', { hasText: 'Flicker' })).toHaveCount(0)
@@ -422,7 +422,7 @@ test('the fields of the Light Editor follow the flags of the light', async ({ pa
   expect(rule.background).not.toBe('rgba(0, 0, 0, 0)')
 
   // the fire shows its numbers, and the values survive the flag
-  await setFlag('Spawn fire', true)
+  await setFlag('Spawns fire', true)
 
   const radius = editor.locator('input[aria-label="exRadius"]')
 
@@ -431,9 +431,9 @@ test('the fields of the Light Editor follow the flags of the light', async ({ pa
   await radius.press('Tab')
   await expect(editor.getByRole('button', { name: 'Color legacy', exact: true })).toHaveCount(1)
 
-  await setFlag('Spawn fire', false)
+  await setFlag('Spawns fire', false)
   await expect(radius).toHaveCount(0)
-  await setFlag('Spawn fire', true)
+  await setFlag('Spawns fire', true)
   await expect(radius).toHaveValue('42')
 
   // the flare shows its size and its flag

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, describe, it } from 'node:test'
-import { AdditiveBlending, NormalBlending, Sprite } from 'three'
+import { NormalBlending, Sprite } from 'three'
 import { ArxLightFlags, type ArxLight } from 'arx-convert/types'
 import { createLightSelectionOverlay } from '../../../../../src/editor/components/widgets/shared/lightSelectionOverlay.ts'
 import { lightingProfile } from '../../../../../src/editor/modules/level/edit/lightingProfile.ts'
@@ -85,10 +85,11 @@ void describe('createLightSelectionOverlay', () => {
 
     assert.ok(focus instanceof Sprite)
     assert.ok(hover instanceof Sprite)
+    // both rings cover the picture: the dark stroke of the texture is what makes them read over a bright fire
     assert.equal(focus.material.blending, NormalBlending)
-    assert.equal(hover.material.blending, AdditiveBlending)
-    assert.equal(focus.renderOrder, 10)
-    assert.equal(hover.renderOrder, 10)
+    assert.equal(hover.material.blending, NormalBlending)
+    assert.equal(focus.renderOrder, 22)
+    assert.equal(hover.renderOrder, 22)
     assert.notEqual(focus.material.map, hover.material.map)
 
     overlay.dispose()

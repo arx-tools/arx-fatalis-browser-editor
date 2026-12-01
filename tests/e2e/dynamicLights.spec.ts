@@ -215,7 +215,7 @@ test('the dynamic light switch stays in the browser', async ({ page }) => {
   await expect(page.locator('#static-lights')).toHaveAttribute('aria-pressed', 'false')
 })
 
-test('the small views draw the yellow dots of the lights, and gray the ones a switch took out', async ({ page }) => {
+test('the small views draw the yellow dots of the lights, and none of the ones a switch took out', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 850 })
   await openTorch(page, { flatZero: false, readsLights: true })
   await page.waitForTimeout(800)
@@ -223,44 +223,47 @@ test('the small views draw the yellow dots of the lights, and gray the ones a sw
   // the markers of the views are off by default: L of the key help shows them
   await page.keyboard.press('l')
 
+  // the dots of the entities paint the same overlay: the test reads the lights alone
+  await page.keyboard.press('e')
+
   const statics = page.locator('#static-lights')
   const dynamic = page.locator('#dynamic-lights')
 
-  // the plan draws two colors and no more: the fixed yellow of a light that lights the level, and the gray of the
-  // ones the switches took out (2026-11-19, the owner: the colored shapes read as a smudge on a plan, and the dots are
-  // a color of their own)
+  // the plan draws the one yellow of a light that lights the level, and nothing of the ones the switches took out
+  // (2026-11-19, 2026-12-01, the owner: the colored shapes read as a smudge on a plan, the gray dot was unreadable on
+  // the gray faces, and the light of a layer that is off is not on the plan)
   await expect
     .poll(async () => {
       return await dotColorsOf(page)
     })
-    .toEqual(['140,140,140', '255,213,74'])
+    .toEqual(['255,213,74'])
 
-  // static off, dynamic off: every light of the level is out, so every dot is gray, and the level keeps its marks
+  // static off, dynamic off: every light of the level is out, so the overlay keeps no dot
   await statics.click()
 
   await expect
     .poll(async () => {
-      return await dotColorsOf(page)
+      return await markerPixelsOf(page)
     })
-    .toEqual(['140,140,140'])
+    .toBe(0)
 
-  // the dynamic lights on, the static off: the semi-dynamic ones are lit again, the others stay gray
+  // the dynamic lights on, the static off: the semi-dynamic ones are lit again, the static ones stay out
   await dynamic.click()
 
   await expect
     .poll(async () => {
       return await dotColorsOf(page)
     })
-    .toEqual(['140,140,140', '255,213,74'])
+    .toEqual(['255,213,74'])
 
-  // both off: gray again
+  // both off: no dot again
   await dynamic.click()
 
   await expect
     .poll(async () => {
-      return await dotColorsOf(page)
+      return await markerPixelsOf(page)
     })
-    .toEqual(['140,140,140'])
+    .toBe(0)
 
   // the switch of the markers takes the dots away: the overlay is clear
   await page.keyboard.press('l')

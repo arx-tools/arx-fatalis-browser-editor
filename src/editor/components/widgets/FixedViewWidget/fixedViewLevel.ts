@@ -1,4 +1,4 @@
-import type { ArxFog, ArxLight, ArxPolygon, ArxVector3 } from 'arx-convert/types'
+import type { ArxFog, ArxInteractiveObject, ArxLight, ArxPolygon, ArxVector3 } from 'arx-convert/types'
 import type { Mesh, Scene, Vector3 } from 'three'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
@@ -27,6 +27,20 @@ export type LightMark = {
    * The light the dot stands for.
    */
   readonly light: ArxLight
+}
+
+/**
+ * The dot of an entity on the plan of a fixed view.
+ */
+export type EntityMark = {
+  /**
+   * The place of the entity, in the space of the meshes.
+   */
+  readonly position: Vector3
+  /**
+   * The entity the dot stands for.
+   */
+  readonly entity: ArxInteractiveObject
 }
 
 /**
@@ -141,11 +155,25 @@ export type FixedViewLevel = {
    */
   readonly lightMarks: () => readonly LightMark[]
   /**
+   * The entities of the DLF, with the place of each in the space of the meshes.
+   *
+   * @returns The dots the view draws, in the order of the level.
+   */
+  readonly entityMarks: () => readonly EntityMark[]
+  /**
    * The fogs of the DLF, with the place of each in the space of the meshes.
    *
    * @returns The circles the view draws, in the order of the level.
    */
   readonly fogMarks: () => readonly FogMark[]
+  /**
+   * Reads the places of the lights and of the entities again after a move.
+   *
+   * @remarks
+   * The marks are a copy of the places of the objects of the level, and the editor moves a light or an entity in place:
+   * the view reads the places again, so its dots follow the object without a new level.
+   */
+  readonly refreshMarks: () => void
   /**
    * Reads a map into the scene.
    *
@@ -223,6 +251,7 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
   let zones: ZoneOverlay | undefined
   let selection: PolygonSelectionOverlay | undefined
   let lightMarks: LightMark[] = []
+  let entityMarks: EntityMark[] = []
   let fogMarks: FogMark[] = []
   let player: ArxVector3 | undefined
   let bounds: CameraBounds | undefined
@@ -277,6 +306,23 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
   }
 
   /**
+   * Reads the places of the lights and of the entities of the level into the marks.
+   */
+  function refreshMarks(): void {
+    if (map === undefined) {
+      return
+    }
+
+    lightMarks = map.lights.map((light) => {
+      return { position: arxVector3toVector3(light.position), light }
+    })
+
+    entityMarks = map.dlf.interactiveObjects.map((entity) => {
+      return { position: arxVector3toVector3(entity.position), entity }
+    })
+  }
+
+  /**
    * Reads a map into the scene.
    *
    * @param next The level the store loaded.
@@ -317,10 +363,9 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
     zones = createZoneOverlay(options.scene, next.dlf.zones)
     zones.setVisible(options.isZonesVisible())
 
-    // the lights of the LLF: the fixed views draw a dot for every light, in the overlay above the canvas
-    lightMarks = next.lights.map((light) => {
-      return { position: arxVector3toVector3(light.position), light }
-    })
+    // the lights of the LLF and the entities of the DLF: the fixed views draw a dot for each, in the overlay above the
+    // canvas (the lights are yellow, the entities red)
+    refreshMarks()
 
     // the fogs of the DLF: the fixed views draw a circle for every fog, in the same overlay (2026-12-01, the owner)
     fogMarks = next.dlf.fogs.map((fog) => {
@@ -364,6 +409,7 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
     selection?.dispose()
     selection = undefined
     lightMarks = []
+    entityMarks = []
     fogMarks = []
     map = undefined
     player = undefined
@@ -387,9 +433,13 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
     lightMarks: (): readonly LightMark[] => {
       return lightMarks
     },
+    entityMarks: (): readonly EntityMark[] => {
+      return entityMarks
+    },
     fogMarks: (): readonly FogMark[] => {
       return fogMarks
     },
+    refreshMarks,
     show,
     hide,
     setMeshVisible,

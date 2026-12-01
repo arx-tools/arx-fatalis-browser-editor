@@ -14,6 +14,7 @@ import { centerOfBounds } from '../shared/cameraBounds.ts'
 import { gamePositionToWorld } from '../camera/cameraPose.ts'
 import { addPreviewLights } from '../shared/levelScene.ts'
 import {
+  isEntitiesVisible,
   isLevelPickable,
   isLightsVisible,
   isMeshVisible,
@@ -29,6 +30,8 @@ import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { hoverRoom, litRooms } from '../../../modules/rooms/roomStore.ts'
 import { pickRoom } from '../../../modules/rooms/roomSelection.ts'
 import { DISABLED_MARKER_GRAY, DISABLED_MARKER_OPACITY, isLightDisabled, isLightMuted } from '../shared/lightMarkers.ts'
+import { entitiesRevision } from '../../../modules/level/edit/entityEditing.ts'
+import { lightsRevision } from '../../../modules/level/edit/lightEditing.ts'
 import { pickPolygonAt } from '../View3DWidget/polygonSelection.ts'
 import {
   FIELD_OF_VIEW,
@@ -133,11 +136,75 @@ const LIGHT_DOT_COLOR = '#ffd54a'
 const LIGHT_DOT_RADIUS = 1.5
 
 /**
+ * The color of the dot of an entity, in the fixed views.
+ *
+ * @remarks
+ * The yellow is the light and the blue is the fog on the plan: the entity takes a red of its own, so the three reads of
+ * the level are apart at a glance (2026-12-01, the owner).
+ */
+const ENTITY_DOT_COLOR = '#ff4a4a'
+
+/**
+ * The radius of a dot of an entity, in pixels.
+ */
+const ENTITY_DOT_RADIUS = 1.5
+
+/**
+ * Draws the dots of the entities into the overlay, or nothing while their switch is off.
+ *
+ * @remarks
+ * A fixed view has no models of the entities: the dot says where an entity stands, at the place of the DLF (the feet of
+ * the model, not its middle), so the plan reads like the map of the level (2026-12-01, the owner). The dots go **under**
+ * the dots of the lights: an entity and a light at the same place are two reads, and the smaller mark wins.
+ *
+ * @param context The 2D context of the overlay.
+ * @param target The view whose camera projects the entities.
+ * @param width The width of the canvas, in pixels.
+ * @param height The height of the canvas, in pixels.
+ */
+function drawEntityDots(
+  context: CanvasRenderingContext2D,
+  target: ViewScene<OrthographicCamera>,
+  width: number,
+  height: number,
+): void {
+  if (!isEntitiesVisible.value) {
+    return
+  }
+
+  const halfWidth = width / 2
+  const halfHeight = height / 2
+
+  context.fillStyle = ENTITY_DOT_COLOR
+
+  for (const mark of level?.entityMarks() ?? []) {
+    const point = mark.position.clone().project(target.camera)
+
+    if (Math.abs(point.z) > 1) {
+      continue
+    }
+
+    const x = Math.round((point.x + 1) * halfWidth)
+    const y = Math.round((1 - point.y) * halfHeight)
+
+    if (x < 0 || y < 0 || x >= width || y >= height) {
+      continue
+    }
+
+    context.beginPath()
+    context.arc(x, y, ENTITY_DOT_RADIUS, 0, Math.PI * 2)
+    context.fill()
+  }
+}
+
+/**
  * Draws the dots of the lights into the overlay, or nothing while their switch is off.
  *
  * @remarks
  * A dot is a small **circle**: the square of the first round read as a pixel of the map at some zooms (2026-11-19, the
- * owner). A light of a switched off layer is gray, so it stays findable without claiming it lights the level.
+ * owner). A light of a switched off layer is not drawn at all: its gray dot was unreadable on the gray faces of the plan,
+ * and the author reads the layers that are on (2026-12-01, the owner). A static light of a profile with a light of its
+ * own keeps a gray, half transparent dot: it is in the level, and the author has to find it.
  *
  * @param context The 2D context of the overlay.
  * @param target The view whose camera projects the lights.
@@ -171,16 +238,16 @@ function drawLightDots(
       continue
     }
 
-    // a light the switches took out stays on the plan, gray: the author has to find it too (2026-11-19, the owner)
-    let color = LIGHT_DOT_COLOR
-    let alpha = 1
-
+    // a light of a switched off layer is not on the plan: the dot of the layer that is off would say the opposite
     if (isLightDisabled(mark.light)) {
-      color = DISABLED_MARKER_GRAY
+      continue
     }
 
     // a static light of a profile with a light of its own is not lit there: its dot stays, half transparent, so the
     // author finds it and can turn it into a semi-dynamic one (2026-11-23, the owner)
+    let color = LIGHT_DOT_COLOR
+    let alpha = 1
+
     if (isLightMuted(mark.light)) {
       color = DISABLED_MARKER_GRAY
       alpha = DISABLED_MARKER_OPACITY
@@ -233,10 +300,12 @@ function drawFogCircles(context: CanvasRenderingContext2D, target: ViewScene<Ort
 }
 
 /**
- * Draws the marks of the level over the scene: the dots of the lights, and the circles of the fogs.
+ * Draws the marks of the level over the scene: the dots of the entities, the dots of the lights and the circles of the
+ * fogs.
  *
  * @remarks
  * The marks are reads of the level on a 2D canvas above the scene, so they stay a pixel wide at every zoom of the view.
+ * The order is the size of the marks: the entities under the lights, and the fog over both.
  * The frame is redrawn on every change of a switch, and the canvas is cleared first: a mark that is switched off leaves
  * nothing behind.
  *
@@ -265,6 +334,7 @@ function drawMarks(target: ViewScene<OrthographicCamera>): void {
   }
 
   context.clearRect(0, 0, overlay.width, overlay.height)
+  drawEntityDots(context, target, width, height)
   drawLightDots(context, target, width, height)
   drawFogCircles(context, target)
 }
@@ -698,6 +768,23 @@ const stopWatchingFogs = watch(isFogsVisible, () => {
   requestRender()
 })
 
+// the entities of the DLF: their dots go with the models of the walkable view, on the switch of the entities (TODO 362)
+const stopWatchingEntities = watch(isEntitiesVisible, () => {
+  requestRender()
+})
+
+// a moved entity takes its dot with it: the place of the marks is read again, and the frame follows (TODO 362)
+const stopWatchingEntitiesRevision = watch(entitiesRevision, () => {
+  level?.refreshMarks()
+  requestRender()
+})
+
+// a moved light takes its dot with it the same way
+const stopWatchingLightsRevision = watch(lightsRevision, () => {
+  level?.refreshMarks()
+  requestRender()
+})
+
 // the portals of a flat level come from its rooms: a room edit rebuilds them, and the outline follows without a new
 // level
 const stopWatchingPortalRevision = watch(portalRevision, () => {
@@ -768,6 +855,9 @@ onBeforeUnmount(() => {
     stopWatchingPortals,
     stopWatchingZones,
     stopWatchingFogs,
+    stopWatchingEntities,
+    stopWatchingEntitiesRevision,
+    stopWatchingLightsRevision,
     stopWatchingPortalRevision,
     stopWatchingRooms,
     stopWatchingRoom,

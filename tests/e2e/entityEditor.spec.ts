@@ -152,10 +152,10 @@ test('the entity editor drops the picked entity to the floor, and the undo takes
 
   await expect(list.locator('.AccordionRow').first()).toContainText('Player')
 
-  // nothing is picked: the heading says nothing, and the button can not be pressed
+  // nothing is picked: the heading says nothing, and the button is not on the screen (2026-12-01, the owner)
   await expect(editor.locator('.EntityEditorWidget')).toHaveAttribute('data-picked', 'none')
   await expect(editor.locator('.WidgetHeading .selection')).toHaveCount(0)
-  await expect(drop).toBeDisabled()
+  await expect(drop).toBeHidden()
 
   // the camera of the level is entity 0 of the DLF: it floats 160 units over the floor of the level
   await list.locator('.AccordionRow', { hasText: 'system' }).locator('.head').click()
@@ -246,7 +246,7 @@ test('the entity editor drops the spawn of the player to the floor', async ({ pa
   const player = list.locator('.player-row')
 
   await expect(player).toHaveCount(1)
-  await expect(drop).toBeDisabled()
+  await expect(drop).toBeHidden()
 
   // the spawn goes where the camera stands: its feet are 400 units over the floor of the level
   await player.locator('.from-camera').click()

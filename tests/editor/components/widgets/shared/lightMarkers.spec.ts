@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import { beforeEach, describe, it } from 'node:test'
-import { PerspectiveCamera, Sprite, Texture } from 'three'
+import {
+  AddEquation,
+  CustomBlending,
+  OneMinusDstColorFactor,
+  OneMinusSrcColorFactor,
+  PerspectiveCamera,
+  Sprite,
+  Texture,
+} from 'three'
 import { ArxLightFlags, type ArxLight } from 'arx-convert/types'
 import {
   isDynamicLightsVisible,
@@ -191,7 +199,8 @@ void describe('createLightMarkers', () => {
     assert.deepEqual(first.scale.toArray(), [20, 20, 1])
     assert.equal(first.material.map, textures.star)
     assert.equal(first.userData.lightIndex, 0)
-    assert.equal(first.renderOrder, 10)
+    // over the fill and the outline of the selected polygons, and over the particles and the flares of the lights
+    assert.equal(first.renderOrder, 22)
 
     const second = group.children.at(1)
 
@@ -202,6 +211,20 @@ void describe('createLightMarkers', () => {
 
     disposeLightMarkers(group)
     assert.equal(group.children.length, 0)
+  })
+
+  void it('draws the marker as the difference of its color and the picture under it', () => {
+    const group = createLightMarkers([light()], texturesOf())
+    const [sprite] = group.children
+
+    assert.ok(sprite instanceof Sprite)
+    // over the dark level the difference is the glow itself, in a white flame it is the inverse of the fire
+    assert.equal(sprite.material.blending, CustomBlending)
+    assert.equal(sprite.material.blendEquation, AddEquation)
+    assert.equal(sprite.material.blendSrc, OneMinusDstColorFactor)
+    assert.equal(sprite.material.blendDst, OneMinusSrcColorFactor)
+
+    disposeLightMarkers(group)
   })
 
   void it('draws the marker of a switched off layer gray and see-through', () => {

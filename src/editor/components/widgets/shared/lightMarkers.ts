@@ -1,8 +1,11 @@
 import {
-  AdditiveBlending,
+  AddEquation,
   CanvasTexture,
   Color,
+  CustomBlending,
   Group,
+  OneMinusDstColorFactor,
+  OneMinusSrcColorFactor,
   Raycaster,
   Sprite,
   SpriteMaterial,
@@ -32,8 +35,18 @@ const LIGHT_MARKER_MIN_SIZE = 6
 
 /**
  * The side of the square the marker textures are drawn into, in pixels.
+ *
+ * @remarks
+ * A marker is magnified by the view when the camera stands close to it: at 64 pixels the bands of the halo's gradient
+ * showed as a jagged edge there, and the 256 of the marker draws a smooth one (2026-12-01, the owner).
  */
-const LIGHT_MARKER_TEXTURE_SIZE = 64
+const LIGHT_MARKER_TEXTURE_SIZE = 256
+
+/**
+ * How much bigger the drawing of a shape is than the 64 pixels it was first drawn in: the fixed sizes of the shapes (a
+ * stroke, the gaps of a bulb) are multiplied by it.
+ */
+const MARKER_SCALE = LIGHT_MARKER_TEXTURE_SIZE / 64
 
 /**
  * The gray a marker takes when the light of its group is switched off.
@@ -77,15 +90,24 @@ type MarkerColor = {
 const WHITE: MarkerColor = { r: 255, g: 255, b: 255 }
 
 /**
- * Makes a css color of a marker color and an alpha.
+ * Makes a css color of a marker color and an alpha, with the color already multiplied by it.
+ *
+ * @remarks
+ * The markers are drawn as the difference of their color and the picture under them (a white marker over a white flame
+ * is a white-on-white line), and the difference blend ignores the alpha of the sprite: the soft edge of a glow has to be
+ * in the RGB, or the whole square of the texture would darken the picture (2026-12-01, the owner).
  *
  * @param color The RGB the shape is drawn with.
  * @param alpha The alpha of the part of the shape.
  *
- * @returns The css color.
+ * @returns The css color, with the channels premultiplied by the alpha.
  */
 function rgbaOf(color: MarkerColor, alpha: number): string {
-  return `rgba(${color.r.toString()}, ${color.g.toString()}, ${color.b.toString()}, ${alpha.toString()})`
+  const red = Math.round(color.r * alpha)
+  const green = Math.round(color.g * alpha)
+  const blue = Math.round(color.b * alpha)
+
+  return `rgba(${red.toString()}, ${green.toString()}, ${blue.toString()}, ${alpha.toString()})`
 }
 
 /**
@@ -176,6 +198,11 @@ function markerCanvasOf(): { canvas: HTMLCanvasElement; context: CanvasRendering
 }
 
 /**
+ * How many stops the halo of a marker is drawn with: the more of them, the smoother the edge of the light.
+ */
+const GLOW_STEPS = 24
+
+/**
  * Draws a soft halo around the icon of a marker.
  *
  * @param context The 2D context of the texture.
@@ -186,10 +213,21 @@ function markerCanvasOf(): { canvas: HTMLCanvasElement; context: CanvasRendering
 function drawGlow(context: CanvasRenderingContext2D, center: number, strength: number, color: MarkerColor): void {
   const glow = context.createRadialGradient(center, center, 0, center, center, center)
 
-  glow.addColorStop(0, rgbaOf(color, strength))
-  glow.addColorStop(1, rgbaOf(color, 0))
+  // the falloff of the halo: a cubic curve in small steps, so the edge of the light is a gradient and not a ring of
+  // bands (the difference blend shows every step of it over the dark level, 2026-12-01, the owner)
+  for (let step = 0; step <= GLOW_STEPS; step = step + 1) {
+    const at = step / GLOW_STEPS
+    const share = (1 - at) ** 3
+
+    glow.addColorStop(at, rgbaOf(color, strength * share))
+  }
+
+  // the canvas dithers a gradient, and the difference blend shows the dots of it over the dark level: a small blur
+  // makes the edge of the light a gradient again (2026-12-01, the owner)
+  context.filter = 'blur(2px)'
   context.fillStyle = glow
   context.fillRect(0, 0, LIGHT_MARKER_TEXTURE_SIZE, LIGHT_MARKER_TEXTURE_SIZE)
+  context.filter = 'none'
 }
 
 /**
@@ -204,14 +242,9 @@ function drawGlow(context: CanvasRenderingContext2D, center: number, strength: n
  * @param color The RGB the shape is drawn with.
  */
 function drawStar(context: CanvasRenderingContext2D, center: number, color: MarkerColor): void {
-  const glow = context.createRadialGradient(center, center, 0, center, center, center)
+  drawGlow(context, center, 1, color)
 
-  glow.addColorStop(0, rgbaOf(color, 1))
-  glow.addColorStop(0.18, rgbaOf(color, 0.75))
-  glow.addColorStop(0.45, rgbaOf(color, 0.18))
-  glow.addColorStop(1, rgbaOf(color, 0))
-  context.fillStyle = glow
-  context.fillRect(0, 0, LIGHT_MARKER_TEXTURE_SIZE, LIGHT_MARKER_TEXTURE_SIZE)
+  const starInset = 2 * MARKER_SCALE
 
   context.translate(center, center)
   context.beginPath()
@@ -222,7 +255,7 @@ function drawStar(context: CanvasRenderingContext2D, center: number, color: Mark
     let radius = center * 0.12
 
     if (index % 2 === 0) {
-      radius = center - 2
+      radius = center - starInset
     }
 
     const x = Math.cos(angle) * radius
@@ -250,17 +283,28 @@ function drawStar(context: CanvasRenderingContext2D, center: number, color: Mark
 function drawBulb(context: CanvasRenderingContext2D, center: number, color: MarkerColor): void {
   drawGlow(context, center, 0.35, color)
 
+  const lift = 4 * MARKER_SCALE
+  const stemLeft = 5 * MARKER_SCALE
+  const stemTop = 9 * MARKER_SCALE
+  const stemWidth = 10 * MARKER_SCALE
+  const stemHeight = 9 * MARKER_SCALE
+  const gapLeft = 6 * MARKER_SCALE
+  const gapTop = 12 * MARKER_SCALE
+  const gapStep = 16 * MARKER_SCALE
+  const gapWidth = 12 * MARKER_SCALE
+  const gapHeight = 2 * MARKER_SCALE
+
   context.fillStyle = rgbaOf(color, 0.95)
   context.beginPath()
-  context.arc(center, center - 4, center * 0.4, 0, Math.PI * 2)
+  context.arc(center, center - lift, center * 0.4, 0, Math.PI * 2)
   context.fill()
-  context.fillRect(center - 5, center + 9, 10, 9)
+  context.fillRect(center - stemLeft, center + stemTop, stemWidth, stemHeight)
 
   // the two gaps of the screw base: the bulb reads as a bulb, not as a circle with a block under it
   context.globalCompositeOperation = 'destination-out'
   context.fillStyle = 'rgba(0, 0, 0, 1)'
-  context.fillRect(center - 6, center + 12, 12, 2)
-  context.fillRect(center - 6, center + 16, 12, 2)
+  context.fillRect(center - gapLeft, center + gapTop, gapWidth, gapHeight)
+  context.fillRect(center - gapLeft, center + gapStep, gapWidth, gapHeight)
   context.globalCompositeOperation = 'source-over'
 }
 
@@ -313,7 +357,7 @@ function drawFlameCrossed(context: CanvasRenderingContext2D, center: number, col
 
   flamePathOf(context, center)
   context.strokeStyle = rgbaOf(color, 0.9)
-  context.lineWidth = 3
+  context.lineWidth = 3 * MARKER_SCALE
   context.stroke()
 
   context.beginPath()
@@ -481,19 +525,27 @@ function markerOf(light: ArxLight, textures: LightMarkerTextures, index: number)
   let opacity = 1
 
   if (disabled) {
-    color = DISABLED_MARKER_COLOR
+    // the difference blend ignores the opacity: the faint gray of a disabled marker is in its color
+    color = DISABLED_MARKER_COLOR.clone().multiplyScalar(DISABLED_MARKER_OPACITY)
     opacity = DISABLED_MARKER_OPACITY
   }
 
+  // the marker is the difference of its color and the picture under it: over the dark level it is the glow, in the white
+  // flame it is the inverse of the fire, so the light is found where nothing else shows (2026-12-01, the owner). The
+  // alpha of the sprite is not read by the blend: the soft edge of the glow is in the RGB of the texture (see `rgbaOf`)
   const material = new SpriteMaterial({
     map: textures[lightMarkerShapeOf(light)],
     color,
     opacity,
     transparent: true,
     depthWrite: false,
-    blending: AdditiveBlending,
     toneMapped: false,
   })
+
+  material.blending = CustomBlending
+  material.blendEquation = AddEquation
+  material.blendSrc = OneMinusDstColorFactor
+  material.blendDst = OneMinusSrcColorFactor
   const sprite = new Sprite(material)
   const size = lightMarkerSizeOf(light)
 
@@ -503,9 +555,11 @@ function markerOf(light: ArxLight, textures: LightMarkerTextures, index: number)
   // every marker is on the screen: the one of a light a profile does not light stays, disabled, so the author can pick
   // it and change its kind (2026-11-23, the owner)
 
-  // the markers are a display of their own over the level, so they draw above the fill (7) and the outline (9) of the
-  // selected polygons; otherwise a selected room would hide the lights in it (2026-11-18, the owner)
-  sprite.renderOrder = 10
+  // the markers are a display of their own over the level: they draw above the fill (7) and the outline (9) of the
+  // selected polygons, and above the particles (10) and the flares (20) of the lights too. Under the fire, the difference
+  // blend would take its picture before the fire is added, and the marker would be washed out from the angles where the
+  // flame stands in front of its light (2026-11-18, 2026-12-01, the owner)
+  sprite.renderOrder = 22
   sprite.scale.set(size, size, 1)
   sprite.position.copy(arxVector3toVector3(light.position))
 
@@ -624,7 +678,8 @@ export function updateLightMarkers(group: Group, lights: readonly ArxLight[], te
     }
 
     if (isLightDisabled(light) || isLightMuted(light)) {
-      child.material.color.copy(DISABLED_MARKER_COLOR)
+      // the difference blend ignores the opacity: the faint gray of a disabled marker is in its color
+      child.material.color.copy(DISABLED_MARKER_COLOR).multiplyScalar(DISABLED_MARKER_OPACITY)
       child.material.opacity = DISABLED_MARKER_OPACITY
     } else {
       child.material.color.copy(lightMarkerColorOf(light))

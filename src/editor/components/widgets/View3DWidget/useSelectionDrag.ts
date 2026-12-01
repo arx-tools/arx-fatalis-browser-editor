@@ -528,6 +528,17 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
         return
       }
 
+      // the model of an entity takes the double click the same way: the press selects the entity, and the area of the
+      // face behind it is not what the author aimed at (2026-12-01, the owner: the bottles of a table took the table)
+      if (entityUnderCrosshair() !== undefined) {
+        return
+      }
+
+      // the model of the player is a target like the markers: a double click on it takes no face either
+      if (playerUnderCrosshair()) {
+        return
+      }
+
       // the area of a face is a read of the level it draws: a hidden level has nothing to take (2026-12-01, the owner)
       if (!isLevelPickable()) {
         return

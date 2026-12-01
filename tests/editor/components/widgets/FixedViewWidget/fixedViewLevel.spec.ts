@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { Scene, Vector3, type LineSegments, type Mesh } from 'three'
-import type { ArxFog } from 'arx-convert/types'
+import type { ArxFog, ArxInteractiveObject } from 'arx-convert/types'
 import {
   createFixedViewLevel,
   type FixedViewLevel,
@@ -147,7 +147,39 @@ void describe('createFixedViewLevel', () => {
     assert.equal(level.player(), map.player.position)
     assert.equal(level.scenePosition(), map.scenePosition)
     assert.equal(level.lightMarks().length, map.lights.length)
+    assert.equal(level.entityMarks().length, map.dlf.interactiveObjects.length)
     assert.equal(level.fogMarks().length, map.dlf.fogs.length)
+  })
+
+  void it('reads the entities of the level into dots, and follows a move', () => {
+    const map = mapOf()
+    const entity: ArxInteractiveObject = {
+      name: 'goblin_base_0001',
+      position: { x: 10, y: 20, z: 30 },
+      orientation: { a: 0, b: 0, g: 0 },
+      identifier: 1,
+    }
+
+    map.dlf.interactiveObjects.push(entity)
+
+    const { level } = levelOf()
+
+    level.show(map)
+
+    assert.equal(level.entityMarks().length, 1)
+    assert.equal(level.entityMarks()[0]?.entity, entity)
+    // the game's place, mirrored into the space of three: (x, y) is negated, z is kept
+    assert.deepEqual(level.entityMarks()[0]?.position, new Vector3(-10, -20, 30))
+
+    // the editor moves an entity in place: the view reads the place again, and the dot follows it
+    entity.position.y = 40
+    level.refreshMarks()
+
+    assert.deepEqual(level.entityMarks()[0]?.position, new Vector3(-10, -40, 30))
+
+    level.hide()
+
+    assert.deepEqual(level.entityMarks(), [])
   })
 
   void it('reads the fogs of the level into circles, and lets them go', () => {
@@ -267,5 +299,10 @@ void describe('createFixedViewLevel', () => {
 
     assert.equal(scene.children.length, 0)
     assert.equal(level.meshes().length, 0)
+
+    // a refresh without a level has nothing to read, and it does not wake anything up
+    level.refreshMarks()
+
+    assert.deepEqual(level.entityMarks(), [])
   })
 })

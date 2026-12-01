@@ -3,8 +3,8 @@ import { testLayout } from '../support/layouts.ts'
 import { editorUrl, seedLayout, seedLightingProfile, statOf, waitForLevel } from './support/editor.ts'
 
 /**
- * The markers of the lights in a fixed view: the overlay canvas is a 2D canvas over the scene, and the markers are its
- * only painting, so a pixel with an alpha belongs to one.
+ * The markers of the lights in a fixed view: the overlay canvas is a 2D canvas over the scene, and the lights (and the
+ * dots of the entities, which the test turns off) are its painting, so a pixel with an alpha belongs to one.
  *
  * @param page The page of the editor.
  *
@@ -32,11 +32,14 @@ async function lightPixels(page: Page): Promise<number> {
   })
 }
 
-test('the fixed views draw a marker of every light while the switch is on', async ({ page }) => {
+test('the fixed views draw a marker of the lights that are on, while the switch is on', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 850 })
   await seedLayout(page, testLayout)
   await page.goto(editorUrl())
   await waitForLevel(page)
+
+  // the dots of the entities are on by default and paint the same overlay: the test reads the lights alone
+  await page.keyboard.press('e')
 
   // the markers start off, like the other overlays
   await expect

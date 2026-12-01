@@ -70,8 +70,8 @@ const picked = computed(() => {
  *
  * @remarks
  * The name the game gives an entity carries its identifier (`goblin_base_0040`), so the heading does not spell the number
- * again (2026-11-28, the owner). The empty selection says nothing in the heading: the disabled button is what tells the
- * author there is nothing to drop (2026-11-30, the owner).
+ * again (2026-11-28, the owner). The empty selection says nothing in the heading, and the editor shows nothing else
+ * either: without a pick the button has nothing to drop (2026-12-01, the owner: the button is hidden).
  */
 const pickedLabel = computed<string | undefined>(() => {
   const pick = picked.value
@@ -85,13 +85,6 @@ const pickedLabel = computed<string | undefined>(() => {
   }
 
   return entityNameOf(pick.entity)
-})
-
-/**
- * Whether there is something to drop, and the level to drop it on.
- */
-const canDrop = computed<boolean>(() => {
-  return levelStore.map.value !== undefined && picked.value !== undefined
 })
 
 /**
@@ -189,9 +182,9 @@ function dropToFloor(): void {
     <WidgetHeading :label="props.label" :selection="pickedLabel" />
 
     <Button
+      v-if="picked !== undefined"
       class="drop"
       label="Drop to floor"
-      :disabled="!canDrop"
       data-action="drop-to-floor"
       v-tooltip="'Move the picked entity or the player spawn to the highest floor under it'"
       @click="dropToFloor"

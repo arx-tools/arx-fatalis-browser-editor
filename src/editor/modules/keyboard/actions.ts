@@ -29,6 +29,8 @@ export type KeyboardActionId =
   | 'presetViewer'
   | 'toggleCameraInfo'
   | 'toggleEntities'
+  | 'toggleZones'
+  | 'toggleFogs'
   | 'toggleHelp'
   | 'toggleLights'
   | 'toggleMesh'
@@ -336,6 +338,22 @@ export const keyboardActions: readonly KeyboardAction[] = [
     label: 'Toggle the entities',
     group: 'overlay',
     keys: [{ code: 'KeyE' }],
+    modes: ['editor', 'pointerLocked'],
+  },
+  {
+    id: 'toggleZones',
+    label: 'Toggle the zones',
+    group: 'overlay',
+    // the character, not the physical key: on the Hungarian (QWERTZ) layout the key labeled Z sits where a US
+    // keyboard has Y, and the owner presses the label
+    keys: [{ key: 'z' }],
+    modes: ['editor', 'pointerLocked'],
+  },
+  {
+    id: 'toggleFogs',
+    label: 'Toggle the fogs',
+    group: 'overlay',
+    keys: [{ code: 'KeyF' }],
     modes: ['editor', 'pointerLocked'],
   },
   {

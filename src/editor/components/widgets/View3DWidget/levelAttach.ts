@@ -9,7 +9,14 @@ import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
 import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
 import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
-import { isEntitiesVisible, isLightsVisible, isNormalsVisible, isWireframeVisible } from '../shared/levelDisplay.ts'
+import {
+  isEntitiesVisible,
+  isLightsVisible,
+  isNormalsVisible,
+  isWireframeVisible,
+  isZonesVisible,
+  isFogsVisible,
+} from '../shared/levelDisplay.ts'
 import { attachWireframe, viewMeshesOf, type LevelWireframe } from '../shared/levelScene.ts'
 import {
   disposeLightMarkers,
@@ -22,6 +29,8 @@ import { createLightSelectionOverlay, type LightSelectionOverlay } from '../shar
 import { attachNormals, normalsLayers, type NormalsOverlay } from '../shared/normalsOverlay.ts'
 import { attachPortalLines, type PortalOverlay } from '../shared/portalOverlay.ts'
 import { createRoomOverlay, type RoomOverlay } from '../shared/roomOverlay.ts'
+import { createZoneOverlay, type ZoneOverlay } from '../shared/zoneOverlay.ts'
+import { createFogOverlay, type FogOverlay } from '../shared/fogOverlay.ts'
 import type { ViewScene } from '../shared/viewScene.ts'
 import { CameraControls } from './cameraControls.ts'
 import { editedLightOf } from './editedLight.ts'
@@ -56,6 +65,8 @@ export type LevelHandles = {
   shown?: Mesh[]
   entityModels?: Group
   wireframe?: LevelWireframe
+  zones?: ZoneOverlay
+  fogs?: FogOverlay
 }
 
 export type LevelContext = {
@@ -109,6 +120,15 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
 
   // the portal outline has no geometry in the level: it is built from the list of the portals, over the same space
   const portalLines = attachPortalLines(view.scene, map.fts.portals, arxVector3toVector3(map.scenePosition))
+  // the zones of the DLF: their polygons over the mesh, as a read of the level (TODO 203)
+  const zones = createZoneOverlay(view.scene, map.dlf.zones)
+
+  zones.setVisible(isZonesVisible.value)
+
+  // the fogs of the DLF: a sphere for each volume, as a read of the level (TODO 202)
+  const fogs = createFogOverlay(view.scene, map.dlf.fogs)
+
+  fogs.setVisible(isFogsVisible.value)
 
   // the lights of the LLF: a sparkle for each, at the place of the light, with the color and the fallStart of it
   const lightTextures = createLightMarkerTextures()
@@ -160,6 +180,12 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
     },
     wireframe: () => {
       return wireframe
+    },
+    zones: () => {
+      return zones
+    },
+    fogs: () => {
+      return fogs
     },
   }
 
@@ -232,6 +258,8 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
     selection,
     shown,
     wireframe,
+    zones,
+    fogs,
   }
 }
 
@@ -321,6 +349,8 @@ export function detachLevel(handles: LevelHandles, view: ViewScene<PerspectiveCa
   cancelNormalsRebuild()
   handles.normals?.dispose()
   handles.portalLines?.dispose()
+  handles.zones?.dispose()
+  handles.fogs?.dispose()
   handles.selection?.dispose()
 
   // the crosshair store is not cleared here: the dock is rebuilt when the stored layout arrives, and the old

@@ -16,6 +16,8 @@ type Switches = {
   mesh: boolean
   rooms: boolean
   portals: boolean
+  zones: boolean
+  fogs: boolean
   wireframe: boolean
   lit: ReadonlySet<number>
   revision: number
@@ -44,6 +46,8 @@ function levelOf(over: Partial<Switches> = {}): { level: FixedViewLevel; scene: 
     mesh: true,
     rooms: false,
     portals: true,
+    zones: false,
+    fogs: true,
     wireframe: false,
     lit: new Set(),
     revision: 0,
@@ -60,6 +64,12 @@ function levelOf(over: Partial<Switches> = {}): { level: FixedViewLevel; scene: 
     },
     isPortalsVisible: (): boolean => {
       return switches.portals
+    },
+    isZonesVisible: (): boolean => {
+      return switches.zones
+    },
+    isFogsVisible: (): boolean => {
+      return switches.fogs
     },
     isWireframeVisible: (): boolean => {
       return switches.wireframe

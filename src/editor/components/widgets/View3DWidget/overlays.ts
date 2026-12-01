@@ -5,11 +5,19 @@ import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
 import { roomRevision } from '../../../modules/rooms/roomRevision.ts'
 import { litRooms } from '../../../modules/rooms/roomStore.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
-import { isMeshVisible, isPortalsVisible, isRoomColorsVisible } from '../shared/levelDisplay.ts'
+import {
+  isFogsVisible,
+  isMeshVisible,
+  isPortalsVisible,
+  isRoomColorsVisible,
+  isZonesVisible,
+} from '../shared/levelDisplay.ts'
 import type { LevelWireframe } from '../shared/levelScene.ts'
 import type { NormalsOverlay } from '../shared/normalsOverlay.ts'
 import type { PortalOverlay } from '../shared/portalOverlay.ts'
 import { positionSnapshotOf, roomsNeedRepaint, type RoomOverlay } from '../shared/roomOverlay.ts'
+import type { ZoneOverlay } from '../shared/zoneOverlay.ts'
+import type { FogOverlay } from '../shared/fogOverlay.ts'
 
 /**
  * What the overlays of the view need from the widget that owns the scene.
@@ -27,6 +35,8 @@ export type OverlayHost = {
   readonly rooms: () => RoomOverlay | undefined
   readonly shown: () => readonly Mesh[]
   readonly wireframe: () => LevelWireframe | undefined
+  readonly zones: () => ZoneOverlay | undefined
+  readonly fogs: () => FogOverlay | undefined
 }
 
 /**
@@ -73,6 +83,11 @@ export function updateVisibility(host: OverlayHost): void {
   // the outline of the portals sits under the same switch as the room map: it shows where the game joins two rooms,
   // which is a read of the level, not a layer of its own
   host.portalLines()?.setVisible(visible && isPortalsVisible.value)
+  // the zones are a read of their own: they stay on with the mesh off, so the author can find a region without the
+  // surfaces in the way
+  host.zones()?.setVisible(isZonesVisible.value)
+  // the fogs are a volume read of their own, on with the mesh off
+  host.fogs()?.setVisible(isFogsVisible.value)
 }
 
 /**

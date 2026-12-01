@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import { Magnet } from 'lucide-vue-next'
-import { PerspectiveCamera, Raycaster, type Group, type Mesh, type Vector3 } from 'three'
+import { Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, type Material, type Vector3 } from 'three'
 import Crosshair from '../../Crosshair.vue'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
+import { GENERATOR_FOG_TEXTURES, GENERATOR_MODELS } from '../../../../generator/assets.ts'
+import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
 import { registerDynamicLightsView } from '../../../modules/level/edit/dynamicLights.ts'
 import { registerParticlesView } from '../../../modules/particles/controller.ts'
 import { registerFlareView } from '../../../modules/lightFlares/controller.ts'
@@ -21,6 +23,8 @@ import type { LightMarkerTextures } from '../shared/lightMarkers.ts'
 import type { LightSelectionOverlay } from '../shared/lightSelectionOverlay.ts'
 import type { LightRadiusSpheres } from '../shared/lightRadiusSpheres.ts'
 import type { PortalOverlay } from '../shared/portalOverlay.ts'
+import type { ZoneOverlay } from '../shared/zoneOverlay.ts'
+import type { FogOverlay } from '../shared/fogOverlay.ts'
 import { roomPaletteOf } from '../../../../generator/rooms.ts'
 import type { RoomOverlay } from '../shared/roomOverlay.ts'
 import {
@@ -33,7 +37,11 @@ import {
 import ToggleButton from '../../ToggleButton.vue'
 import { isPlayerHovered, isPlayerSelected, spawnRevision } from '../../../modules/level/entities/playerSpawn.ts'
 import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
-import { isEntitiesVisible } from '../shared/levelDisplay.ts'
+import { isEntitiesVisible, isFogsVisible } from '../shared/levelDisplay.ts'
+import {
+  disposeModelGroups,
+  loadInteractiveModelViews,
+} from '../../../modules/level/entities/interactiveModel/views.ts'
 import type { CameraControls } from './cameraControls.ts'
 import { createFrameLoop } from './frameLoop.ts'
 import { useSelectionDrag } from './useSelectionDrag.ts'
@@ -121,6 +129,24 @@ const hasPlayerModel = shallowRef(false)
 const entityModelCount = shallowRef(0)
 
 /**
+ * How many zones of the DLF the overlay of the view draws.
+ *
+ * @remarks
+ * The zones are a read of the level (TODO 203): the count is on the widget so a test, and the author, can tell that the
+ * level brought zones and the overlay was built for them.
+ */
+const zoneCount = shallowRef(0)
+
+/**
+ * How many fogs of the DLF the overlay of the view draws.
+ *
+ * @remarks
+ * The fogs are a read of the level (TODO 202): the count is on the widget so a test, and the author, can tell that the
+ * level brought fogs and the overlay was built for them.
+ */
+const fogCount = shallowRef(0)
+
+/**
  * How many of the models of the entities are the **sign** of a missing model (a data directory without the FTLs).
  *
  * @remarks
@@ -137,6 +163,9 @@ let modelsGeneration = 0
 
 let entityOutline: EntityOutline | undefined
 let portalLines: PortalOverlay | undefined
+let zones: ZoneOverlay | undefined
+let fogs: FogOverlay | undefined
+let fogModels: Group | undefined
 
 /**
  * Hands the states of the entity models and of the player to the outline.
@@ -304,6 +333,12 @@ const overlays: OverlayHost = {
   portalLines: () => {
     return portalLines
   },
+  zones: () => {
+    return zones
+  },
+  fogs: () => {
+    return fogs
+  },
   requestRender: () => {
     loop.requestRender()
   },
@@ -355,6 +390,9 @@ const watchHost: ViewWatchesHost = {
   },
   entityModels: () => {
     return entityModels
+  },
+  fogModels: () => {
+    return fogModels
   },
   playerModel: () => {
     return playerModel
@@ -566,6 +604,107 @@ function createScene(): void {
  *
  * @param map The level of the scene.
  */
+/**
+ * Loads the model of the fog generator at every fog of the level.
+ *
+ * @remarks
+ * The game's debug view draws `editor/obj3d/fog_generator.teo` at the center of every fog, beside the blue sphere. The
+ * editor reads the same FTL from the data directory: the blue circles are the volume, and the model says where the
+ * center is. A data directory without the file leaves the circles only, which is not an error of the view (2026-12-01,
+ * the owner).
+ *
+ * @param map The level of the scene.
+ * @param scene The scene of the view.
+ * @param generation The generation of the loads of the models.
+ */
+/**
+ * Makes the model of the fog generator red when its texture did not arrive.
+ *
+ * @remarks
+ * The FTL carries one material for every slot of the model, so a mesh can hold an array of them: every material is
+ * read, not just a single one. The asset of the texture is red with its gradient; without the map the model is flat
+ * red, the marker of the fog in either case (2026-12-01, the owner).
+ *
+ * @param model The model of the fog generator.
+ */
+function ensureFogModelRed(model: Group): void {
+  model.traverse((child) => {
+    if (!(child instanceof Mesh)) {
+      return
+    }
+
+    let materials: Material[] = [child.material]
+
+    if (Array.isArray(child.material)) {
+      materials = child.material
+    }
+
+    for (const material of materials) {
+      if (!(material instanceof MeshBasicMaterial)) {
+        continue
+      }
+
+      if (material.map === null) {
+        material.color.set(0xff_00_00)
+        material.needsUpdate = true
+      }
+    }
+  })
+}
+
+function loadFogModelsOf(map: ArxMap, scene: ViewScene<PerspectiveCamera>, generation: number): void {
+  if (map.dlf.fogs.length === 0) {
+    return
+  }
+
+  const modelPath = 'editor/obj3d/fog_generator.ftl'
+
+  loadInteractiveModelViews(modelPath, '', fetch, {
+    modelUrl: GENERATOR_MODELS[modelPath],
+    textureUrls: GENERATOR_FOG_TEXTURES,
+  })
+    .then((views) => {
+      const template = views?.group
+
+      if (template === undefined) {
+        return
+      }
+
+      if (loadedMap !== map || generation !== modelsGeneration) {
+        disposeModelGroups(template)
+
+        return
+      }
+
+      ensureFogModelRed(template)
+
+      const group = new Group()
+
+      group.name = 'fog-models'
+
+      for (const fog of map.dlf.fogs) {
+        const instance = template.clone(true)
+
+        instance.position.copy(arxVector3toVector3(fog.position))
+        group.add(instance)
+      }
+
+      if (group.children.length === 0) {
+        disposeModelGroups(template)
+
+        return
+      }
+
+      group.visible = isFogsVisible.value
+      scene.scene.add(group)
+      fogModels = group
+      loop.requestRender()
+    })
+    .catch((error: unknown) => {
+      console.warn('[fog-models] the model of the fog generator could not be loaded.', error)
+    })
+}
+
 function loadModelsOf(map: ArxMap): void {
   if (view === undefined) {
     return
@@ -573,6 +712,15 @@ function loadModelsOf(map: ArxMap): void {
 
   const scene = view
   const generation = ++modelsGeneration
+
+  // a data directory that changes rereads the model of the fog generator too: the old group goes before the new one
+  if (fogModels !== undefined) {
+    scene.scene.remove(fogModels)
+    disposeModelGroups(fogModels)
+    fogModels = undefined
+  }
+
+  loadFogModelsOf(map, scene, generation)
 
   loadEntityModelsOf(
     map,
@@ -682,6 +830,10 @@ function showMap(map: ArxMap): void {
   wireframe = handles.wireframe
   normals = handles.normals
   portalLines = handles.portalLines
+  zones = handles.zones
+  zoneCount.value = zones?.count ?? 0
+  fogs = handles.fogs
+  fogCount.value = fogs?.count ?? 0
   lightTextures = handles.lightTextures
   lightMarkers = handles.lightMarkers
   lightSelection = handles.lightSelection
@@ -711,6 +863,8 @@ function hideMap(): void {
       lightTextures,
       normals,
       portalLines,
+      zones,
+      fogs,
       rooms,
       selection,
       entityModels,
@@ -737,7 +891,16 @@ function hideMap(): void {
   hasPlayerModel.value = false
   loadedMap = undefined
   entityModels = undefined
+
+  if (fogModels !== undefined) {
+    view?.scene.remove(fogModels)
+    disposeModelGroups(fogModels)
+    fogModels = undefined
+  }
+
   entityModelCount.value = 0
+  zoneCount.value = 0
+  fogCount.value = 0
   missingModelCount.value = 0
 }
 
@@ -931,6 +1094,8 @@ onBeforeUnmount(() => {
     class="View3DWidget"
     :data-player-model="hasPlayerModel"
     :data-flares="flareCount"
+    :data-zones="zoneCount"
+    :data-fogs="fogCount"
     :data-player-hover="isPlayerHovered"
     :data-entity-models="entityModelCount"
     :data-missing-models="missingModelCount"

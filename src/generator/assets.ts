@@ -31,6 +31,7 @@ export const GENERATOR_ASSETS: Readonly<Record<string, string>> = {
  */
 export const GENERATOR_MODELS: Readonly<Record<string, string>> = {
   'graph/obj3d/interactive/npc/human_base/human_base.ftl': new URL('assets/human_base.ftl', import.meta.url).href,
+  'editor/obj3d/fog_generator.ftl': new URL('assets/fog_generator.ftl', import.meta.url).href,
 }
 
 /**
@@ -47,6 +48,19 @@ export const GENERATOR_MODEL_TEXTURES: Readonly<Record<string, string>> = {
   'npc_gore.bmp': new URL('assets/npc_gore.jpg', import.meta.url).href,
   'npc_human_base_hero_head.bmp': new URL('assets/npc_human_base_hero_head.bmp', import.meta.url).href,
   'npc_human_hero_naked_body.bmp': new URL('assets/npc_human_hero_naked_body.jpg', import.meta.url).href,
+}
+
+/**
+ * The texture of the fog generator, by the name the containers of its FTL store.
+ *
+ * @remarks
+ * The model of the fog generator is a debug model of the game's editor, and its texture is outside the texture folder of
+ * the data directory: the FTL names `editor/obj3d/node_teo maps/node.bmp`, and the file is a `node.jpg`. The generator
+ * carries the texture, so the model is red with its gradient on a level opened without a data directory too (2026-12-01,
+ * the owner).
+ */
+export const GENERATOR_FOG_TEXTURES: Readonly<Record<string, string>> = {
+  'editor\\obj3d\\node_teo maps\\node.bmp': new URL('assets/node.jpg', import.meta.url).href,
 }
 
 /**

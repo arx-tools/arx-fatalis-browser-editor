@@ -302,8 +302,16 @@ void describe('pickKeyboardAction', () => {
     assert.equal(pickKeyboardAction(event, table, createDefaultBindings(false), 'editor')?.label, 'first')
   })
 
+  void it('fires the zone toggle on the label of the key, not its physical place', () => {
+    // the Hungarian QWERTZ layout puts the label Z on the physical `KeyY` of the US layout
+    const { event } = createEvent('KeyY')
+    const action = pickKeyboardAction({ ...event, key: 'z' }, keyboardActions, createDefaultBindings(false), 'editor')
+
+    assert.equal(action?.id, 'toggleZones')
+  })
+
   void it('gives back nothing for a key which is not bound', () => {
-    const { event } = createEvent('KeyZ')
+    const { event } = createEvent('KeyJ')
     const action = pickKeyboardAction(event, keyboardActions, createDefaultBindings(false), 'editor')
 
     assert.equal(action, undefined)

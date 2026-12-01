@@ -107,6 +107,57 @@ export const isEntitiesVisible = persistedRef<boolean>({
 })
 
 /**
+ * Whether the zones of the level are drawn.
+ *
+ * @remarks
+ * The zones are the named regions of the DLF (`zones`), and the editor draws their polygons as a translucent fill and a
+ * line over the mesh. The switch is a view preference like the portals and the room map, in the `localStorage`, and its
+ * default is off: a zone is a read of the level, not the look of it. The `Z` shows them (2026-11-30, the owner).
+ */
+export const isZonesVisible = persistedRef<boolean>({
+  key: 'zonesVisible',
+  defaultValue: false,
+  persistInLocalStorage: true,
+})
+
+/**
+ * Turns the zones of the level on or off.
+ *
+ * @remarks
+ * The zones are a read of the level of their own: the outline of a region is useful on the plain mesh and with the mesh
+ * off, so the switch does not wait for the mesh. It keeps its value, so a view that comes back finds the zones the way
+ * it left them.
+ */
+export function toggleZones(): void {
+  isZonesVisible.value = !isZonesVisible.value
+}
+
+/**
+ * Whether the fogs of the level are drawn.
+ *
+ * @remarks
+ * The fogs are the volumes of the DLF (`fogs`), and the editor draws them as translucent spheres at their place. The
+ * switch is a view preference like the zones, in the `localStorage`, and its default is **on**: the fog is a read of the
+ * level the author wants to see without turning it on first (2026-11-30, the owner). The `F` toggles it.
+ */
+export const isFogsVisible = persistedRef<boolean>({
+  key: 'fogsVisible',
+  defaultValue: true,
+  persistInLocalStorage: true,
+})
+
+/**
+ * Turns the fogs of the level on or off.
+ *
+ * @remarks
+ * The fogs are a read of the level of their own: the volume is useful on the plain mesh and with the mesh off, so the
+ * switch does not wait for the mesh. It keeps its value, so a view that comes back finds the fog the way it left it.
+ */
+export function toggleFogs(): void {
+  isFogsVisible.value = !isFogsVisible.value
+}
+
+/**
  * The switches of the View section of the key help, with the value each one starts from.
  *
  * @remarks
@@ -120,6 +171,8 @@ export const viewSwitches = {
   wireframe: { ref: isWireframeVisible, defaultValue: false },
   roomColors: { ref: isRoomColorsVisible, defaultValue: false },
   portals: { ref: isPortalsVisible, defaultValue: false },
+  zones: { ref: isZonesVisible, defaultValue: false },
+  fogs: { ref: isFogsVisible, defaultValue: true },
   lights: { ref: isLightsVisible, defaultValue: false },
   normals: { ref: isNormalsVisible, defaultValue: false },
   entities: { ref: isEntitiesVisible, defaultValue: true },
@@ -230,6 +283,8 @@ export function startLevelDisplay(): void {
   onKeyboardToggle('toggleMesh', isMeshVisible)
   onKeyboardAction('toggleRooms', toggleRoomColors)
   onKeyboardAction('togglePortals', togglePortals)
+  onKeyboardAction('toggleZones', toggleZones)
+  onKeyboardAction('toggleFogs', toggleFogs)
   onKeyboardAction('toggleTextures', toggleTextures)
   onKeyboardToggle('toggleLights', isLightsVisible)
   onKeyboardToggle('toggleNormals', isNormalsVisible)

@@ -66,6 +66,8 @@ test('the portals are a view of the level, under the mesh', async ({ page }) => 
     'Textures',
     'Lights',
     'Entities',
+    'Zones',
+    'Fogs',
   ])
   await expect(portalsRow.locator('.branch')).toHaveCount(1)
   await expect(viewContext.locator('dt').nth(3).locator('kbd')).toHaveText('P')

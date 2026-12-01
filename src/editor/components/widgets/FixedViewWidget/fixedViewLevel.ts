@@ -11,6 +11,8 @@ import {
 } from '../shared/levelScene.ts'
 import { attachPortalLines, type PortalOverlay } from '../shared/portalOverlay.ts'
 import { createRoomOverlay, positionSnapshotOf, roomsNeedRepaint, type RoomOverlay } from '../shared/roomOverlay.ts'
+import { createZoneOverlay, type ZoneOverlay } from '../shared/zoneOverlay.ts'
+import { createFogOverlay, type FogOverlay } from '../shared/fogOverlay.ts'
 import { createPolygonSelectionOverlay, type PolygonSelectionOverlay } from '../View3DWidget/polygonSelection.ts'
 import type { CameraBounds } from '../shared/cameraBounds.ts'
 
@@ -72,6 +74,18 @@ export type FixedViewLevelOptions = {
    * @returns The number the room colors were written from.
    */
   readonly roomRevision: () => number
+  /**
+   * Whether the zones of the DLF are on.
+   *
+   * @returns True while the zones are shown.
+   */
+  readonly isZonesVisible: () => boolean
+  /**
+   * Whether the fogs of the DLF are on.
+   *
+   * @returns True while the fogs are shown.
+   */
+  readonly isFogsVisible: () => boolean
 }
 
 /**
@@ -152,6 +166,18 @@ export type FixedViewLevel = {
    */
   readonly setPortals: (map: ArxMap) => void
   /**
+   * Shows or hides the zones of the DLF.
+   *
+   * @param visible Whether the zones should be drawn.
+   */
+  readonly setZonesVisible: (visible: boolean) => void
+  /**
+   * Shows or hides the fogs of the DLF.
+   *
+   * @param visible Whether the fogs should be drawn.
+   */
+  readonly setFogsVisible: (visible: boolean) => void
+  /**
    * Paints the rooms the inspector highlights on the room map.
    *
    * @param highlighted The rooms, or an empty set for none.
@@ -187,6 +213,8 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
   let rooms: RoomOverlay | undefined
   let wireframe: LevelWireframe | undefined
   let portalLines: PortalOverlay | undefined
+  let zones: ZoneOverlay | undefined
+  let fogs: FogOverlay | undefined
   let selection: PolygonSelectionOverlay | undefined
   let marks: LightMark[] = []
   let player: ArxVector3 | undefined
@@ -215,6 +243,8 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
 
     // the portal outline is drawn over the surfaces, so it goes with the mesh like the room map does
     portalLines?.setVisible(visible && options.isPortalsVisible())
+    zones?.setVisible(options.isZonesVisible())
+    fogs?.setVisible(options.isFogsVisible())
   }
 
   /**
@@ -278,6 +308,10 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
     // the portal outline, in the space of the same meshes
     portalLines = attachPortalLines(options.scene, next.fts.portals, arxVector3toVector3(next.scenePosition))
     portalLines.setVisible(options.isMeshVisible() && options.isPortalsVisible())
+    zones = createZoneOverlay(options.scene, next.dlf.zones)
+    zones.setVisible(options.isZonesVisible())
+    fogs = createFogOverlay(options.scene, next.dlf.fogs)
+    fogs.setVisible(options.isFogsVisible())
 
     // the lights of the LLF: the fixed views draw a dot for every light, in the overlay above the canvas
     marks = next.lights.map((light) => {
@@ -316,6 +350,10 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
     wireframe = undefined
     portalLines?.dispose()
     portalLines = undefined
+    zones?.dispose()
+    zones = undefined
+    fogs?.dispose()
+    fogs = undefined
     selection?.dispose()
     selection = undefined
     marks = []
@@ -349,6 +387,12 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
     },
     setPortals: (next: ArxMap): void => {
       portalLines?.setPortals(next.fts.portals, arxVector3toVector3(next.scenePosition))
+    },
+    setZonesVisible: (visible: boolean): void => {
+      zones?.setVisible(visible)
+    },
+    setFogsVisible: (visible: boolean): void => {
+      fogs?.setVisible(visible)
     },
     setHighlight: (highlighted: ReadonlySet<number>): void => {
       rooms?.setHighlight(highlighted)

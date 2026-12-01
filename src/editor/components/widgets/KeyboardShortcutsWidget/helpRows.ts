@@ -104,6 +104,8 @@ export const switchNames: Record<HelpToggle, string> = {
   roomColors: 'the rooms',
   textures: 'the textures',
   portals: 'the portals',
+  zones: 'the zones',
+  fogs: 'the fogs',
   lights: 'the lights',
   normals: 'the normals',
   entities: 'the entities',
@@ -168,6 +170,10 @@ export const helpSections: readonly HelpSection[] = [
       { actionId: 'toggleLights', action: 'Lights', toggle: 'lights' },
       // the entities of the level: the door of level 0 is the first one the editor draws (TODO 239)
       { actionId: 'toggleEntities', action: 'Entities', toggle: 'entities' },
+      // the zones of the DLF, as a read of the level over the mesh (2026-11-30, the owner)
+      { actionId: 'toggleZones', action: 'Zones', toggle: 'zones' },
+      // the fogs of the DLF, a volume read like the zones (2026-11-30, the owner)
+      { actionId: 'toggleFogs', action: 'Fogs', toggle: 'fogs' },
     ],
   },
   {

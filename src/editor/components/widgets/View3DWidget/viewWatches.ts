@@ -24,6 +24,8 @@ import {
   isMeshVisible,
   isNormalsVisible,
   isPortalsVisible,
+  isZonesVisible,
+  isFogsVisible,
   isRoomColorsVisible,
   isWireframeVisible,
 } from '../shared/levelDisplay.ts'
@@ -60,6 +62,7 @@ export type ViewWatchesHost = {
   readonly overlays: OverlayHost
   readonly portalLines: () => PortalOverlay | undefined
   readonly entityModels: () => Group | undefined
+  readonly fogModels: () => Group | undefined
   readonly playerModel: () => PlayerModel | undefined
   readonly wireframe: () => LevelWireframe | undefined
 }
@@ -238,6 +241,25 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
     host.loop().requestRender()
   })
 
+  // the zones of the DLF: a read of the level over the mesh, with its own switch (TODO 203)
+  const stopZones = watch(isZonesVisible, () => {
+    updateVisibility(host.overlays)
+    host.loop().requestRender()
+  })
+
+  // the fogs of the DLF: a volume read, with its own switch (TODO 202)
+  const stopFogs = watch(isFogsVisible, () => {
+    updateVisibility(host.overlays)
+
+    const models = host.fogModels()
+
+    if (models !== undefined) {
+      models.visible = isFogsVisible.value
+    }
+
+    host.loop().requestRender()
+  })
+
   // the portals of a flat level come from its rooms: a room edit rebuilds them, and the outline follows without a new
   // level
 
@@ -297,6 +319,8 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
     stopEntities,
     stopEntitiesRevision,
     stopPortals,
+    stopZones,
+    stopFogs,
     stopPortalRevision,
     stopRooms,
     stopRoom,

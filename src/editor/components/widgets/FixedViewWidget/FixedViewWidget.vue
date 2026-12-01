@@ -18,6 +18,8 @@ import {
   isMeshVisible,
   isPortalsVisible,
   isRoomColorsVisible,
+  isZonesVisible,
+  isFogsVisible,
   isWireframeVisible,
 } from '../shared/levelDisplay.ts'
 import { activeFaceGroups } from '../../../modules/groups/groupState.ts'
@@ -113,17 +115,6 @@ const FRAME_WATCHDOG_IN_MS = 250
 let watchdog: ReturnType<typeof setTimeout> | undefined
 let stopWatching: (() => void) | undefined
 let stopWatchingCamera: (() => void) | undefined
-let stopWatchingWireframe: (() => void) | undefined
-let stopWatchingMesh: (() => void) | undefined
-let stopWatchingEdit: (() => void) | undefined
-let stopWatchingRoomRevision: (() => void) | undefined
-let stopWatchingPortals: (() => void) | undefined
-let stopWatchingPortalRevision: (() => void) | undefined
-let stopWatchingRooms: (() => void) | undefined
-let stopWatchingRoom: (() => void) | undefined
-let stopWatchingSelection: (() => void) | undefined
-let stopWatchingGroups: (() => void) | undefined
-let stopWatchingLights: (() => void) | undefined
 
 /**
  * The color of the dot of a light, in the fixed views.
@@ -506,6 +497,12 @@ onMounted(() => {
     isPortalsVisible: () => {
       return isPortalsVisible.value
     },
+    isZonesVisible: () => {
+      return isZonesVisible.value
+    },
+    isFogsVisible: () => {
+      return isFogsVisible.value
+    },
     isWireframeVisible: () => {
       return isWireframeVisible.value
     },
@@ -586,7 +583,7 @@ onMounted(() => {
 })
 
 // the wireframe is a switch of every view at once: the same ref is read by the walkable view too
-stopWatchingWireframe = watch(isWireframeVisible, (visible) => {
+const stopWatchingWireframe = watch(isWireframeVisible, (visible) => {
   level?.setWireframeVisible(visible)
   requestRender()
 })
@@ -594,7 +591,7 @@ stopWatchingWireframe = watch(isWireframeVisible, (visible) => {
 // an edit changes the polygons, but not the objects this view holds: the level refills its geometry in place,
 // so the mesh and the wireframe of the scene already draw the new faces. What an edit does need is a frame:
 // the views draw on demand, so without this the canvas would keep the picture of the level before the edit.
-stopWatchingEdit = watch(levelRevision, () => {
+const stopWatchingEdit = watch(levelRevision, () => {
   level?.repaintRooms()
 
   const current = levelStore.map.value
@@ -608,30 +605,45 @@ stopWatchingEdit = watch(levelRevision, () => {
 
 // a replay of the stored steps writes the rooms without a level revision (only the room revision moves): the room map
 // has to be painted again for it, or a map that came back from the storage stays in the color of the empty rooms
-stopWatchingRoomRevision = watch(roomRevision, () => {
+const stopWatchingRoomRevision = watch(roomRevision, () => {
   level?.repaintRooms()
   requestRender()
 })
 
 // the mesh is a switch of every view as well: off, the map keeps the wireframe and the marker only
-stopWatchingMesh = watch(isMeshVisible, () => {
+const stopWatchingMesh = watch(isMeshVisible, () => {
   level?.setMeshVisible(isMeshVisible.value)
   requestRender()
 })
 
 // the portal outline is a switch of every view at once
-stopWatchingLights = watch([isLightsVisible, isStaticLightsVisible, isDynamicLightsVisible, lightingProfile], () => {
+const stopWatchingLights = watch(
+  [isLightsVisible, isStaticLightsVisible, isDynamicLightsVisible, lightingProfile],
+  () => {
+    requestRender()
+  },
+)
+
+const stopWatchingPortals = watch(isPortalsVisible, () => {
+  level?.setMeshVisible(isMeshVisible.value)
   requestRender()
 })
 
-stopWatchingPortals = watch(isPortalsVisible, () => {
-  level?.setMeshVisible(isMeshVisible.value)
+// the zones of the DLF: a read of the level over the mesh, with its own switch (TODO 203)
+const stopWatchingZones = watch(isZonesVisible, () => {
+  level?.setZonesVisible(isZonesVisible.value)
+  requestRender()
+})
+
+// the fogs of the DLF: a volume read, with its own switch (TODO 202)
+const stopWatchingFogs = watch(isFogsVisible, () => {
+  level?.setFogsVisible(isFogsVisible.value)
   requestRender()
 })
 
 // the portals of a flat level come from its rooms: a room edit rebuilds them, and the outline follows without a new
 // level
-stopWatchingPortalRevision = watch(portalRevision, () => {
+const stopWatchingPortalRevision = watch(portalRevision, () => {
   const map = levelStore.map.value
 
   if (map !== undefined) {
@@ -642,7 +654,7 @@ stopWatchingPortalRevision = watch(portalRevision, () => {
   requestRender()
 })
 
-stopWatchingRooms = watch(isRoomColorsVisible, () => {
+const stopWatchingRooms = watch(isRoomColorsVisible, () => {
   level?.setMeshVisible(isMeshVisible.value)
 
   // the highlight is painted only while the map is on, and the lit set may have changed while it was off
@@ -659,7 +671,7 @@ stopWatchingRooms = watch(isRoomColorsVisible, () => {
 })
 
 // the room inspector picks a room: the small views dim the others like the walkable one
-stopWatchingRoom = watch(litRooms, (picked) => {
+const stopWatchingRoom = watch(litRooms, (picked) => {
   if (!isRoomColorsVisible.value) {
     return
   }
@@ -687,36 +699,31 @@ function writeSelection(): void {
   requestRender()
 }
 
-stopWatchingSelection = watch(selectionStore.polygons, writeSelection)
-stopWatchingGroups = watch(activeFaceGroups, writeSelection)
+const stopWatchingSelection = watch(selectionStore.polygons, writeSelection)
+const stopWatchingGroups = watch(activeFaceGroups, writeSelection)
 
 onBeforeUnmount(() => {
-  stopWatching?.()
-  stopWatching = undefined
-  stopWatchingCamera?.()
-  stopWatchingCamera = undefined
-  stopWatchingWireframe?.()
-  stopWatchingWireframe = undefined
-  stopWatchingMesh?.()
-  stopWatchingMesh = undefined
-  stopWatchingPortals?.()
-  stopWatchingPortals = undefined
-  stopWatchingPortalRevision?.()
-  stopWatchingPortalRevision = undefined
-  stopWatchingRooms?.()
-  stopWatchingRooms = undefined
-  stopWatchingRoom?.()
-  stopWatchingRoom = undefined
-  stopWatchingSelection?.()
-  stopWatchingSelection = undefined
-  stopWatchingGroups?.()
-  stopWatchingGroups = undefined
-  stopWatchingLights?.()
-  stopWatchingLights = undefined
-  stopWatchingEdit?.()
-  stopWatchingEdit = undefined
-  stopWatchingRoomRevision?.()
-  stopWatchingRoomRevision = undefined
+  const stops = [
+    stopWatching,
+    stopWatchingCamera,
+    stopWatchingWireframe,
+    stopWatchingMesh,
+    stopWatchingPortals,
+    stopWatchingZones,
+    stopWatchingFogs,
+    stopWatchingPortalRevision,
+    stopWatchingRooms,
+    stopWatchingRoom,
+    stopWatchingSelection,
+    stopWatchingGroups,
+    stopWatchingLights,
+    stopWatchingEdit,
+    stopWatchingRoomRevision,
+  ]
+
+  for (const stop of stops) {
+    stop?.()
+  }
 
   if (host.value !== null) {
     host.value.removeEventListener('wheel', pointer.onWheel)

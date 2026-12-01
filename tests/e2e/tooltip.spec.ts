@@ -13,7 +13,7 @@ test('a step of a layout takes the layout back when the tooltip of its button is
   await page.setViewportSize({ width: 1631, height: 850 })
   await page.goto(editorUrl())
 
-  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(5)
+  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(6)
   await page.waitForTimeout(800)
 
   // a step of the viewer: the plan comes locked from the preset, so it is unlocked in the edit mode

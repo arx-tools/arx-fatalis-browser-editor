@@ -9,12 +9,12 @@ import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { lightIndexLabelOf } from '../../../modules/level/edit/lightEditing.ts'
 import { lightRowsOf, lightSectionsOf } from '../LightInspectorWidget/lightInspector.ts'
 import { ENTITY_CATEGORIES, entityRowsOf } from '../../../modules/level/entities/entityRows.ts'
-import { entryOfName, loadPictures, textureGroupOfName } from '../../../modules/textures/textureCatalog.ts'
-import TextureThumb from '../../TextureThumb.vue'
+import { textureGroupOfName } from '../../../modules/textures/textureCatalog.ts'
+import TextureGroupList from '../shared/TextureGroupList.vue'
 import WidgetHeading from '../../WidgetHeading.vue'
 import AccordionRow from '../../AccordionRow.vue'
 import SectionTitle from '../../SectionTitle.vue'
-import { GROUP_ORDER, selectionSummaryOf, type SelectionSummary } from './selectionInspector.ts'
+import { selectionSummaryOf, type SelectionSummary } from './selectionInspector.ts'
 
 const props = defineProps<{
   readonly label: string
@@ -241,25 +241,6 @@ const rows = computed<InspectorRow[]>(() => {
 })
 
 /**
- * The groups of the textures of the selection, with the groups it has none of.
- *
- * @remarks
- * The slots follow {@link GROUP_ORDER}: every group has a section in the DOM, and the ones the selection has no texture
- * of are hidden. The change of a selection that moves from one group to another then hides and shows a section instead of
- * building the list again (2026-11-26, the owner: the whole list was rebuilt on every click).
- */
-const textureGroupSlots = computed(() => {
-  return GROUP_ORDER.map((source) => {
-    return {
-      source,
-      group: summary.value.groups.find((group) => {
-        return group.source === source
-      }),
-    }
-  })
-})
-
-/**
  * Tells whether a row is open.
  *
  * @param label The caption of the row, like `Faces`.
@@ -303,29 +284,6 @@ watch(
   },
 )
 
-/**
- * Reads the pictures of the textures of the selection.
- *
- * @remarks
- * The tiles of the groups need the pictures of the texture list: it is the same cache, so a texture the list showed is
- * free here, and a texture of a level without a data directory stays a placeholder.
- */
-async function loadSelectionPictures(): Promise<void> {
-  const entries = summary.value.groups.flatMap((group) => {
-    return group.textures.flatMap((texture) => {
-      const entry = entryOfName(texture.name)
-
-      if (entry === undefined) {
-        return []
-      }
-
-      return [entry]
-    })
-  })
-
-  await loadPictures(entries)
-}
-
 watch(
   [
     (): number => {
@@ -338,9 +296,8 @@ watch(
       return levelStore.map.value
     },
   ],
-  async () => {
+  () => {
     summary.value = summaryOfLevel()
-    await loadSelectionPictures()
   },
   { immediate: true },
 )
@@ -392,23 +349,7 @@ watch(
           </section>
         </div>
 
-        <div v-else class="groups">
-          <section v-for="slot in textureGroupSlots" :key="slot.source" v-show="slot.group !== undefined" class="group">
-            <SectionTitle
-              v-if="slot.group !== undefined"
-              :value="`${formatCount(slot.group.faces)} ${slot.group.faces === 1 ? 'face' : 'faces'}`"
-            >
-              {{ slot.group.label }}
-            </SectionTitle>
-            <ul class="textures">
-              <li v-for="texture in slot.group?.textures ?? []" :key="texture.name">
-                <TextureThumb class="thumb" :entry="entryOfName(texture.name)" />
-                <span class="name">{{ texture.name }}</span>
-                <span class="count">{{ formatCount(texture.count) }}</span>
-              </li>
-            </ul>
-          </section>
-        </div>
+        <TextureGroupList v-else class="groups" :groups="summary.groups" />
       </AccordionRow>
     </div>
   </div>
@@ -481,8 +422,7 @@ watch(
 
 // the rows of a group are one step deeper than the group's own word, with a faint line from it to them: the accent of a
 // pushed row is not the only thing that says where it belongs (2026-11-25, the owner)
-.group .faces,
-.group .textures {
+.group .faces {
   margin-left: 6px;
   padding-left: 6px;
   border-left: 1px solid rgba($text-strong, 0.1);
@@ -495,48 +435,6 @@ watch(
   // widgets; the number it carries is the count of its rows (2026-11-25, the owner)
   :deep(.SectionTitle) {
     margin-bottom: 3px;
-  }
-}
-
-.textures {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  // the list is a read of the selection, not a control: a row has no hover, it can not be picked, and the name is not
-  // a text to select and copy (2026-11-26, the owner)
-  li {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    padding: 1px 4px;
-    border-radius: 3px;
-    user-select: none;
-  }
-
-  .thumb {
-    flex: 0 0 auto;
-    width: 20px;
-    height: 20px;
-    border-radius: 2px;
-  }
-
-  .name {
-    flex: 1;
-    overflow: hidden;
-    color: $text;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .count {
-    flex: 0 0 auto;
-    color: $text-muted;
-    font-variant-numeric: tabular-nums;
   }
 }
 </style>

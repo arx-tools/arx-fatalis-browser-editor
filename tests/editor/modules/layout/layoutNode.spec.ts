@@ -159,6 +159,7 @@ void describe('the viewer preset', () => {
     assert.equal(root.orientation, 'horizontal')
     assert.deepEqual(collectKinds(root), [
       'keyboard-shortcuts',
+      'clipboard',
       '3d-view',
       'top-view',
       'jump-to-location',
@@ -174,6 +175,12 @@ void describe('the viewer preset', () => {
   void it('locks the plan and the jump to the sizes the owner measured off the plate', () => {
     assert.deepEqual(lockOfKind(viewerLayout, 'top-view'), { width: 350, height: 403 })
     assert.deepEqual(lockOfKind(viewerLayout, 'jump-to-location'), { width: 350, height: 70 })
+  })
+
+  void it('puts the clipboard inspector under the keys, locked to the box of the plate', () => {
+    // 2026-12-01, the owner: the copy and the paste are a step away from the keys, and the keys keep the rest of the
+    // column, free along the height
+    assert.deepEqual(lockOfKind(viewerLayout, 'clipboard'), { width: 350, height: 400 })
   })
 
   void it('leaves the keys and the numbers free along the height', () => {

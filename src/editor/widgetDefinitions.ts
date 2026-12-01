@@ -1,4 +1,5 @@
 import type { Widget } from '@lumino/widgets'
+import ClipboardWidget from './components/widgets/ClipboardWidget/ClipboardWidget.vue'
 import RoomInspectorWidget from './components/widgets/RoomInspectorWidget/RoomInspectorWidget.vue'
 import EntityListWidget from './components/widgets/EntityListWidget/EntityListWidget.vue'
 import EntityEditorWidget from './components/widgets/EntityEditorWidget/EntityEditorWidget.vue'
@@ -214,6 +215,14 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
     group: 'info',
     create: (label): Widget => {
       return new VueWidget(SelectionInspectorWidget, { label })
+    },
+  },
+  {
+    kind: WIDGET_KINDS.clipboard,
+    label: 'Clipboard',
+    group: 'info',
+    create: (label): Widget => {
+      return new VueWidget(ClipboardWidget, { label })
     },
   },
   {

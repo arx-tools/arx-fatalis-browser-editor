@@ -290,6 +290,19 @@ export function layoutWithSelectionInspector(): LayoutNode {
 }
 
 /**
+ * The editor preset with the Clipboard Inspector on the dock.
+ *
+ * @remarks
+ * The clipboard takes the row of the polygon inspector: the test of the copy and the paste reads what the clipboard
+ * holds, and nothing in it reads the inspector of one face (TODO 303).
+ *
+ * @returns The tree to put into the storage.
+ */
+export function layoutWithClipboard(): LayoutNode {
+  return renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.clipboard })
+}
+
+/**
  * The editor preset with the key table on the dock.
  *
  * @remarks

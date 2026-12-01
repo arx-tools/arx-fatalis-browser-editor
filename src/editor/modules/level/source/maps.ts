@@ -570,6 +570,31 @@ export const mapGroups = computed<MapGroupEntry[]>(() => {
 })
 
 /**
+ * The label of a map of the list, like `Level 11`.
+ *
+ * @remarks
+ * A place of the editor that says where something came from (the Clipboard Inspector, TODO 303) keeps the **id** of the
+ * map, because the map itself may be gone by the time the line is read: a copy on another level names the level it left
+ * behind. The list gives the id a label the header shows; an id the list no longer has (a custom map the author closed)
+ * stays as it is, so the line never says nothing.
+ *
+ * @param id The id of the map, like `arx:11` or `custom:0`.
+ *
+ * @returns The label of the map, or the id when the list has none.
+ */
+export function mapLabelOf(id: string): string {
+  for (const group of mapGroups.value) {
+    for (const entry of group.entries) {
+      if (entry.id === id) {
+        return entry.label
+      }
+    }
+  }
+
+  return id
+}
+
+/**
  * The level a map of the data dir names, when the editor has no folder to open it from.
  *
  * @remarks

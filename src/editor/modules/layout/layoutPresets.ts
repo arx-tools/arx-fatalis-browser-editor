@@ -250,8 +250,10 @@ export const lighterLayout: LayoutNode = {
  * the numbers of the renderer in the right column.
  *
  * @remarks
- * - the keys take the **left** column, locked to 350 wide and the whole height of the dock (2026-11-15, the owner): they
- * are the reference of the reader, so they sit beside the view at every row, not under a column of widgets
+ * - the keys take the **left** column, locked to 350 wide (2026-11-15, the owner): they are the reference of the reader,
+ * so they sit beside the view at every row, not under a column of widgets
+ * - the **clipboard inspector** is under the keys, locked to 350 x 400 (2026-12-01, the owner): the copy and the paste
+ * are a step away from the keys, and the keys keep the rest of the column, free along the height
  * - the middle column is the walkable view, the whole height of the dock: this layout is not for editing, it is for
  * walking around and reading the number under the crosshair
  * - the right column is locked to 350 wide, the same as the left one (2026-11-22, the owner): the plan to 403 high, the
@@ -264,7 +266,15 @@ export const viewerLayout: LayoutNode = {
   orientation: 'horizontal',
   sizes: [fixed(350), auto(1), fixed(350)],
   children: [
-    { type: 'widget', kind: WIDGET_KINDS.keyboardShortcuts },
+    {
+      type: 'split',
+      orientation: 'vertical',
+      sizes: [auto(1), fixed(400)],
+      children: [
+        { type: 'widget', kind: WIDGET_KINDS.keyboardShortcuts },
+        { type: 'widget', kind: WIDGET_KINDS.clipboard },
+      ],
+    },
     { type: 'widget', kind: WIDGET_KINDS.view3d },
     {
       type: 'split',

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import {
   clickCrosshair,
+  layoutWithClipboard,
   layoutWithSelectionInspector,
   lockPointer,
   readPose,
@@ -16,8 +17,9 @@ import {
  *
  * @remarks
  * The first slice puts the pasted faces where they were copied from, and selects them. A second paste comes from the
- * clipboard, not from the selection, so the count grows without a new copy. The cross-level paste (the spawn, no room,
- * the missing textures added) is the next slice of the ticket.
+ * clipboard, not from the selection, so the count grows without a new copy. The Clipboard Inspector (TODO 303) says
+ * what the copy took, and its buttons are the other door of the same two steps. The cross-level paste (the spawn, no
+ * room, the missing textures added) is the next slice of the ticket.
  *
  * It runs only in chromium: the walkable view selects with a pointer lock, and the headless firefox of the suite does
  * not keep one.
@@ -26,14 +28,21 @@ test('the copied face pastes at its place, is selected, and the undo takes it ba
   test.skip(browserName !== 'chromium', 'the pointer lock of the walkable view needs chromium here')
   test.setTimeout(120_000)
 
-  // the preset with the camera form (the aim goes back after the lock), the statistics and the selection inspector
-  await seedLayout(page, layoutWithSelectionInspector())
+  // the preset with the camera form (the aim goes back after the lock), the statistics and the Clipboard Inspector
+  await seedLayout(page, layoutWithClipboard())
   await page.goto('/?map=blank-flat&position=6000,-180,6000&rotation=35,180,0')
 
   const view = page.locator('[data-widget-kind="3d-view"] canvas').first()
 
   await expect(view).toBeVisible()
   await waitForLevel(page)
+
+  // the inspector is empty before the copy, and its buttons have nothing to do
+  const clipboard = page.locator('[data-widget-kind="clipboard"]')
+
+  await expect(clipboard).toContainText('The clipboard is empty')
+  await expect(clipboard.locator('[data-action="paste-clipboard"]')).toBeDisabled()
+  await expect(clipboard.locator('[data-action="clear-clipboard"]')).toBeDisabled()
 
   const spawn = await readPose(page)
 
@@ -61,6 +70,18 @@ test('the copied face pastes at its place, is selected, and the undo takes it ba
   const faces = (await statOf(page, 'Total faces')) ?? 0
 
   await page.keyboard.press('Control+c')
+
+  // the inspector says what the copy took: the level it came from, the faces, and the texture they draw with
+  await expect(clipboard.locator('[data-clipboard-faces]')).toHaveText('1 face, 1 quad and 0 triangles')
+  await expect(clipboard.locator('[data-clipboard-source]')).toHaveText('Flat Plane')
+  await expect(clipboard.locator('[data-clipboard-textures] li')).toHaveCount(1)
+  await expect(clipboard.locator('[data-clipboard-textures] .count')).toHaveText('1')
+
+  // the textures are grouped by their source, the way the selection inspector lists them
+  await expect(clipboard.locator('[data-clipboard-textures] section')).toHaveCount(1)
+  await expect(clipboard.locator('.textures .name')).toHaveText(['jorge-[stone].jpg'])
+  await expect(clipboard.locator('.textures .thumb')).toHaveCount(1)
+
   await page.keyboard.press('Control+v')
 
   await expect
@@ -76,8 +97,13 @@ test('the copied face pastes at its place, is selected, and the undo takes it ba
     })
     .toBe(1)
 
-  // a second paste comes from the clipboard, not from the selection
-  await page.keyboard.press('Control+v')
+  // the pointer comes off the crosshair, so the buttons of the widget take the click
+  await page.evaluate(() => {
+    globalThis.document.exitPointerLock()
+  })
+
+  // a second paste comes from the clipboard, not from the selection: the button of the inspector is the other door
+  await clipboard.locator('[data-action="paste-clipboard"]').click()
 
   await expect
     .poll(async () => {
@@ -94,6 +120,20 @@ test('the copied face pastes at its place, is selected, and the undo takes it ba
     .toBe(faces + 1)
 
   await page.keyboard.press('Control+y')
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(faces + 2)
+
+  // the clear empties the clipboard, and a paste has nothing to put in
+  await clipboard.locator('[data-action="clear-clipboard"]').click()
+
+  await expect(clipboard).toContainText('The clipboard is empty')
+  await expect(clipboard.locator('[data-action="paste-clipboard"]')).toBeDisabled()
+
+  await page.keyboard.press('Control+v')
 
   await expect
     .poll(async () => {

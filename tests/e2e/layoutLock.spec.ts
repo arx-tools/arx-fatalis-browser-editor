@@ -151,47 +151,52 @@ test('a widget dropped beside a locked one keeps the split the drop made', async
   ).toBeLessThanOrEqual(settledMapper.height)
 })
 
-test('a widget alone in its line keeps one side, and a neighbor on the other axis gives it the second', async ({
+test('the keys of the viewer are free above the clipboard, and the clipboard keeps the box of the plate', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1631, height: 850 })
   await page.goto(editorUrl())
-  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(5)
+  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(6)
   await waitForLayoutSettled(page)
 
   const keys = page.locator('[data-widget-kind="keyboard-shortcuts"]')
+  const clipboard = page.locator('[data-widget-kind="clipboard"]')
 
-  // the viewer locks the width of the keys, and only that: the height is the height of the dock, with no split to keep it
-  await expect(keys).toHaveAttribute('data-locked-width', '350')
+  // the keys carry no lock of their own (2026-12-01, the owner: the clipboard under them frees the height), and the
+  // clipboard is the box the owner measured off the plate
+  await expect(keys).not.toHaveAttribute('data-locked-width', /.+/u)
   await expect(keys).not.toHaveAttribute('data-locked-height', /.+/u)
+  await expect(clipboard).toHaveAttribute('data-locked-width', '350')
+  await expect(clipboard).toHaveAttribute('data-locked-height', '400')
+
   const view = await boxOf(page, '3d-view')
   const narrow = await boxOf(page, 'keyboard-shortcuts')
+  const box = await boxOf(page, 'clipboard')
 
-  expect(narrow.height).toBe(view.height)
+  // the column keeps the two at 350 wide, the clipboard at its 400 under the keys, and the keys take what is left
+  expect(narrow.width).toBe(350)
+  expect(box.width).toBe(350)
+  expect(box.height).toBe(400)
+  expect(box.left).toBe(narrow.left)
+  expect(box.top).toBe(narrow.top + narrow.height + 4)
+  expect(box.top + box.height).toBe(view.top + view.height)
 
-  // a taller window: the keys grow with the dock, their width stays
+  // a taller window: the keys grow with the dock, the clipboard keeps its height
   await page.setViewportSize({ width: 1631, height: 1000 })
   await waitForLayoutSettled(page)
 
   const tall = await boxOf(page, 'keyboard-shortcuts')
+  const still = await boxOf(page, 'clipboard')
 
   expect(tall.width).toBe(350)
   expect(tall.height).toBeGreaterThan(narrow.height)
+  expect(still.height).toBe(400)
 
-  // the plate says which side is kept
+  // the plate says the box of the clipboard, and the keys have none
   await page.locator('header button[aria-label="Unlock the layout"]').click()
 
-  expect(await badgeOf(page, 'keyboard-shortcuts')).toBe('350 × auto')
-
-  // a widget under the keys gives them a neighbor on the other axis: the lock takes the second side, at the size the
-  // drop made (2026-11-25, the owner)
-  await dropWidget(page, 'map-statistics', tall)
-  await page.waitForTimeout(900)
-
-  const withSecond = await boxOf(page, 'keyboard-shortcuts')
-
-  expect(await keys.getAttribute('data-locked-height')).toBe(String(withSecond.height))
-  expect(await badgeOf(page, 'keyboard-shortcuts')).toBe(`350 × ${String(withSecond.height)}`)
+  expect(await badgeOf(page, 'clipboard')).toBe('350 × 400')
+  await expect(page.locator('[data-widget-kind="keyboard-shortcuts"] .WidgetOverlay .size')).toHaveCount(0)
 })
 
 test('a lock keeps the width of a widget alone in its column, and the height follows the dock', async ({ page }) => {

@@ -39,9 +39,16 @@ test('the shell opens with the default layout', async ({ page }) => {
 
   // the default layout is the viewer: the walkable view, the plan and the jump beside it, the numbers of the renderer
   // and the keys under them
-  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(5)
+  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(6)
 
-  for (const kind of ['3d-view', 'top-view', 'jump-to-location', 'render-performance', 'keyboard-shortcuts']) {
+  for (const kind of [
+    '3d-view',
+    'top-view',
+    'jump-to-location',
+    'render-performance',
+    'keyboard-shortcuts',
+    'clipboard',
+  ]) {
     await expect(page.locator(`.lm-DockPanel-widget[data-widget-kind="${kind}"]`)).toBeVisible()
   }
 

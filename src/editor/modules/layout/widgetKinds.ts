@@ -91,6 +91,11 @@ export const WIDGET_KINDS = {
    */
   selectionInspector: 'selection-inspector',
   /**
+   * The faces the last copy took: the source level, the numbers of the faces and their textures, and the paste and the
+   * clear of the clipboard.
+   */
+  clipboard: 'clipboard',
+  /**
    * The lights of the level: the list, the shape of their markers and the pick of a light.
    */
   lightInspector: 'light-inspector',

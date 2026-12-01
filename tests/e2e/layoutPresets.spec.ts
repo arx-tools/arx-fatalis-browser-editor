@@ -75,7 +75,7 @@ test('the default layout is the viewer, with the keys on the left and the plan o
   await page.goto(editorUrl())
 
   // the shell builds the dock before the level is downloaded, which is all this test needs
-  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(5)
+  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(6)
   await expect(page.locator('[data-widget-kind="top-view"]')).toBeVisible()
   await expect
     .poll(async () => {
@@ -85,6 +85,7 @@ test('the default layout is the viewer, with the keys on the left and the plan o
   await waitForLayoutSettled(page)
 
   const keys = await boxOf(page, 'keyboard-shortcuts')
+  const clipboard = await boxOf(page, 'clipboard')
   const view = await boxOf(page, '3d-view')
   const plan = await boxOf(page, 'top-view')
   const jump = await boxOf(page, 'jump-to-location')
@@ -96,13 +97,20 @@ test('the default layout is the viewer, with the keys on the left and the plan o
   expect(view.left + view.width + 4).toBe(plan.left)
   expect(view.width).toBeGreaterThan(340)
 
-  // the keys take the whole height of the dock, like the view: the owner asked for the full height (2026-11-15), and the
-  // lock keeps only the width, because the layout has no split on the other axis of the widget (2026-11-25, the owner:
-  // 350 wide, the height auto)
+  // the left column is the keys over the clipboard (2026-12-01, the owner: the clipboard is a step away from the keys):
+  // the keys keep the height that is left, free along it, and the clipboard is locked to 350 x 400
   expect(keys.top).toBe(view.top)
-  expect(keys.height).toBe(view.height)
-  expect(await page.locator('[data-widget-kind="keyboard-shortcuts"]').getAttribute('data-locked-width')).toBe('350')
+  expect(clipboard.top).toBe(keys.top + keys.height + 4)
+  expect(clipboard.left).toBe(keys.left)
+  expect(clipboard.width).toBe(350)
+  expect(clipboard.height).toBe(400)
+  expect(clipboard.top + clipboard.height).toBe(view.top + view.height)
+  // the keys carry no lock of their own any more: the column keeps them 350 wide, and the height is what the clipboard
+  // leaves under them (2026-12-01, the owner)
+  expect(await page.locator('[data-widget-kind="keyboard-shortcuts"]').getAttribute('data-locked-width')).toBeNull()
   expect(await page.locator('[data-widget-kind="keyboard-shortcuts"]').getAttribute('data-locked-height')).toBeNull()
+  expect(await page.locator('[data-widget-kind="clipboard"]').getAttribute('data-locked-width')).toBe('350')
+  expect(await page.locator('[data-widget-kind="clipboard"]').getAttribute('data-locked-height')).toBe('400')
 
   expect(plan.width).toBe(350)
   expect(plan.height).toBe(403)
@@ -316,7 +324,7 @@ test('every layout keeps its own history, and the steps of the menu take it back
   await page.setViewportSize({ width: 1631, height: 850 })
   await page.goto(editorUrl())
 
-  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(5)
+  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(6)
   await waitForLayoutSettled(page)
 
   const menu = page.locator('header button[aria-label="Presets"]')

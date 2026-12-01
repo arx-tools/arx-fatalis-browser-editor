@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { Scene, type LineSegments, type Mesh } from 'three'
+import { Scene, Vector3, type LineSegments, type Mesh } from 'three'
+import type { ArxFog } from 'arx-convert/types'
 import {
   createFixedViewLevel,
   type FixedViewLevel,
@@ -17,7 +18,6 @@ type Switches = {
   rooms: boolean
   portals: boolean
   zones: boolean
-  fogs: boolean
   wireframe: boolean
   lit: ReadonlySet<number>
   revision: number
@@ -35,6 +35,27 @@ function mapOf(): ArxMap {
 }
 
 /**
+ * Builds a fog of the DLF at a known place.
+ *
+ * @returns The fog the level holds.
+ */
+function fogOf(): ArxFog {
+  return {
+    position: { x: 10, y: 20, z: 30 },
+    color: { r: 69, g: 86, b: 70, a: 1 },
+    size: 80,
+    special: 0,
+    scale: 1,
+    move: { x: 1, y: 0, z: 0 },
+    orientation: { a: 0, b: 0, g: 0 },
+    speed: 1,
+    rotateSpeed: 0.001,
+    toLive: 6400,
+    frequency: 17,
+  }
+}
+
+/**
  * Builds the level of a fixed view over an empty scene.
  *
  * @param over The switches the test starts with, beside the defaults.
@@ -47,7 +68,6 @@ function levelOf(over: Partial<Switches> = {}): { level: FixedViewLevel; scene: 
     rooms: false,
     portals: true,
     zones: false,
-    fogs: true,
     wireframe: false,
     lit: new Set(),
     revision: 0,
@@ -67,9 +87,6 @@ function levelOf(over: Partial<Switches> = {}): { level: FixedViewLevel; scene: 
     },
     isZonesVisible: (): boolean => {
       return switches.zones
-    },
-    isFogsVisible: (): boolean => {
-      return switches.fogs
     },
     isWireframeVisible: (): boolean => {
       return switches.wireframe
@@ -130,6 +147,27 @@ void describe('createFixedViewLevel', () => {
     assert.equal(level.player(), map.player.position)
     assert.equal(level.scenePosition(), map.scenePosition)
     assert.equal(level.lightMarks().length, map.lights.length)
+    assert.equal(level.fogMarks().length, map.dlf.fogs.length)
+  })
+
+  void it('reads the fogs of the level into circles, and lets them go', () => {
+    const map = mapOf()
+    const fog = fogOf()
+
+    map.dlf.fogs.push(fog)
+
+    const { level } = levelOf()
+
+    level.show(map)
+
+    assert.equal(level.fogMarks().length, 1)
+    assert.equal(level.fogMarks()[0]?.fog, fog)
+    // the game's place, mirrored into the space of three: (x, y) is negated, z is kept
+    assert.deepEqual(level.fogMarks()[0]?.position, new Vector3(-10, -20, 30))
+
+    level.hide()
+
+    assert.deepEqual(level.fogMarks(), [])
   })
 
   void it('takes the level out of the scene again', () => {
@@ -144,6 +182,7 @@ void describe('createFixedViewLevel', () => {
     assert.equal(level.bounds(), undefined)
     assert.equal(level.scenePosition(), undefined)
     assert.deepEqual(level.lightMarks(), [])
+    assert.deepEqual(level.fogMarks(), [])
   })
 
   void it('draws the room map instead of the surfaces, by the switches', () => {

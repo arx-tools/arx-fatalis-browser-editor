@@ -48,11 +48,14 @@ export type FogOverlay = {
  * `scale` of the definition is the scale of the particles, not of the sphere. Multiplying by the scale made a level 1
  * fog of size 80 and scale 80 a sphere of 3200 units (2026-12-01, the owner).
  *
+ * The fixed views read the same radius for their circle: a fog is the same volume in every view, so its size is
+ * written once.
+ *
  * @param fog The fog of the DLF.
  *
- * @returns The radius, at least one unit.
+ * @returns The radius, or the default of 80 units when the fog names no usable size.
  */
-function radiusOf(fog: ArxFog): number {
+export function fogRadiusOf(fog: ArxFog): number {
   const { size } = fog
 
   if (!Number.isFinite(size) || size <= 0) {
@@ -70,7 +73,7 @@ function radiusOf(fog: ArxFog): number {
  */
 function addRings(fog: ArxFog, positions: number[]): void {
   const center = arxVector3toVector3(fog.position)
-  const radius = radiusOf(fog)
+  const radius = fogRadiusOf(fog)
   let rings = Math.floor(radius / 10)
 
   if (rings < 7) {
@@ -103,6 +106,10 @@ function addRings(fog: ArxFog, positions: number[]): void {
  * A fog is a volume of the DLF (`position`, `size`), and the game draws a line sphere of its `size` radius around it.
  * The editor draws the same three great circles in blue, so a fog reads as a debug sphere and not as a large solid
  * volume; the model of the fog generator is put at the center by the walkable view (2026-12-01, the owner).
+ *
+ * The fixed views read the radius of this sphere for a circle of their own (`FixedViewWidget/fogMarks.ts`): a plan reads
+ * the rings of a sphere edge-on, so the small views draw one circle that faces the camera instead (2026-12-01, the
+ * owner).
  *
  * @param scene The scene to put the circles into.
  * @param fogs The fogs of the level.

@@ -27,7 +27,7 @@ import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
 import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
 import { selectionModeOf, selectionStore, type SelectionMode } from '../../../modules/selection/selectionStore.ts'
 import { entityModelIndexAt } from '../../../modules/level/entities/entityModels.ts'
-import { isLightsVisible, isRoomColorsVisible, isEntitiesVisible } from '../shared/levelDisplay.ts'
+import { isEntitiesVisible, isLevelPickable, isLightsVisible, isRoomColorsVisible } from '../shared/levelDisplay.ts'
 import type { ViewScene } from '../shared/viewScene.ts'
 import { lightMarkerIndexAt } from '../shared/lightMarkers.ts'
 import type { CameraControls } from './cameraControls.ts'
@@ -287,7 +287,9 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
   function selectUnderCrosshair(): void {
     const level = map()
 
-    if (level === undefined || dragMode === undefined || view() === undefined) {
+    // a level the view does not draw has nothing to pick: the mesh stays in the scene while it is hidden, and a ray
+    // through it would take a face the author does not see (2026-12-01, the owner)
+    if (level === undefined || dragMode === undefined || view() === undefined || !isLevelPickable()) {
       return
     }
 
@@ -526,6 +528,11 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
         return
       }
 
+      // the area of a face is a read of the level it draws: a hidden level has nothing to take (2026-12-01, the owner)
+      if (!isLevelPickable()) {
+        return
+      }
+
       const index = pickPolygon(scene.camera, meshes(), level.triangleToPolygon)
 
       if (index === undefined) {
@@ -601,6 +608,15 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       if (playerUnderCrosshair()) {
         isPlayerHovered.value = true
         entitySelectionStore.setHover(undefined)
+        crosshairStore.set(undefined)
+        paint.setCursor([], dragMode ?? selectionModeOfKeys())
+
+        return
+      }
+
+      // a level the view does not draw is not a target: the face under the crosshair goes with the mesh (2026-12-01,
+      // the owner)
+      if (!isLevelPickable()) {
         crosshairStore.set(undefined)
         paint.setCursor([], dragMode ?? selectionModeOfKeys())
 

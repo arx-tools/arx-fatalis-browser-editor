@@ -145,8 +145,9 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
   view.scene.add(lightSelection.group)
 
   // the entities of the DLF: the outline of the picked and of the selected model, in the frame of the canvas. The
-  // markers of the first slice are gone, the models are the things the author sees and picks (2026-11-28, the owner)
-  const entityOutline = createEntityOutline(view.renderer, shown)
+  // markers of the first slice are gone, the models are the things the author sees and picks (2026-11-28, the owner).
+  // The level is not an occluder of the outline: a hidden mesh or a wall does not cut the line (2026-12-01, the owner)
+  const entityOutline = createEntityOutline(view.renderer)
 
   // the debug spheres of the falloff of the light the editor edits: green for the fall start, red for the fall end
   // the debug spheres are a switch of their own, not a part of the light markers: the fall start and the fall end are

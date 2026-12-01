@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, describe, it } from 'node:test'
 import {
   isEntitiesVisible,
+  isLevelPickable,
   isLightsVisible,
   isMeshVisible,
   isNormalsVisible,
@@ -68,6 +69,28 @@ void describe('isWireframeVisible', () => {
   void it('is a preference, not a link value', () => {
     // it has a key like every persisted ref, but no url and no storage: a switch of the view
     assert.equal(isWireframeVisible.key, 'wireframeVisible')
+  })
+})
+
+void describe('isLevelPickable', () => {
+  void it('reads the level while the mesh is on', () => {
+    assert.equal(isLevelPickable(), true)
+  })
+
+  void it('keeps the level pickable while the wireframe stands in the place of the mesh', () => {
+    // the lines of the wireframe are the shape of the level on the screen: a face under them is a face the author sees
+    isMeshVisible.value = false
+    isWireframeVisible.value = true
+
+    assert.equal(isLevelPickable(), true)
+  })
+
+  void it('has nothing to pick without a mesh and a wireframe', () => {
+    // the mesh stays in the scene while it is hidden, but the view draws nothing of it: a pick would take an unseen face
+    isMeshVisible.value = false
+    isWireframeVisible.value = false
+
+    assert.equal(isLevelPickable(), false)
   })
 })
 

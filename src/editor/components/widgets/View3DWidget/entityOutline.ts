@@ -1,4 +1,5 @@
 import {
+  AdditiveBlending,
   Color,
   DataTexture,
   DoubleSide,
@@ -19,10 +20,13 @@ import { createContourPass } from './contourPass.ts'
  *
  * @remarks
  * The mask holds both states in one picture: the red channel is the thing under the crosshair and the green channel the
- * selected one, so two entities read at once (the crosshair stands on one, another is selected). The edge is read in
- * each channel, and the line of the selection wins where the two meet: the selected entity is the stronger state.
+ * selected one, so two entities read at once (the crosshair stands on one, another is selected). The channels are
+ * **added**, so neither state takes the other out of the mask, and the edge is read in each of them.
+ *
+ * The line of the hover wins where the two meet: the author points at the white one, and the line of the thing under
+ * the crosshair is the one that has to read (2026-12-01, the owner).
  */
-const ENTITY_OUTLINE_FRAGMENT_SHADER = `
+export const ENTITY_OUTLINE_FRAGMENT_SHADER = `
 uniform sampler2D mask;
 uniform vec2 texel;
 uniform vec3 hover;
@@ -39,7 +43,7 @@ void main() {
   float hoverLine = smoothstep(0.05, 0.3, hoverEdge);
   float focusLine = smoothstep(0.05, 0.3, focusEdge);
 
-  gl_FragColor = vec4(mix(hover, focus, step(0.5, focusLine)), max(hoverLine, focusLine));
+  gl_FragColor = vec4(mix(focus, hover, step(0.5, hoverLine)), max(hoverLine, focusLine));
 }
 `
 
@@ -108,11 +112,6 @@ const HOVER_COLOR = new Color(1, 1, 1)
 const FOCUS_COLOR = new Color(1, 1, 0)
 
 /**
- * The black of the level in the mask: it hides the parts of the models that the walls hide.
- */
-const OCCLUDER_COLOR = new Color(0, 0, 0)
-
-/**
  * A mesh of an entity model, and the mesh of the scene it is the outline of.
  *
  * @remarks
@@ -130,14 +129,6 @@ export type MaskMesh = {
   readonly source: Mesh
 }
 
-/**
- * The outline of the entities of the level: the one under the crosshair and the selected one.
- *
- * @remarks
- * The markers of the first slice are gone: the models of the entities stand in the level, so the mark of a pick is the
- * **outline of the model**, the line the phantom cursor of the faces draws (`contourPass.ts`, 2026-11-28, the owner).
- * The mask holds the level as a black occluder, so the outline of an entity behind a wall does not show through it.
- */
 /**
  * The model of the player, and the two states the outline draws of it.
  *
@@ -188,6 +179,16 @@ export type OutlineStates = {
   readonly force?: boolean
 }
 
+/**
+ * The outline of the entities of the level: the one under the crosshair and the selected one.
+ *
+ * @remarks
+ * The markers of the first slice are gone: the models of the entities stand in the level, so the mark of a pick is the
+ * **outline of the model**, the line the phantom cursor of the faces draws (`contourPass.ts`, 2026-11-28, the owner).
+ *
+ * The mask holds the two states alone and no occluder: a wall or another entity may cover the body of the model, but
+ * the line goes around it all the same (2026-12-01, the owner: the active selection is always visible in full).
+ */
 export type EntityOutline = {
   /**
    * Outlines these entities and the player, or takes the outline away.
@@ -284,6 +285,11 @@ function isShown(object: Object3D): boolean {
  * with its alpha (and the black of a BMP is the color key), so a face the art leaves out is not a part of the silhouette
  * either. Without the cut the outline hugs the parts of a model the artist erased: the braid of a troll is a face of
  * the model, and the game draws nothing of it (2026-11-28, the owner).
+ *
+ * The mask is the **screen-space coverage** of the two states, not a depth picture: the material neither tests nor
+ * writes depth, and the two states add up, so one of them never takes the other out of the mask (2026-12-01, the owner).
+ * The level is not in the mask either, so a line goes around the model even where a wall, a shelf or another entity
+ * covers its body.
  */
 export type MaskPaint = {
   /**
@@ -335,6 +341,12 @@ export function createMaskPaint(color: Color): MaskPaint {
         vertexShader: MASK_VERTEX_SHADER,
         fragmentShader: MASK_FRAGMENT_SHADER,
         side: DoubleSide,
+        // the two states cover the canvas together: no depth between them, and their colors add up, so the hover and
+        // the selection are both in the mask under each other (2026-12-01, the owner)
+        depthTest: false,
+        depthWrite: false,
+        blending: AdditiveBlending,
+        transparent: true,
       })
 
       materials.set(source, material)
@@ -404,34 +416,27 @@ function syncMaskMatrices(pairs: readonly MaskMesh[]): void {
 /**
  * Builds the outline of the entities of a level.
  *
+ * @remarks
+ * The mask is the picture of the two states, and the level is not an occluder in it: the model may be behind a wall, and
+ * its line is complete all the same (2026-12-01, the owner). The two states add up in the mask, so the line of the hover
+ * lies over the line of the selection where the two cross.
+ *
  * @param renderer The renderer of the view: the mask of the outline is a render target of the canvas.
- * @param occluders The meshes of the level: the mask draws them black, so a wall hides the part of a model behind it.
  *
  * @returns The outline, with nothing outlined yet.
  */
-export function createEntityOutline(renderer: WebGLRenderer, occluders: readonly Mesh[]): EntityOutline {
+export function createEntityOutline(renderer: WebGLRenderer): EntityOutline {
   const pass = createContourPass(renderer, ENTITY_OUTLINE_FRAGMENT_SHADER, {
     hover: { value: HOVER_COLOR.clone() },
     focus: { value: FOCUS_COLOR.clone() },
   })
-  const occluderMaterial = new MeshBasicMaterial({ color: OCCLUDER_COLOR, toneMapped: false })
   const hoverPaint = createMaskPaint(HOVER_MASK_COLOR)
   const focusPaint = createMaskPaint(FOCUS_MASK_COLOR)
 
-  const occludersGroup = new Group()
   const hoverGroup = new Group()
   const focusGroup = new Group()
 
-  pass.scene.add(occludersGroup, hoverGroup, focusGroup)
-
-  for (const source of occluders) {
-    const mesh = new Mesh(source.geometry, occluderMaterial)
-
-    mesh.matrixAutoUpdate = false
-    mesh.matrix.copy(source.matrix)
-    mesh.matrixWorldNeedsUpdate = true
-    occludersGroup.add(mesh)
-  }
+  pass.scene.add(hoverGroup, focusGroup)
 
   let hoverPairs: MaskMesh[] = []
   let focusPairs: MaskMesh[] = []
@@ -517,12 +522,10 @@ export function createEntityOutline(renderer: WebGLRenderer, occluders: readonly
     },
     dispose: (): void => {
       pass.dispose()
-      occluderMaterial.dispose()
       hoverPaint.dispose()
       focusPaint.dispose()
       hoverGroup.clear()
       focusGroup.clear()
-      occludersGroup.clear()
     },
   }
 }

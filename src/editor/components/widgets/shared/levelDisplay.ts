@@ -33,6 +33,21 @@ export const isMeshVisible = persistedRef<boolean>({
 })
 
 /**
+ * Whether the faces of the level can be picked.
+ *
+ * @remarks
+ * The pick reads the **meshes**, not the pixels: a hidden mesh stays in the scene, and a ray through a face the author
+ * does not see would take it (2026-12-01, the owner: the level was hidden with `M`, and a click took a face of it). The
+ * wireframe is the shape of the level on the screen, so it counts as a visible level: a face can be picked while the
+ * lines stand in the place of the mesh. A view with neither has nothing to pick.
+ *
+ * @returns True while the mesh or the wireframe of the level is drawn.
+ */
+export function isLevelPickable(): boolean {
+  return isMeshVisible.value || isWireframeVisible.value
+}
+
+/**
  * Whether the level is drawn as a map of its rooms.
  *
  * @remarks

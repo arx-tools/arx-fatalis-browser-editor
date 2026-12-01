@@ -14,6 +14,7 @@ import { centerOfBounds } from '../shared/cameraBounds.ts'
 import { gamePositionToWorld } from '../camera/cameraPose.ts'
 import { addPreviewLights } from '../shared/levelScene.ts'
 import {
+  isLevelPickable,
   isLightsVisible,
   isMeshVisible,
   isPortalsVisible,
@@ -41,6 +42,7 @@ import { frameFixedView } from './fixedView.ts'
 import { createFixedViewLevel, type FixedViewLevel } from './fixedViewLevel.ts'
 import { useFixedViewPointer } from './useFixedViewPointer.ts'
 import { markerPoint, markerState, type MarkerState } from './cameraMarker.ts'
+import { FOG_MARK_FILL, FOG_MARK_LINE_WIDTH, FOG_MARK_STROKE, fogCirclesOf } from './fogMarks.ts'
 
 /**
  * The direction the widget shows the level from.
@@ -131,38 +133,23 @@ const LIGHT_DOT_COLOR = '#ffd54a'
 const LIGHT_DOT_RADIUS = 1.5
 
 /**
- * Draws the dots of the lights over the canvas, or clears them while the switch is off.
+ * Draws the dots of the lights into the overlay, or nothing while their switch is off.
  *
  * @remarks
  * A dot is a small **circle**: the square of the first round read as a pixel of the map at some zooms (2026-11-19, the
  * owner). A light of a switched off layer is gray, so it stays findable without claiming it lights the level.
  *
+ * @param context The 2D context of the overlay.
  * @param target The view whose camera projects the lights.
+ * @param width The width of the canvas, in pixels.
+ * @param height The height of the canvas, in pixels.
  */
-function drawLights(target: ViewScene<OrthographicCamera>): void {
-  const overlay = lightsCanvas.value
-
-  if (overlay === null) {
-    return
-  }
-
-  const stage = target.renderer.domElement
-  const width = stage.clientWidth
-  const height = stage.clientHeight
-
-  if (overlay.width !== width || overlay.height !== height) {
-    overlay.width = width
-    overlay.height = height
-  }
-
-  const context = overlay.getContext('2d')
-
-  if (context === null) {
-    return
-  }
-
-  context.clearRect(0, 0, overlay.width, overlay.height)
-
+function drawLightDots(
+  context: CanvasRenderingContext2D,
+  target: ViewScene<OrthographicCamera>,
+  width: number,
+  height: number,
+): void {
   if (!isLightsVisible.value) {
     return
   }
@@ -207,6 +194,79 @@ function drawLights(target: ViewScene<OrthographicCamera>): void {
   }
 
   context.globalAlpha = 1
+}
+
+/**
+ * Draws a circle of the fogs of the level into the overlay, or nothing while their switch is off.
+ *
+ * @remarks
+ * A circle faces the camera, so the plan of the volume is the same in a top view and in a front one (2026-12-01, the
+ * owner). It is drawn **after** the dots of the lights: the fog is over them in the overlay, and its translucent fill
+ * leaves the dots readable under it.
+ *
+ * @param context The 2D context of the overlay.
+ * @param target The view whose camera projects the fogs.
+ */
+function drawFogCircles(context: CanvasRenderingContext2D, target: ViewScene<OrthographicCamera>): void {
+  if (!isFogsVisible.value) {
+    return
+  }
+
+  const stage = target.renderer.domElement
+  const circles = fogCirclesOf({
+    marks: level?.fogMarks() ?? [],
+    camera: target.camera,
+    width: stage.clientWidth,
+    height: stage.clientHeight,
+  })
+
+  context.strokeStyle = FOG_MARK_STROKE
+  context.fillStyle = FOG_MARK_FILL
+  context.lineWidth = FOG_MARK_LINE_WIDTH
+
+  for (const circle of circles) {
+    context.beginPath()
+    context.arc(circle.x, circle.y, circle.radius, 0, Math.PI * 2)
+    context.fill()
+    context.stroke()
+  }
+}
+
+/**
+ * Draws the marks of the level over the scene: the dots of the lights, and the circles of the fogs.
+ *
+ * @remarks
+ * The marks are reads of the level on a 2D canvas above the scene, so they stay a pixel wide at every zoom of the view.
+ * The frame is redrawn on every change of a switch, and the canvas is cleared first: a mark that is switched off leaves
+ * nothing behind.
+ *
+ * @param target The view whose camera projects the marks.
+ */
+function drawMarks(target: ViewScene<OrthographicCamera>): void {
+  const overlay = lightsCanvas.value
+
+  if (overlay === null) {
+    return
+  }
+
+  const stage = target.renderer.domElement
+  const width = stage.clientWidth
+  const height = stage.clientHeight
+
+  if (overlay.width !== width || overlay.height !== height) {
+    overlay.width = width
+    overlay.height = height
+  }
+
+  const context = overlay.getContext('2d')
+
+  if (context === null) {
+    return
+  }
+
+  context.clearRect(0, 0, overlay.width, overlay.height)
+  drawLightDots(context, target, width, height)
+  drawFogCircles(context, target)
 }
 
 /**
@@ -261,7 +321,7 @@ function requestRender(): void {
       const target = view
 
       target.renderer.render(target.scene, target.camera)
-      drawLights(target)
+      drawMarks(target)
     }
   })
 }
@@ -384,7 +444,8 @@ const pointer = useFixedViewPointer({
     const target = view
     const map = levelStore.map.value
 
-    if (target === undefined || map === undefined) {
+    // a level the view does not draw has nothing to pick, the room map with it (2026-12-01, the owner)
+    if (target === undefined || map === undefined || !isLevelPickable()) {
       return undefined
     }
 
@@ -499,9 +560,6 @@ onMounted(() => {
     },
     isZonesVisible: () => {
       return isZonesVisible.value
-    },
-    isFogsVisible: () => {
-      return isFogsVisible.value
     },
     isWireframeVisible: () => {
       return isWireframeVisible.value
@@ -635,9 +693,8 @@ const stopWatchingZones = watch(isZonesVisible, () => {
   requestRender()
 })
 
-// the fogs of the DLF: a volume read, with its own switch (TODO 202)
+// the fogs of the DLF: the circles are drawn by the overlay of the view, with their own switch (TODO 202)
 const stopWatchingFogs = watch(isFogsVisible, () => {
-  level?.setFogsVisible(isFogsVisible.value)
   requestRender()
 })
 
@@ -803,7 +860,8 @@ onBeforeUnmount(() => {
   background: $surface-widget;
 
   // the crosshair says the click goes somewhere: both the framed and the zoomed view move the camera
-  // the dots of the lights: a 2D overlay over the scene, so a dot is 3 by 3 pixels at every zoom of the view
+  // the marks of the level: a 2D overlay over the scene, so a dot of a light is 3 by 3 pixels and a circle of a fog
+  // keeps the size of its volume at every zoom of the view
   .lights {
     position: absolute;
     inset: 0;

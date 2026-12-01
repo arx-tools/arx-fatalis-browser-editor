@@ -1,4 +1,4 @@
-import type { ArxLight, ArxPolygon, ArxVector3 } from 'arx-convert/types'
+import type { ArxFog, ArxLight, ArxPolygon, ArxVector3 } from 'arx-convert/types'
 import type { Mesh, Scene, Vector3 } from 'three'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
@@ -12,7 +12,6 @@ import {
 import { attachPortalLines, type PortalOverlay } from '../shared/portalOverlay.ts'
 import { createRoomOverlay, positionSnapshotOf, roomsNeedRepaint, type RoomOverlay } from '../shared/roomOverlay.ts'
 import { createZoneOverlay, type ZoneOverlay } from '../shared/zoneOverlay.ts'
-import { createFogOverlay, type FogOverlay } from '../shared/fogOverlay.ts'
 import { createPolygonSelectionOverlay, type PolygonSelectionOverlay } from '../View3DWidget/polygonSelection.ts'
 import type { CameraBounds } from '../shared/cameraBounds.ts'
 
@@ -28,6 +27,20 @@ export type LightMark = {
    * The light the dot stands for.
    */
   readonly light: ArxLight
+}
+
+/**
+ * The circle of a fog on the plan of a fixed view.
+ */
+export type FogMark = {
+  /**
+   * The place of the fog, in the space of the meshes.
+   */
+  readonly position: Vector3
+  /**
+   * The fog the circle stands for.
+   */
+  readonly fog: ArxFog
 }
 
 /**
@@ -80,12 +93,6 @@ export type FixedViewLevelOptions = {
    * @returns True while the zones are shown.
    */
   readonly isZonesVisible: () => boolean
-  /**
-   * Whether the fogs of the DLF are on.
-   *
-   * @returns True while the fogs are shown.
-   */
-  readonly isFogsVisible: () => boolean
 }
 
 /**
@@ -134,6 +141,12 @@ export type FixedViewLevel = {
    */
   readonly lightMarks: () => readonly LightMark[]
   /**
+   * The fogs of the DLF, with the place of each in the space of the meshes.
+   *
+   * @returns The circles the view draws, in the order of the level.
+   */
+  readonly fogMarks: () => readonly FogMark[]
+  /**
    * Reads a map into the scene.
    *
    * @param map The level the store loaded.
@@ -172,12 +185,6 @@ export type FixedViewLevel = {
    */
   readonly setZonesVisible: (visible: boolean) => void
   /**
-   * Shows or hides the fogs of the DLF.
-   *
-   * @param visible Whether the fogs should be drawn.
-   */
-  readonly setFogsVisible: (visible: boolean) => void
-  /**
    * Paints the rooms the inspector highlights on the room map.
    *
    * @param highlighted The rooms, or an empty set for none.
@@ -214,9 +221,9 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
   let wireframe: LevelWireframe | undefined
   let portalLines: PortalOverlay | undefined
   let zones: ZoneOverlay | undefined
-  let fogs: FogOverlay | undefined
   let selection: PolygonSelectionOverlay | undefined
-  let marks: LightMark[] = []
+  let lightMarks: LightMark[] = []
+  let fogMarks: FogMark[] = []
   let player: ArxVector3 | undefined
   let bounds: CameraBounds | undefined
   let scenePosition: ArxVector3 | undefined
@@ -244,7 +251,6 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
     // the portal outline is drawn over the surfaces, so it goes with the mesh like the room map does
     portalLines?.setVisible(visible && options.isPortalsVisible())
     zones?.setVisible(options.isZonesVisible())
-    fogs?.setVisible(options.isFogsVisible())
   }
 
   /**
@@ -310,12 +316,15 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
     portalLines.setVisible(options.isMeshVisible() && options.isPortalsVisible())
     zones = createZoneOverlay(options.scene, next.dlf.zones)
     zones.setVisible(options.isZonesVisible())
-    fogs = createFogOverlay(options.scene, next.dlf.fogs)
-    fogs.setVisible(options.isFogsVisible())
 
     // the lights of the LLF: the fixed views draw a dot for every light, in the overlay above the canvas
-    marks = next.lights.map((light) => {
+    lightMarks = next.lights.map((light) => {
       return { position: arxVector3toVector3(light.position), light }
+    })
+
+    // the fogs of the DLF: the fixed views draw a circle for every fog, in the same overlay (2026-12-01, the owner)
+    fogMarks = next.dlf.fogs.map((fog) => {
+      return { position: arxVector3toVector3(fog.position), fog }
     })
 
     // the fill of the selection, in the space of the same meshes
@@ -352,11 +361,10 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
     portalLines = undefined
     zones?.dispose()
     zones = undefined
-    fogs?.dispose()
-    fogs = undefined
     selection?.dispose()
     selection = undefined
-    marks = []
+    lightMarks = []
+    fogMarks = []
     map = undefined
     player = undefined
     bounds = undefined
@@ -377,7 +385,10 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
       return scenePosition
     },
     lightMarks: (): readonly LightMark[] => {
-      return marks
+      return lightMarks
+    },
+    fogMarks: (): readonly FogMark[] => {
+      return fogMarks
     },
     show,
     hide,
@@ -390,9 +401,6 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
     },
     setZonesVisible: (visible: boolean): void => {
       zones?.setVisible(visible)
-    },
-    setFogsVisible: (visible: boolean): void => {
-      fogs?.setVisible(visible)
     },
     setHighlight: (highlighted: ReadonlySet<number>): void => {
       rooms?.setHighlight(highlighted)

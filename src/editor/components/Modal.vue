@@ -18,6 +18,11 @@ defineProps<{
    * Whether the dialog needs the wider box: a long path in an input has to be read whole (2026-11-10, the owner).
    */
   readonly wide?: boolean
+  /**
+   * Whether the dialog needs the widest box: two side by side text panels, each holding a line of eighty characters
+   * (2026-12-03, the owner's script viewer).
+   */
+  readonly wider?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -50,7 +55,13 @@ onBeforeUnmount(() => {
   <Teleport to="body">
     <div class="Modal">
       <div class="cover" @click="emit('close')" />
-      <div class="dialog" :class="{ 'is-wide': wide === true }" role="dialog" aria-modal="true" :aria-label="title">
+      <div
+        class="dialog"
+        :class="{ 'is-wide': wide === true, 'is-wider': wider === true }"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="title"
+      >
         <header class="head">
           <h2>{{ title }}</h2>
           <div v-if="$slots['title-actions']" class="title-actions">
@@ -99,6 +110,11 @@ onBeforeUnmount(() => {
     // a dialog with a long value in it (a path): a hundred pixels wider, so the input fits the whole of it
     &.is-wide {
       width: min(620px, 90vw);
+    }
+
+    // a dialog of two text panels: the pair fits eighty characters of the monospace font on every line
+    &.is-wider {
+      width: min(1240px, 96vw);
     }
     max-height: 80vh;
     color: $text;

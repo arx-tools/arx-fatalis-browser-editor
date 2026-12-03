@@ -181,7 +181,7 @@ function syncEntityOutline(force = false): void {
 
   entityOutline?.set({
     models: entityModels,
-    selected: entitySelectionStore.entity.value,
+    selected: [...entitySelectionStore.entities.value],
     hover: entitySelectionStore.hover.value,
     player,
     force,

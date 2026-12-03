@@ -26,6 +26,7 @@ import { isPlayerHovered, isPlayerSelected } from '../../../modules/level/entiti
 import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
 import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
 import { selectionModeOf, selectionStore, type SelectionMode } from '../../../modules/selection/selectionStore.ts'
+import { openEntityScriptsOf } from '../../../modules/entities/entityScriptDialog.ts'
 import { entityModelIndexAt } from '../../../modules/level/entities/entityModels.ts'
 import { isEntitiesVisible, isLevelPickable, isLightsVisible, isRoomColorsVisible } from '../shared/levelDisplay.ts'
 import type { ViewScene } from '../shared/viewScene.ts'
@@ -471,13 +472,18 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
         return
       }
 
-      // the markers of the entities: the same rule as the lights, one target (an entity has no group to gather)
+      // the markers of the entities: the same rule as the lights, and the same modifiers give a group of them
       const entity = entityUnderCrosshair()
 
       if (entity !== undefined) {
-        entitySelectionStore.select(entity)
-        selectionStore.clear()
-        lightSelectionStore.clear()
+        const mode = selectionModeOf(event)
+
+        if (mode === 'replace') {
+          selectionStore.clear()
+          lightSelectionStore.clear()
+        }
+
+        entitySelectionStore.selectMany([entity], mode)
 
         return
       }
@@ -528,9 +534,14 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
         return
       }
 
-      // the model of an entity takes the double click the same way: the press selects the entity, and the area of the
-      // face behind it is not what the author aimed at (2026-12-01, the owner: the bottles of a table took the table)
-      if (entityUnderCrosshair() !== undefined) {
+      // the model of an entity takes the double click: the area of the face behind it is not what the author aimed at
+      // (2026-12-01, the owner: the bottles of a table took the table), and the gesture opens the scripts of the entity
+      // (2026-12-03, the owner)
+      const entity = entityUnderCrosshair()
+
+      if (entity !== undefined) {
+        openEntityScriptsOf(entity)
+
         return
       }
 

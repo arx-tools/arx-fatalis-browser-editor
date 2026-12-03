@@ -161,9 +161,9 @@ export type OutlineStates = {
    */
   readonly models: Group | undefined
   /**
-   * The index of the selected entity, or `undefined`.
+   * The indices of the selected entities.
    */
-  readonly selected: number | undefined
+  readonly selected: readonly number[]
   /**
    * The index of the entity under the crosshair, or `undefined`.
    */
@@ -177,6 +177,28 @@ export type OutlineStates = {
    * variant, and the clones of the outline have to follow it (2026-11-30, the owner).
    */
   readonly force?: boolean
+}
+
+/**
+ * Tells whether two lists of models hold the same ones in the same order.
+ *
+ * @param one The first list.
+ * @param other The second list.
+ *
+ * @returns True when the two lists are the same.
+ */
+function sameModelsOf(one: readonly Object3D[], other: readonly Object3D[]): boolean {
+  if (one.length !== other.length) {
+    return false
+  }
+
+  for (let index = 0; index < one.length; index = index + 1) {
+    if (one[index] !== other[index]) {
+      return false
+    }
+  }
+
+  return true
 }
 
 /**
@@ -441,7 +463,7 @@ export function createEntityOutline(renderer: WebGLRenderer): EntityOutline {
   let hoverPairs: MaskMesh[] = []
   let focusPairs: MaskMesh[] = []
   let hovered: Object3D | undefined
-  let focused: Object3D | undefined
+  let focused: Object3D[] = []
 
   /**
    * Puts the clones of a state into its group: the mask draws what the groups hold.
@@ -482,15 +504,28 @@ export function createEntityOutline(renderer: WebGLRenderer): EntityOutline {
         playerHover = player.group
       }
 
-      const nextFocus = playerFocus ?? instanceOf(instances, selected)
+      const nextFocus: Object3D[] = []
+
+      for (const index of selected) {
+        const model = instanceOf(instances, index)
+
+        if (model !== undefined) {
+          nextFocus.push(model)
+        }
+      }
+
+      if (playerFocus !== undefined) {
+        nextFocus.push(playerFocus)
+      }
+
       // the selection is the stronger state: a thing that is both picked and under the crosshair is the yellow one
       let nextHover = playerHover ?? instanceOf(instances, hover)
 
-      if (nextHover === nextFocus) {
+      if (nextHover !== undefined && nextFocus.includes(nextHover)) {
         nextHover = undefined
       }
 
-      if (!force && nextHover === hovered && nextFocus === focused) {
+      if (!force && nextHover === hovered && sameModelsOf(nextFocus, focused)) {
         return
       }
 
@@ -503,8 +538,8 @@ export function createEntityOutline(renderer: WebGLRenderer): EntityOutline {
         hoverPairs = maskMeshesOf(nextHover, hoverPaint)
       }
 
-      if (nextFocus !== undefined) {
-        focusPairs = maskMeshesOf(nextFocus, focusPaint)
+      for (const model of nextFocus) {
+        focusPairs = [...focusPairs, ...maskMeshesOf(model, focusPaint)]
       }
 
       fill(hoverGroup, hoverPairs)

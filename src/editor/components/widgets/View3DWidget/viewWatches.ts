@@ -193,7 +193,7 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
   // the frame. The pick and the selection mark them with the outline of the model (TODO 306)
 
   const stopEntities = watch(
-    [isEntitiesVisible, entitySelectionStore.entity, entitySelectionStore.hover, isPlayerSelected, isPlayerHovered],
+    [isEntitiesVisible, entitySelectionStore.entities, entitySelectionStore.hover, isPlayerSelected, isPlayerHovered],
     ([visible, selected, hover]) => {
       const models = host.entityModels()
       const player = host.playerModel()
@@ -209,7 +209,7 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
       }
 
       // the outline is built from the visible meshes: the switch has to rebuild it, not only move the models
-      host.entityOutline()?.set({ models, selected, hover, player: playerOutlineOf(host), force: true })
+      host.entityOutline()?.set({ models, selected: [...selected], hover, player: playerOutlineOf(host), force: true })
       host.loop().requestRender()
     },
   )
@@ -225,7 +225,7 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
       // the outline stands on the model: a moved model leaves the outline of the moment behind without this
       host.entityOutline()?.set({
         models,
-        selected: entitySelectionStore.entity.value,
+        selected: [...entitySelectionStore.entities.value],
         hover: entitySelectionStore.hover.value,
         player: playerOutlineOf(host),
       })

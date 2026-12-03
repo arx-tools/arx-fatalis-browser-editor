@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import Cover from './components/Cover.vue'
 import HelpPopup from './components/HelpPopup.vue'
 import Dock from './components/Dock.vue'
@@ -7,6 +7,7 @@ import EditorHeader from './components/EditorHeader.vue'
 import LoadingOverlay from './components/LoadingOverlay.vue'
 import PersistenceNotice from './components/PersistenceNotice.vue'
 import MissingMapPrompt from './components/MissingMapPrompt.vue'
+import EntityScriptsModal from './components/widgets/EntityListWidget/EntityScriptsModal.vue'
 import { startEditModes } from './components/widgets/shared/editModes.ts'
 import { startLevelDisplay } from './components/widgets/shared/levelDisplay.ts'
 import { startSnapModifier } from './components/widgets/shared/snapping.ts'
@@ -24,6 +25,8 @@ import { startLevelTextures } from './modules/level/edit/levelTextures.ts'
 import { prepareLoadedMap, startLighting } from './modules/level/edit/lighting.ts'
 import { MAP_PARAMETER, mapIdFromUrl, mapSlugOf, storedMapId } from './modules/level/source/maps/mapId.ts'
 import { levelStore } from './modules/level/edit/levelStore.ts'
+import { entityRowsOf } from './modules/level/entities/entityRows.ts'
+import { closeEntityScripts, entityScriptDialogIndex } from './modules/entities/entityScriptDialog.ts'
 import { startTextureCatalog } from './modules/textures/textureCatalog.ts'
 import {
   DATA_DIR_PARAMETER,
@@ -288,6 +291,29 @@ onMounted(async () => {
     // the store keeps the error of the load, the walkable view shows it
   })
 })
+// the script dialog takes the pointer: the walkable view locks it, and a locked pointer keeps the author from the
+// panels of the dialog (2026-12-03, the owner)
+watch(entityScriptDialogIndex, (index) => {
+  if (index !== undefined && document.pointerLockElement !== null) {
+    document.exitPointerLock()
+  }
+})
+
+/**
+ * The row of the entity the script dialog is open on, or `undefined` while it is closed.
+ */
+const scriptRow = computed(() => {
+  const index = entityScriptDialogIndex.value
+  const map = levelStore.map.value
+
+  if (index === undefined || map === undefined) {
+    return undefined
+  }
+
+  return entityRowsOf(map).find((row) => {
+    return row.index === index
+  })
+})
 </script>
 
 <template>
@@ -299,6 +325,7 @@ onMounted(async () => {
     <Cover />
     <MissingMapPrompt />
     <HelpPopup />
+    <EntityScriptsModal v-if="scriptRow !== undefined" :row="scriptRow" @close="closeEntityScripts" />
   </div>
 </template>
 

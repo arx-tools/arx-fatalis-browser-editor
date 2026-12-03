@@ -193,6 +193,49 @@ test('the entity list draws the outline of the selected entity on its model', as
   await picturedAfter(page, rig.stage, picked)
 })
 
+test('a double click on the model opens the scripts of the entity', async ({ page, browserName }) => {
+  // the double click of the walkable view reads the model under the pointer lock: that is chromium only in this suite
+  test.skip(browserName !== 'chromium', 'the pointer lock of the walkable view needs chromium here')
+  test.setTimeout(120_000)
+
+  const rig = await openTheEntity(page)
+
+  await lockPointer(page, rig.stage)
+  await writePose(page, rig.pose)
+  await nextFrames(page, 2)
+
+  // the double click of the crosshair reads the model under it: the dialog of the scripts of the entity opens. The
+  // pointer is locked, and a mouse move of the test would turn the camera away, so the event is dispatched where the
+  // view reads it: the walkable view takes the double click from the document, under the lock
+  await expect
+    .poll(
+      async () => {
+        await page.evaluate(() => {
+          // a plain event: the handler reads the entity under the crosshair, not the mouse's place
+          globalThis.document.dispatchEvent(new Event('dblclick', { bubbles: true }))
+        })
+        await nextFrames(page, 2)
+
+        return await page.locator('[role="dialog"]').count()
+      },
+      { timeout: 5000 },
+    )
+    .toBe(1)
+
+  await expect(page.locator('[role="dialog"] h2')).toContainText('Scripts of')
+  await expect(page.locator('[data-script="main"]')).toHaveCount(1)
+  await expect(page.locator('[data-script="instance"]')).toHaveCount(1)
+
+  // the dialog takes the pointer: the lock of the walkable view goes with the open, so the panels take the mouse
+  await expect
+    .poll(async () => {
+      return await page.evaluate(() => {
+        return globalThis.document.pointerLockElement === null
+      })
+    })
+    .toBe(true)
+})
+
 test('the crosshair picks the model of an entity, and the list follows', async ({ page, browserName }) => {
   // the pick of the walkable view reads the gesture under the pointer lock: that is chromium only in this suite
   test.skip(browserName !== 'chromium', 'the pointer lock of the walkable view needs chromium here')

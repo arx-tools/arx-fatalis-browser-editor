@@ -3,6 +3,57 @@ import { categoryOf, entityKindOf } from '../../../../../generator/arxMap/entity
 import { readDataFile } from '../../source/dataDir.ts'
 
 /**
+ * The folder and the file name of an entity inside the interactive models of the game.
+ *
+ * @remarks
+ * The name of a DLF object is a **folder and the model inside it** (`system/marker` → `system/marker/marker.ftl`), except
+ * the objects whose file name is not the name of their folder: the game writes those with the `.asl` extension kept
+ * (`fix_inter/floor_bag/flour_bag.asl`), and the folder of the model is the parent, with the last part as the file
+ * (`fix_inter/floor_bag/flour_bag.ftl`).
+ *
+ * @param entity The interactive object of the DLF.
+ *
+ * @returns The folder and the model name of the entity.
+ */
+function partsOf(entity: Pick<ArxInteractiveObject, 'name'>): { readonly folder: string; readonly modelName: string } {
+  const modelName = entityKindOf(entity.name)
+  let folder = entity.name
+
+  // the name keeps the `.asl` when the file of the object is not in a folder of its own name (see above)
+  if (entity.name.endsWith('.asl')) {
+    folder = entity.name.slice(0, entity.name.lastIndexOf('/'))
+  }
+
+  return { folder, modelName }
+}
+
+/**
+ * Reads the two scripts of an entity in the data directory: the one of its model, and the one of its instance.
+ *
+ * @remarks
+ * The **main** script of an entity is beside its model, in the folder of the model (`system/marker/marker.asl`), and the
+ * **instance** script sits in a folder of its own, named with the four digit identifier
+ * (`system/marker/marker_0003/marker.asl`): the game loads the second beside the first (2026-12-03, the owner). A file
+ * named with the identifier beside the model is not the shape of the game.
+ *
+ * @param entity The interactive object of the DLF.
+ *
+ * @returns The path of the main script and the path of the instance script, inside the data directory.
+ */
+export function entityScriptPathsOf(entity: Pick<ArxInteractiveObject, 'identifier' | 'name'>): {
+  readonly main: string
+  readonly instance: string
+} {
+  const { folder, modelName } = partsOf(entity)
+  const instanceFolder = `${modelName}_${entity.identifier.toString().padStart(4, '0')}`
+
+  return {
+    main: `graph/obj3d/interactive/${folder}/${modelName}.asl`,
+    instance: `graph/obj3d/interactive/${folder}/${instanceFolder}/${modelName}.asl`,
+  }
+}
+
+/**
  * Reads the two paths of an entity in the data directory: the model, and the script that may ask for another one.
  *
  * @remarks
@@ -22,17 +73,11 @@ export function entityPathsOf(entity: Pick<ArxInteractiveObject, 'identifier' | 
   readonly model: string
   readonly script: string
 } {
-  const modelName = entityKindOf(entity.name)
-  let folder = entity.name
-
-  // the name keeps the `.asl` when the file of the object is not in a folder of its own name (see above)
-  if (entity.name.endsWith('.asl')) {
-    folder = entity.name.slice(0, entity.name.lastIndexOf('/'))
-  }
+  const { folder, modelName } = partsOf(entity)
 
   return {
     model: `graph/obj3d/interactive/${folder}/${modelName}.ftl`,
-    script: `graph/obj3d/interactive/${folder}/${modelName}_${entity.identifier.toString().padStart(4, '0')}/${modelName}.asl`,
+    script: entityScriptPathsOf(entity).instance,
   }
 }
 

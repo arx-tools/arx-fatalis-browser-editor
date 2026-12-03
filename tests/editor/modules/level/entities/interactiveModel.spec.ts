@@ -8,7 +8,10 @@ import {
   isTexturedFace,
   modelSlotsOf,
 } from '../../../../../src/editor/modules/level/entities/interactiveModel/geometry.ts'
-import { entityPathsOf } from '../../../../../src/editor/modules/level/entities/interactiveModel/paths.ts'
+import {
+  entityPathsOf,
+  entityScriptPathsOf,
+} from '../../../../../src/editor/modules/level/entities/interactiveModel/paths.ts'
 
 /**
  * A model whose textures are the names given.
@@ -87,6 +90,22 @@ void describe('entityPathsOf', () => {
     assert.deepEqual(entityPathsOf({ name: 'fix_inter/floor_bag/flour_bag.asl', identifier: 3 }), {
       model: 'graph/obj3d/interactive/fix_inter/floor_bag/flour_bag.ftl',
       script: 'graph/obj3d/interactive/fix_inter/floor_bag/flour_bag_0003/flour_bag.asl',
+    })
+  })
+})
+
+void describe('entityScriptPathsOf', () => {
+  void it('reads the main script beside the model and the instance script in its own folder', () => {
+    assert.deepEqual(entityScriptPathsOf({ name: 'system/marker', identifier: 3 }), {
+      main: 'graph/obj3d/interactive/system/marker/marker.asl',
+      instance: 'graph/obj3d/interactive/system/marker/marker_0003/marker.asl',
+    })
+  })
+
+  void it('takes the parent folder when the name carries the file of the entity', () => {
+    assert.deepEqual(entityScriptPathsOf({ name: 'fix_inter/floor_bag/flour_bag.asl', identifier: 3 }), {
+      main: 'graph/obj3d/interactive/fix_inter/floor_bag/flour_bag.asl',
+      instance: 'graph/obj3d/interactive/fix_inter/floor_bag/flour_bag_0003/flour_bag.asl',
     })
   })
 })

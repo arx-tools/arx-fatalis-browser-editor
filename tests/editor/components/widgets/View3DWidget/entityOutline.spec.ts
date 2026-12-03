@@ -306,7 +306,7 @@ void describe('createEntityOutline', () => {
 
     models.add(first, second)
 
-    outline.set({ models, selected: 4, hover: 5 })
+    outline.set({ models, selected: [4], hover: 5 })
     outline.render(cameraOf())
 
     const groups = maskGroupsOf(calls)
@@ -323,6 +323,24 @@ void describe('createEntityOutline', () => {
     assert.equal(hoverClone.material.depthTest, false)
   })
 
+  void it('outlines every selected entity', () => {
+    const { renderer, calls } = rendererOf()
+    const outline = createEntityOutline(renderer)
+    const models = new Group()
+
+    models.add(instanceOf(4), instanceOf(5), instanceOf(6))
+
+    outline.set({ models, selected: [4, 6], hover: undefined })
+    outline.render(cameraOf())
+
+    const groups = maskGroupsOf(calls)
+
+    // the hover is empty, and the focus holds the clones of both selected models
+    assert.equal(groups.length, 2)
+    assert.equal(groups[0]?.children.length, 0)
+    assert.equal(groups[1]?.children.length, 2)
+  })
+
   void it('draws the hover of a state that is both picked and under the crosshair as the selection', () => {
     const { renderer, calls } = rendererOf()
     const outline = createEntityOutline(renderer)
@@ -330,7 +348,7 @@ void describe('createEntityOutline', () => {
 
     models.add(instanceOf(4))
 
-    outline.set({ models, selected: 4, hover: 4 })
+    outline.set({ models, selected: [4], hover: 4 })
     outline.render(cameraOf())
 
     const groups = maskGroupsOf(calls)
@@ -351,7 +369,7 @@ void describe('createEntityOutline', () => {
     const { renderer, calls } = rendererOf()
     const outline = createEntityOutline(renderer)
 
-    outline.set({ models: new Group(), selected: 4, hover: undefined })
+    outline.set({ models: new Group(), selected: [4], hover: undefined })
     outline.render(cameraOf())
 
     // the mask is not drawn at all: no state has a model
@@ -365,7 +383,7 @@ void describe('createEntityOutline', () => {
 
     models.add(instanceOf(4))
 
-    outline.set({ models, selected: 4, hover: undefined })
+    outline.set({ models, selected: [4], hover: undefined })
     outline.render(cameraOf())
 
     const target = calls.targets[0]

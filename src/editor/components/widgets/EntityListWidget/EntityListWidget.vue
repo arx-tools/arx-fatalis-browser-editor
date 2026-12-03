@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Camera, ScanSearch } from 'lucide-vue-next'
+import { Camera, FileSearch, ScanSearch } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, reactive, shallowRef, useTemplateRef, watch } from 'vue'
 import EmptyMessage from '../../EmptyMessage.vue'
 import SearchField from '../../SearchField.vue'
@@ -11,6 +11,7 @@ import { cameraStore } from '../camera/cameraStore.ts'
 import { worldPositionToGame } from '../camera/cameraPose.ts'
 import { jumpPoseOf } from '../camera/jumpPose.ts'
 import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
+import { selectionModeOf } from '../../../modules/selection/selectionStore.ts'
 import {
   isPlayerSelected,
   playerEyeOf,
@@ -31,6 +32,7 @@ import {
   type EntityRow,
 } from '../../../modules/level/entities/entityRows.ts'
 import type { EntityCategory } from '../../../../generator/arxMap/entityNames.ts'
+import { openEntityScriptsOf } from '../../../modules/entities/entityScriptDialog.ts'
 
 /**
  * The entities of the level, from the DLF.
@@ -144,22 +146,29 @@ function jumpTo(row: EntityRow): void {
  *
  * @remarks
  * The selection is the index of the entity in the DLF list, the same one the markers of the walkable view write: a click
- * on the row and a pick of the crosshair are the two doors of one selection (2026-11-24, the owner).
+ * on the row and a pick of the crosshair are the two doors of one selection (2026-11-24, the owner). A plain click
+ * replaces the selection, `Shift` adds to it and `Ctrl` takes out of it, the way the faces work; the editor shows the
+ * **focus** of the set, and a plain click on the only selected row lets the selection go (2026-12-03, the owner).
  *
  * @param row The row of the list.
+ * @param event The click, for its modifiers.
  */
-function selectRow(row: EntityRow): void {
-  const selected = entitySelectionStore.entity.value === row.index
+function selectRow(row: EntityRow, event: MouseEvent): void {
+  const mode = selectionModeOf(event)
 
   revealGate.suppress()
 
-  if (selected) {
+  if (
+    mode === 'replace' &&
+    entitySelectionStore.entities.value.size === 1 &&
+    entitySelectionStore.entities.value.has(row.index)
+  ) {
     entitySelectionStore.clear()
 
     return
   }
 
-  entitySelectionStore.select(row.index)
+  entitySelectionStore.selectMany([row.index], mode)
 }
 
 /**
@@ -528,12 +537,20 @@ onMounted(() => {
               v-for="row in section.rows"
               :key="row.index"
               class="row"
-              :class="{ 'is-selected': entitySelectionStore.entity.value === row.index }"
-              :data-selected="entitySelectionStore.entity.value === row.index"
+              :class="{ 'is-selected': entitySelectionStore.entities.value.has(row.index) }"
+              :data-selected="entitySelectionStore.entities.value.has(row.index)"
               :data-entity-index="row.index"
-              @click="selectRow(row)"
+              @click="selectRow(row, $event)"
             >
               <span class="name">{{ row.entityName }}</span>
+              <RowActionButton
+                class="scripts"
+                :label="`Show the scripts of ${row.entityName}`"
+                muted
+                @click.stop="openEntityScriptsOf(row.index)"
+              >
+                <FileSearch :size="14" />
+              </RowActionButton>
               <RowActionButton class="jump" :label="`Jump to entity ${row.entityName}`" muted @click.stop="jumpTo(row)">
                 <ScanSearch :size="14" />
               </RowActionButton>

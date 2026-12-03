@@ -340,9 +340,11 @@ function materialOf(
 
   // the game cuts the holes of a texture with the alpha it has (`BackgroundRenderOpaque`:
   // `setAlphaCutout(texture->hasAlpha())`), so a wall whose texture has a black background shows what stands behind
-  // it — the iron logo of a level 0 wall is the ornament of the texture, not a black panel. The alpha of a 24-bit BMP
-  // is the color key (`applyColorKey`), which is 0 or 255, so the cut is exact.
-  material.alphaTest = ALPHA_CUTOUT
+  // it — the iron logo of a level 0 wall is the ornament of the texture, not a black panel. The cut is **fuzzy** by
+  // default (`video.alphaCutoutAntialiasing = 2`): the multisampling takes the alpha of the fragment as the coverage,
+  // which three calls alpha to coverage, so the antialiased edge of the color key fades the face out instead of
+  // leaving the hard rim of a discard (2026-12-02).
+  material.alphaToCoverage = true
 
   applyBlend(material, key)
 

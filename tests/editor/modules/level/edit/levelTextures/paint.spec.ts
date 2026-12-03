@@ -63,7 +63,9 @@ void describe('buildMaterial', () => {
 
     assert.equal(material.map, texture)
     assert.equal(material.transparent, false)
-    assert.equal(material.alphaTest, 0.5)
+    assert.equal(material.alphaTest, 0)
+    // the cut is the fuzzy one of the game: the alpha of the texture is the coverage, not a discard
+    assert.equal(material.alphaToCoverage, true)
   })
 
   void it('draws the placeholder of a face without a texture see-through', () => {

@@ -1,21 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import {
-  ArxPolygonFlags,
-  type ArxColor,
-  type ArxInteractiveObject,
-  type ArxLight,
-  type ArxPolygon,
-  type ArxPortal,
-  type ArxRotation,
-  type ArxVector3,
-} from 'arx-convert/types'
-import { Quaternion, Vector3 } from 'three'
-import { isQuad } from 'arx-convert/utils'
-import type { FaceRoom, FaceTexture } from '../../../../src/generator/ArxMap.ts'
-import type { PolygonInsertion } from '../../../../src/generator/arxMap/removal.ts'
-import type { PolygonTurn } from '../../../../src/generator/arxMap/transforms.ts'
-import type { FaceUv } from '../../../../src/generator/arxMap/uvs.ts'
+import type { ArxLight, ArxPortal } from 'arx-convert/types'
+import { fakeLevel, entity, light, triangle } from '../../../support/historyRecords.ts'
 import { commandOf } from '../../../../src/editor/modules/history/commands.ts'
 import { lightingCacheVersion } from '../../../../src/editor/modules/level/edit/lightingCache.ts'
 import { roomNameOf, setRoomNamesOf } from '../../../../src/editor/modules/rooms/roomNames.ts'
@@ -27,332 +13,20 @@ import {
   createTranslateFacesRecord,
 } from '../../../../src/editor/modules/history/records/faces.ts'
 import { labelOf } from '../../../../src/editor/modules/history/records/label.ts'
+import { HISTORY_RECORD_VERSION, type SetLightEdit } from '../../../../src/editor/modules/history/records/types.ts'
 import {
-  type MutablePolygons,
-  HISTORY_RECORD_VERSION,
-  type MutableLevel,
-  type SetLightEdit,
-} from '../../../../src/editor/modules/history/records/types.ts'
-import { createSetLightRecord } from '../../../../src/editor/modules/history/records/lights.ts'
+  createDeleteLightsRecord,
+  createSetLightRecord,
+} from '../../../../src/editor/modules/history/records/lights.ts'
 import { createSetSpawnRecord } from '../../../../src/editor/modules/history/records/spawn.ts'
 import {
+  createDeleteEntitiesRecord,
   createSetEntityPositionRecord,
   createSetEntityTransformRecord,
 } from '../../../../src/editor/modules/history/records/entities.ts'
 import { createImportMeshRecord } from '../../../../src/editor/modules/history/records/import.ts'
 import { createDeleteRoomsRecord } from '../../../../src/editor/modules/history/records/rooms.ts'
 import { createSetTextureRecord, createSetUvRecord } from '../../../../src/editor/modules/history/records/textures.ts'
-
-/**
- * An interactive object of the test: a mug that stands where the test puts it.
- *
- * @param index Which entity it is: the identifier follows from it, so two are never the same object.
- *
- * @returns The interactive object, with the fields a DLF holds.
- */
-function entity(index: number): ArxInteractiveObject {
-  return {
-    name: 'items/movable/mug',
-    position: { x: index, y: 0, z: 0 },
-    orientation: { a: 0, b: 0, g: 0 },
-    identifier: index,
-  }
-}
-
-/**
- * A triangle of the test, with everything a polygon has: four vertices (the file holds four, the flag says how many
- * of them are used), the normal, the area and the room.
- *
- * @param index Which triangle it is: the area and the texture follow from it, so two are never the same object.
- *
- * @returns The polygon.
- */
-function triangle(index: number): ArxPolygon {
-  return {
-    // a polygon holds four vertices in the file, a triangle keeps the fourth one (the flag says which shape it is)
-    vertices: [
-      { x: index, y: 0, z: 0, u: 0, v: 0 },
-      { x: index + 1, y: 0, z: 0, u: 1, v: 0 },
-      { x: index + 1, y: 0, z: 1, u: 1, v: 1 },
-      { x: index, y: 0, z: 0, u: 0, v: 0 },
-    ],
-    textureContainerId: 1,
-    norm: { x: 0, y: 1, z: 0 },
-    norm2: { x: 0, y: 1, z: 0 },
-    transval: 0,
-    area: index,
-    flags: ArxPolygonFlags.None,
-    room: 1,
-  }
-}
-
-/**
- * A level of the test: a list of polygons, their texture containers, and the halves of the steps that only keep them.
- *
- * @remarks
- * The polygons start on the container `1` (the wall of the test), so a paint has a container to leave and the undo has
- * one to come back to. The level keeps its containers in a map, the way the FTS keeps them in a list.
- *
- * @param count How many polygons it starts with.
- * @param entityCount How many interactive objects the level carries (the entities the steps of a place move).
- *
- * @returns The level, the list of polygons behind it, the containers and the entities.
- */
-function fakeLevel(
-  count: number,
-  entityCount = 0,
-): {
-  level: MutableLevel
-  polygons: ArxPolygon[]
-  containers: Map<number, string>
-  lighting: ArxColor[]
-  portals: ArxPortal[]
-  lights: ArxLight[]
-  entities: ArxInteractiveObject[]
-} {
-  // the list of the level: an array of polygons with the operations a step calls (the map owns the real one)
-  const polygons = Array.from({ length: count }, (_, index) => {
-    return triangle(index)
-  }) as ArxPolygon[] & MutablePolygons
-  const containers = new Map<number, string>([[1, '[stone]_wall1.bmp']])
-  const lighting: ArxColor[] = [{ r: 1, g: 2, b: 3, a: 1 }]
-  const portals: ArxPortal[] = []
-  const lights: ArxLight[] = []
-  // the interactive objects of the level: the entity editor writes their place, the way the DLF of the map holds them
-  const entities: ArxInteractiveObject[] = Array.from({ length: entityCount }, (_, index) => {
-    return entity(index)
-  })
-
-  Object.assign(polygons, {
-    remove: (removed: readonly ArxPolygon[]): void => {
-      const gone = new Set(removed)
-      const kept = polygons.filter((polygon) => {
-        return !gone.has(polygon)
-      })
-
-      polygons.splice(0, polygons.length, ...kept)
-    },
-    insert: (insertions: readonly PolygonInsertion[]): void => {
-      for (const insertion of insertions) {
-        polygons.splice(insertion.index, 0, insertion.polygon)
-      }
-    },
-    translate: (faces: readonly number[], delta: ArxVector3): void => {
-      for (const index of faces) {
-        const polygon = polygons[index]
-
-        if (polygon === undefined) {
-          continue
-        }
-
-        let corners = 3
-
-        if (isQuad(polygon)) {
-          corners = 4
-        }
-
-        for (let corner = 0; corner < corners; corner++) {
-          const vertex = polygon.vertices[corner]
-
-          if (vertex !== undefined) {
-            vertex.x = vertex.x + delta.x
-            vertex.y = vertex.y + delta.y
-            vertex.z = vertex.z + delta.z
-          }
-        }
-      }
-    },
-    rotate: (faces: readonly number[], turnOfList: PolygonTurn): void => {
-      const { angle, axis, pivot } = turnOfList
-      const turn = new Quaternion().setFromAxisAngle(new Vector3(axis.x, axis.y, axis.z).normalize(), angle)
-      const center = new Vector3(pivot.x, pivot.y, pivot.z)
-      const point = new Vector3()
-
-      for (const index of faces) {
-        const polygon = polygons[index]
-
-        if (polygon === undefined) {
-          continue
-        }
-
-        let corners = 3
-
-        if (isQuad(polygon)) {
-          corners = 4
-        }
-
-        for (let corner = 0; corner < corners; corner++) {
-          const vertex = polygon.vertices[corner]
-
-          if (vertex === undefined) {
-            continue
-          }
-
-          point.set(vertex.x, vertex.y, vertex.z).sub(center).applyQuaternion(turn).add(center)
-          vertex.x = point.x
-          vertex.y = point.y
-          vertex.z = point.z
-        }
-      }
-    },
-    scale: (faces: readonly number[], pivot: ArxVector3, scale: ArxVector3): void => {
-      for (const index of faces) {
-        const polygon = polygons[index]
-
-        if (polygon === undefined) {
-          continue
-        }
-
-        let corners = 3
-
-        if (isQuad(polygon)) {
-          corners = 4
-        }
-
-        for (let corner = 0; corner < corners; corner++) {
-          const vertex = polygon.vertices[corner]
-
-          if (vertex === undefined) {
-            continue
-          }
-
-          const offsetX = (vertex.x - pivot.x) * scale.x
-          const offsetY = (vertex.y - pivot.y) * scale.y
-          const offsetZ = (vertex.z - pivot.z) * scale.z
-
-          vertex.x = pivot.x + offsetX
-          vertex.y = pivot.y + offsetY
-          vertex.z = pivot.z + offsetZ
-        }
-      }
-    },
-  })
-
-  return {
-    polygons,
-    containers,
-    lighting,
-    portals,
-    lights,
-    entities,
-    level: {
-      polygons,
-      llf: { colors: lighting },
-      portals,
-      setPortals: (next: readonly ArxPortal[]): void => {
-        portals.splice(0, portals.length, ...next)
-      },
-      setFaceTextures: (changes: readonly FaceTexture[]): void => {
-        for (const change of changes) {
-          const polygon = polygons[change.index]
-
-          if (polygon !== undefined) {
-            polygon.textureContainerId = change.textureContainerId
-          }
-        }
-      },
-      setFaceRooms: (changes: readonly FaceRoom[]): void => {
-        for (const change of changes) {
-          const polygon = polygons[change.index]
-
-          if (polygon !== undefined) {
-            polygon.room = change.room
-          }
-        }
-      },
-      addTextureContainer: (id: number, filename: string): void => {
-        containers.set(id, filename)
-      },
-      removeTextureContainer: (id: number): void => {
-        containers.delete(id)
-      },
-      addLightingColors: (colors: readonly ArxColor[]): void => {
-        lighting.push(...colors)
-      },
-      removeLightingColors: (count: number): void => {
-        lighting.splice(Math.max(0, lighting.length - count), count)
-      },
-      setFaceUvs: (faceIndex: number, uvs: readonly FaceUv[]): void => {
-        const polygon = polygons[faceIndex]
-
-        for (const [corner, uv] of uvs.entries()) {
-          const vertex = polygon?.vertices[corner]
-
-          if (vertex !== undefined) {
-            vertex.u = uv.u
-            vertex.v = uv.v
-          }
-        }
-      },
-      lights,
-      player: { position: { x: 100, y: -170, z: 200 }, orientation: { a: 0, b: 90, g: 0 } },
-      setLights: (changes: ReadonlyArray<{ readonly index: number; readonly light: ArxLight }>): void => {
-        for (const change of changes) {
-          if (lights[change.index] !== undefined) {
-            lights[change.index] = change.light
-          }
-        }
-      },
-      entities,
-      setEntityPositions: (changes: ReadonlyArray<{ readonly index: number; readonly position: ArxVector3 }>): void => {
-        for (const change of changes) {
-          const object = entities[change.index]
-
-          if (object !== undefined) {
-            object.position.x = change.position.x
-            object.position.y = change.position.y
-            object.position.z = change.position.z
-          }
-        }
-      },
-      setEntityTransforms: (
-        changes: ReadonlyArray<{
-          readonly index: number
-          readonly position: ArxVector3
-          readonly orientation: ArxRotation
-        }>,
-      ): void => {
-        for (const change of changes) {
-          const object = entities[change.index]
-
-          if (object !== undefined) {
-            object.position.x = change.position.x
-            object.position.y = change.position.y
-            object.position.z = change.position.z
-            object.orientation.a = change.orientation.a
-            object.orientation.b = change.orientation.b
-            object.orientation.g = change.orientation.g
-          }
-        }
-      },
-    },
-  }
-}
-
-/**
- * A light of the test, with every field of an LLF light.
- *
- * @param overrides The fields the test changes.
- *
- * @returns The light, with the fields of the test.
- */
-function light(overrides: Partial<ArxLight> = {}): ArxLight {
-  return {
-    position: { x: 1, y: 2, z: 3 },
-    color: { r: 255, g: 255, b: 255, a: 255 },
-    fallStart: 100,
-    fallEnd: 200,
-    intensity: 1,
-    exFlicker: { r: 0, g: 0, b: 0, a: 255 },
-    exRadius: 0,
-    exFrequency: 0,
-    exSize: 0,
-    exSpeed: 0,
-    exFlareSize: 0,
-    flags: 0,
-    ...overrides,
-  }
-}
 
 /**
  * The paint of the test: the faces 0 and 2 take the container 9, which the level does not have yet.
@@ -1420,5 +1094,236 @@ void describe('commandOf an import', () => {
     assert.equal(polygons[2]?.room, 3)
     // the level has the container 1 already: the step does not touch it, so the undo must not take it away
     assert.notEqual(level.llf.colors.length, 0)
+  })
+})
+
+void describe('createDeleteLightsRecord', () => {
+  void it('sorts the lights by their index, reads one twice once, and keeps the lights themselves', () => {
+    const first = light()
+    const second = light({ intensity: 3 })
+    const record = createDeleteLightsRecord([
+      { index: 3, light: first },
+      { index: 1, light: second },
+      { index: 3, light: second },
+    ])
+
+    assert.deepEqual(record.indices, [1, 3])
+    assert.deepEqual(
+      record.lights.map((one) => {
+        return one.intensity
+      }),
+      [second.intensity, first.intensity],
+    )
+    assert.equal(record.version, HISTORY_RECORD_VERSION)
+    assert.equal(record.kind, 'deleteLights')
+  })
+
+  void it('copies the lights, so a later edit of the level does not reach the record', () => {
+    const source = light()
+    const record = createDeleteLightsRecord([{ index: 0, light: source }])
+
+    source.color.r = 0
+    source.position.x = 42
+
+    assert.equal(record.lights[0]?.color.r, 255)
+    assert.equal(record.lights[0]?.position.x, 1)
+  })
+
+  void it('says which light it takes out, and how many', () => {
+    const one = createDeleteLightsRecord([{ index: 3, light: light() }])
+    const many = createDeleteLightsRecord([
+      { index: 1, light: light() },
+      { index: 2, light: light() },
+    ])
+
+    assert.equal(labelOf(one), 'Delete light 3')
+    assert.equal(labelOf(many), 'Delete 2 lights')
+  })
+})
+
+void describe('commandOf a delete of lights', () => {
+  void it('takes the lights out on apply, and puts them back at their place on revert', () => {
+    const { level, lights } = fakeLevel(1)
+
+    lights.push(light({ intensity: 1 }), light({ intensity: 2 }), light({ intensity: 3 }))
+
+    const command = commandOf(createDeleteLightsRecord([{ index: 1, light: lights[1] }]), level)
+
+    assert.notEqual(command, undefined)
+    command?.apply()
+
+    // the two neighbors are the lights of the list, and the one that was between them is gone
+    assert.deepEqual(
+      lights.map((one) => {
+        return one.intensity
+      }),
+      [1, 3],
+    )
+
+    command?.revert()
+
+    assert.deepEqual(
+      lights.map((one) => {
+        return one.intensity
+      }),
+      [1, 2, 3],
+    )
+    // the undo puts a copy back, not the object the record holds
+    const stored = command?.record
+    let storedLight: ArxLight | undefined
+
+    if (stored?.kind === 'deleteLights') {
+      storedLight = stored.lights[0]
+    }
+
+    assert.equal(stored?.kind, 'deleteLights')
+    assert.notEqual(storedLight, undefined)
+    assert.notEqual(lights[1], storedLight)
+  })
+
+  void it('gives no command when a light of the record is not in the level', () => {
+    const { level } = fakeLevel(1)
+    const record = createDeleteLightsRecord([{ index: 2, light: light() }])
+
+    assert.equal(commandOf(record, level), undefined)
+  })
+
+  void it('gives no command when the two lists of the record do not line up', () => {
+    const { level } = fakeLevel(1)
+    const record = createDeleteLightsRecord([{ index: 0, light: light() }])
+
+    assert.equal(commandOf({ ...record, lights: [] }, level), undefined)
+  })
+})
+
+void describe('createDeleteEntitiesRecord', () => {
+  void it('sorts the entities by their index, reads one twice once, and keeps the entities themselves', () => {
+    const first = entity(3)
+    const second = entity(1)
+    const record = createDeleteEntitiesRecord([
+      { index: first.identifier, entity: first },
+      { index: second.identifier, entity: second },
+      { index: first.identifier, entity: second },
+    ])
+
+    // the identifier of the test entity is its index too
+    assert.deepEqual(record.indices, [1, 3])
+    assert.deepEqual(
+      record.entities.map((one) => {
+        return one.name
+      }),
+      [second.name, first.name],
+    )
+    assert.equal(record.version, HISTORY_RECORD_VERSION)
+    assert.equal(record.kind, 'deleteEntities')
+  })
+
+  void it('copies the entities, so a later edit of the level does not reach the record', () => {
+    const source = entity(0)
+    const record = createDeleteEntitiesRecord([{ index: 0, entity: source }])
+
+    source.position.x = 42
+    source.orientation.a = 90
+
+    assert.equal(record.entities[0]?.position.x, 0)
+    assert.equal(record.entities[0]?.orientation.a, 0)
+  })
+
+  void it('says which entity it takes out, and how many', () => {
+    const one = createDeleteEntitiesRecord([{ index: 4, entity: entity(4) }])
+    const many = createDeleteEntitiesRecord([
+      { index: 1, entity: entity(1) },
+      { index: 2, entity: entity(2) },
+    ])
+
+    assert.equal(labelOf(one), 'Delete entity 4')
+    assert.equal(labelOf(many), 'Delete 2 entities')
+  })
+})
+
+void describe('commandOf a delete of entities', () => {
+  void it('takes the entities out on apply, and puts them back at their place on revert', () => {
+    const { level, entities } = fakeLevel(1, 3)
+
+    const command = commandOf(createDeleteEntitiesRecord([{ index: 1, entity: entities[1] }]), level)
+
+    assert.notEqual(command, undefined)
+    command?.apply()
+
+    assert.deepEqual(
+      entities.map((one) => {
+        return one.identifier
+      }),
+      [0, 2],
+    )
+
+    command?.revert()
+
+    assert.deepEqual(
+      entities.map((one) => {
+        return one.identifier
+      }),
+      [0, 1, 2],
+    )
+    assert.notEqual(entities[1], entities[0])
+  })
+
+  void it('gives no command when an entity of the record is not in the level', () => {
+    const { level } = fakeLevel(1, 1)
+    const record = createDeleteEntitiesRecord([{ index: 2, entity: entity(2) }])
+
+    assert.equal(commandOf(record, level), undefined)
+  })
+
+  void it('gives no command when the two lists of the record do not line up', () => {
+    const { level } = fakeLevel(1, 1)
+    const record = createDeleteEntitiesRecord([{ index: 0, entity: entity(0) }])
+
+    assert.equal(commandOf({ ...record, entities: [] }, level), undefined)
+  })
+})
+
+void describe('a paste of the clipboard with the three kinds in it', () => {
+  void it('puts the lights and the entities at the end of their lists on apply, and takes them out on revert', () => {
+    const { level, entities, lights } = fakeLevel(2, 2)
+
+    lights.push(light({ intensity: 5 }))
+
+    const pastedLight = light({ intensity: 8, position: { x: 100, y: 200, z: 300 } })
+    const pastedEntity = entity(9)
+    const record = createPasteFacesRecord([triangle(7)], undefined, [pastedLight], [pastedEntity])
+    const command = commandOf(record, level)
+
+    assert.notEqual(command, undefined)
+    assert.equal(command?.label, 'Paste 1 face, 1 light and 1 entity')
+
+    command?.apply()
+
+    assert.equal(lights.length, 2)
+    assert.equal(entities.length, 3)
+    assert.equal(lights.at(-1)?.intensity, 8)
+    assert.equal(entities.at(-1)?.identifier, 9)
+    // the level got copies, not the objects the clipboard holds
+    assert.notEqual(lights.at(-1), pastedLight)
+    assert.notEqual(entities.at(-1), pastedEntity)
+
+    command?.revert()
+
+    assert.equal(lights.length, 1)
+    assert.equal(entities.length, 2)
+  })
+
+  void it('leaves the lights and the entities out of the record when the clipboard has none', () => {
+    const record = createPasteFacesRecord([triangle(1)])
+
+    assert.equal(record.lights, undefined)
+    assert.equal(record.entities, undefined)
+    assert.equal(labelOf(record), 'Paste face')
+  })
+
+  void it('says what a paste of the clipboard puts in', () => {
+    const lights = createPasteFacesRecord([], undefined, [light(), light()])
+
+    assert.equal(labelOf(lights), 'Paste 2 lights')
   })
 })

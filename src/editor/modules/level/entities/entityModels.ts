@@ -84,7 +84,10 @@ export async function loadEntityModels(
    */
   const missingModel = createMissingModel()
 
-  for (const [index, entity] of map.dlf.interactiveObjects.entries()) {
+  // the list is read as it was when the load started: a step that adds or takes an entity out while the files are on
+  // their way writes the level, and the group is about the list of the moment the read began (the view reads the models
+  // again if the list moved on, see `View3DWidget`)
+  for (const [index, entity] of [...map.dlf.interactiveObjects].entries()) {
     const modelPath = await modelPathOf(entity, fetchImpl)
 
     if (!templates.has(modelPath)) {

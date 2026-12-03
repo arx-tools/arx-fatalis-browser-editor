@@ -6,7 +6,7 @@ import WidgetHeading from '../../WidgetHeading.vue'
 import TextureGroupList from '../shared/TextureGroupList.vue'
 import { formatCount } from '../../../modules/format.ts'
 import { mapLabelOf } from '../../../modules/level/source/maps.ts'
-import { clearClipboard, clipboardInfo, pasteSelectedPolygons } from '../../../modules/selection/clipboard.ts'
+import { clearClipboard, clipboardInfo, pasteSelection } from '../../../modules/selection/clipboard.ts'
 
 /**
  * The inspector of the clipboard: what the last copy took, and the two buttons that use it.
@@ -113,10 +113,10 @@ const textureCountLabel = computed<string>(() => {
 })
 
 /**
- * Pastes the faces of the clipboard: the step of `Ctrl+V`.
+ * Pastes the content of the clipboard: the step of `Ctrl+V`.
  */
 function paste(): void {
-  pasteSelectedPolygons()
+  pasteSelection()
 }
 
 /**
@@ -136,14 +136,14 @@ function clear(): void {
         label="Paste"
         data-action="paste-clipboard"
         :disabled="info.isEmpty"
-        v-tooltip="'Paste the faces of the clipboard at the end of the level (Ctrl+V)'"
+        v-tooltip="'Paste the content of the clipboard at the end of the level (Ctrl+V)'"
         @click="paste"
       />
       <Button
         label="Clear"
         data-action="clear-clipboard"
         :disabled="info.isEmpty"
-        v-tooltip="'Empty the clipboard; the faces the level has stay where they are'"
+        v-tooltip="'Empty the clipboard; the faces, lights and entities the level has stay where they are'"
         @click="clear"
       />
     </div>
@@ -158,6 +158,10 @@ function clear(): void {
         <dd data-clipboard-faces>{{ facesLabel }}</dd>
         <dt>Rooms</dt>
         <dd data-clipboard-rooms>{{ formatCount(info.roomCount) }}</dd>
+        <dt>Lights</dt>
+        <dd data-clipboard-lights>{{ formatCount(info.lightCount) }}</dd>
+        <dt>Entities</dt>
+        <dd data-clipboard-entities>{{ formatCount(info.entityCount) }}</dd>
         <dt>Bounds</dt>
         <dd class="box" data-clipboard-box>{{ boxLabel }}</dd>
       </dl>

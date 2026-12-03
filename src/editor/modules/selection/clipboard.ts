@@ -1,5 +1,5 @@
 import { computed, shallowRef } from 'vue'
-import type { ArxColor, ArxPolygon, ArxVertex } from 'arx-convert/types'
+import type { ArxColor, ArxInteractiveObject, ArxLight, ArxPolygon, ArxVertex } from 'arx-convert/types'
 import { isQuad } from 'arx-convert/utils'
 import { commandOf } from '../history/commands.ts'
 import { createPasteFacesRecord } from '../history/records/faces.ts'
@@ -8,6 +8,8 @@ import { runStep } from '../level/edit/editing.ts'
 import { levelStore } from '../level/edit/levelStore.ts'
 import { currentMapId } from '../level/source/maps.ts'
 import { textureGroupsOf, type TextureGroupReader, type TextureListGroup } from '../textures/textureGroups.ts'
+import { entitySelectionStore } from './entitySelectionStore.ts'
+import { lightSelectionStore } from './lightSelectionStore.ts'
 import { selectionStore } from './selectionStore.ts'
 
 /**
@@ -22,6 +24,10 @@ import { selectionStore } from './selectionStore.ts'
  * The snapshot carries what the Clipboard Inspector shows, and what a paste on another level needs: the **source**
  * level the faces came from, and the **names** of the textures they draw with, which the level they came from knew and
  * the one they go to may not (TODO 303).
+ *
+ * The clipboard is **one for the whole editor** (2026-12-03, the owner): a copy takes the faces of the face selection
+ * **and** the lights and the entities of their own stores. A paste puts all of them in, in one step, and selects the
+ * copies (TODO 372).
  */
 export type ClipboardContent = {
   /**
@@ -40,6 +46,14 @@ export type ClipboardContent = {
    * The name of the texture of every container the faces draw with, the way the source level calls it.
    */
   readonly textureNames: ReadonlyMap<number, string>
+  /**
+   * The lights the copy took, deep cloned, in the order of the LLF of the source level.
+   */
+  readonly lights: readonly ArxLight[]
+  /**
+   * The entities the copy took, deep cloned, in the order of the DLF list of the source level.
+   */
+  readonly entities: readonly ArxInteractiveObject[]
 }
 
 /**
@@ -50,7 +64,14 @@ const NO_TEXTURE = '(no texture)'
 /**
  * The clipboard before the first copy: it holds no face, and it comes from no level.
  */
-const EMPTY: ClipboardContent = { colors: [], polygons: [], source: undefined, textureNames: new Map() }
+const EMPTY: ClipboardContent = {
+  colors: [],
+  polygons: [],
+  source: undefined,
+  textureNames: new Map(),
+  lights: [],
+  entities: [],
+}
 
 /**
  * The faces the last copy took, as the clipboard holds them.
@@ -119,9 +140,18 @@ export type ClipboardInfo = {
    */
   readonly faceCount: number
   /**
-   * Whether the clipboard holds no face: the inspector says so, and the paste has nothing to put in.
+   * How many entities the clipboard holds.
+   */
+  readonly entityCount: number
+  /**
+   * Whether the clipboard holds nothing at all (no face, no light and no entity): the inspector says so, and the paste
+   * has nothing to put in.
    */
   readonly isEmpty: boolean
+  /**
+   * How many lights the clipboard holds.
+   */
+  readonly lightCount: number
   /**
    * How many of the faces are quads (the others are triangles).
    */
@@ -260,8 +290,10 @@ export function clipboardInfoOf(content: ClipboardContent, groupOfName?: Texture
   return {
     box,
     faceCount: content.polygons.length,
+    entityCount: content.entities.length,
     groups: textureGroupsOf(textures, groupOfName),
-    isEmpty: content.polygons.length === 0,
+    isEmpty: content.polygons.length === 0 && content.lights.length === 0 && content.entities.length === 0,
+    lightCount: content.lights.length,
     quadCount,
     roomCount: rooms.size,
     source: content.source,
@@ -283,17 +315,19 @@ export const clipboardInfo = computed<ClipboardInfo>(() => {
 })
 
 /**
- * Copies the selected faces into the clipboard.
+ * Copies the selection into the clipboard: the faces, the lights and the entities of it.
  *
  * @remarks
- * The copy is the deep clone of the polygons of the level: the vertices, the room, the texture, the uv, the flags and
- * the normals all travel with it. An empty selection leaves the clipboard alone, so a stray `Ctrl+C` does not throw
- * away what the author copied before.
+ * The copy is the deep clone of the content of the level: the vertices, the room, the texture, the uv, the flags and
+ * the normals of a face, and the whole light and entity objects travel with it. An empty selection leaves the clipboard
+ * alone, so a stray `Ctrl+C` does not throw away what the author copied before.
  *
- * The copy takes the **source** level and the **names** of the textures too: the inspector says where the faces came
- * from, and a paste on another level has the names the new level may not have (TODO 303).
+ * The three kinds are read in their own order (the faces, then the lights and the entities by their index), so the same
+ * selection gives the same clipboard. The copy takes the **source** level and the **names** of the textures too: the
+ * inspector says where the faces came from, and a paste on another level has the names the new level may not have
+ * (TODO 303).
  */
-export function copySelectedPolygons(): void {
+export function copySelection(): void {
   const map = levelStore.map.value
 
   if (map === undefined) {
@@ -328,7 +362,30 @@ export function copySelectedPolygons(): void {
     }
   }
 
-  if (polygons.length === 0) {
+  const lights: ArxLight[] = []
+  const entities: ArxInteractiveObject[] = []
+
+  for (const index of [...lightSelectionStore.lights.value].toSorted((one, other) => {
+    return one - other
+  })) {
+    const light = map.lights[index]
+
+    if (light !== undefined) {
+      lights.push(structuredClone(light))
+    }
+  }
+
+  for (const index of [...entitySelectionStore.entities.value].toSorted((one, other) => {
+    return one - other
+  })) {
+    const entity = map.entities[index]
+
+    if (entity !== undefined) {
+      entities.push(structuredClone(entity))
+    }
+  }
+
+  if (polygons.length === 0 && lights.length === 0 && entities.length === 0) {
     return
   }
 
@@ -342,7 +399,7 @@ export function copySelectedPolygons(): void {
     }
   }
 
-  clipboard.value = { colors, polygons, source: currentMapId.value, textureNames }
+  clipboard.value = { colors, entities, lights, polygons, source: currentMapId.value, textureNames }
 }
 
 /**
@@ -357,44 +414,68 @@ export function clearClipboard(): void {
 }
 
 /**
- * Pastes the faces of the clipboard at the end of the level, and selects them.
+ * Builds the indices a paste put at the end of a list.
+ *
+ * @param start How long the list was before the paste.
+ * @param count How many of them the paste put in.
+ *
+ * @returns The indices of the copies, in the order of the record.
+ */
+function appendedIndicesOf(start: number, count: number): number[] {
+  return Array.from({ length: count }, (_, position) => {
+    return start + position
+  })
+}
+
+/**
+ * Pastes the content of the clipboard at the end of the level, and selects the copies.
  *
  * @remarks
- * The step is a `pasteFaces` record, so the undo takes the pasted faces out and the redo puts them back. The pasted
- * faces go at the end of the polygon list, and the selection takes their indices: the author can move them with the
- * gizmo right after a paste.
+ * The step is a `pasteFaces` record, so the undo takes the pasted faces, lights and entities out and the redo puts them
+ * back, in **one** step. The copies go at the end of their own lists (the polygons, the LLF and the DLF), at the place
+ * they were copied from: the faces keep their corners, and a light or an entity lands on the very spot of its source, so
+ * it stands on it until the author moves it (2026-12-03, the owner). The three selections take the indices of the copies:
+ * the author can move them with the gizmo right after a paste.
  *
  * The faces keep the place they had in the level they were copied from (the first slice). A cross-level paste puts
  * them at the spawn, with no room and with the missing textures added; that is the next slice of the ticket.
  */
-export function pasteSelectedPolygons(): void {
+export function pasteSelection(): void {
   const map = levelStore.map.value
-  const { colors, polygons } = clipboard.value
+  const { colors, entities, lights, polygons } = clipboard.value
 
-  if (map === undefined || polygons.length === 0) {
+  if (map === undefined || (polygons.length === 0 && lights.length === 0 && entities.length === 0)) {
     return
   }
 
-  const first = map.polygons.length
-  const command = commandOf(createPasteFacesRecord(polygons, colors), map)
+  const firstFace = map.polygons.length
+  const firstLight = map.lights.length
+  const firstEntity = map.entities.length
+  const command = commandOf(createPasteFacesRecord(polygons, colors, lights, entities), map)
 
   if (command === undefined) {
     return
   }
 
   runStep(command)
-  selectionStore.selectMany(
-    Array.from({ length: polygons.length }, (_, position) => {
-      return first + position
-    }),
-    'replace',
-  )
+
+  if (polygons.length > 0) {
+    selectionStore.selectMany(appendedIndicesOf(firstFace, polygons.length), 'replace')
+  }
+
+  if (lights.length > 0) {
+    lightSelectionStore.selectMany(appendedIndicesOf(firstLight, lights.length), 'replace')
+  }
+
+  if (entities.length > 0) {
+    entitySelectionStore.selectMany(appendedIndicesOf(firstEntity, entities.length), 'replace')
+  }
 }
 
 /**
- * Binds the copy and the paste of the faces to their keys.
+ * Binds the copy and the paste of the clipboard to their keys.
  */
 export function startClipboard(): void {
-  onKeyboardAction('copySelection', copySelectedPolygons)
-  onKeyboardAction('pasteSelection', pasteSelectedPolygons)
+  onKeyboardAction('copySelection', copySelection)
+  onKeyboardAction('pasteSelection', pasteSelection)
 }

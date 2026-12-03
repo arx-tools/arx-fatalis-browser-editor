@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { ArxPolygonFlags, type ArxPolygon, type ArxVertex } from 'arx-convert/types'
+import {
+  ArxPolygonFlags,
+  type ArxInteractiveObject,
+  type ArxLight,
+  type ArxPolygon,
+  type ArxVertex,
+} from 'arx-convert/types'
 import { clipboardInfoOf, type ClipboardContent } from '../../../../src/editor/modules/selection/clipboard.ts'
 
 /**
@@ -38,11 +44,39 @@ function polygonOf(overrides: Partial<ArxPolygon> = {}): ArxPolygon {
 }
 
 /**
+ * A light of a level, with the fields a test changes.
+ *
+ * @param overrides The fields the test changes.
+ *
+ * @returns The light, with the fields of the test.
+ */
+function lightOf(overrides: Partial<ArxLight> = {}): ArxLight {
+  return {
+    position: { x: 0, y: 0, z: 0 },
+    color: { r: 255, g: 255, b: 255, a: 255 },
+    fallStart: 100,
+    fallEnd: 200,
+    intensity: 1,
+    exFlicker: { r: 0, g: 0, b: 0, a: 255 },
+    exRadius: 0,
+    exFrequency: 0,
+    exSize: 0,
+    exSpeed: 0,
+    exFlareSize: 0,
+    flags: 0,
+    ...overrides,
+  }
+}
+
+/**
  * A clipboard with the faces of a test.
  *
  * @param polygons The faces of the clipboard.
  * @param textureNames The names of the textures, by the id of their container.
  * @param source The id of the level the faces came from.
+ * @param objects The lights and the entities the copy took, when the test has any.
+ * @param objects.lights The lights the copy took, in the order of the LLF.
+ * @param objects.entities The entities the copy took, in the order of the DLF list.
  *
  * @returns The content of the clipboard.
  */
@@ -50,8 +84,9 @@ function clipboardOf(
   polygons: readonly ArxPolygon[],
   textureNames = new Map<number, string>(),
   source: string | undefined = 'arx:1',
+  objects: { readonly lights?: readonly ArxLight[]; readonly entities?: readonly ArxInteractiveObject[] } = {},
 ): ClipboardContent {
-  return { colors: [], polygons, source, textureNames }
+  return { colors: [], entities: objects.entities ?? [], lights: objects.lights ?? [], polygons, source, textureNames }
 }
 
 void describe('clipboardInfoOf', () => {
@@ -113,7 +148,14 @@ void describe('clipboardInfoOf', () => {
   })
 
   void it('is empty before the first copy', () => {
-    const info = clipboardInfoOf({ colors: [], polygons: [], source: undefined, textureNames: new Map() })
+    const info = clipboardInfoOf({
+      colors: [],
+      entities: [],
+      lights: [],
+      polygons: [],
+      source: undefined,
+      textureNames: new Map(),
+    })
 
     assert.equal(info.isEmpty, true)
     assert.equal(info.faceCount, 0)
@@ -193,5 +235,35 @@ void describe('clipboardInfoOf', () => {
     const info = clipboardInfoOf(clipboardOf([polygonOf()], new Map(), 'arx:11'))
 
     assert.equal(info.source, 'arx:11')
+  })
+
+  void it('counts the lights and the entities of the clipboard', () => {
+    const info = clipboardInfoOf(
+      clipboardOf([polygonOf()], new Map(), 'arx:11', {
+        entities: [
+          {
+            identifier: 1,
+            name: 'items/movable/mug',
+            orientation: { a: 0, b: 0, g: 0 },
+            position: { x: 0, y: 0, z: 0 },
+          },
+        ],
+        lights: [lightOf()],
+      }),
+    )
+
+    assert.equal(info.lightCount, 1)
+    assert.equal(info.entityCount, 1)
+    assert.equal(info.faceCount, 1)
+    assert.equal(info.isEmpty, false)
+  })
+
+  void it('is not empty when the copy took no face at all', () => {
+    const info = clipboardInfoOf(clipboardOf([], new Map(), 'arx:11', { lights: [lightOf()] }))
+
+    assert.equal(info.isEmpty, false)
+    assert.equal(info.faceCount, 0)
+    assert.equal(info.lightCount, 1)
+    assert.equal(info.box, undefined)
   })
 })

@@ -224,11 +224,12 @@ export const helpSections: readonly HelpSection[] = [
       { keys: [{ kind: 'text', text: 'Shift' }, leftButton], action: 'Add to selection' },
       { keys: [deselectKey, leftButton], action: 'Remove from selection' },
       { actionId: 'clearSelection', action: 'Clear selection' },
-      // the copy and the paste of the faces: `primary` is Ctrl everywhere and the Cmd of the mac (the row above the
-      // delete, the order of the keyboard section of the ticket)
-      { actionId: 'copySelection', action: 'Copy face(s)' },
-      { actionId: 'pasteSelection', action: 'Paste face(s)' },
-      { actionId: 'deleteSelectedPolygons', action: 'Delete face(s), room(s) or group(s)' },
+      // the copy and the paste of the selection: `primary` is Ctrl everywhere and the Cmd of the mac (the row above the
+      // delete, the order of the keyboard section of the ticket). The clipboard is one for the whole editor, so a copy
+      // takes the faces, the lights and the entities of the selection (TODO 372)
+      { actionId: 'copySelection', action: 'Copy the selection' },
+      { actionId: 'pasteSelection', action: 'Paste the clipboard' },
+      { actionId: 'deleteSelectedPolygons', action: 'Delete the selection' },
       // the two steps of the selection: the camera goes to a face of it, so a face no view shows can be found
       // (2026-11-22, the owner)
       { actionId: 'stepPreviousFace', action: 'Previous face of the selection' },

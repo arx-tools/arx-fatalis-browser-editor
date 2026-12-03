@@ -351,11 +351,14 @@ export class ArxMap {
    * is a quad. The file is not counted again — the numbers are worked out when the mesh is built, and
    * {@link refreshStatistics} is what a later edit calls after it changed the geometry.
    *
-   * The lights, the anchors and the portals are not part of the mesh: they are the lengths of their lists in
-   * the level files, read once as well.
+   * The lights, the anchors and the portals are not part of the mesh: the anchors and the portals are the lengths of
+   * their lists in the level files, read once with the mesh. The lights are counted from the LLF on every read, because a
+   * delete or a paste changes the list without touching the mesh (TODO 372).
    */
   get statistics(): MapStatistics {
-    return this.figures
+    // the lights are not part of the mesh, so the numbers of the mesh do not know when one comes or goes: the count is
+    // read from the LLF, which the delete and the paste of the lights write (2026-12-03, TODO 372)
+    return { ...this.figures, lightCount: this.llf.lights.length }
   }
 
   /**
@@ -461,6 +464,44 @@ export class ArxMap {
   }
 
   /**
+   * Takes lights out of the level, by their index in the LLF.
+   *
+   * @remarks
+   * A light has no identifier of its own, so its place in the list is its name: a step that takes lights out writes the
+   * indices of the moment, and the lights after them move down by one. The undo puts them back at the same indices
+   * ({@link insertLights}), which is why the record carries the lights themselves and not only their indices.
+   *
+   * @param indices The indices of the lights in the LLF.
+   */
+  removeLights(indices: readonly number[]): void {
+    const gone = new Set(indices)
+    const kept = this.llf.lights.filter((_, index) => {
+      return !gone.has(index)
+    })
+
+    this.llf.lights.splice(0, this.llf.lights.length, ...kept)
+  }
+
+  /**
+   * Puts lights back into the level, at the index each of them had.
+   *
+   * @remarks
+   * The insertions are applied from the lowest index up, so an insertion does not move the index of the next one: the
+   * undo of a delete of lights that were next to each other restores the list exactly.
+   *
+   * @param insertions The lights, with the index each of them takes.
+   */
+  insertLights(insertions: ReadonlyArray<{ readonly index: number; readonly light: ArxLight }>): void {
+    const sorted = [...insertions].toSorted((one, other) => {
+      return one.index - other.index
+    })
+
+    for (const insertion of sorted) {
+      this.llf.lights.splice(insertion.index, 0, insertion.light)
+    }
+  }
+
+  /**
    * The interactive objects of the level, in the order of the DLF.
    *
    * @remarks
@@ -525,6 +566,46 @@ export class ArxMap {
         entity.orientation.b = change.orientation.b
         entity.orientation.g = change.orientation.g
       }
+    }
+  }
+
+  /**
+   * Takes interactive objects out of the level, by their index in the DLF.
+   *
+   * @remarks
+   * An entity has an identifier, but two of them can share it, so the **place** in the list is what tells them apart (see
+   * `EntitySelectionStore`): a step that takes entities out writes the indices of the moment, and the ones after them move
+   * up. The undo puts them back at the same indices ({@link insertEntities}), which is why the record carries the
+   * entities themselves and not only their indices.
+   *
+   * @param indices The indices of the entities in the DLF list.
+   */
+  removeEntities(indices: readonly number[]): void {
+    const gone = new Set(indices)
+    const objects = this.dlf.interactiveObjects
+    const kept = objects.filter((_, index) => {
+      return !gone.has(index)
+    })
+
+    objects.splice(0, objects.length, ...kept)
+  }
+
+  /**
+   * Puts interactive objects back into the level, at the index each of them had.
+   *
+   * @remarks
+   * The insertions are applied from the lowest index up, so an insertion does not move the index of the next one: the
+   * undo of a delete of entities that were next to each other restores the list exactly.
+   *
+   * @param insertions The entities, with the index each of them takes.
+   */
+  insertEntities(insertions: ReadonlyArray<{ readonly index: number; readonly entity: ArxInteractiveObject }>): void {
+    const sorted = [...insertions].toSorted((one, other) => {
+      return one.index - other.index
+    })
+
+    for (const insertion of sorted) {
+      this.dlf.interactiveObjects.splice(insertion.index, 0, insertion.entity)
     }
   }
 

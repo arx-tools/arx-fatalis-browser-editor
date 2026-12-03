@@ -161,6 +161,17 @@ const missingModelCount = shallowRef(0)
  */
 let modelsGeneration = 0
 
+/**
+ * The generation of the loads of the **entity** models.
+ *
+ * @remarks
+ * A step that changes the list of the entities itself (a delete, or a paste) reads the models again, and its load must not
+ * take the group a data directory change is building (or the other way around). The count is separate from
+ * {@link modelsGeneration} so a reread of the entities does not drop the model of the player, which is not in the DLF list
+ * (TODO 372).
+ */
+let entityModelsGeneration = 0
+
 let entityOutline: EntityOutline | undefined
 let portalLines: PortalOverlay | undefined
 let zones: ZoneOverlay | undefined
@@ -393,6 +404,10 @@ const watchHost: ViewWatchesHost = {
   },
   fogModels: () => {
     return fogModels
+  },
+  reloadEntityModels: () => {
+    // eslint-disable-next-line no-use-before-define -- the read of the models is below with the level it reads
+    reloadEntityModelsOfCurrentMap()
   },
   playerModel: () => {
     return playerModel
@@ -705,6 +720,94 @@ function loadFogModelsOf(map: ArxMap, scene: ViewScene<PerspectiveCamera>, gener
     })
 }
 
+/**
+ * Reads the models of the entities of a level into the scene.
+ *
+ * @remarks
+ * The models are a second pass of the load: the list of the DLF is read once the mesh is on the screen, and the models
+ * only go in while the same level is still the one the widget shows. A **reread** of the list (a delete, a paste, an
+ * undo of one of them) comes through here too, with a new generation: the group of the moment goes first, and a load
+ * that arrives late drops its own group (TODO 372).
+ *
+ * @param map The map of the scene.
+ * @param dropped Whether the group of the moment has to leave the scene first (a reread of the list).
+ */
+function loadEntityModelsFor(map: ArxMap, dropped: boolean): void {
+  if (view === undefined) {
+    return
+  }
+
+  const scene = view
+  const generation = ++entityModelsGeneration
+
+  if (dropped && entityModels !== undefined) {
+    detachEntityModels(entityModels, scene)
+    entityModels = undefined
+    entityModelCount.value = 0
+    missingModelCount.value = 0
+    // the outline stands on the models of the moment: without them it would keep the lines of the entities that are gone
+    syncEntityOutline(true)
+  }
+
+  loadEntityModelsOf(
+    map,
+    { loop, view: scene },
+    () => {
+      return loadedMap === map && generation === entityModelsGeneration
+    },
+    levelZipData.value,
+  )
+    .then((group) => {
+      if (group === undefined) {
+        return
+      }
+
+      // the load is not the current one of the level: this group is not the one of the scene
+      if (loadedMap !== map || generation !== entityModelsGeneration) {
+        detachEntityModels(group, scene)
+
+        return
+      }
+
+      entityModels = group
+      entityModelCount.value = group.children.length
+      missingModelCount.value = group.children.filter((child) => {
+        return child.name === 'missing-model'
+      }).length
+      // the selection may already be on an entity of the level: the outline of it waits for the models
+      syncEntityOutline(true)
+      loop.requestRender()
+
+      // the list moved on while the models were read (a delete or a paste came in the middle): the group is of the list
+      // of the start, so it is read again for the one the level has now
+      if (group.children.length !== map.entities.length) {
+        loadEntityModelsFor(map, true)
+      }
+    })
+    .catch(() => {
+      // a data directory without the models is not an error of the view: the entities are still in the list
+    })
+}
+
+/**
+ * Reads the models of the entities of the loaded level again.
+ *
+ * @remarks
+ * The steps that change the **list** of the DLF (the delete of the selected entities, and the paste of the clipboard) move
+ * the indices of the entities, and the models of the scene were placed by the index of the load: the view reads them again,
+ * with their new places, the way the list of the entities is read again. A step that only moves an entity keeps its models
+ * and moves them ({@link updateEntityModels}).
+ */
+function reloadEntityModelsOfCurrentMap(): void {
+  const map = loadedMap
+
+  if (map === undefined) {
+    return
+  }
+
+  loadEntityModelsFor(map, true)
+}
+
 function loadModelsOf(map: ArxMap): void {
   if (view === undefined) {
     return
@@ -722,38 +825,7 @@ function loadModelsOf(map: ArxMap): void {
 
   loadFogModelsOf(map, scene, generation)
 
-  loadEntityModelsOf(
-    map,
-    { loop, view: scene },
-    () => {
-      return loadedMap === map && generation === modelsGeneration
-    },
-    levelZipData.value,
-  )
-    .then((group) => {
-      if (group === undefined) {
-        return
-      }
-
-      // the directory changed again between the load and its arrival: this group is not the one of the scene
-      if (loadedMap !== map || generation !== modelsGeneration) {
-        detachEntityModels(group, scene)
-
-        return
-      }
-
-      entityModels = group
-      entityModelCount.value = group.children.length
-      missingModelCount.value = group.children.filter((child) => {
-        return child.name === 'missing-model'
-      }).length
-      // the selection may already be on an entity of the level: the outline of it waits for the models
-      syncEntityOutline(true)
-      loop.requestRender()
-    })
-    .catch(() => {
-      // a data directory without the models is not an error of the view: the entities are still in the list
-    })
+  loadEntityModelsFor(map, false)
 
   // the model of the player: the spawn of the level, drawn as the human the game puts there (2026-11-24, the owner)
   loadPlayerModel({
@@ -891,6 +963,8 @@ function hideMap(): void {
   hasPlayerModel.value = false
   loadedMap = undefined
   entityModels = undefined
+  // a load of the entities that is on its way drops its group: the level it reads is gone
+  entityModelsGeneration = entityModelsGeneration + 1
 
   if (fogModels !== undefined) {
     view?.scene.remove(fogModels)

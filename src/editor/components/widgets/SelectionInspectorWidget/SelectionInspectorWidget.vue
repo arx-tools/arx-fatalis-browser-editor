@@ -130,20 +130,23 @@ const selectedLightGroups = computed(() => {
  * The selected entities, grouped by the folder of the entity list.
  *
  * @remarks
- * An entity is named by its model and its identifier (`light_door_0113`), the way the entity list names it: the row is
+ * An entity is named by its model and its identifier (`light_door_0113`), the way the entity list names it: the rows are
  * read from the level, and an index the level no longer has is left out. The group is the folder of the list (the
  * `system` of a `marker_0098`), so a pick reads with the category it came from (2026-11-25, the owner).
+ *
+ * The whole **set** of the entity selection is listed, not only its focus (2026-12-03, the owner): a pick of the list and
+ * a pick of the walkable view can gather a few entities with Shift or Ctrl, and the inspector says all of them.
  */
 const selectedEntityGroups = computed(() => {
   const map = levelStore.map.value
-  const selected = entitySelectionStore.entity.value
+  const selected = entitySelectionStore.entities.value
 
-  if (map === undefined || selected === undefined) {
+  if (map === undefined || selected.size === 0) {
     return []
   }
 
   const rows = entityRowsOf(map).filter((row) => {
-    return row.index === selected
+    return selected.has(row.index)
   })
 
   return ENTITY_CATEGORIES.map((category) => {
@@ -167,7 +170,7 @@ const selectedLightCount = computed(() => {
 })
 
 /**
- * How many entities the selection holds (one: the store keeps a single entity).
+ * How many entities the selection holds, as the groups list them.
  */
 const selectedEntityCount = computed(() => {
   return selectedEntityGroups.value.reduce((count, group) => {

@@ -1,6 +1,7 @@
-import type { ArxRotation, ArxVector3 } from 'arx-convert/types'
+import type { ArxInteractiveObject, ArxRotation, ArxVector3 } from 'arx-convert/types'
 import {
   HISTORY_RECORD_VERSION,
+  type DeleteEntitiesRecord,
   type EntityPositionEdit,
   type EntityTransformSnapshot,
   type SetEntityPositionRecord,
@@ -131,6 +132,52 @@ export function createSetEntityTransformRecord(
     }),
     after: sorted.map((edit) => {
       return copyTransformOf(edit.after)
+    }),
+  }
+}
+
+/**
+ * Builds the record of a delete of entities, the way a step writes it down.
+ *
+ * @remarks
+ * The entities are sorted by their index and an entity that comes twice is one, so the same selection gives the same
+ * record whatever order the store held it in. The entities are copied with their vectors: the map keeps the live ones
+ * until the step takes them out, and a later edit of an entity must not reach back into the step that restores it.
+ *
+ * @param removals The entities the step takes out, with their index.
+ *
+ * @returns The record of the step.
+ */
+export function createDeleteEntitiesRecord(
+  removals: Iterable<{ readonly index: number; readonly entity: ArxInteractiveObject }>,
+): DeleteEntitiesRecord {
+  const byIndex = new Map<number, { readonly index: number; readonly entity: ArxInteractiveObject }>()
+
+  for (const removal of removals) {
+    if (!byIndex.has(removal.index)) {
+      byIndex.set(removal.index, removal)
+    }
+  }
+
+  const sorted = byIndex
+    .values()
+    .toArray()
+    .toSorted((one, other) => {
+      return one.index - other.index
+    })
+
+  return {
+    version: HISTORY_RECORD_VERSION,
+    kind: 'deleteEntities',
+    indices: sorted.map((removal) => {
+      return removal.index
+    }),
+    entities: sorted.map((removal) => {
+      return {
+        ...removal.entity,
+        position: copyPositionOf(removal.entity.position),
+        orientation: copyOrientationOf(removal.entity.orientation),
+      }
     }),
   }
 }

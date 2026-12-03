@@ -61,6 +61,10 @@ export type ViewWatchesHost = {
   readonly normals: () => NormalsOverlay | undefined
   readonly overlays: OverlayHost
   readonly portalLines: () => PortalOverlay | undefined
+  /**
+   * Reads the models of the entities again, with the places of the list of the moment.
+   */
+  readonly reloadEntityModels: () => void
   readonly entityModels: () => Group | undefined
   readonly fogModels: () => Group | undefined
   readonly playerModel: () => PlayerModel | undefined
@@ -215,12 +219,19 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
   )
 
   // an entity that moved takes its model with it: the models are built once, and the rows of the list read the place
-  // from the DLF again (the entity editor, and the undo or the redo of its step)
+  // from the DLF again (the entity editor, and the undo or the redo of its step). A step that changed the **list** itself
+  // (a delete, or a paste) numbers the entities differently, so the models are read again instead of moved (TODO 372)
   const stopEntitiesRevision = watch(entitiesRevision, () => {
     const models = host.entityModels()
     const map = host.loadedMap()
 
-    if (models !== undefined && map !== undefined) {
+    if (map !== undefined && models !== undefined) {
+      if (models.children.length !== map.entities.length) {
+        host.reloadEntityModels()
+
+        return
+      }
+
       updateEntityModels(models, map.entities)
       // the outline stands on the model: a moved model leaves the outline of the moment behind without this
       host.entityOutline()?.set({

@@ -1,4 +1,4 @@
-import type { ArxColor, ArxPolygon, ArxVector3 } from 'arx-convert/types'
+import type { ArxColor, ArxInteractiveObject, ArxLight, ArxPolygon, ArxVector3 } from 'arx-convert/types'
 import {
   HISTORY_RECORD_VERSION,
   type DeleteFacesRecord,
@@ -31,19 +31,24 @@ export function createDeleteFacesRecord(faces: Iterable<number>): DeleteFacesRec
  * Builds the record of a paste, the way a step writes it down.
  *
  * @remarks
- * The polygons are copied: the record is the pasted state, and a later edit of the clipboard (or of the faces in the
- * level) must not move it.
+ * The content is copied: the record is the pasted state, and a later edit of the clipboard (or of the faces, the lights
+ * and the entities in the level) must not move it. The clipboard is one for the whole editor, so a paste may hold the
+ * three kinds at once (TODO 372): the lights and the entities are left out of the record when the clipboard has none.
  *
  * @param polygons The faces the clipboard holds.
  * @param colors The colors of the corners, when the clipboard has them.
+ * @param lights The lights the clipboard holds.
+ * @param entities The entities the clipboard holds.
  *
  * @returns The record of the step.
  */
 export function createPasteFacesRecord(
   polygons: readonly ArxPolygon[],
   colors?: readonly ArxColor[],
+  lights: readonly ArxLight[] = [],
+  entities: readonly ArxInteractiveObject[] = [],
 ): PasteFacesRecord {
-  const record: PasteFacesRecord = {
+  let record: PasteFacesRecord = {
     version: HISTORY_RECORD_VERSION,
     kind: 'pasteFaces',
     polygons: polygons.map((polygon) => {
@@ -51,16 +56,34 @@ export function createPasteFacesRecord(
     }),
   }
 
-  if (colors === undefined) {
-    return record
+  if (colors !== undefined) {
+    record = {
+      ...record,
+      colors: colors.map((color) => {
+        return { ...color }
+      }),
+    }
   }
 
-  return {
-    ...record,
-    colors: colors.map((color) => {
-      return { ...color }
-    }),
+  if (lights.length > 0) {
+    record = {
+      ...record,
+      lights: lights.map((light) => {
+        return structuredClone(light)
+      }),
+    }
   }
+
+  if (entities.length > 0) {
+    record = {
+      ...record,
+      entities: entities.map((entity) => {
+        return structuredClone(entity)
+      }),
+    }
+  }
+
+  return record
 }
 
 /**

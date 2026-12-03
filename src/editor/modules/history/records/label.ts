@@ -1,6 +1,10 @@
 import type {
+  DeleteEntitiesRecord,
+  DeleteFacesRecord,
+  DeleteLightsRecord,
   HistoryRecord,
   ImportMeshRecord,
+  PasteFacesRecord,
   RotateFacesRecord,
   ScaleFacesRecord,
   SetEntityPositionRecord,
@@ -123,6 +127,105 @@ function isFaceStep(record: HistoryRecord): record is FaceStepRecord {
 }
 
 /**
+ * The word of a count of the clipboard: the number and the noun in the singular or the plural.
+ *
+ * @param count How many of the thing the paste puts in.
+ * @param word The word one of them takes in the singular.
+ *
+ * @returns The count with the word, like `2 faces` or `1 light`.
+ */
+function countLabelOf(count: number, word: string): string {
+  if (count === 1) {
+    return `1 ${word}`
+  }
+
+  return `${count} ${word}s`
+}
+
+/**
+ * The caption of a paste.
+ *
+ * @remarks
+ * The clipboard is one for the whole editor: a paste may put faces, lights and entities in together, in one step, and the
+ * caption names every kind it put in (TODO 372).
+ *
+ * @param record The record of the step.
+ *
+ * @returns What the step puts in, like `Paste 2 faces and 1 light`.
+ */
+function pasteLabelOf(record: PasteFacesRecord): string {
+  const counts: ReadonlyArray<readonly [number, string]> = [
+    [record.polygons.length, 'face'],
+    [(record.lights ?? []).length, 'light'],
+    [(record.entities ?? []).length, 'entity'],
+  ]
+  const parts = counts
+    .filter(([count]) => {
+      return count > 0
+    })
+    .map(([count, word]) => {
+      return countLabelOf(count, word)
+    })
+
+  if (parts.length === 0) {
+    return 'Paste nothing'
+  }
+
+  const onlyFaces = (record.lights ?? []).length === 0 && (record.entities ?? []).length === 0
+
+  // a paste of one face keeps the caption it had before the clipboard carried more than the faces
+  if (onlyFaces && record.polygons.length === 1) {
+    return 'Paste face'
+  }
+
+  if (parts.length === 1) {
+    return `Paste ${parts[0]}`
+  }
+
+  return `Paste ${parts.slice(0, -1).join(', ')} and ${parts.at(-1) ?? ''}`
+}
+
+/**
+ * The kinds the last read of {@link labelOf} names by what they touch.
+ */
+type ContentRecord = DeleteEntitiesRecord | DeleteFacesRecord | DeleteLightsRecord | PasteFacesRecord
+
+/**
+ * The caption of a step that takes objects out of the level, or puts them in.
+ *
+ * @remarks
+ * The kinds left after the earlier reads are the deletes of faces, of lights and of entities, and the paste: the ones
+ * that name what they touch by the count of it (TODO 372).
+ *
+ * @param record The record of the step.
+ *
+ * @returns What the step does, like `Delete 3 lights` or `Paste 2 faces and 1 entity`.
+ */
+function contentLabelOf(record: ContentRecord): string {
+  if (record.kind === 'deleteLights') {
+    if (record.indices.length === 1) {
+      return `Delete light ${record.indices[0]}`
+    }
+
+    return `Delete ${record.indices.length} lights`
+  }
+
+  if (record.kind === 'deleteEntities') {
+    if (record.indices.length === 1) {
+      return `Delete entity ${record.indices[0]}`
+    }
+
+    return `Delete ${record.indices.length} entities`
+  }
+
+  if (record.kind === 'pasteFaces') {
+    return pasteLabelOf(record)
+  }
+
+  return `Delete ${record.faces.length} face(s)`
+}
+
+/**
  * The caption of a step, from its record.
  *
  * @param record The record of the step.
@@ -198,9 +301,5 @@ export function labelOf(record: HistoryRecord): string {
     return `${FACE_STEP_VERBS[record.kind]} ${record.faces.length} face(s)`
   }
 
-  if (record.kind === 'pasteFaces') {
-    return `Paste ${record.polygons.length} face(s)`
-  }
-
-  return `Delete ${record.faces.length} face(s)`
+  return contentLabelOf(record)
 }

@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { ScanSearch } from 'lucide-vue-next'
+import { ScanSearch, Trash2 } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, shallowRef, useTemplateRef, watch } from 'vue'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
+import { deleteSelectedLights } from '../../../modules/level/edit/editing.ts'
 import { lightIndexLabelOf, lightsRevision } from '../../../modules/level/edit/lightEditing.ts'
 import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
 import { selectionModeOf, selectionStore } from '../../../modules/selection/selectionStore.ts'
 import type { LightMarkerShape } from '../shared/lightMarkers.ts'
 import { createRevealGate, revealRowIn } from '../shared/revealRow.ts'
 import AccordionRow from '../../AccordionRow.vue'
+import IconButton from '../../IconButton.vue'
 import RowActionButton from '../../RowActionButton.vue'
 import ColorSwatch from '../../ColorSwatch.vue'
 import InspectorRow from '../../InspectorRow.vue'
@@ -591,6 +593,14 @@ function jumpTo(row: LightRow): void {
     <WidgetHeading :label="props.label">
       <template #actions>
         <span class="total">Total: {{ rows.length }}</span>
+        <IconButton
+          class="delete"
+          label="Delete the selected lights"
+          :disabled="selectedCount === 0"
+          @click="deleteSelectedLights"
+        >
+          <Trash2 :size="14" />
+        </IconButton>
       </template>
     </WidgetHeading>
     <p v-if="selectedCount > 0" class="selection">{{ selectedCount }} selected</p>

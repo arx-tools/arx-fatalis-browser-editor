@@ -19,9 +19,13 @@ import { bumpLightingCacheVersion } from '../level/edit/lightingCache.ts'
 import { setPlayerSpawn } from '../level/entities/playerSpawn.ts'
 import {
   HISTORY_RECORD_VERSION,
+  type DeleteEntitiesRecord,
+  type DeleteLightsRecord,
   type DeleteRoomsRecord,
+  type EntityInsertion,
   type HistoryRecord,
   type ImportMeshRecord,
+  type LightInsertion,
   type MutableLevel,
   type PasteFacesRecord,
   type RotateFacesRecord,
@@ -232,6 +236,100 @@ function lightCommandOf(record: SetLightRecord, level: MutableLevel): HistoryCom
           return { index: record.indices[at], light }
         }),
       )
+    },
+  }
+}
+
+/**
+ * Builds the command of a delete of lights.
+ *
+ * @remarks
+ * The two halves are the two lists of the record: the step takes the lights out, and the undo puts them back at the
+ * indices they had, so the lights after them are the ones of the level again. The lists are aligned (the index and the
+ * light at the same place), and a record whose lists do not line up, or a light the level no longer has, gives no
+ * command instead of taking out the wrong index.
+ *
+ * @param record The record of the step.
+ * @param level The level the step changes.
+ *
+ * @returns The command, or undefined when a light of the record is not in the level.
+ */
+function deleteLightsCommandOf(record: DeleteLightsRecord, level: MutableLevel): HistoryCommand | undefined {
+  if (record.lights.length !== record.indices.length) {
+    return undefined
+  }
+
+  for (const index of record.indices) {
+    if (level.lights[index] === undefined) {
+      return undefined
+    }
+  }
+
+  return {
+    label: labelOf(record),
+    record,
+    apply: (): void => {
+      level.removeLights(record.indices)
+    },
+    revert: (): void => {
+      const insertions: LightInsertion[] = []
+
+      for (const [at, index] of record.indices.entries()) {
+        const light = record.lights[at]
+
+        if (light !== undefined) {
+          insertions.push({ index, light: structuredClone(light) })
+        }
+      }
+
+      level.insertLights(insertions)
+    },
+  }
+}
+
+/**
+ * Builds the command of a delete of entities.
+ *
+ * @remarks
+ * The two halves are the two lists of the record: the step takes the entities out, and the undo puts them back at the
+ * indices they had, so the entities after them are the ones of the level again. The lists are aligned (the index and the
+ * entity at the same place), and a record whose lists do not line up, or an entity the level no longer has, gives no
+ * command instead of taking out the wrong index.
+ *
+ * @param record The record of the step.
+ * @param level The level the step changes.
+ *
+ * @returns The command, or undefined when an entity of the record is not in the level.
+ */
+function deleteEntitiesCommandOf(record: DeleteEntitiesRecord, level: MutableLevel): HistoryCommand | undefined {
+  if (record.entities.length !== record.indices.length) {
+    return undefined
+  }
+
+  for (const index of record.indices) {
+    if (level.entities[index] === undefined) {
+      return undefined
+    }
+  }
+
+  return {
+    label: labelOf(record),
+    record,
+    apply: (): void => {
+      level.removeEntities(record.indices)
+    },
+    revert: (): void => {
+      const insertions: EntityInsertion[] = []
+
+      for (const [at, index] of record.indices.entries()) {
+        const entity = record.entities[at]
+
+        if (entity !== undefined) {
+          insertions.push({ index, entity: structuredClone(entity) })
+        }
+      }
+
+      level.insertEntities(insertions)
     },
   }
 }
@@ -662,14 +760,35 @@ function importMeshCommandOf(record: ImportMeshRecord, level: MutableLevel): His
 function pasteFacesCommandOf(record: PasteFacesRecord, level: MutableLevel): HistoryCommand {
   let inserted: readonly ArxPolygon[] = []
   let appended = 0
-  let label = `Paste ${record.polygons.length} faces`
+  let lightStart = 0
+  let lightCount = 0
+  let entityStart = 0
+  let entityCount = 0
 
-  if (record.polygons.length === 1) {
-    label = 'Paste face'
+  /**
+   * How many light indices the paste put at the end of the LLF.
+   *
+   * @returns The indices, in the order of the record.
+   */
+  function pastedLightIndices(): number[] {
+    return Array.from({ length: lightCount }, (_, position) => {
+      return lightStart + position
+    })
+  }
+
+  /**
+   * How many entity indices the paste put at the end of the DLF list.
+   *
+   * @returns The indices, in the order of the record.
+   */
+  function pastedEntityIndices(): number[] {
+    return Array.from({ length: entityCount }, (_, position) => {
+      return entityStart + position
+    })
   }
 
   return {
-    label,
+    label: labelOf(record),
     record,
     apply: (): void => {
       // the paste makes a new face of the level, and it is in no room yet: the room of the source is a fact of the faces
@@ -679,8 +798,32 @@ function pasteFacesCommandOf(record: PasteFacesRecord, level: MutableLevel): His
 
       inserted = faces.inserted
       appended = faces.appended
+
+      // the lights and the entities go to the end of their own lists, the way the faces do: the indices of the level stay
+      // where they are, and the pasted copies are the last ones of each list (TODO 372). The copies are made again from
+      // the record, so a later edit of a pasted light or entity moves the level, not the clipboard.
+      const lights = record.lights ?? []
+      const entities = record.entities ?? []
+
+      lightStart = level.lights.length
+      lightCount = lights.length
+      entityStart = level.entities.length
+      entityCount = entities.length
+
+      level.insertLights(
+        lights.map((light, position) => {
+          return { index: lightStart + position, light: structuredClone(light) }
+        }),
+      )
+      level.insertEntities(
+        entities.map((entity, position) => {
+          return { index: entityStart + position, entity: structuredClone(entity) }
+        }),
+      )
     },
     revert: (): void => {
+      level.removeEntities(pastedEntityIndices())
+      level.removeLights(pastedLightIndices())
       level.polygons.remove(inserted)
       level.removeLightingColors(appended)
     },
@@ -724,6 +867,14 @@ export function commandOf(record: HistoryRecord, level: MutableLevel): HistoryCo
 
   if (record.kind === 'setLight') {
     return lightCommandOf(record, level)
+  }
+
+  if (record.kind === 'deleteLights') {
+    return deleteLightsCommandOf(record, level)
+  }
+
+  if (record.kind === 'deleteEntities') {
+    return deleteEntitiesCommandOf(record, level)
   }
 
   if (record.kind === 'setEntityPosition') {

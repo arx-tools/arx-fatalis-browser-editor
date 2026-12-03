@@ -1,13 +1,18 @@
-import type { ArxPolygon } from 'arx-convert/types'
+import type { ArxInteractiveObject, ArxLight, ArxPolygon } from 'arx-convert/types'
 import { shallowRef, watch, type ShallowRef } from 'vue'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { history, metadataCommandOf, type HistoryCommand } from '../../history/history.ts'
 import { historyOfMap, rememberMapHistory, type HistorySnapshot } from '../../history/mapHistory.ts'
 import { dropStoredHistory, readStoredHistory } from '../../history/mapHistoryStorage.ts'
 import { commandOf } from '../../history/commands.ts'
+import { createDeleteEntitiesRecord } from '../../history/records/entities.ts'
 import { createDeleteFacesRecord } from '../../history/records/faces.ts'
+import { createDeleteLightsRecord } from '../../history/records/lights.ts'
 import type { HistoryRecord, ImportMeshRecord, PasteFacesRecord, SetLightRecord } from '../../history/records/types.ts'
 import { onKeyboardAction } from '../../keyboard/keyboard.ts'
+import { entitySelectionStore } from '../../selection/entitySelectionStore.ts'
+import { lightHoverStore } from '../../selection/lightHoverStore.ts'
+import { lightSelectionStore } from '../../selection/lightSelectionStore.ts'
 import { selectionStore } from '../../selection/selectionStore.ts'
 import { refreshLightPalette, refreshLightPaletteOfFaces, type LightPaletteChange } from './lightPalette.ts'
 import { bumpLightingCacheVersion } from './lightingCache.ts'
@@ -111,6 +116,31 @@ function refreshLightPaletteOf(record: SetLightRecord): void {
 }
 
 /**
+ * Bakes the palette of the level again where the lights of a step reach, when the step has one state of them.
+ *
+ * @remarks
+ * A light that comes or goes has one state of the same light for the bake: the sphere it covers is the one of its fields,
+ * and the palette of those corners is written from the list of the lights the level has **after** the step. That is what
+ * makes the undo of a delete put the light of the removed lamp back and a paste lighten the place it lands on.
+ *
+ * @param lights The lights the step put in or took out.
+ */
+function refreshLightPaletteOfLights(lights: readonly ArxLight[]): void {
+  const map = levelStore.map.value
+
+  if (map === undefined) {
+    return
+  }
+
+  refreshLightPalette(
+    map,
+    lights.map((light) => {
+      return { before: light, after: light }
+    }),
+  )
+}
+
+/**
  * Bakes the light of the faces a step put at the end of the level.
  *
  * @remarks
@@ -137,19 +167,29 @@ function refreshAppendedFaces(polygons: readonly ArxPolygon[]): void {
 }
 
 /**
- * Tells whether a step leaves the paint of the level alone.
+ * The steps that leave the paint of the level alone.
  *
  * @remarks
- * The paint of a big level is the expensive half of a step (it rebuilds the groups of 45 000 faces), so a step that
- * changes neither the triangles, their order nor their materials does not ask for it. A uv edit keeps all three, and an
- * entity step does not touch the mesh at all: its marker and its row follow it.
+ * A uv edit keeps the triangles, their order and their materials; an entity step does not touch the mesh at all; and the
+ * delete of lights or of entities changes neither (TODO 372). The paint of a big level is the expensive half of a step (it
+ * rebuilds the groups of 45 000 faces), so these do not ask for it.
+ */
+const PAINT_KEEPING_STEPS = new Set<HistoryRecord['kind']>([
+  'setUv',
+  'setEntityPosition',
+  'deleteEntities',
+  'deleteLights',
+])
+
+/**
+ * Tells whether a step leaves the paint of the level alone.
  *
  * @param record The record of the step.
  *
  * @returns True when the step leaves the paint of the level as it is.
  */
 function keepsThePaint(record: HistoryRecord): boolean {
-  return record.kind === 'setUv' || record.kind === 'setEntityPosition'
+  return PAINT_KEEPING_STEPS.has(record.kind)
 }
 
 /**
@@ -194,6 +234,50 @@ function changesOccluders(record: HistoryRecord): boolean {
 }
 
 /**
+ * Covers the steps that keep the light of their faces.
+ *
+ * @remarks
+ * These steps touch what the corners draw with, not the light they read: a group that hides a few faces, a room, a
+ * texture, a uv, an import (whose faces are baked on the apply) or the spawn. A bake of the whole palette is about half a
+ * second on a big level, so a step that asks for nothing does not pay it.
+ */
+const LIGHT_KEEPING_STEPS = new Set<HistoryRecord['kind']>([
+  'createFaceGroup',
+  'deleteFaceGroups',
+  'deleteFaces',
+  'deleteRooms',
+  'importMesh',
+  'renameFaceGroup',
+  'setRoom',
+  'setRoomName',
+  'setSpawn',
+  'setTexture',
+  'setUv',
+])
+
+/**
+ * Moves the stores of the lights and of the entities a paste put in.
+ *
+ * @remarks
+ * The faces of a paste are baked by the step itself; a light of the paste lights the corners of its sphere, and an entity
+ * of it takes a marker and a row of the list, the way the undo of a delete does (TODO 372).
+ *
+ * @param record The record of the paste.
+ */
+function bakePastedObjectsOf(record: PasteFacesRecord): void {
+  const lights = record.lights ?? []
+
+  if (lights.length > 0) {
+    touchLights()
+    refreshLightPaletteOfLights(lights)
+  }
+
+  if ((record.entities?.length ?? 0) > 0) {
+    touchEntities()
+  }
+}
+
+/**
  * Bakes the light a step of the level asks for, by the kind of the step.
  *
  * @remarks
@@ -205,6 +289,12 @@ function changesOccluders(record: HistoryRecord): boolean {
  * @param record The record of the step.
  */
 function bakeLightsOf(record: HistoryRecord): void {
+  if (LIGHT_KEEPING_STEPS.has(record.kind)) {
+    return
+  }
+
+  // the kinds the set above covers are not listed here: the switch says what each of the rest does
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- the guard of the keeping steps covers the rest of the union
   switch (record.kind) {
     // a light edit moves the markers and their shapes with the fields of the light, and the palette of the level with
     // the light itself (the undo and the redo take the palette back the same way the live edit moved it)
@@ -221,6 +311,20 @@ function bakeLightsOf(record: HistoryRecord): void {
       break
     }
 
+    // a light that comes back (the undo of a delete) lights the corners of its sphere again, and the palette of the
+    // level follows it: the markers and the rows of the list as well
+    case 'deleteLights': {
+      touchLights()
+      refreshLightPaletteOfLights(record.lights)
+      break
+    }
+
+    // an entity that comes back to the list (the undo of a delete) takes its marker and its row with it
+    case 'deleteEntities': {
+      touchEntities()
+      break
+    }
+
     // a face that moves takes the light of its new place: the corners it owns are baked again, so a pasted or a
     // dragged face does not keep the color of the place it came from
     case 'rotateFaces':
@@ -230,23 +334,10 @@ function bakeLightsOf(record: HistoryRecord): void {
       break
     }
 
-    // the faces a step puts at the end of the level (a paste, an import) are baked by the step itself, on the apply
-    case 'importMesh':
+    // the lights and the entities of a paste move their own stores (the faces are baked by the step itself, on the
+    // apply; TODO 372)
     case 'pasteFaces': {
-      break
-    }
-
-    // the steps that keep the colors of their faces: a group, a room, a texture, a uv or the spawn changes no light
-    case 'createFaceGroup':
-    case 'deleteFaceGroups':
-    case 'deleteFaces':
-    case 'deleteRooms':
-    case 'renameFaceGroup':
-    case 'setRoom':
-    case 'setRoomName':
-    case 'setSpawn':
-    case 'setTexture':
-    case 'setUv': {
+      bakePastedObjectsOf(record)
       break
     }
   }
@@ -351,6 +442,131 @@ export function deleteSelectedPolygons(): void {
 }
 
 /**
+ * Takes the selected entities out of the level, through the history.
+ *
+ * @remarks
+ * The delete is one step for the whole selection, and the record keeps the entities, so the undo puts them back at the
+ * indices they had. The selection is dropped at the end: the entities after the removal are numbered differently, so
+ * keeping the old indices would point at other entities. The player of the level is not an entity of the list, so the
+ * spawn has nothing to do with this step.
+ */
+export function deleteSelectedEntities(): void {
+  const map = levelStore.map.value
+  const indices = [...entitySelectionStore.entities.value].toSorted((one, other) => {
+    return one - other
+  })
+
+  if (map === undefined || indices.length === 0) {
+    return
+  }
+
+  const removals: Array<{ readonly index: number; readonly entity: ArxInteractiveObject }> = []
+
+  for (const index of indices) {
+    const entity = map.entities[index]
+
+    if (entity !== undefined) {
+      removals.push({ index, entity })
+    }
+  }
+
+  const command = commandOf(createDeleteEntitiesRecord(removals), map)
+
+  if (command === undefined) {
+    return
+  }
+
+  runStep(command)
+  entitySelectionStore.clear()
+  entitySelectionStore.setHover(undefined)
+}
+
+/**
+ * Takes the selected lights out of the level, through the history.
+ *
+ * @remarks
+ * The delete is one step for the whole selection, and the record keeps the lights, so the undo puts them back at the
+ * indices they had, with the light of the corners they reach. The selection is dropped at the end: the lights after the
+ * removal are numbered differently, so keeping the old indices would point at other lights.
+ */
+export function deleteSelectedLights(): void {
+  const map = levelStore.map.value
+  const indices = [...lightSelectionStore.lights.value].toSorted((one, other) => {
+    return one - other
+  })
+
+  if (map === undefined || indices.length === 0) {
+    return
+  }
+
+  const removals: Array<{ readonly index: number; readonly light: ArxLight }> = []
+
+  for (const index of indices) {
+    const light = map.lights[index]
+
+    if (light !== undefined) {
+      removals.push({ index, light })
+    }
+  }
+
+  const command = commandOf(createDeleteLightsRecord(removals), map)
+
+  if (command === undefined) {
+    return
+  }
+
+  runStep(command)
+  lightSelectionStore.clear()
+  lightHoverStore.set(undefined)
+}
+
+/**
+ * Drops the selections a step moved the indices of.
+ *
+ * @remarks
+ * A step that takes faces, lights or entities out (or puts them in) numbers the lists differently, so the indices a
+ * selection holds would point at other things. Only the kinds a step really touched are dropped: a paste of faces leaves
+ * a picked light where it is, but the lights and the entities of a paste go with the step that put them in (TODO 372).
+ *
+ * @param record The record of the step.
+ */
+function dropSelectionsOf(record: HistoryRecord): void {
+  if (record.kind === 'deleteFaces' || record.kind === 'importMesh') {
+    selectionStore.clear()
+
+    return
+  }
+
+  if (record.kind === 'deleteLights') {
+    lightSelectionStore.clear()
+    lightHoverStore.set(undefined)
+
+    return
+  }
+
+  if (record.kind === 'deleteEntities') {
+    entitySelectionStore.clear()
+    entitySelectionStore.setHover(undefined)
+
+    return
+  }
+
+  if (record.kind === 'pasteFaces') {
+    selectionStore.clear()
+
+    if ((record.lights?.length ?? 0) > 0) {
+      lightSelectionStore.clear()
+      lightHoverStore.set(undefined)
+    }
+
+    if ((record.entities?.length ?? 0) > 0) {
+      entitySelectionStore.clear()
+      entitySelectionStore.setHover(undefined)
+    }
+  }
+}
+
+/**
  * Takes the last step of the history back.
  *
  * @remarks
@@ -365,8 +581,8 @@ export function undoLastStep(): void {
   history.undo()
   bumpLightingCacheVersion()
 
-  if (step?.record.kind === 'deleteFaces' || step?.record.kind === 'importMesh' || step?.record.kind === 'pasteFaces') {
-    selectionStore.clear()
+  if (step !== undefined) {
+    dropSelectionsOf(step.record)
   }
 }
 
@@ -379,8 +595,8 @@ export function redoLastStep(): void {
   history.redo()
   bumpLightingCacheVersion()
 
-  if (step?.record.kind === 'deleteFaces' || step?.record.kind === 'importMesh' || step?.record.kind === 'pasteFaces') {
-    selectionStore.clear()
+  if (step !== undefined) {
+    dropSelectionsOf(step.record)
   }
 }
 

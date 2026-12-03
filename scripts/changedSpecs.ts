@@ -85,6 +85,17 @@ export const coverage: readonly SpecCoverage[] = [
     ],
   },
   {
+    spec: 'tests/e2e/entityObjectCrud.spec.ts',
+    covers: [
+      'src/editor/components/widgets/EntityListWidget/**',
+      'src/editor/components/widgets/LightInspectorWidget/**',
+      'src/editor/modules/history/records/**',
+      'src/editor/modules/level/edit/editing.ts',
+      'src/editor/modules/selection/clipboard.ts',
+      'src/editor/modules/selection/deleteSelection.ts',
+    ],
+  },
+  {
     spec: 'tests/e2e/export.spec.ts',
     covers: ['src/editor/components/ExportMap.vue', 'src/editor/modules/export/**', 'src/generator/manifest.ts'],
   },

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Camera, FileSearch, ScanSearch } from 'lucide-vue-next'
+import { Camera, FileSearch, ScanSearch, Trash2 } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, reactive, shallowRef, useTemplateRef, watch } from 'vue'
 import EmptyMessage from '../../EmptyMessage.vue'
 import SearchField from '../../SearchField.vue'
@@ -20,9 +20,10 @@ import {
 } from '../../../modules/level/entities/playerSpawn.ts'
 import { createSetSpawnRecord } from '../../../modules/history/records/spawn.ts'
 import { commandOf } from '../../../modules/history/commands.ts'
-import { runStep } from '../../../modules/level/edit/editing.ts'
+import { deleteSelectedEntities, runStep } from '../../../modules/level/edit/editing.ts'
 import { entitiesRevision } from '../../../modules/level/edit/entityEditing.ts'
 import { createRevealGate, revealRowIn } from '../shared/revealRow.ts'
+import IconButton from '../../IconButton.vue'
 import RowActionButton from '../../RowActionButton.vue'
 import {
   ENTITY_JUMP_DISTANCE,
@@ -60,6 +61,13 @@ const revealGate = createRevealGate()
  * The text of the search field.
  */
 const query = shallowRef('')
+
+/**
+ * How many entities are picked: the input of the delete of the heading.
+ */
+const selectedCount = computed(() => {
+  return entitySelectionStore.entities.value.size
+})
 
 /**
  * The sections that are open, by their category.
@@ -494,6 +502,14 @@ onMounted(() => {
     <WidgetHeading :label="props.label">
       <template #actions>
         <span class="total">Total: {{ rows.length }}</span>
+        <IconButton
+          class="delete"
+          label="Delete the selected entities"
+          :disabled="selectedCount === 0"
+          @click="deleteSelectedEntities"
+        >
+          <Trash2 :size="14" />
+        </IconButton>
       </template>
     </WidgetHeading>
     <SearchField v-if="rows.length > 0" v-model="query" placeholder="Search entities" label="Search entities" />

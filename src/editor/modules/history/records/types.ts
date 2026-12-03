@@ -63,6 +63,19 @@ export type PasteFacesRecord = {
    * level, at the indices the polygons name.
    */
   readonly colors?: readonly ArxColor[]
+  /**
+   * The lights the paste puts at the end of the LLF, as the clipboard holds them.
+   *
+   * @remarks
+   * The clipboard is one for the whole editor: a copy takes the faces, the lights and the entities of the selection, and
+   * a paste puts all of them in, in **one** step, so a `Ctrl+V` is one undo (TODO 372). The field is optional: a record
+   * written before the lights travelled in it holds no light.
+   */
+  readonly lights?: readonly ArxLight[]
+  /**
+   * The entities the paste puts at the end of the DLF list, in the order of the clipboard.
+   */
+  readonly entities?: readonly ArxInteractiveObject[]
 }
 
 /**
@@ -425,6 +438,77 @@ export type LightChange = {
 }
 
 /**
+ * A light the level puts back into the LLF, at the place it was taken from.
+ */
+export type LightInsertion = {
+  /**
+   * The index the light takes in the LLF.
+   */
+  readonly index: number
+  /**
+   * The light itself, as it was before it was taken out.
+   */
+  readonly light: ArxLight
+}
+
+/**
+ * The step that takes lights out of the level.
+ *
+ * @remarks
+ * A light has no identifier of its own, so its place in the LLF is its name: the record keeps the indices together with
+ * the **lights themselves**, because the undo has to put the same light back at the same place, and the light after the
+ * removal is no longer in the list. The two lists are aligned, and the indices are sorted, so the same selection gives
+ * the same record whatever order the store held it in.
+ */
+export type DeleteLightsRecord = {
+  readonly version: number
+  readonly kind: 'deleteLights'
+  /**
+   * The indices of the lights in the LLF, sorted.
+   */
+  readonly indices: readonly number[]
+  /**
+   * The lights the step takes out, in the order of {@link indices}.
+   */
+  readonly lights: readonly ArxLight[]
+}
+
+/**
+ * An entity the level puts back into the DLF, at the place it was taken from.
+ */
+export type EntityInsertion = {
+  /**
+   * The index the entity takes in the DLF list.
+   */
+  readonly index: number
+  /**
+   * The entity itself, as it was before it was taken out.
+   */
+  readonly entity: ArxInteractiveObject
+}
+
+/**
+ * The step that takes interactive objects out of the level.
+ *
+ * @remarks
+ * An entity has an identifier, but two of them can share it, so its place in the DLF list is what tells them apart: the
+ * record keeps the indices together with the **entities themselves**, because the undo has to put the same entity back at
+ * the same place, and the list after the removal no longer has it. The two lists are aligned, and the indices are sorted.
+ */
+export type DeleteEntitiesRecord = {
+  readonly version: number
+  readonly kind: 'deleteEntities'
+  /**
+   * The indices of the entities in the DLF list, sorted.
+   */
+  readonly indices: readonly number[]
+  /**
+   * The entities the step takes out, in the order of {@link indices}.
+   */
+  readonly entities: readonly ArxInteractiveObject[]
+}
+
+/**
  * One entity of a step: the place before the edit and the place after it.
  *
  * @remarks
@@ -628,8 +712,10 @@ export type SetSpawnRecord = {
  */
 export type HistoryRecord =
   | CreateFaceGroupRecord
+  | DeleteEntitiesRecord
   | DeleteFaceGroupsRecord
   | DeleteFacesRecord
+  | DeleteLightsRecord
   | DeleteRoomsRecord
   | ImportMeshRecord
   | PasteFacesRecord
@@ -711,6 +797,18 @@ export type MutableLevel = {
   readonly lights: readonly ArxLight[]
   setLights(changes: readonly LightChange[]): void
   /**
+   * Takes lights out of the LLF, by their index in it.
+   *
+   * @param indices The indices of the lights.
+   */
+  removeLights(indices: readonly number[]): void
+  /**
+   * Puts lights back into the LLF, at the index each of them takes.
+   *
+   * @param insertions The lights and their places.
+   */
+  insertLights(insertions: readonly LightInsertion[]): void
+  /**
    * The interactive objects of the level, as the DLF holds them.
    *
    * @remarks
@@ -721,6 +819,18 @@ export type MutableLevel = {
   readonly entities: readonly ArxInteractiveObject[]
   setEntityPositions(changes: readonly EntityPositionChange[]): void
   setEntityTransforms(changes: readonly EntityTransformChange[]): void
+  /**
+   * Takes entities out of the DLF list, by their index in it.
+   *
+   * @param indices The indices of the entities.
+   */
+  removeEntities(indices: readonly number[]): void
+  /**
+   * Puts entities back into the DLF list, at the index each of them takes.
+   *
+   * @param insertions The entities and their places.
+   */
+  insertEntities(insertions: readonly EntityInsertion[]): void
   /**
    * The player of the level: the eye of the spawn, and the way it faces.
    *

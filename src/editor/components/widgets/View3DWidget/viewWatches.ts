@@ -5,6 +5,7 @@ import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
 import { hoveredFaceGroup, renamingFaceGroup } from '../../../modules/groups/groupHighlight.ts'
 import { activeFaceGroups } from '../../../modules/groups/groupState.ts'
 import { levelRevision } from '../../../modules/level/edit/editing.ts'
+import { isTexturesVisible } from '../../../modules/level/edit/levelTextures.ts'
 import { entitiesRevision } from '../../../modules/level/edit/entityEditing.ts'
 import { updateEntityModels } from '../../../modules/level/entities/entityModels.ts'
 import { lightsRevision } from '../../../modules/level/edit/lightEditing.ts'
@@ -13,7 +14,7 @@ import { lightingProfile } from '../../../modules/level/edit/lightingProfile.ts'
 import { fallEndSphereVisible, fallStartSphereVisible } from '../../../modules/level/edit/lightSpheres.ts'
 import { portalRevision } from '../../../modules/rooms/portalSync.ts'
 import { roomRevision } from '../../../modules/rooms/roomRevision.ts'
-import { litRooms, renamingRoom } from '../../../modules/rooms/roomStore.ts'
+import { hoveredRoom, litRooms, renamingRoom } from '../../../modules/rooms/roomStore.ts'
 import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
 import { isPlayerHovered, isPlayerSelected } from '../../../modules/level/entities/playerSpawn.ts'
 import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
@@ -306,6 +307,18 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
     applyRoomHighlight(host.overlays)
   })
 
+  // the tint of the rooms over the textures follows the pointer of the inspector: the hover of the list is not the room
+  // of the crosshair (TODO 380)
+  const stopRoomHover = watch(hoveredRoom, () => {
+    applyRoomHighlight(host.overlays)
+  })
+
+  // the textures of the level come and go: with them off the rooms of the tint take their faces whole (TODO 380)
+  const stopTextures = watch(isTexturesVisible, () => {
+    applyRoomHighlight(host.overlays)
+    host.loop().requestRender()
+  })
+
   // the selection is shared with the statistics widget: a change draws the fill of the polygons, and gives the lines of
   // the selected faces their color (the rebuild waits between two frames of a sweep, like an edit does)
 
@@ -349,6 +362,8 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
     stopRooms,
     stopRoom,
     stopRoomRename,
+    stopRoomHover,
+    stopTextures,
     stopSelection,
     stopGroups,
     stopGroupPreview,

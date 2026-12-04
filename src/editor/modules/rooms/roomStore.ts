@@ -50,6 +50,24 @@ export const hoveredRoom: ShallowRef<number | undefined> = shallowRef(undefined)
 export const renamingRoom: ShallowRef<number | undefined> = shallowRef(undefined)
 
 /**
+ * The rooms the tint of the level paints over the textures: the hover of the **room inspector**.
+ *
+ * @remarks
+ * The room under the crosshair is not here: the camera walks into a room on every step, and a tint that follows it would
+ * paint the art of the level while the author looks at it. The map keeps the crosshair in its hover ({@link hoverRooms}),
+ * the tint is the preview of the inspector (TODO 380).
+ */
+export const inspectorHoverRooms: ComputedRef<ReadonlySet<number>> = computed(() => {
+  const room = hoveredRoom.value
+
+  if (room === undefined) {
+    return new Set()
+  }
+
+  return new Set([room])
+})
+
+/**
  * The rooms the room map keeps at full color: the hover of the room inspector and the room under the crosshair.
  *
  * @remarks

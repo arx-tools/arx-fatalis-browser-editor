@@ -3,7 +3,7 @@ import type { Mesh } from 'three'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
 import { roomRevision } from '../../../modules/rooms/roomRevision.ts'
-import { hoverRooms, renamingRoom, selectedRooms } from '../../../modules/rooms/roomStore.ts'
+import { hoverRooms, inspectorHoverRooms, renamingRoom, selectedRooms } from '../../../modules/rooms/roomStore.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import {
   isFogsVisible,
@@ -16,6 +16,7 @@ import type { LevelWireframe } from '../shared/levelScene.ts'
 import type { NormalsOverlay } from '../shared/normalsOverlay.ts'
 import type { PortalOverlay } from '../shared/portalOverlay.ts'
 import { positionSnapshotOf, roomsNeedRepaint, type RoomOverlay } from '../shared/roomOverlay.ts'
+import type { RoomTint } from '../shared/roomTint.ts'
 import type { ZoneOverlay } from '../shared/zoneOverlay.ts'
 import type { FogOverlay } from '../shared/fogOverlay.ts'
 
@@ -33,6 +34,10 @@ export type OverlayHost = {
   readonly portalLines: () => PortalOverlay | undefined
   readonly requestRender: () => void
   readonly rooms: () => RoomOverlay | undefined
+  /**
+   * The tint of the rooms over the textured level (the partial room mode), when the level has one.
+   */
+  readonly roomTint: () => RoomTint | undefined
   readonly shown: () => readonly Mesh[]
   readonly wireframe: () => LevelWireframe | undefined
   readonly zones: () => ZoneOverlay | undefined
@@ -76,6 +81,10 @@ export function updateVisibility(host: OverlayHost): void {
     rooms.mesh.visible = showRooms
   }
 
+  // the tint of the rooms is the other half of the map: with the map off it paints the hover and the pick over the
+  // textures, and with the map on it has nothing to add (TODO 380)
+  host.roomTint()?.setShown(visible && !showRooms)
+
   // the line reads the flat color of the texture of its face: on the room map and with the mesh off there is no
   // texture under it, so the plain gray stays
   host.wireframe()?.setColored(visible && !isRoomColorsVisible.value)
@@ -118,6 +127,8 @@ export function repaintRooms(host: OverlayHost): void {
   ) {
     paintedRoomRevision = roomRevision.value
     rooms.repaint(map)
+    // the tint copies the geometry of the level too: an edit rebuilds it
+    host.roomTint()?.refill(map)
   }
 }
 
@@ -131,15 +142,27 @@ export function repaintRooms(host: OverlayHost): void {
  * room), and repainting the vertex colors for it would be wasted work.
  */
 export function applyRoomHighlight(host: OverlayHost): void {
+  const lit = {
+    active: selectedRooms.value,
+    hover: hoverRooms.value,
+    rename: renamingRoom.value,
+  }
+
+  // the tint paints the same rooms over the textures while the map is off, but only the hover of the inspector: the room
+  // of the crosshair is a read of the map, not of the art (TODO 380)
+  host.roomTint()?.setRooms({ active: lit.active, hover: inspectorHoverRooms.value, rename: lit.rename })
+
   const rooms = host.rooms()
 
   if (rooms === undefined || !isRoomColorsVisible.value) {
+    host.requestRender()
+
     return
   }
 
-  rooms.setHighlight(hoverRooms.value)
-  rooms.setActive(selectedRooms.value)
-  rooms.setRenaming(renamingRoom.value)
+  rooms.setHighlight(lit.hover)
+  rooms.setActive(lit.active)
+  rooms.setRenaming(lit.rename)
   host.requestRender()
 }
 

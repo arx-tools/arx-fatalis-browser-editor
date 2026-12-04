@@ -27,6 +27,7 @@ import type { ZoneOverlay } from '../shared/zoneOverlay.ts'
 import type { FogOverlay } from '../shared/fogOverlay.ts'
 import { roomPaletteOf } from '../../../../generator/rooms.ts'
 import type { RoomOverlay } from '../shared/roomOverlay.ts'
+import type { RoomTint } from '../shared/roomTint.ts'
 import {
   FIELD_OF_VIEW,
   createViewScene,
@@ -95,6 +96,7 @@ let shown: Mesh[] = []
 let wireframe: LevelWireframe | undefined
 let normals: NormalsOverlay | undefined
 let rooms: RoomOverlay | undefined
+let roomTint: RoomTint | undefined
 let lightMarkers: Group | undefined
 let lightSelection: LightSelectionOverlay | undefined
 
@@ -355,6 +357,9 @@ const overlays: OverlayHost = {
   },
   rooms: () => {
     return rooms
+  },
+  roomTint: () => {
+    return roomTint
   },
   shown: () => {
     return shown
@@ -899,6 +904,7 @@ function showMap(map: ArxMap): void {
 
   shown = handles.shown ?? []
   rooms = handles.rooms
+  roomTint = handles.roomTint
   wireframe = handles.wireframe
   normals = handles.normals
   portalLines = handles.portalLines
@@ -948,6 +954,7 @@ function hideMap(): void {
 
   shown = []
   rooms = undefined
+  roomTint = undefined
   wireframe = undefined
   normals = undefined
   portalLines = undefined

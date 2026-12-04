@@ -10,6 +10,7 @@ import { portalRevision } from '../../../modules/rooms/portalSync.ts'
 import { isDynamicLightsVisible, isStaticLightsVisible } from '../../../modules/level/edit/dynamicLights.ts'
 import { lightingProfile } from '../../../modules/level/edit/lightingProfile.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
+import { isTexturesVisible } from '../../../modules/level/edit/levelTextures.ts'
 import { centerOfBounds } from '../shared/cameraBounds.ts'
 import { gamePositionToWorld } from '../camera/cameraPose.ts'
 import { addPreviewLights } from '../shared/levelScene.ts'
@@ -27,7 +28,14 @@ import {
 import { activeFaceGroups } from '../../../modules/groups/groupState.ts'
 import { inGroupOf, selectedGroupPolygons } from '../../../modules/groups/groupSelection.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
-import { hoverRoom, hoverRooms, litRooms, renamingRoom, selectedRooms } from '../../../modules/rooms/roomStore.ts'
+import {
+  hoverRoom,
+  hoverRooms,
+  inspectorHoverRooms,
+  litRooms,
+  renamingRoom,
+  selectedRooms,
+} from '../../../modules/rooms/roomStore.ts'
 import { pickRoom } from '../../../modules/rooms/roomSelection.ts'
 import { DISABLED_MARKER_GRAY, DISABLED_MARKER_OPACITY, isLightDisabled, isLightMuted } from '../shared/lightMarkers.ts'
 import { entitiesRevision } from '../../../modules/level/edit/entityEditing.ts'
@@ -640,6 +648,9 @@ onMounted(() => {
     activeRooms: () => {
       return selectedRooms.value
     },
+    inspectorHoverRooms: () => {
+      return inspectorHoverRooms.value
+    },
     renamingRoom: () => {
       return renamingRoom.value
     },
@@ -821,12 +832,15 @@ const stopWatchingRooms = watch(isRoomColorsVisible, () => {
 })
 
 // the room inspector picks a room, and the row being renamed takes a color of its own: the small views dim the others
-// like the walkable one
+// like the walkable one, and the tint paints the hover over the flat level while the map is off (TODO 380)
 const stopWatchingRoom = watch([litRooms, renamingRoom], () => {
-  if (!isRoomColorsVisible.value) {
-    return
-  }
+  level?.setRoomHighlight(hoverRooms.value, selectedRooms.value, renamingRoom.value)
+  requestRender()
+})
 
+// the textures of the walkable view come and go: the tint of the small views takes the rooms whole when they are off
+// (TODO 380)
+const stopWatchingTextures = watch(isTexturesVisible, () => {
   level?.setRoomHighlight(hoverRooms.value, selectedRooms.value, renamingRoom.value)
   requestRender()
 })
@@ -868,6 +882,7 @@ onBeforeUnmount(() => {
     stopWatchingPortalRevision,
     stopWatchingRooms,
     stopWatchingRoom,
+    stopWatchingTextures,
     stopWatchingSelection,
     stopWatchingGroups,
     stopWatchingLights,

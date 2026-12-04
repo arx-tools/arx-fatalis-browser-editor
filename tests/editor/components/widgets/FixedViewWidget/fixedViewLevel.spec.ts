@@ -101,6 +101,9 @@ function levelOf(over: Partial<Switches> = {}): { level: FixedViewLevel; scene: 
     activeRooms: (): ReadonlySet<number> => {
       return switches.active
     },
+    inspectorHoverRooms: (): ReadonlySet<number> => {
+      return switches.lit
+    },
     renamingRoom: (): number | undefined => {
       return switches.renaming
     },
@@ -144,8 +147,8 @@ void describe('createFixedViewLevel', () => {
     level.show(map)
 
     assert.equal(level.meshes().length, map.solidMeshes.length)
-    // the wrappers of the level, the room map and the outline of the portals (both on by default)
-    assert.equal(countOf(scene, 'mesh'), map.solidMeshes.length + 1)
+    // the wrappers of the level, the room map and the three layers of the room tint (TODO 380)
+    assert.equal(countOf(scene, 'mesh'), map.solidMeshes.length + 4)
     assert.equal(countOf(scene, 'line'), 1)
 
     assert.ok(

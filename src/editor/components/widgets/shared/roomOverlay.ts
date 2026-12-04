@@ -24,7 +24,7 @@ const COLOR_ITEM_SIZE = 3
  * The geometry is not indexed from the point of view of the vertex buffers: every triangle has its own three vertices,
  * so the triangle of a vertex is `floor(vertex / 3)`, the same index the picking uses.
  */
-const VERTICES_PER_TRIANGLE = 3
+export const VERTICES_PER_TRIANGLE = 3
 
 /**
  * How much of its color a room keeps while the map does not highlight it.
@@ -161,7 +161,7 @@ export type RoomHighlight = {
 /**
  * The color of one room of the palette in every state the map reads it in.
  */
-type RoomColorStates = {
+export type RoomColorStates = {
   /**
    * The color of a room away from the author.
    */
@@ -266,7 +266,7 @@ function steppedColorOf(from: Color, step: HslStep, amount: number): Color {
  *
  * @returns The color of the room in the five states the map paints.
  */
-function colorStatesOf(hex: string): RoomColorStates {
+export function colorStatesOf(hex: string): RoomColorStates {
   const hover = new Color(hex)
   const dimmed = hover.clone().multiplyScalar(DIMMED)
   const hoverHsl = hover.getHSL({ h: 0, s: 0, l: 0 }, SRGBColorSpace)
@@ -286,7 +286,7 @@ function colorStatesOf(hex: string): RoomColorStates {
 /**
  * The state a room of the map reads in.
  */
-type RoomState = 'active' | 'dimmed' | 'hover'
+export type RoomState = 'active' | 'dimmed' | 'hover'
 
 /**
  * Reads the state of a room of the map: the pick wins over the hover, and the hover over the dim.
@@ -296,7 +296,7 @@ type RoomState = 'active' | 'dimmed' | 'hover'
  *
  * @returns The state the room paints in.
  */
-function stateOf(lit: RoomHighlight, room: number | undefined): RoomState {
+export function stateOf(lit: RoomHighlight, room: number | undefined): RoomState {
   if (room === undefined) {
     return 'dimmed'
   }
@@ -321,7 +321,7 @@ function stateOf(lit: RoomHighlight, room: number | undefined): RoomState {
  *
  * @returns The color of the vertex.
  */
-function colorOfState(states: RoomColorStates, state: RoomState, rename: boolean): Color {
+export function colorOfState(states: RoomColorStates, state: RoomState, rename: boolean): Color {
   if (rename) {
     if (state === 'active') {
       return states.renameActive
@@ -497,7 +497,7 @@ export function roomsNeedRepaint(state: RoomRepaintState): boolean {
  *
  * @returns The color of every room the level has a face in.
  */
-function coloringOfLevel(map: ReadonlyArxMap): RoomColoring {
+export function coloringOfLevel(map: ReadonlyArxMap): RoomColoring {
   return roomColoringForLevel(
     roomIdsOf(
       map.polygons.map((polygon) => {

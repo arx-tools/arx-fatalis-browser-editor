@@ -29,6 +29,7 @@ import { createLightSelectionOverlay, type LightSelectionOverlay } from '../shar
 import { attachNormals, normalsLayers, type NormalsOverlay } from '../shared/normalsOverlay.ts'
 import { attachPortalLines, type PortalOverlay } from '../shared/portalOverlay.ts'
 import { createRoomOverlay, type RoomOverlay } from '../shared/roomOverlay.ts'
+import { createRoomTint, type RoomTint } from '../shared/roomTint.ts'
 import { createZoneOverlay, type ZoneOverlay } from '../shared/zoneOverlay.ts'
 import { createFogOverlay, type FogOverlay } from '../shared/fogOverlay.ts'
 import type { ViewScene } from '../shared/viewScene.ts'
@@ -61,6 +62,7 @@ export type LevelHandles = {
   normals?: NormalsOverlay
   portalLines?: PortalOverlay
   rooms?: RoomOverlay
+  roomTint?: RoomTint
   selection?: PolygonSelectionOverlay
   shown?: Mesh[]
   entityModels?: Group
@@ -158,6 +160,13 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
   view.scene.add(lightRadiusSpheres.group)
   view.scene.add(rooms.mesh)
 
+  // the tint of the rooms paints the hover and the pick over the textured level, while the room map is off (TODO 380)
+  const roomTint = createRoomTint(map)
+
+  for (const mesh of roomTint.meshes) {
+    view.scene.add(mesh)
+  }
+
   // the switches read the wireframe too (its lines follow the mesh), so they come after it is there: a fresh load
   // with the mesh on then starts in the inverted look, not in the gray of a hidden level
   const host: OverlayHost = {
@@ -175,6 +184,9 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
     },
     rooms: () => {
       return rooms
+    },
+    roomTint: () => {
+      return roomTint
     },
     shown: () => {
       return shown
@@ -256,6 +268,7 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
     normals,
     portalLines,
     rooms,
+    roomTint,
     selection,
     shown,
     wireframe,
@@ -346,6 +359,15 @@ export function detachLevel(handles: LevelHandles, view: ViewScene<PerspectiveCa
 
   detachLightsAndEntity(handles, view)
 
+  if (handles.roomTint !== undefined) {
+    for (const mesh of handles.roomTint.meshes) {
+      view?.scene.remove(mesh)
+    }
+
+    handles.roomTint.dispose()
+  }
+
+  handles.rooms?.dispose()
   handles.wireframe?.dispose()
   cancelNormalsRebuild()
   handles.normals?.dispose()

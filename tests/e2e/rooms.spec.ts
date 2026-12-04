@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test'
+import type { Buffer } from 'node:buffer'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { roomsLayout } from '../../src/editor/modules/layout/layoutPresets.ts'
 import {
   editorUrl,
@@ -1064,4 +1065,131 @@ test('the picked room reads stronger than the room under the pointer', async ({ 
   const renameDifference = await screenshotDifference(page, hovered, renaming)
 
   expect(renameDifference.differing).toBeGreaterThan(0)
+})
+
+/**
+ * Waits until a canvas draws another picture than the one given, and gives the new one.
+ *
+ * @param page The page of the test.
+ * @param stage The canvas of the view.
+ * @param before The picture the view has to leave behind.
+ *
+ * @returns The new picture.
+ */
+async function pictureAfter(page: Page, stage: Locator, before: Buffer): Promise<Buffer> {
+  let picture = await stage.screenshot()
+
+  await expect
+    .poll(
+      async () => {
+        await nextFrames(page, 2)
+
+        picture = await stage.screenshot()
+
+        const difference = await screenshotDifference(page, before, picture)
+
+        return difference.differing
+      },
+      { timeout: 15_000 },
+    )
+    .toBeGreaterThan(0)
+
+  return picture
+}
+
+/**
+ * The room of the inspector paints the textured level while the map is off (TODO 380).
+ *
+ * @remarks
+ * The room map replaces the art of the level with its flat colors; the author who wants to keep the art reads the room
+ * of the inspector as a tint over the textures: the hover is the half of the room color, the room being renamed a step
+ * stronger, and the pick the strongest. The map switch stays off through the gesture.
+ */
+test('the room of the inspector tints the textured level while the map is off', async ({ page }) => {
+  test.setTimeout(120_000)
+
+  await seedLayout(page, roomsLayout)
+  await page.goto(editorUrlForLevel(12))
+
+  await waitForLevel(page)
+  await waitForLayoutSettled(page)
+
+  const roomInspector = page.locator('[data-widget-kind="room-inspector"]')
+  const view = page.locator('[data-widget-kind="3d-view"] canvas.stage').first()
+  // the row the crosshair lights is the room under it: the faces the camera shows, so the tint has something to paint
+  const row = roomInspector.locator('li.room.is-hovered').first()
+
+  // the map is off: the tint is the only thing the rooms paint on the level
+  const mapToggle = roomInspector.getByRole('button', { name: 'Show the rooms' })
+
+  await expect(mapToggle).toHaveAttribute('aria-pressed', 'false')
+  await expect(row).toBeVisible()
+
+  const plain = await view.screenshot()
+
+  // the pointer of the row paints its room over the textures
+  await row.hover()
+  const hovered = await pictureAfter(page, view, plain)
+
+  // the row begins to be renamed: the room takes the half step over the hover
+  await row.locator('button[aria-label^="Rename "]').click()
+
+  await expect(roomInspector.locator('.rename')).toBeVisible()
+
+  await pictureAfter(page, view, hovered)
+
+  // the pointer leaves the field and the row: the tint goes with it, and the level is the one the tint covered
+  await page.keyboard.press('Escape')
+  await page.mouse.move(2, 2)
+
+  const cleared = await view.screenshot()
+  const gone = await screenshotDifference(page, plain, cleared)
+
+  expect(gone.differing).toBe(0)
+})
+
+/**
+ * The room of the inspector tints the flat level of the fixed views as well (TODO 380).
+ *
+ * @remarks
+ * The small views draw the level with a flat, neutral material: the room map replaces it when it is on, and the tint
+ * paints the hover and the pick over it when it is off. The plan shows the whole level, so the room of the crosshair is
+ * on its canvas whichever way the camera looks.
+ */
+test('the room of the inspector tints the fixed views as well', async ({ page }) => {
+  test.setTimeout(120_000)
+
+  await seedLayout(page, roomsLayout)
+  await page.goto(editorUrlForLevel(12))
+
+  await waitForLevel(page)
+  await waitForLayoutSettled(page)
+
+  const roomInspector = page.locator('[data-widget-kind="room-inspector"]')
+  const plan = page.locator('[data-widget-kind="top-view"] canvas.stage').first()
+  const row = roomInspector.locator('li.room.is-hovered').first()
+
+  await expect(row).toBeVisible()
+
+  const plain = await plan.screenshot()
+
+  // the pointer of the row paints its room over the flat level of the plan
+  await row.hover()
+  const hovered = await pictureAfter(page, plan, plain)
+
+  // the row begins to be renamed: the room takes the half step over the hover
+  await row.locator('button[aria-label^="Rename "]').click()
+
+  await expect(roomInspector.locator('.rename')).toBeVisible()
+
+  await pictureAfter(page, plan, hovered)
+
+  // the pointer leaves the field and the row: the tint goes with it
+  await page.keyboard.press('Escape')
+  await page.mouse.move(2, 2)
+
+  const cleared = await plan.screenshot()
+  const gone = await screenshotDifference(page, plain, cleared)
+
+  expect(gone.differing).toBe(0)
 })

@@ -11,6 +11,7 @@ import {
 } from '../shared/levelScene.ts'
 import { attachPortalLines, type PortalOverlay } from '../shared/portalOverlay.ts'
 import { createRoomOverlay, positionSnapshotOf, roomsNeedRepaint, type RoomOverlay } from '../shared/roomOverlay.ts'
+import { createRoomTint, type RoomTint } from '../shared/roomTint.ts'
 import { createZoneOverlay, type ZoneOverlay } from '../shared/zoneOverlay.ts'
 import { createPolygonSelectionOverlay, type PolygonSelectionOverlay } from '../View3DWidget/polygonSelection.ts'
 import type { CameraBounds } from '../shared/cameraBounds.ts'
@@ -101,6 +102,12 @@ export type FixedViewLevelOptions = {
    * @returns The rooms the author picked.
    */
   readonly activeRooms: () => ReadonlySet<number>
+  /**
+   * The rooms the tint of the level paints over its surfaces: the hover of the room inspector.
+   *
+   * @returns The rooms of the pointer.
+   */
+  readonly inspectorHoverRooms: () => ReadonlySet<number>
   /**
    * The room whose name is being typed, or `undefined` when the field is closed.
    *
@@ -263,6 +270,7 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
   let map: ArxMap | undefined
   let meshes: Mesh[] = []
   let rooms: RoomOverlay | undefined
+  let tint: RoomTint | undefined
   let wireframe: LevelWireframe | undefined
   let portalLines: PortalOverlay | undefined
   let zones: ZoneOverlay | undefined
@@ -294,6 +302,9 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
       rooms.mesh.visible = showRooms
     }
 
+    // the tint of the rooms paints the hover and the pick over the flat level while the map is off (TODO 380)
+    tint?.setShown(visible && !showRooms)
+
     // the portal outline is drawn over the surfaces, so it goes with the mesh like the room map does
     portalLines?.setVisible(visible && options.isPortalsVisible())
     zones?.setVisible(options.isZonesVisible())
@@ -319,6 +330,7 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
     ) {
       paintedRevision = revision
       rooms.repaint(map)
+      tint?.refill(map)
     }
   }
 
@@ -360,7 +372,18 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
 
     // the room map shares the geometry of the level, so the small views show the same rooms
     rooms = createRoomOverlay(next)
+    tint = createRoomTint(next)
     paintedRevision = options.roomRevision()
+
+    tint.setRooms({
+      active: options.activeRooms(),
+      hover: options.inspectorHoverRooms(),
+      rename: options.renamingRoom(),
+    })
+
+    for (const tintMesh of tint.meshes) {
+      options.scene.add(tintMesh)
+    }
 
     // the map paints the lit rooms only while it is on: the switch of the map applies the set when it comes on
     if (options.isRoomColorsVisible()) {
@@ -419,6 +442,15 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
       rooms = undefined
     }
 
+    if (tint !== undefined) {
+      for (const tintMesh of tint.meshes) {
+        options.scene.remove(tintMesh)
+      }
+
+      tint.dispose()
+      tint = undefined
+    }
+
     wireframe?.dispose()
     wireframe = undefined
     portalLines?.dispose()
@@ -472,6 +504,14 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
       zones?.setVisible(visible)
     },
     setRoomHighlight: (hover: ReadonlySet<number>, active: ReadonlySet<number>, rename: number | undefined): void => {
+      // the tint follows the inspector hover, which is not the room of the crosshair, and it paints while the map is off
+      // (TODO 380)
+      tint?.setRooms({ active, hover: options.inspectorHoverRooms(), rename })
+
+      if (!options.isRoomColorsVisible()) {
+        return
+      }
+
       rooms?.setHighlight(hover)
       rooms?.setActive(active)
       rooms?.setRenaming(rename)

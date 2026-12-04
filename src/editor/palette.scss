@@ -56,6 +56,23 @@ $ok:                                             hsl(102, 36%, 48%);
 $interactive:                                    hsl(211, 65%, 57%);
 $text-on-danger:                                 hsl(  9, 67%, 89%);
 
+// the tokens of the script viewer: the colors of the ASL language, the ones the VS Code extension of the language
+// draws, on their own hue like the accents (the author knows them from the extension). The comment and the gutter share
+// the neutral ramp of the text.
+$syntax-comment:                                 hsl(217,  7%, 52%);
+$syntax-command:                                 hsl(207, 84%, 68%);
+$syntax-event:                                   hsl(39,  90%, 70%);
+$syntax-flow:                                    hsl(286, 58%, 74%);
+$syntax-variable:                                hsl(355, 66%, 72%);
+$syntax-string:                                  hsl(95,  38%, 64%);
+$syntax-number:                                  hsl(29,  54%, 64%);
+$syntax-label:                                   hsl(39,  80%, 66%);
+$syntax-operator:                                hsl(187, 47%, 62%);
+$syntax-interpolation:                           hsl(187, 47%, 72%);
+$syntax-flag:                                    hsl(217, 10%, 78%);
+$syntax-punctuation:                             hsl(217,  8%, 66%);
+$syntax-gutter:                                  hsl(217,  7%, 42%);
+
 // pure black: only for the translucent shadows and veils
 $ink:                                            hsl(  0,  0%,  0%);
 // what sits on a veil: the wait of a level load, the text over the cover

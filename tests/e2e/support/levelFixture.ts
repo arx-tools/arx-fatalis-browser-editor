@@ -33,6 +33,11 @@ export const LEVEL_FIXTURE_DIR = fileURLToPath(new URL('../../../test-results/le
  * (TODO 235): a spec that touches the model of the spawn needs the file in the data dir. The folder holds a handful of
  * the game's own FTLs, one of every kind of the interactive objects (an npc, a fixed interactive, an item, a system
  * marker), **as the data directory keeps them** (the packed form — the loader unpacks an FTL that is not plain).
+ *
+ * The folder carries one script as well (`graph/obj3d/interactive/npc/human_base/human_base.asl`): the script viewer of
+ * the entity list reads it, and the panel of its lines needs a file with the lines of the game (TODO 374). The
+ * **instance** script is not here: the one of this entity asks for the `human_priest` model in its `USE_MESH`, and the
+ * fixture does not carry that model, so the entity would lose the model the pick of the tests reads.
  */
 const MODEL_FIXTURE_DIR = fileURLToPath(new URL('../fixtures/models', import.meta.url))
 

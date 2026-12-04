@@ -226,6 +226,54 @@ test('a double click on the model opens the scripts of the entity', async ({ pag
   await expect(page.locator('[data-script="main"]')).toHaveCount(1)
   await expect(page.locator('[data-script="instance"]')).toHaveCount(1)
 
+  // the panels are line numbered, the main one runs to the lines of the file of the fixture (`wc -l` of the CRLF file)
+  const numbers = page.locator('[data-script="main"] .gutter .number')
+
+  await expect(numbers.first()).toHaveText('1')
+  await expect(numbers).toHaveCount(2196)
+
+  // the tokens of the language: the commands, the comments, the events, and the sigils of the game's scripts, which the
+  // viewer reads as the variables they are (TODO 374)
+  await expect(page.locator('[data-script="main"] [data-token="command"]').first()).toBeVisible()
+  await expect(page.locator('[data-script="main"] [data-token="comment"]').first()).toBeVisible()
+  await expect(page.locator('[data-script="main"] [data-token="event"]', { hasText: 'INIT' }).first()).toBeVisible()
+  await expect(
+    page.locator('[data-script="main"] [data-token="variable"]', { hasText: '£voice' }).first(),
+  ).toBeVisible()
+  await expect(
+    page.locator('[data-script="main"] [data-token="variable"]', { hasText: '§player_enemy_send' }).first(),
+  ).toBeVisible()
+  // the instance script of the entity is not in the fixture data dir: its panel has no line at all, the empty panel the
+  // dialog shows for a missing file
+  await expect(page.locator('[data-script="instance"] .gutter .number')).toHaveCount(0)
+
+  // the line the owner reads stays 80 characters wide beside the gutter of the numbers (2026-12-03, the 80+ chars of the
+  // main script of a human_base)
+  const characters = await page.locator('[data-script="main"]').evaluate((node) => {
+    const text = node.querySelector('.text')
+    const gutter = node.querySelector('.gutter')
+
+    if (text === null || gutter === null) {
+      return 0
+    }
+
+    const style = getComputedStyle(text)
+    const canvas = document.createElement('canvas').getContext('2d')
+
+    if (canvas === null) {
+      return 0
+    }
+
+    canvas.font = `${style.fontSize} ${style.fontFamily}`
+
+    const charWidth = canvas.measureText('M').width
+    const width = node.clientWidth - gutter.getBoundingClientRect().width
+
+    return Math.floor(width / charWidth)
+  })
+
+  expect(characters).toBeGreaterThanOrEqual(80)
+
   // the dialog takes the pointer: the lock of the walkable view goes with the open, so the panels take the mouse
   await expect
     .poll(async () => {

@@ -21,7 +21,14 @@ import {
 } from '../../../modules/rooms/roomNames.ts'
 import { portalRevision } from '../../../modules/rooms/portalSync.ts'
 import { pickRoom, roomsOfFaces } from '../../../modules/rooms/roomSelection.ts'
-import { clearRoomHover, hoveredRoom, hoverRoom, selectedRooms, selectRoom } from '../../../modules/rooms/roomStore.ts'
+import {
+  clearRoomHover,
+  hoveredRoom,
+  hoverRoom,
+  renamingRoom,
+  selectedRooms,
+  selectRoom,
+} from '../../../modules/rooms/roomStore.ts'
 import { currentRoom } from '../../../modules/rooms/roomUnderCrosshair.ts'
 import { selectionModeOf, selectionStore } from '../../../modules/selection/selectionStore.ts'
 import ColorSwatch from '../../ColorSwatch.vue'
@@ -343,12 +350,6 @@ watch(
   { immediate: true },
 )
 
-// the picked room is an id of a level: another level has other ids, so neither the pick nor the hover survives it
-watch(levelStore.map, () => {
-  selectRoom(undefined)
-  clearRoomHover()
-})
-
 // another selection is another set of faces: the room of the dropdown was the target of the old one (2026-11-15, the
 // owner)
 watch(
@@ -381,6 +382,15 @@ function isPicked(room: number): boolean {
  */
 const renaming = shallowRef<number | undefined>(undefined)
 const draft = shallowRef('')
+
+// the picked room is an id of a level: another level has other ids, so neither the pick, the hover nor the rename
+// survives it (a half step left on the map would name a room of another level)
+watch(levelStore.map, () => {
+  selectRoom(undefined)
+  clearRoomHover()
+  renaming.value = undefined
+  renamingRoom.value = undefined
+})
 
 /**
  * The field of the row being renamed, so it can take the focus.
@@ -425,6 +435,8 @@ async function startRename(room: number): Promise<void> {
   }
 
   renaming.value = room
+  // the room map paints the room a half step toward its hover while the name is typed (TODO 378)
+  renamingRoom.value = room
   draft.value = roomNameOf(room) ?? ''
 
   await nextTick()
@@ -448,6 +460,7 @@ function commitRename(): void {
   }
 
   renaming.value = undefined
+  renamingRoom.value = undefined
 
   if (draft.value !== (roomNameOf(room) ?? '')) {
     renameRoomAsStep(room, draft.value)
@@ -459,6 +472,7 @@ function commitRename(): void {
  */
 function cancelRename(): void {
   renaming.value = undefined
+  renamingRoom.value = undefined
 }
 
 /**

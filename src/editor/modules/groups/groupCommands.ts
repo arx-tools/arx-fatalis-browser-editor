@@ -178,16 +178,20 @@ export function faceGroupCommandOf(record: HistoryRecord): HistoryCommand | unde
 }
 
 /**
- * Makes a group of the faces that are selected now.
+ * Makes a group of the given faces of the level.
  *
  * @remarks
- * The group takes the id after the last one of the level, and the name of the default, so a new group reads `group 3`
- * without the author naming it. A group can hold faces another group holds too: the groups are sets of faces, not a
- * partition of the level.
+ * The group takes the id after the last one of the level, and the name it is given: an empty text is the default of the
+ * id, so a new group reads `group 3` without the author naming it. A face of a group is locked: a set that holds one is
+ * not grouped (the owner's rule, 2026-11-18), and the copy of a group comes through here with the faces the paste put in,
+ * which no group holds yet (TODO 379).
  *
- * @returns The id of the new group, or `undefined` when no face is selected.
+ * @param faces The faces of the level, by their index.
+ * @param name The name of the group, or an empty text for the default.
+ *
+ * @returns The id of the new group, or `undefined` when it holds no face of the level.
  */
-export function createFaceGroupFromSelection(): number | undefined {
+export function createFaceGroupOf(faces: readonly number[], name: string): number | undefined {
   const map = levelStore.map.value
 
   if (map === undefined || !groupState.isLoaded) {
@@ -196,8 +200,7 @@ export function createFaceGroupFromSelection(): number | undefined {
 
   const members = new Set<ArxPolygon>()
 
-  for (const index of selectionStore.polygons.value) {
-    // a face of a group is locked: a selection that holds one is not grouped (the owner's rule, 2026-11-18)
+  for (const index of faces) {
     if (faceGroupOfFace(index) !== undefined) {
       return undefined
     }
@@ -216,10 +219,10 @@ export function createFaceGroupFromSelection(): number | undefined {
   const id = groupState.nextGroupId
   groupState.nextGroupId = groupState.nextGroupId + 1
 
-  const faces = [...selectionStore.polygons.value].toSorted((one, other) => {
+  const sorted = [...faces].toSorted((one, other) => {
     return one - other
   })
-  const record = createCreateFaceGroupRecord({ id, name: '', faces })
+  const record = createCreateFaceGroupRecord({ id, name, faces: sorted })
   const command = faceGroupCommandOf(record)
 
   if (command !== undefined) {
@@ -227,6 +230,15 @@ export function createFaceGroupFromSelection(): number | undefined {
   }
 
   return id
+}
+
+/**
+ * Makes a group of the faces that are selected now, with the default name.
+ *
+ * @returns The id of the new group, or `undefined` when no face is selected.
+ */
+export function createFaceGroupFromSelection(): number | undefined {
+  return createFaceGroupOf([...selectionStore.polygons.value], '')
 }
 
 /**

@@ -90,11 +90,23 @@ export type FixedViewLevelOptions = {
    */
   readonly isWireframeVisible: () => boolean
   /**
-   * The rooms the room map highlights, or an empty set for none.
+   * The rooms the room map keeps at full color: the hover of the room inspector and the room of the crosshair.
    *
-   * @returns The rooms of the inspector: the hover, the picked ones.
+   * @returns The rooms of the hover.
    */
-  readonly litRooms: () => ReadonlySet<number>
+  readonly hoverRooms: () => ReadonlySet<number>
+  /**
+   * The rooms the room map shows with the stronger color: the ones of the selection.
+   *
+   * @returns The rooms the author picked.
+   */
+  readonly activeRooms: () => ReadonlySet<number>
+  /**
+   * The room whose name is being typed, or `undefined` when the field is closed.
+   *
+   * @returns The room of the rename.
+   */
+  readonly renamingRoom: () => number | undefined
   /**
    * The revision of the rooms: a move into another room leaves the geometry as it was.
    *
@@ -215,9 +227,14 @@ export type FixedViewLevel = {
   /**
    * Paints the rooms the inspector highlights on the room map.
    *
-   * @param highlighted The rooms, or an empty set for none.
+   * @param hover The rooms of the pointer and of the crosshair, which keep their color.
+   * @param active The rooms of the selection, which take the stronger color.
    */
-  readonly setHighlight: (highlighted: ReadonlySet<number>) => void
+  readonly setRoomHighlight: (
+    hover: ReadonlySet<number>,
+    active: ReadonlySet<number>,
+    rename: number | undefined,
+  ) => void
   /**
    * Reads the selection into the fill of the view.
    *
@@ -347,7 +364,9 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
 
     // the map paints the lit rooms only while it is on: the switch of the map applies the set when it comes on
     if (options.isRoomColorsVisible()) {
-      rooms.setHighlight(options.litRooms())
+      rooms.setHighlight(options.hoverRooms())
+      rooms.setActive(options.activeRooms())
+      rooms.setRenaming(options.renamingRoom())
     }
 
     options.scene.add(rooms.mesh)
@@ -452,8 +471,10 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
     setZonesVisible: (visible: boolean): void => {
       zones?.setVisible(visible)
     },
-    setHighlight: (highlighted: ReadonlySet<number>): void => {
-      rooms?.setHighlight(highlighted)
+    setRoomHighlight: (hover: ReadonlySet<number>, active: ReadonlySet<number>, rename: number | undefined): void => {
+      rooms?.setHighlight(hover)
+      rooms?.setActive(active)
+      rooms?.setRenaming(rename)
     },
     setSelection: (polygons: readonly ArxPolygon[], inGroup: (polygon: ArxPolygon) => boolean): void => {
       selection?.setHighlight(polygons, undefined, inGroup)

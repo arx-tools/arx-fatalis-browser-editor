@@ -166,6 +166,20 @@ export function updateEntityModels(models: Group, entities: readonly ArxInteract
 }
 
 /**
+ * A model of an entity under the crosshair of a view: the entity, and how far its model is.
+ */
+export type EntityModelHit = {
+  /**
+   * How far the model stands from the camera, in the units of the level.
+   */
+  readonly distance: number
+  /**
+   * The index of the entity in the DLF list.
+   */
+  readonly index: number
+}
+
+/**
  * Reads the entity whose model the crosshair of a view points at.
  *
  * @remarks
@@ -179,13 +193,13 @@ export function updateEntityModels(models: Group, entities: readonly ArxInteract
  * @param models The group {@link loadEntityModels} built.
  * @param level The meshes of the level, the thing that hides a model.
  *
- * @returns The index of the entity in the DLF list, or `undefined` when no model is under the crosshair.
+ * @returns The entity and the distance of its model, or `undefined` when no model is under the crosshair.
  */
-export function entityModelIndexAt(
+export function entityModelHitAt(
   camera: PerspectiveCamera,
   models: Group,
   level: readonly Mesh[],
-): number | undefined {
+): EntityModelHit | undefined {
   if (!models.visible) {
     return undefined
   }
@@ -231,7 +245,7 @@ export function entityModelIndexAt(
     nearestDistance = wallHit.distance
   }
 
-  let nearest: number | undefined
+  let nearest: EntityModelHit | undefined
 
   for (const candidate of candidates) {
     const hit = raycaster.intersectObject(candidate.instance, true)[0]
@@ -240,9 +254,26 @@ export function entityModelIndexAt(
       continue
     }
 
-    nearest = candidate.index
+    nearest = { distance: hit.distance, index: candidate.index }
     nearestDistance = hit.distance
   }
 
   return nearest
+}
+
+/**
+ * Reads the entity whose model the crosshair of a view points at.
+ *
+ * @param camera The camera of the view.
+ * @param models The group {@link loadEntityModels} built.
+ * @param level The meshes of the level, the thing that hides a model.
+ *
+ * @returns The index of the entity in the DLF list, or `undefined` when no model is under the crosshair.
+ */
+export function entityModelIndexAt(
+  camera: PerspectiveCamera,
+  models: Group,
+  level: readonly Mesh[],
+): number | undefined {
+  return entityModelHitAt(camera, models, level)?.index
 }

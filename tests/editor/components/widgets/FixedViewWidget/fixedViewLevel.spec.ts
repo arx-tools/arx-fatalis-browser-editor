@@ -20,6 +20,8 @@ type Switches = {
   zones: boolean
   wireframe: boolean
   lit: ReadonlySet<number>
+  active: ReadonlySet<number>
+  renaming: number | undefined
   revision: number
 }
 
@@ -70,6 +72,8 @@ function levelOf(over: Partial<Switches> = {}): { level: FixedViewLevel; scene: 
     zones: false,
     wireframe: false,
     lit: new Set(),
+    active: new Set(),
+    renaming: undefined,
     revision: 0,
     ...over,
   }
@@ -91,8 +95,14 @@ function levelOf(over: Partial<Switches> = {}): { level: FixedViewLevel; scene: 
     isWireframeVisible: (): boolean => {
       return switches.wireframe
     },
-    litRooms: (): ReadonlySet<number> => {
+    hoverRooms: (): ReadonlySet<number> => {
       return switches.lit
+    },
+    activeRooms: (): ReadonlySet<number> => {
+      return switches.active
+    },
+    renamingRoom: (): number | undefined => {
+      return switches.renaming
     },
     roomRevision: (): number => {
       return switches.revision

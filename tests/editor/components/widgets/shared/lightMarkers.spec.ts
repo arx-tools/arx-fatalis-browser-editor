@@ -23,6 +23,7 @@ import {
   isLightMuted,
   lightMarkerColorOf,
   lightMarkerShapeOf,
+  lightMarkerHitAt,
   lightMarkerIndexAt,
   lightMarkerSizeOf,
   updateLightMarkers,
@@ -292,6 +293,25 @@ void describe('the markers of the profiles with a light of their own', () => {
     assert.equal(marker.material.opacity, 1)
 
     disposeLightMarkers(group)
+  })
+})
+
+void describe('lightMarkerHitAt', () => {
+  void it('reads the light under the crosshair, with the distance of its marker', () => {
+    const textures = texturesOf()
+    const group = createLightMarkers([light({ position: { x: 0, y: 0, z: 0 } })], textures)
+    const camera = new PerspectiveCamera(75, 1, 0.1, 100)
+
+    camera.position.set(0, 0, 10)
+    camera.lookAt(0, 0, 0)
+    camera.updateMatrixWorld(true)
+    group.updateMatrixWorld(true)
+
+    const hit = lightMarkerHitAt(camera, group)
+    const distance = hit?.distance ?? 0
+
+    assert.equal(hit?.index, 0)
+    assert.ok(Math.abs(distance - 10) < 0.001)
   })
 })
 

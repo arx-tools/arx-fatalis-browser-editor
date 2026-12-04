@@ -601,3 +601,52 @@ void describe('the sides of the fill', () => {
     )
   })
 })
+
+void describe('the preview of a group in the fill', () => {
+  /**
+   * Reads the red of the fill of a face, the channel the three marks of a group move.
+   *
+   * @param scene The scene the overlay wrote the fill into.
+   *
+   * @returns The red of the first vertex of the fill.
+   */
+  function redOf(scene: Scene): number {
+    const [fill] = scene.children as Array<Mesh<BufferGeometry, MeshBasicMaterial>>
+    const colors = fill.geometry.getAttribute('color')
+
+    return colors.getX(0)
+  }
+
+  void it('steps the hover, the rename and the pick of a group', () => {
+    const face = polygon(true)
+    const scene = new Scene()
+    const overlay = createPolygonSelectionOverlay(scene, new Vector3(0, 0, 0))
+
+    // the picked group takes the full red
+    overlay.setHighlight([face], undefined, () => {
+      return true
+    })
+
+    const picked = redOf(scene)
+
+    // the hover of a row takes the faint one
+    overlay.setHighlight([face], undefined, undefined, () => {
+      return 'hover'
+    })
+
+    const hover = redOf(scene)
+
+    // the rename takes the half of the step between the two
+    overlay.setHighlight([face], undefined, undefined, () => {
+      return 'rename'
+    })
+
+    const rename = redOf(scene)
+
+    const halfStep = (picked - hover) / 2
+
+    assert.ok(hover < rename)
+    assert.ok(rename < picked)
+    assert.ok(Math.abs(rename - (hover + halfStep)) < 0.000_001)
+  })
+})

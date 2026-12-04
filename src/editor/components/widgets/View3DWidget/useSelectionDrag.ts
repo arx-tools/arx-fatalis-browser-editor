@@ -18,6 +18,7 @@ import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { usedVerticesOf } from '../../../../generator/polygons.ts'
 import { crosshairStore } from '../../../modules/crosshair/crosshairStore.ts'
 import { faceGroupOfFace, faceIndicesWithGroupsOf } from '../../../modules/groups/groupQueries.ts'
+import { groupPreviewPolygons } from '../../../modules/groups/groupHighlight.ts'
 import { inGroupOf, selectedGroupPolygons } from '../../../modules/groups/groupSelection.ts'
 import { isKeyDown } from '../../../modules/keyboard/keyboard.ts'
 import { fillAreaOf, type SelectionFill } from '../../../modules/selection/fillArea.ts'
@@ -27,11 +28,12 @@ import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
 import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
 import { selectionModeOf, selectionStore, type SelectionMode } from '../../../modules/selection/selectionStore.ts'
 import { openEntityScriptsOf } from '../../../modules/entities/entityScriptDialog.ts'
-import { entityModelIndexAt } from '../../../modules/level/entities/entityModels.ts'
+import { entityModelHitAt } from '../../../modules/level/entities/entityModels.ts'
 import { isEntitiesVisible, isLevelPickable, isLightsVisible, isRoomColorsVisible } from '../shared/levelDisplay.ts'
 import type { ViewScene } from '../shared/viewScene.ts'
-import { lightMarkerIndexAt } from '../shared/lightMarkers.ts'
+import { lightMarkerHitAt } from '../shared/lightMarkers.ts'
 import type { CameraControls } from './cameraControls.ts'
+import { nearestPickOf, type ObjectPick } from './objectPick.ts'
 import {
   faceToSweep,
   pickPolygon,
@@ -153,22 +155,27 @@ export type SelectionDrag = {
 const CROSSHAIR_POINT = new Vector2(0, 0)
 
 /**
- * Tells whether the model of the player is the nearest thing under the crosshair.
+ * Reads how far the model of the player is under the crosshair, when it is in front of the level.
  *
  * @remarks
  * The model of the spawn stands in the scene like the markers: a ray through the middle of the screen hits it, and it
  * is the target of the click **when it is nearer than the level**. A model behind a wall is not: the wall is what the
- * author looks at. A view without a model (a level of a data directory without it) has nothing to pick.
+ * author looks at. A view without a model (a level of a data directory without it) has nothing to pick. The distance is
+ * what the pick of the view compares the model with the entities and the markers of the lights (TODO 373).
  *
  * @param camera The camera of the view.
  * @param level The meshes of the level.
  * @param player The meshes of the model of the player that are on the screen.
  *
- * @returns True when the model is the nearest thing under the crosshair.
+ * @returns The distance of the model, or `undefined` when it is not the nearest thing under the crosshair.
  */
-export function playerIsNearest(camera: PerspectiveCamera, level: readonly Mesh[], player: readonly Mesh[]): boolean {
+export function playerPickDistanceAt(
+  camera: PerspectiveCamera,
+  level: readonly Mesh[],
+  player: readonly Mesh[],
+): number | undefined {
   if (player.length === 0) {
-    return false
+    return undefined
   }
 
   camera.updateMatrixWorld()
@@ -182,10 +189,28 @@ export function playerIsNearest(camera: PerspectiveCamera, level: readonly Mesh[
   const playerHit = raycaster.intersectObjects([...player], false)[0]
 
   if (playerHit === undefined) {
-    return false
+    return undefined
   }
 
-  return levelHit === undefined || playerHit.distance < levelHit.distance
+  // the wall in front of the model is what the author looks at
+  if (levelHit !== undefined && playerHit.distance >= levelHit.distance) {
+    return undefined
+  }
+
+  return playerHit.distance
+}
+
+/**
+ * Tells whether the model of the player is the nearest thing under the crosshair.
+ *
+ * @param camera The camera of the view.
+ * @param level The meshes of the level, the thing that hides the model.
+ * @param player The meshes of the model of the player.
+ *
+ * @returns True when the model is under the crosshair and in front of the level.
+ */
+export function playerIsNearest(camera: PerspectiveCamera, level: readonly Mesh[], player: readonly Mesh[]): boolean {
+  return playerPickDistanceAt(camera, level, player) !== undefined
 }
 
 /**
@@ -381,15 +406,15 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
   }
 
   /**
-   * The light whose marker the crosshair of the view points at.
+   * Reads the light whose marker the crosshair of the view points at.
    *
    * @remarks
    * The markers are a target only while the Lights switch shows them: with the switch off the author looks at the
    * level, and a light in the way must not take the crosshair from the face under it.
    *
-   * @returns The index of the light, or `undefined` when no marker is under the crosshair or the switch is off.
+   * @returns The light and the distance of its marker, or `undefined` when no marker is under the crosshair.
    */
-  function lightUnderCrosshair(): number | undefined {
+  function lightUnderCrosshair(): { readonly distance: number; readonly index: number } | undefined {
     const scene = view()
     const markers = lightMarkers()
 
@@ -397,15 +422,15 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       return undefined
     }
 
-    return lightMarkerIndexAt(scene.camera, markers)
+    return lightMarkerHitAt(scene.camera, markers)
   }
 
   /**
    * Reads the entity whose model the crosshair points at.
    *
-   * @returns The index of the entity in the DLF list, or `undefined` when no model is under the crosshair.
+   * @returns The entity and the distance of its model, or `undefined` when no model is under the crosshair.
    */
-  function entityUnderCrosshair(): number | undefined {
+  function entityUnderCrosshair(): { readonly distance: number; readonly index: number } | undefined {
     const scene = view()
     const models = entityModels()
 
@@ -414,27 +439,61 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
     }
 
     // the model behind the level is not the target of the crosshair: the wall is what the author looks at
-    return entityModelIndexAt(scene.camera, models, meshes())
+    return entityModelHitAt(scene.camera, models, meshes())
   }
 
   /**
-   * Tells whether the model of the player is under the crosshair, in front of the level.
+   * Tells how far the model of the player is under the crosshair, in front of the level.
    *
-   * @remarks
-   * The model of the spawn stands in the scene like the markers: a ray through the middle of the screen hits it, and it
-   * is the target of the click **when it is nearer than the level**. A model behind a wall is not: the wall is what the
-   * author looks at.
-   *
-   * @returns True when the model is the nearest thing under the crosshair.
+   * @returns The distance of the model, or `undefined` when it is not under the crosshair.
    */
-  function playerUnderCrosshair(): boolean {
+  function playerUnderCrosshair(): number | undefined {
     const scene = view()
 
     if (scene === undefined) {
-      return false
+      return undefined
     }
 
-    return playerIsNearest(scene.camera, meshes(), playerMeshes())
+    return playerPickDistanceAt(scene.camera, meshes(), playerMeshes())
+  }
+
+  /**
+   * Picks the thing under the crosshair of the view: the nearest of the lights, the entities and the player.
+   *
+   * @remarks
+   * The three targets are measured on the same ray, and the nearest one wins (TODO 373, the owner: a light ate the entity
+   * it stood on). A marker and a model within {@link PICK_TIE_DISTANCE} of each other are a tie, and the model wins it,
+   * the way a thing the author sees beats the marker drawn over it.
+   *
+   * @returns The target that the press takes, or `undefined` when none is under the crosshair.
+   */
+  function objectPickUnderCrosshair(): ObjectPick | undefined {
+    const scene = view()
+
+    if (scene === undefined) {
+      return undefined
+    }
+
+    const picks: ObjectPick[] = []
+    const light = lightUnderCrosshair()
+
+    if (light !== undefined) {
+      picks.push({ distance: light.distance, index: light.index, kind: 'light' })
+    }
+
+    const entity = entityUnderCrosshair()
+
+    if (entity !== undefined) {
+      picks.push({ distance: entity.distance, index: entity.index, kind: 'entity' })
+    }
+
+    const playerDistance = playerUnderCrosshair()
+
+    if (playerDistance !== undefined) {
+      picks.push({ distance: playerDistance, kind: 'player' })
+    }
+
+    return nearestPickOf(picks)
   }
 
   return {
@@ -452,11 +511,10 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
         return
       }
 
-      // a marker under the crosshair takes the press: the light is the smaller target of the two, and the walkable
-      // view is where the Gizmo of the markers is read.
-      const light = lightUnderCrosshair()
+      // the nearest of the three targets of the view wins: a light, an entity or the player (TODO 373)
+      const pick = objectPickUnderCrosshair()
 
-      if (light !== undefined) {
+      if (pick?.kind === 'light') {
         const mode = selectionModeOf(event)
 
         // a plain click is a new selection, whatever it took before: the faces of the other kind go with it. The
@@ -467,15 +525,12 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
           entitySelectionStore.clear()
         }
 
-        lightSelectionStore.selectMany([light], mode)
+        lightSelectionStore.selectMany([pick.index], mode)
 
         return
       }
 
-      // the markers of the entities: the same rule as the lights, and the same modifiers give a group of them
-      const entity = entityUnderCrosshair()
-
-      if (entity !== undefined) {
+      if (pick?.kind === 'entity') {
         const mode = selectionModeOf(event)
 
         if (mode === 'replace') {
@@ -483,13 +538,13 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
           lightSelectionStore.clear()
         }
 
-        entitySelectionStore.selectMany([entity], mode)
+        entitySelectionStore.selectMany([pick.index], mode)
 
         return
       }
 
-      // the model of the player: the spawn is a target like the markers, and the nearest thing under the crosshair wins
-      if (playerUnderCrosshair()) {
+      // the model of the player: the spawn is a target like the markers
+      if (pick?.kind === 'player') {
         isPlayerSelected.value = true
         entitySelectionStore.clear()
         selectionStore.clear()
@@ -528,25 +583,18 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
         return
       }
 
-      // a double click on a light does nothing: the light is not a face, and the fill area of the face behind it is
-      // not what the author aimed at (2026-11-18, the owner)
-      if (lightUnderCrosshair() !== undefined) {
-        return
-      }
+      // the nearest target under the crosshair, the way the press takes it: a light takes the double click (the light
+      // is not a face, and the fill area of the face behind it is not what the author aimed at, 2026-11-18), the model
+      // of an entity opens the scripts, and the model of the player takes no face either (TODO 373)
+      const pick = objectPickUnderCrosshair()
 
-      // the model of an entity takes the double click: the area of the face behind it is not what the author aimed at
-      // (2026-12-01, the owner: the bottles of a table took the table), and the gesture opens the scripts of the entity
-      // (2026-12-03, the owner)
-      const entity = entityUnderCrosshair()
-
-      if (entity !== undefined) {
-        openEntityScriptsOf(entity)
+      if (pick?.kind === 'entity') {
+        openEntityScriptsOf(pick.index)
 
         return
       }
 
-      // the model of the player is a target like the markers: a double click on it takes no face either
-      if (playerUnderCrosshair()) {
+      if (pick !== undefined) {
         return
       }
 
@@ -590,46 +638,32 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
         return
       }
 
-      // a marker under the crosshair is the target of the view: the ring of the light is its mark, and the face behind
-      // it is not the face the author means, so the phantom outline of the crosshair goes (2026-11-18, the owner). The
-      // markers of the entities come after the lights, the way the click picks them (2026-11-24)
-      const light = lightUnderCrosshair()
-
-      if (light !== undefined) {
-        isPlayerHovered.value = false
-        lightHoverStore.set(light)
-        entitySelectionStore.setHover(undefined)
-        crosshairStore.set(undefined)
-        paint.setCursor([], dragMode ?? selectionModeOfKeys())
-
-        return
-      }
+      // the nearest of the three targets of the view is what the click would take: its store takes the hover, and the
+      // face behind it is not the face the author means, so the phantom outline of the crosshair goes (TODO 373). The
+      // hover stays when the pointer is let go, the way it did: a crosshair that points at a light or an entity is a read
+      // of the view, locked or not (2026-11-24, the owner: the phantom outline came back on the entity after the lock was
+      // left)
+      const pick = objectPickUnderCrosshair()
 
       lightHoverStore.set(undefined)
-
-      // the marker of an entity under the crosshair opens, and it is what the click would take: the outline of the face
-      // behind it goes while an entity is aimed at. The hover stays when the pointer is let go, the way the hover of a
-      // light does: a crosshair that points at an entity is a read of the view, locked or not (2026-11-24, the owner:
-      // the phantom outline came back on the entity after the lock was left)
-      const entityHover = entityUnderCrosshair()
-
-      entitySelectionStore.setHover(entityHover)
+      entitySelectionStore.setHover(undefined)
       isPlayerHovered.value = false
 
-      // the green outline of the face under the crosshair goes while an entity is aimed at: the white ring is the mark
-      // of what the click takes, and a face behind it is not it (2026-11-24, the owner)
-      if (entityHover !== undefined) {
-        crosshairStore.set(undefined)
-        paint.setCursor([], dragMode ?? selectionModeOfKeys())
-
-        return
+      if (pick?.kind === 'light') {
+        lightHoverStore.set(pick.index)
       }
 
-      // the model of the player is a target too: the outline of the face behind it goes while the crosshair is on it,
-      // and the model takes the white line of the hover (2026-11-30, the owner)
-      if (playerUnderCrosshair()) {
+      if (pick?.kind === 'entity') {
+        entitySelectionStore.setHover(pick.index)
+      }
+
+      if (pick?.kind === 'player') {
         isPlayerHovered.value = true
-        entitySelectionStore.setHover(undefined)
+      }
+
+      // the green outline and the white ring of the face under the crosshair go while a target of the view is aimed at:
+      // the mark of the pick is the target itself (2026-11-18, 2026-11-24, the owners)
+      if (pick !== undefined) {
         crosshairStore.set(undefined)
         paint.setCursor([], dragMode ?? selectionModeOfKeys())
 
@@ -709,8 +743,21 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       }
 
       paint.setBackdrop(isRoomColorsVisible.value)
-      // the faces of a group are the red ones, the free faces keep the yellow
-      paint.setHighlight(selectedPolygons(), tintOf, inGroupOf(selectedGroupPolygons.value))
+
+      // the faces of a group are the red ones, the free faces keep the yellow, and the group the list points at or
+      // renames joins the fill with its own red (TODO 376, 377)
+      const previews = groupPreviewPolygons.value
+      const polygons = selectedPolygons()
+
+      for (const polygon of previews.keys()) {
+        if (!polygons.includes(polygon)) {
+          polygons.push(polygon)
+        }
+      }
+
+      paint.setHighlight(polygons, tintOf, inGroupOf(selectedGroupPolygons.value), (polygon) => {
+        return previews.get(polygon)
+      })
     },
   }
 }

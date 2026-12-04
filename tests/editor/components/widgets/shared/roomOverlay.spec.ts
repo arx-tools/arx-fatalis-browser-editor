@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { BufferAttribute, Color } from 'three'
+import { BufferAttribute, Color, SRGBColorSpace } from 'three'
 import {
   createRoomOverlay,
   positionSnapshotOf,
@@ -188,5 +188,91 @@ void describe('createRoomOverlay with a moved room', () => {
     assert.ok(Math.abs(color.r - expected.r) < 0.000_001)
     assert.ok(Math.abs(color.g - expected.g) < 0.000_001)
     assert.ok(Math.abs(color.b - expected.b) < 0.000_001)
+  })
+})
+
+void describe('the active rooms of the room map', () => {
+  void it('takes the stronger color over the hover', () => {
+    const overlay = createRoomOverlay(mapOf())
+
+    // the hover keeps the color of the palette
+    overlay.setHighlight(new Set([1]))
+
+    const hover = colorOf(overlay, 0)
+
+    // the picked room takes the step of the dimmed color applied once more
+    overlay.setActive(new Set([1]))
+
+    const active = colorOf(overlay, 0)
+
+    assert.ok(isNoBrighter(hover, active))
+    assert.ok(hover.r < active.r || hover.g < active.g || hover.b < active.b)
+
+    // the pick goes back to the hover, and the hover to the dimmed color
+    overlay.setActive(new Set())
+
+    const backToHover = colorOf(overlay, 0)
+
+    assert.deepEqual([backToHover.r, backToHover.g, backToHover.b], [hover.r, hover.g, hover.b])
+
+    overlay.setHighlight(new Set())
+
+    const away = colorOf(overlay, 0)
+
+    assert.ok(isNoBrighter(away, hover))
+  })
+})
+
+void describe('the rename of a room', () => {
+  /**
+   * Reads the lightness of a color of the map, the channel the steps of the states move.
+   *
+   * @param color The color of a vertex, as the map wrote it.
+   *
+   * @returns The lightness of the color in the sRGB space.
+   */
+  function lightnessOf(color: Color): number {
+    return color.getHSL({ h: 0, l: 0, s: 0 }, SRGBColorSpace).l
+  }
+
+  void it('adds half of the step between the dimmed color and the hover color', () => {
+    const overlay = createRoomOverlay(mapOf())
+
+    const dimmed = colorOf(overlay, 0)
+
+    overlay.setHighlight(new Set([1]))
+
+    const hover = colorOf(overlay, 0)
+
+    overlay.setHighlight(new Set())
+    overlay.setRenaming(1)
+
+    const rename = colorOf(overlay, 0)
+
+    // the room being renamed reads over its dimmed color, and under its hover color
+    assert.ok(lightnessOf(dimmed) < lightnessOf(rename))
+    assert.ok(lightnessOf(rename) < lightnessOf(hover))
+
+    // the room under the pointer takes the same half step over the hover
+    overlay.setHighlight(new Set([1]))
+
+    const renameHover = colorOf(overlay, 0)
+
+    assert.ok(lightnessOf(hover) < lightnessOf(renameHover))
+
+    // and the picked room the whole step, with the half of the rename over it
+    overlay.setActive(new Set([1]))
+
+    const renameActive = colorOf(overlay, 0)
+
+    assert.ok(lightnessOf(renameHover) < lightnessOf(renameActive))
+
+    // the field closes: the room goes back to the color of its state
+    overlay.setRenaming(undefined)
+
+    const active = colorOf(overlay, 0)
+
+    assert.ok(lightnessOf(active) < lightnessOf(renameActive))
+    assert.ok(lightnessOf(hover) < lightnessOf(active))
   })
 })

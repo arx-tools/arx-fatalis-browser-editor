@@ -587,19 +587,35 @@ export function createLightMarkers(lights: readonly ArxLight[], textures: LightM
 }
 
 /**
- * Reads the light whose marker the crosshair of a view points at.
+ * A marker of a light under the crosshair of a view: the light, and how far its marker is.
+ */
+export type LightMarkerHit = {
+  /**
+   * How far the marker stands from the camera, in the units of the level.
+   */
+  readonly distance: number
+  /**
+   * The index of the light in `map.lights`.
+   */
+  readonly index: number
+}
+
+/**
+ * Reads the light whose marker the crosshair of a view points at, with the distance of the marker.
  *
  * @remarks
  * The pointer of the walkable view is locked, so a pick is a ray from the middle of the screen: the sprite of a marker
  * is a quad that always faces the camera, and the raycaster answers the nearest one. The light a marker draws is its
- * index in `map.lights` (the `userData` of the sprite), which the light pick writes into the light selection.
+ * index in `map.lights` (the `userData` of the sprite), which the light pick writes into the light selection. The
+ * distance is what the pick of the view compares the markers with the models of the entities and of the player: the
+ * nearest target under the crosshair wins (TODO 373).
  *
  * @param camera The camera of the view.
  * @param markers The group {@link createLightMarkers} built.
  *
- * @returns The index of the light, or `undefined` when no marker is under the crosshair.
+ * @returns The light and the distance of its marker, or `undefined` when no marker is under the crosshair.
  */
-export function lightMarkerIndexAt(camera: Camera, markers: Group): number | undefined {
+export function lightMarkerHitAt(camera: Camera, markers: Group): LightMarkerHit | undefined {
   const raycaster = new Raycaster()
   const center = new Vector2(0, 0)
 
@@ -613,11 +629,23 @@ export function lightMarkerIndexAt(camera: Camera, markers: Group): number | und
   )[0]
   const index: unknown = hit?.object.userData.lightIndex
 
-  if (typeof index === 'number') {
-    return index
+  if (hit !== undefined && typeof index === 'number') {
+    return { distance: hit.distance, index }
   }
 
   return undefined
+}
+
+/**
+ * Reads the light whose marker the crosshair of a view points at.
+ *
+ * @param camera The camera of the view.
+ * @param markers The group {@link createLightMarkers} built.
+ *
+ * @returns The index of the light, or `undefined` when no marker is under the crosshair.
+ */
+export function lightMarkerIndexAt(camera: Camera, markers: Group): number | undefined {
+  return lightMarkerHitAt(camera, markers)?.index
 }
 
 /**

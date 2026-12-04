@@ -162,3 +162,37 @@ export function faceIndicesOfGroup(groupId: number): number[] {
     return one - other
   })
 }
+
+/**
+ * The name a copy of a group takes: the name of the source, the word `copy` and the first free number.
+ *
+ * @remarks
+ * The owner's rule (2026-12-04): the copy of a group is named `eredeti nev copy 1`, and the next copy `copy 2`, so the
+ * author reads the copies beside the group they came from. A group without a name stays without one: the default of its
+ * id is what the list shows.
+ *
+ * @param name The name of the copied group.
+ *
+ * @returns The name the new group takes.
+ */
+export function nextCopyNameOfGroup(name: string): string {
+  const prefix = `${name} copy `
+  let next = 1
+
+  for (const group of activeFaceGroups.value) {
+    if (!group.name.startsWith(prefix)) {
+      continue
+    }
+
+    const number = group.name.slice(prefix.length)
+
+    // a name that goes on with something else is not a copy of this group: `pillars copies` is its own name
+    if (!/^\d+$/u.test(number)) {
+      continue
+    }
+
+    next = Math.max(next, Number.parseInt(number, 10) + 1)
+  }
+
+  return `${prefix}${next}`
+}

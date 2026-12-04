@@ -1,3 +1,4 @@
+import type { Buffer } from 'node:buffer'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { testLayout } from '../support/layouts.ts'
 import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
@@ -173,6 +174,36 @@ async function groupTheSelection(page: Page): Promise<void> {
 async function pointerAway(page: Page): Promise<void> {
   await page.mouse.move(2, 2)
   await nextFrames(page, 2)
+}
+
+/**
+ * Waits until the canvas draws another picture than the one given, and gives the new one.
+ *
+ * @param page The page of the test.
+ * @param stage The canvas of the view.
+ * @param before The picture the view has to leave behind.
+ *
+ * @returns The new picture.
+ */
+async function pictureAfter(page: Page, stage: Locator, before: Buffer): Promise<Buffer> {
+  let picture = await stage.screenshot()
+
+  await expect
+    .poll(
+      async () => {
+        await nextFrames(page, 2)
+
+        picture = await stage.screenshot()
+
+        const difference = await screenshotDifference(page, before, picture)
+
+        return difference.differing
+      },
+      { timeout: 15_000 },
+    )
+    .toBeGreaterThan(0)
+
+  return picture
 }
 
 test.setTimeout(120_000)
@@ -957,4 +988,139 @@ test('the groups of another version of the level are kept, and not applied', asy
   await expect(groupInspector(page).locator('li.group')).toHaveCount(1)
   await expect(groupInspector(page).locator('li.group').first()).toContainText(`${String(faces)} faces`)
   await expect(groupInspector(page).locator('.version-note')).toHaveCount(0)
+})
+
+/**
+ * The copy of a group is a new group of the copies, and a group without a name stays without one.
+ *
+ * @remarks
+ * The owner's rule (2026-12-04): a paste of a group duplicates its content, and the copies go into a new group named
+ * `eredeti nev copy 1`, `copy 2`, and so on. The clipboard carries the group with the faces, and the paste is two steps:
+ * the content, and the group of it (so the undo takes the group away first, and the faces after it).
+ */
+test('the copy of a group goes into a new group, named after the source', async ({ page }) => {
+  await seedLayout(page, groupsLayout())
+  await page.goto('/?map=blank-flat')
+
+  const faces = await waitForLevel(page)
+
+  await waitForLayoutSettled(page)
+
+  await pickFirstRoom(page)
+  await groupTheSelection(page)
+
+  const groups = groupInspector(page).locator('li.group')
+
+  await expect(groups).toHaveCount(1)
+
+  // the group gets a name: the copy reads the name of the source and the number of the copy
+  await groups.first().locator('button[aria-label="Rename group 1"]').click()
+
+  const field = groups.first().locator('.rename')
+
+  await expect(field).toBeVisible()
+  await field.fill('pillars')
+  await page.keyboard.press('Enter')
+
+  await expect(groups.first()).toContainText('pillars')
+
+  // the selection is the group: the copy takes it, and the paste makes the copies
+  await expect
+    .poll(async () => {
+      return await selectionCount(page)
+    })
+    .toBe(faces)
+
+  await page.keyboard.press('ControlOrMeta+c')
+  await page.keyboard.press('ControlOrMeta+v')
+
+  await expect(groups).toHaveCount(2)
+  await expect(groups.nth(1)).toContainText('pillars copy 1')
+  await expect(groups.nth(1)).toContainText(`${String(faces)} faces`)
+
+  // the copies are the selection, and the level has them twice
+  await expect
+    .poll(async () => {
+      return await selectionCount(page)
+    })
+    .toBe(faces)
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(faces * 2)
+
+  // the undo takes the group away first, and the faces after it
+  await page.keyboard.press('ControlOrMeta+z')
+
+  await expect(groups).toHaveCount(1)
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(faces * 2)
+
+  await page.keyboard.press('ControlOrMeta+z')
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(faces)
+})
+
+/**
+ * The group under the pointer, and the one being renamed, read in the walkable view (TODO 376, 377).
+ *
+ * @remarks
+ * The list is one window onto the level and the 3D view the other: a row under the pointer previews its group with the
+ * faint red of the fill, and the row being renamed takes the red of the picked group, so the author reads which faces the
+ * row belongs to without picking them.
+ */
+test('the group under the pointer and the one being renamed read in the walkable view', async ({ page }) => {
+  await seedLayout(page, groupsLayout())
+  await page.goto('/?map=blank-flat')
+
+  await waitForLevel(page)
+  await waitForLayoutSettled(page)
+  await pointerAway(page)
+
+  await pickFirstRoom(page)
+  await groupTheSelection(page)
+
+  const stage = page.locator('[data-widget-kind="3d-view"] canvas.stage').first()
+  const group = groupInspector(page).locator('li.group').first()
+
+  // the selection is the group: the red of the picked group is on the view
+  const picked = await stage.screenshot()
+
+  // the pick goes away: the red leaves with it
+  await pickFirstRoom(page)
+
+  await expect
+    .poll(async () => {
+      return await selectionCount(page)
+    })
+    .toBe(0)
+
+  const cleared = await pictureAfter(page, stage, picked)
+
+  // the pointer on the row previews the group: the faint red comes back
+  await group.hover()
+
+  const hovered = await pictureAfter(page, stage, cleared)
+
+  // the name begins to be typed: the group takes the red of the picked one, which is a step stronger
+  await group.locator('button[aria-label="Rename group 1"]').click()
+
+  await expect(group.locator('.rename')).toBeVisible()
+
+  const renaming = await pictureAfter(page, stage, hovered)
+
+  // the field is let go: the view goes back to the faint red of the hover
+  await page.keyboard.press('Escape')
+  await expect(group.locator('.rename')).toHaveCount(0)
+
+  await pictureAfter(page, stage, renaming)
 })

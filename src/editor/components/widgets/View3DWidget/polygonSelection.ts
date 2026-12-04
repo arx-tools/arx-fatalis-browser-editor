@@ -344,6 +344,41 @@ const BACKDROP_OPACITY = 0.92
 const GROUP_FILL_COLOR = new ThreeColor(Color.red.getHex())
 
 /**
+ * How much of the red the fill takes for the group the list points at.
+ *
+ * @remarks
+ * The hover of a row of the group list previews the group in the view: a **faint red**, the red of the picked group taken
+ * a step toward the dark, so the mark says "this is the group you are on" without saying "this is the selection".
+ */
+const HOVER_FILL_STRENGTH = 0.45
+
+/**
+ * The half of the step between the hover of a group and its pick.
+ *
+ * @remarks
+ * The owner's rule (2026-12-04, the same logic as the rooms): the rename adds **half** of the step between the hover of
+ * the group and the picked one to the hover, so the three marks of a group read as one scale — the faint hover, the
+ * middle rename and the full red of the pick.
+ */
+const RENAME_FILL_STEP = (1 - HOVER_FILL_STRENGTH) / 2
+
+/**
+ * The color of the fill of a group the list points at, before it is picked.
+ */
+const PREVIEW_FILL_COLOR = new ThreeColor(Color.red.getHex()).multiplyScalar(HOVER_FILL_STRENGTH)
+
+/**
+ * The color of the fill of a group whose name is being typed.
+ */
+const RENAME_FILL_COLOR = new ThreeColor(Color.red.getHex()).multiplyScalar(HOVER_FILL_STRENGTH + RENAME_FILL_STEP)
+
+/**
+ * How a face the list previews reads in the fill: the faint red of the hover of a group, and the red of the group being
+ * renamed.
+ */
+export type FillPreview = 'hover' | 'rename'
+
+/**
  * The outline of the polygon under the crosshair, and the fill of the selected ones.
  *
  * @remarks
@@ -386,6 +421,7 @@ export type PolygonSelectionOverlay = {
     polygons: readonly ArxPolygon[],
     tintOf?: (polygon: ArxPolygon) => string | undefined,
     inGroup?: (polygon: ArxPolygon) => boolean,
+    previewOf?: (polygon: ArxPolygon) => FillPreview | undefined,
   ) => void
   /**
    * Draws a gray base under the fill, or takes it away.
@@ -681,14 +717,26 @@ export function createPolygonSelectionOverlay(
     renderCursor: (camera: Camera): void => {
       contour?.render(camera)
     },
-    setHighlight: (polygons, tintOf, inGroup): void => {
+    setHighlight: (polygons, tintOf, inGroup, previewOf): void => {
       const { singleSided, doubleSided } = splitBySide(polygons)
       let baseOf: ((polygon: ArxPolygon) => ThreeColor) | undefined
 
-      if (inGroup !== undefined) {
+      if (inGroup !== undefined || previewOf !== undefined) {
         baseOf = (polygon: ArxPolygon): ThreeColor => {
-          if (inGroup(polygon)) {
+          // the pick is the strongest mark of the three: a face of a picked group keeps the full red, whatever the list
+          // points at beside it
+          if (inGroup?.(polygon) === true) {
             return GROUP_FILL_COLOR
+          }
+
+          const preview = previewOf?.(polygon)
+
+          if (preview === 'rename') {
+            return RENAME_FILL_COLOR
+          }
+
+          if (preview === 'hover') {
+            return PREVIEW_FILL_COLOR
           }
 
           return new ThreeColor(Color.yellow.getHex())

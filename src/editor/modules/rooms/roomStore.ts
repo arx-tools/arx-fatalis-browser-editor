@@ -41,6 +41,39 @@ export const selectedRoom: ComputedRef<number | undefined> = computed(() => {
 export const hoveredRoom: ShallowRef<number | undefined> = shallowRef(undefined)
 
 /**
+ * The room whose name is being typed, while the field of its row is open.
+ *
+ * @remarks
+ * The room map paints the room with the half step of its state toward the hover (2026-12-04, the owner), so the author
+ * reads which room the name belongs to. The room inspector writes it, and the room map of every view reads it.
+ */
+export const renamingRoom: ShallowRef<number | undefined> = shallowRef(undefined)
+
+/**
+ * The rooms the room map keeps at full color: the hover of the room inspector and the room under the crosshair.
+ *
+ * @remarks
+ * The picked rooms read with the **stronger** color of the map ({@link selectedRooms}), so a hover and a pick are two
+ * steps of the same color and not one (2026-12-04, the owner).
+ */
+export const hoverRooms: ComputedRef<ReadonlySet<number>> = computed(() => {
+  const hovered = new Set<number>()
+  const hover = hoveredRoom.value
+
+  if (hover !== undefined) {
+    hovered.add(hover)
+  }
+
+  const current = currentRoom.value
+
+  if (current !== undefined) {
+    hovered.add(current)
+  }
+
+  return hovered
+})
+
+/**
  * The rooms the room map lights: the ones of the selection, the hovered one, and the room under the crosshair.
  */
 export const litRooms: ComputedRef<ReadonlySet<number>> = computed(() => {

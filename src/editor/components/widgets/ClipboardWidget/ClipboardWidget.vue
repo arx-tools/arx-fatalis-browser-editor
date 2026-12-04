@@ -162,6 +162,10 @@ function clear(): void {
         <dd data-clipboard-lights>{{ formatCount(info.lightCount) }}</dd>
         <dt>Entities</dt>
         <dd data-clipboard-entities>{{ formatCount(info.entityCount) }}</dd>
+        <template v-if="info.group !== undefined">
+          <dt>Group</dt>
+          <dd data-clipboard-group>{{ info.group.name === '' ? '(no name)' : info.group.name }}</dd>
+        </template>
         <dt>Bounds</dt>
         <dd class="box" data-clipboard-box>{{ boxLabel }}</dd>
       </dl>

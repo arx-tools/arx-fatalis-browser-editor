@@ -3,7 +3,7 @@ import type { Mesh } from 'three'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
 import { roomRevision } from '../../../modules/rooms/roomRevision.ts'
-import { litRooms } from '../../../modules/rooms/roomStore.ts'
+import { hoverRooms, renamingRoom, selectedRooms } from '../../../modules/rooms/roomStore.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import {
   isFogsVisible,
@@ -125,9 +125,10 @@ export function repaintRooms(host: OverlayHost): void {
  * Writes the rooms the room map keeps at full color into the overlay.
  *
  * @remarks
- * The lit set is the selection, the hover of the room inspector and the room under the crosshair ({@link litRooms}),
- * so every view of the map shows the same rooms. The map is the only thing the highlight paints: while it is off the
- * set can change (the camera walks into another room), and repainting the vertex colors for it would be wasted work.
+ * The hover of the room inspector and the room under the crosshair keep their color, and the picked rooms take the
+ * stronger one ({@link hoverRooms}, {@link selectedRooms}), so every view of the map shows the same rooms the same way.
+ * The map is the only thing the highlight paints: while it is off the sets can change (the camera walks into another
+ * room), and repainting the vertex colors for it would be wasted work.
  */
 export function applyRoomHighlight(host: OverlayHost): void {
   const rooms = host.rooms()
@@ -136,7 +137,9 @@ export function applyRoomHighlight(host: OverlayHost): void {
     return
   }
 
-  rooms.setHighlight(litRooms.value)
+  rooms.setHighlight(hoverRooms.value)
+  rooms.setActive(selectedRooms.value)
+  rooms.setRenaming(renamingRoom.value)
   host.requestRender()
 }
 

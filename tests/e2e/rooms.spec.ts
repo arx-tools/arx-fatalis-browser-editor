@@ -1,6 +1,15 @@
 import { expect, test } from '@playwright/test'
 import { roomsLayout } from '../../src/editor/modules/layout/layoutPresets.ts'
-import { editorUrl, editorUrlForLevel, seedLayout, statOf, waitForLevel } from './support/editor.ts'
+import {
+  editorUrl,
+  editorUrlForLevel,
+  nextFrames,
+  screenshotDifference,
+  seedLayout,
+  statOf,
+  waitForLevel,
+  waitForLayoutSettled,
+} from './support/editor.ts'
 
 /**
  * The room list and the selection are one thing (TODO 175).
@@ -973,4 +982,86 @@ test('the names of another version of the level are kept, and not applied', asyn
 
   await expect(roomInspector.locator('li.room').first()).toContainText('Hall')
   await expect(roomInspector.locator('.version-note')).toHaveCount(0)
+})
+
+/**
+ * The picked room reads with a stronger color than the room under the pointer (TODO 378).
+ *
+ * @remarks
+ * The room map has three steps of the same color: the room away from the author is dimmed, the room of the pointer and
+ * of the crosshair keeps its color, and the picked room takes the step of the hover again. The test aims the two states
+ * apart on level 12, whose forty one rooms give a pair of rows to pick and to point at.
+ */
+test('the picked room reads stronger than the room under the pointer', async ({ page }) => {
+  test.setTimeout(120_000)
+
+  await seedLayout(page, roomsLayout)
+  await page.goto(editorUrlForLevel(12))
+
+  await waitForLevel(page)
+  await waitForLayoutSettled(page)
+
+  const roomInspector = page.locator('[data-widget-kind="room-inspector"]')
+
+  // the map paints the rooms only while it is on
+  await roomInspector.getByRole('button', { name: 'Show the rooms' }).click()
+
+  const view = page.locator('[data-widget-kind="top-view"] canvas.stage').first()
+  const rows = roomInspector.locator('li.room').filter({ hasNotText: 'no room' })
+
+  // a room is picked: its faces take the active color of the map
+  await rows.nth(0).click()
+
+  await expect
+    .poll(async () => {
+      return await roomInspector.locator('li.room.is-selected').count()
+    })
+    .toBe(1)
+
+  await nextFrames(page, 3)
+
+  const picked = await view.screenshot()
+
+  // the pick goes away, and the pointer of another row lights it with the hover color
+  await rows.nth(0).click()
+
+  await expect
+    .poll(async () => {
+      return await roomInspector.locator('li.room.is-selected').count()
+    })
+    .toBe(0)
+
+  await nextFrames(page, 3)
+
+  const unpicked = await view.screenshot()
+  const pickedDifference = await screenshotDifference(page, picked, unpicked)
+
+  expect(pickedDifference.differing).toBeGreaterThan(0)
+
+  await rows.nth(1).hover()
+
+  await expect
+    .poll(async () => {
+      return await roomInspector.locator('li.room.is-hovered').count()
+    })
+    .toBeGreaterThan(0)
+
+  await nextFrames(page, 3)
+
+  const hovered = await view.screenshot()
+  const hoverDifference = await screenshotDifference(page, unpicked, hovered)
+
+  expect(hoverDifference.differing).toBeGreaterThan(0)
+
+  // the row begins to be renamed: the room takes the half step over its hover color, which is a picture of its own
+  await rows.nth(1).locator('button[aria-label^="Rename "]').click()
+
+  await expect(roomInspector.locator('.rename')).toBeVisible()
+
+  await nextFrames(page, 3)
+
+  const renaming = await view.screenshot()
+  const renameDifference = await screenshotDifference(page, hovered, renaming)
+
+  expect(renameDifference.differing).toBeGreaterThan(0)
 })

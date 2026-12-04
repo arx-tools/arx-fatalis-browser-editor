@@ -1,6 +1,8 @@
 import { computed, shallowRef } from 'vue'
 import type { ArxColor, ArxInteractiveObject, ArxLight, ArxPolygon, ArxVertex } from 'arx-convert/types'
 import { isQuad } from 'arx-convert/utils'
+import { createFaceGroupOf } from '../groups/groupCommands.ts'
+import { faceGroupOfSelection, nextCopyNameOfGroup } from '../groups/groupQueries.ts'
 import { commandOf } from '../history/commands.ts'
 import { createPasteFacesRecord } from '../history/records/faces.ts'
 import { onKeyboardAction } from '../keyboard/keyboard.ts'
@@ -54,6 +56,20 @@ export type ClipboardContent = {
    * The entities the copy took, deep cloned, in the order of the DLF list of the source level.
    */
   readonly entities: readonly ArxInteractiveObject[]
+  /**
+   * The group the copy took, when the selection was exactly one group of faces, as the group held it.
+   *
+   * @remarks
+   * A paste of a group puts its faces in and makes a **new group** of them, named `eredeti nev copy 1`, `copy 2`, and so
+   * on (2026-12-04, the owner). The name is empty when the source group had none, and the copy takes the default of its
+   * id. The field is `undefined` for a copy that was not a group.
+   */
+  readonly group?: {
+    /**
+     * The name of the copied group, or an empty text when it had none.
+     */
+    readonly name: string
+  }
 }
 
 /**
@@ -143,6 +159,10 @@ export type ClipboardInfo = {
    * How many entities the clipboard holds.
    */
   readonly entityCount: number
+  /**
+   * The group the copy took, or `undefined` when the clipboard holds no group.
+   */
+  readonly group: { readonly name: string } | undefined
   /**
    * Whether the clipboard holds nothing at all (no face, no light and no entity): the inspector says so, and the paste
    * has nothing to put in.
@@ -291,6 +311,7 @@ export function clipboardInfoOf(content: ClipboardContent, groupOfName?: Texture
     box,
     faceCount: content.polygons.length,
     entityCount: content.entities.length,
+    group: content.group,
     groups: textureGroupsOf(textures, groupOfName),
     isEmpty: content.polygons.length === 0 && content.lights.length === 0 && content.entities.length === 0,
     lightCount: content.lights.length,
@@ -313,6 +334,36 @@ export function clipboardInfoOf(content: ClipboardContent, groupOfName?: Texture
 export const clipboardInfo = computed<ClipboardInfo>(() => {
   return clipboardInfoOf(clipboard.value)
 })
+
+/**
+ * Reads the group a copy is, when the selection is exactly one.
+ *
+ * @remarks
+ * A copy of a group is a copy of its faces: a selection that holds lights or entities beside them is not a group for the
+ * clipboard, so the paste puts the copies in without one (TODO 379). A group without a name is still a group: its copy
+ * takes the default of its id.
+ *
+ * @param lights The lights the copy took.
+ * @param entities The entities the copy took.
+ *
+ * @returns The group the selection is exactly, or `undefined` when it is not one.
+ */
+function copiedGroupOf(
+  lights: readonly ArxLight[],
+  entities: readonly ArxInteractiveObject[],
+): ClipboardContent['group'] {
+  if (lights.length > 0 || entities.length > 0) {
+    return undefined
+  }
+
+  const group = faceGroupOfSelection()
+
+  if (group === undefined) {
+    return undefined
+  }
+
+  return { name: group.name }
+}
 
 /**
  * Copies the selection into the clipboard: the faces, the lights and the entities of it.
@@ -399,7 +450,16 @@ export function copySelection(): void {
     }
   }
 
-  clipboard.value = { colors, entities, lights, polygons, source: currentMapId.value, textureNames }
+  let content: ClipboardContent = { colors, entities, lights, polygons, source: currentMapId.value, textureNames }
+
+  // the selection of exactly one group is a copy of the group: the paste makes a new group of the copies
+  const group = copiedGroupOf(lights, entities)
+
+  if (group !== undefined) {
+    content = { ...content, group }
+  }
+
+  clipboard.value = content
 }
 
 /**
@@ -469,6 +529,20 @@ export function pasteSelection(): void {
 
   if (entities.length > 0) {
     entitySelectionStore.selectMany(appendedIndicesOf(firstEntity, entities.length), 'replace')
+  }
+
+  // a copy of a group is a new group of the copies, named after the source: the step of the paste is one, and the group
+  // is a step of its own (a metadata step, so the undo takes the group away first, and the faces after it; TODO 379)
+  const { group } = clipboard.value
+
+  if (group !== undefined && polygons.length > 0) {
+    let name = ''
+
+    if (group.name !== '') {
+      name = nextCopyNameOfGroup(group.name)
+    }
+
+    createFaceGroupOf(appendedIndicesOf(firstFace, polygons.length), name)
   }
 }
 

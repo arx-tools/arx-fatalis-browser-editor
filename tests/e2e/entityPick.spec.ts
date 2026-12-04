@@ -264,3 +264,64 @@ test('the crosshair picks the model of an entity, and the list follows', async (
     )
     .toBe('true')
 })
+
+test('the camera entity is picked over the light that stands on it', async ({ page, browserName }) => {
+  // the pick of the walkable view reads the gesture under the pointer lock: that is chromium only in this suite
+  test.skip(browserName !== 'chromium', 'the pointer lock of the walkable view needs chromium here')
+  test.setTimeout(120_000)
+
+  await page.setViewportSize({ width: 1631, height: 850 })
+  await seedLayout(page, ENTITY_LAYOUT)
+
+  // the level 10 of the game: the camera_0074 entity of the `system` folder, and light 22 ten units above it. The pose is
+  // the one the author stood at when the light ate the entity: the eye is at the place of the camera model, looking along
+  // the corridor (TODO 373)
+  await page.goto(`${editorUrlForLevel(10)}&position=5562.90,451.59,7791.19&rotation=10.77,304.58,0`)
+
+  const list = page.locator('[data-widget-kind="entity-list"]')
+  const stage = page.locator('[data-widget-kind="3d-view"] canvas.stage').first()
+  const view = page.locator('[data-widget-kind="3d-view"] [data-entity-models]').first()
+
+  await expect(stage).toBeVisible()
+
+  await expect
+    .poll(
+      async () => {
+        return Number(await view.getAttribute('data-entity-models'))
+      },
+      { timeout: 60_000 },
+    )
+    .toBeGreaterThan(0)
+
+  await list.locator('input[aria-label="Search entities"]').fill('camera_0074')
+  await list.locator('input[aria-label="Search entities"]').blur()
+
+  const row = list.locator('[data-entity-index="25"]')
+
+  await expect(row).toHaveCount(1)
+  await expect(row).toHaveAttribute('data-selected', 'false')
+
+  // the lock click moves the camera: the aim of the link is written again under the lock, so the crosshair stands on the
+  // camera model the way the author left it
+  await lockPointer(page, stage)
+
+  const pose = await readPose(page)
+
+  await writePose(page, { ...pose, pitch: '10.77', yaw: '304.58' })
+  await nextFrames(page, 3)
+
+  // the light 22 is under the crosshair too: the nearest target wins, and the model of the entity is the nearer one. The
+  // press reads the ray of the frame before it, so the test presses again while the row says nothing is picked
+  await expect
+    .poll(
+      async () => {
+        await page.mouse.down()
+        await page.mouse.up()
+        await nextFrames(page, 2)
+
+        return await row.getAttribute('data-selected')
+      },
+      { timeout: 5000 },
+    )
+    .toBe('true')
+})

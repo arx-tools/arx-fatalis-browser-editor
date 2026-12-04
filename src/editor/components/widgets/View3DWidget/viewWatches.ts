@@ -2,6 +2,7 @@ import type { Group } from 'three'
 import { watch } from 'vue'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
+import { hoveredFaceGroup, renamingFaceGroup } from '../../../modules/groups/groupHighlight.ts'
 import { activeFaceGroups } from '../../../modules/groups/groupState.ts'
 import { levelRevision } from '../../../modules/level/edit/editing.ts'
 import { entitiesRevision } from '../../../modules/level/edit/entityEditing.ts'
@@ -12,7 +13,7 @@ import { lightingProfile } from '../../../modules/level/edit/lightingProfile.ts'
 import { fallEndSphereVisible, fallStartSphereVisible } from '../../../modules/level/edit/lightSpheres.ts'
 import { portalRevision } from '../../../modules/rooms/portalSync.ts'
 import { roomRevision } from '../../../modules/rooms/roomRevision.ts'
-import { litRooms } from '../../../modules/rooms/roomStore.ts'
+import { litRooms, renamingRoom } from '../../../modules/rooms/roomStore.ts'
 import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
 import { isPlayerHovered, isPlayerSelected } from '../../../modules/level/entities/playerSpawn.ts'
 import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
@@ -300,6 +301,11 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
     applyRoomHighlight(host.overlays)
   })
 
+  // the room whose name is typed takes a color of its own on the map: a half step over the state it is in (TODO 378)
+  const stopRoomRename = watch(renamingRoom, () => {
+    applyRoomHighlight(host.overlays)
+  })
+
   // the selection is shared with the statistics widget: a change draws the fill of the polygons, and gives the lines of
   // the selected faces their color (the rebuild waits between two frames of a sweep, like an edit does)
 
@@ -319,6 +325,13 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
     host.loop().requestRender()
   })
 
+  // the group the list points at, and the one being renamed, join the fill of the view: the hover previews the group
+  // in the faint red, the rename reads as the picked group (TODO 376, 377)
+  const stopGroupPreview = watch([hoveredFaceGroup, renamingFaceGroup], () => {
+    host.dragSelection().updateHighlight()
+    host.loop().requestRender()
+  })
+
   return [
     stopWireframe,
     stopNormals,
@@ -335,7 +348,9 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
     stopPortalRevision,
     stopRooms,
     stopRoom,
+    stopRoomRename,
     stopSelection,
     stopGroups,
+    stopGroupPreview,
   ]
 }

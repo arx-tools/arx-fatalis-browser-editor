@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, Mesh, MeshLambertMaterial } from 'three'
+import { BufferAttribute, BufferGeometry, Color, Mesh, MeshLambertMaterial, SRGBColorSpace, type HSL } from 'three'
 import type { ReadonlyArxMap } from '../../../types/readonly.ts'
 import { ROOM_COLORS, roomColoringForLevel, roomIdsOf, type RoomColoring } from '../../../../generator/rooms.ts'
 
@@ -35,6 +35,27 @@ const VERTICES_PER_TRIANGLE = 3
  * the level stays readable around the lit rooms.
  */
 const DIMMED = 0.35
+
+/**
+ * How much of the step between the dimmed color and the full one the **rename** of a room adds to its state.
+ *
+ * @remarks
+ * The owner's rule (2026-12-04, in HSV in the GIMP; the editor reads the same step in HSL): the color of a room being
+ * renamed is the color of its state — the dimmed one, the hover or the pick — plus **half** of the difference between the
+ * dimmed and the hover color, so the rename reads over the state it is in and under the next one: the default room turns
+ * a step toward the hover, and the hovered one a step further.
+ */
+const RENAME_STEP = 0.5
+
+/**
+ * The step between the dimmed color of a room and its full one that a **picked** room takes on top of the hover.
+ *
+ * @remarks
+ * The picked rooms read with the color of the hover plus the difference between the dimmed color and the full one once
+ * more, which brightens them toward the saturation of the palette (the owner's rule: "az alap default szín és a hover
+ * szín közti különbség még egyszer alkalmazva").
+ */
+const ACTIVE_STEP = 1
 
 /**
  * The room map of a level, as a mesh a view can draw.
@@ -81,12 +102,35 @@ export type RoomOverlay = {
    * Picks the rooms the map keeps at full color, or clears the highlight.
    *
    * @remarks
-   * The colors of the rooms are read again here: the rooms of the faces can change without a repaint (the replay of
-   * the stored steps), and a highlight written from the coloring before that would leave the new rooms gray.
+   * The rooms of the pointer and of the crosshair keep their color; the picked rooms take the stronger color of
+   * {@link RoomOverlay.setActive}, and everything else is dimmed. The colors of the rooms are read again here: the rooms
+   * of the faces can change without a repaint (the replay of the stored steps), and a highlight written from the coloring
+   * before that would leave the new rooms gray.
    *
    * @param rooms The rooms to show at full color; an empty set dims every room.
    */
   readonly setHighlight: (rooms: ReadonlySet<number>) => void
+  /**
+   * Picks the rooms the map shows with the stronger color: the ones the author selected.
+   *
+   * @remarks
+   * The active color is the step of {@link ACTIVE_STEP} above the full one, so a picked room reads over the room under
+   * the pointer (2026-12-04, the owner). A room in both sets is active: the pick wins.
+   *
+   * @param rooms The rooms to show with the active color.
+   */
+  readonly setActive: (rooms: ReadonlySet<number>) => void
+  /**
+   * Marks the room whose name is being typed, or clears it.
+   *
+   * @remarks
+   * The color of the room takes the step of {@link RENAME_STEP} over the state it is in: the dimmed room reads a step
+   * toward its hover, and the room under the pointer a step further. The map writes the colors again here, so the rename
+   * reads on the map without a pick or a hover to change the sets.
+   *
+   * @param room The room being renamed, or `undefined` when the field is closed.
+   */
+  readonly setRenaming: (room: number | undefined) => void
   /**
    * Frees the material and the geometry of the overlay.
    *
@@ -94,6 +138,211 @@ export type RoomOverlay = {
    * The geometry is the overlay's own copy: the geometry of the level is not touched by it.
    */
   readonly dispose: () => void
+}
+
+/**
+ * The rooms the room map paints with a color of their own.
+ */
+export type RoomHighlight = {
+  /**
+   * The rooms of the pointer and of the crosshair, which keep their full color.
+   */
+  readonly hover: ReadonlySet<number>
+  /**
+   * The rooms of the selection, which take the stronger color.
+   */
+  readonly active: ReadonlySet<number>
+  /**
+   * The room whose name is being typed, when there is one.
+   */
+  readonly rename: number | undefined
+}
+
+/**
+ * The color of one room of the palette in every state the map reads it in.
+ */
+type RoomColorStates = {
+  /**
+   * The color of a room away from the author.
+   */
+  readonly dimmed: Color
+  /**
+   * The color of the room under the pointer and of the crosshair.
+   */
+  readonly hover: Color
+  /**
+   * The color of a picked room: the hover a step of {@link ACTIVE_STEP} further.
+   */
+  readonly active: Color
+  /**
+   * The color of a room being renamed, over its dimmed color.
+   */
+  readonly renameDimmed: Color
+  /**
+   * The color of a room being renamed, over its hover color.
+   */
+  readonly renameHover: Color
+  /**
+   * The color of a room being renamed, over its picked color.
+   */
+  readonly renameActive: Color
+}
+
+/**
+ * Clamps a number into a range.
+ *
+ * @param value The number to clamp.
+ * @param min The lowest value it may take.
+ * @param max The highest value it may take.
+ *
+ * @returns The number, inside the range.
+ */
+function clamped(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
+}
+
+/**
+ * The difference between two colors of the palette, in the three channels of HSL.
+ */
+type HslStep = {
+  /**
+   * The difference of the hue, wrapped to the short way around the circle.
+   */
+  readonly h: number
+  /**
+   * The difference of the lightness.
+   */
+  readonly l: number
+  /**
+   * The difference of the saturation.
+   */
+  readonly s: number
+}
+
+/**
+ * Reads the step between two colors of the palette, in HSL of the sRGB space.
+ *
+ * @remarks
+ * The owner measured the states in HSV (the GIMP has no HSL): the step is the difference of the three channels, and the
+ * two families of channels read the same distance between two colors of the palette — the hue is the same in both, the
+ * saturation and the lightness are two reads of the same distance. The hue takes the short way around the circle.
+ *
+ * @param from The state the step starts from.
+ * @param to The state the step ends at.
+ *
+ * @returns The difference of the three channels, the hue wrapped to the short way.
+ */
+function hslStepOf(from: HSL, to: HSL): HslStep {
+  const rawHue = to.h - from.h
+
+  return { h: rawHue - Math.round(rawHue), l: to.l - from.l, s: to.s - from.s }
+}
+
+/**
+ * Reads a color of the palette in one state of the map.
+ *
+ * @param from The color of the state the room is in.
+ * @param step The difference between the dimmed color and the full one.
+ * @param amount How much of the step to add: half of it for the rename, a whole one for the pick.
+ *
+ * @returns The color of the state, as the vertex buffer reads it.
+ */
+function steppedColorOf(from: Color, step: HslStep, amount: number): Color {
+  const hsl = from.getHSL({ h: 0, l: 0, s: 0 }, SRGBColorSpace)
+  const hueStep = step.h * amount
+  const saturationStep = step.s * amount
+  const lightnessStep = step.l * amount
+  const hue = (hsl.h + hueStep + 1) % 1
+  const saturation = clamped(hsl.s + saturationStep, 0, 1)
+  const lightness = clamped(hsl.l + lightnessStep, 0, 1)
+
+  return new Color().setHSL(hue, saturation, lightness, SRGBColorSpace)
+}
+
+/**
+ * Reads the color of a room of the palette in every state of the map.
+ *
+ * @param hex The color the palette gives the room, the way the generator writes it (`#6b7937`).
+ *
+ * @returns The color of the room in the five states the map paints.
+ */
+function colorStatesOf(hex: string): RoomColorStates {
+  const hover = new Color(hex)
+  const dimmed = hover.clone().multiplyScalar(DIMMED)
+  const hoverHsl = hover.getHSL({ h: 0, s: 0, l: 0 }, SRGBColorSpace)
+  const dimmedHsl = dimmed.getHSL({ h: 0, s: 0, l: 0 }, SRGBColorSpace)
+  const step = hslStepOf(dimmedHsl, hoverHsl)
+
+  return {
+    active: steppedColorOf(hover, step, ACTIVE_STEP),
+    dimmed,
+    hover,
+    renameActive: steppedColorOf(hover, step, ACTIVE_STEP + RENAME_STEP),
+    renameDimmed: steppedColorOf(dimmed, step, RENAME_STEP),
+    renameHover: steppedColorOf(hover, step, RENAME_STEP),
+  }
+}
+
+/**
+ * The state a room of the map reads in.
+ */
+type RoomState = 'active' | 'dimmed' | 'hover'
+
+/**
+ * Reads the state of a room of the map: the pick wins over the hover, and the hover over the dim.
+ *
+ * @param lit The rooms of the map.
+ * @param room The room of the face, or `undefined` for a face without one.
+ *
+ * @returns The state the room paints in.
+ */
+function stateOf(lit: RoomHighlight, room: number | undefined): RoomState {
+  if (room === undefined) {
+    return 'dimmed'
+  }
+
+  if (lit.active.has(room)) {
+    return 'active'
+  }
+
+  if (lit.hover.has(room)) {
+    return 'hover'
+  }
+
+  return 'dimmed'
+}
+
+/**
+ * Reads the color of a room of the palette in a state, with the step of a rename when the room is being named.
+ *
+ * @param states The color of the room in every state.
+ * @param state The state of the room.
+ * @param rename Whether the room is being renamed.
+ *
+ * @returns The color of the vertex.
+ */
+function colorOfState(states: RoomColorStates, state: RoomState, rename: boolean): Color {
+  if (rename) {
+    if (state === 'active') {
+      return states.renameActive
+    }
+
+    if (state === 'hover') {
+      return states.renameHover
+    }
+
+    return states.renameDimmed
+  }
+
+  if (state === 'active') {
+    return states.active
+  }
+
+  if (state === 'hover') {
+    return states.hover
+  }
+
+  return states.dimmed
 }
 
 /**
@@ -108,21 +357,18 @@ export type RoomOverlay = {
  * @param geometry The geometry of the overlay, with the positions of the level.
  * @param map The level to read.
  * @param coloring The color of every room.
- * @param highlight The rooms to keep at full color; an empty set dims every room.
+ * @param lit The rooms of the hover and of the pick.
  */
 function writeRoomColors(
   geometry: BufferGeometry,
   map: ReadonlyArxMap,
   coloring: RoomColoring,
-  highlight: ReadonlySet<number>,
+  lit: RoomHighlight,
 ): void {
   const positions = geometry.getAttribute('position')
   const colors = new Float32Array(positions.count * COLOR_ITEM_SIZE)
-  const palette = ROOM_COLORS.map((color) => {
-    return new Color(color)
-  })
-  const dimmedPalette = palette.map((color) => {
-    return color.clone().multiplyScalar(DIMMED)
+  const palette = ROOM_COLORS.map((hex): RoomColorStates => {
+    return colorStatesOf(hex)
   })
   const unassigned = new Color(UNASSIGNED_COLOR)
   const dimmedUnassigned = unassigned.clone().multiplyScalar(DIMMED)
@@ -130,21 +376,20 @@ function writeRoomColors(
   for (let vertex = 0; vertex < positions.count; vertex++) {
     const triangle = Math.floor(vertex / VERTICES_PER_TRIANGLE)
     const polygon = map.polygons[map.triangleToPolygon[triangle]]
-    // the map is dark by default: only the highlighted rooms keep their full color
-    const away = polygon === undefined || !highlight.has(polygon.room)
-    let roomPalette = palette
-    let color = unassigned
+    const room = polygon?.room
+    const state = stateOf(lit, room)
+    const rename = room !== undefined && lit.rename === room
+    let color = dimmedUnassigned
 
-    if (away) {
-      roomPalette = dimmedPalette
-      color = dimmedUnassigned
+    if (state !== 'dimmed') {
+      color = unassigned
     }
 
-    if (polygon !== undefined) {
-      const colorIndex = coloring.colors.get(polygon.room)
+    if (room !== undefined) {
+      const colorIndex = coloring.colors.get(room)
 
       if (colorIndex !== undefined) {
-        color = roomPalette[colorIndex % roomPalette.length]
+        color = colorOfState(palette[colorIndex % palette.length], state, rename)
       }
     }
 
@@ -282,7 +527,11 @@ export function createRoomOverlay(map: ReadonlyArxMap): RoomOverlay {
   let coloring: RoomColoring = { colors: new Map(), colorCount: 0 }
   let painted: PositionSnapshot | undefined
   let level = map
-  let highlighted: ReadonlySet<number> = new Set()
+  const lit: { active: ReadonlySet<number>; hover: ReadonlySet<number>; rename: number | undefined } = {
+    active: new Set(),
+    hover: new Set(),
+    rename: undefined,
+  }
 
   /**
    * Colors the rooms of a level and writes the colors into the geometry.
@@ -307,7 +556,7 @@ export function createRoomOverlay(map: ReadonlyArxMap): RoomOverlay {
       geometry.setIndex(index.clone())
     }
 
-    writeRoomColors(geometry, next, coloring, highlighted)
+    writeRoomColors(geometry, next, coloring, lit)
 
     // the geometry has a new position buffer, so the volume three culls it by is stale: the renderer reads the sphere
     // once and keeps it, and an edit that grows the level (an import) would leave the map culled by the shape of
@@ -327,14 +576,26 @@ export function createRoomOverlay(map: ReadonlyArxMap): RoomOverlay {
     },
     repaint,
     setHighlight: (rooms: ReadonlySet<number>): void => {
-      highlighted = rooms
+      lit.hover = rooms
 
       // the rooms of the faces can change without a repaint: the replay of the stored steps writes them, and the
       // selection that follows comes through here. The color of a room is read again with the highlight, or the
       // vertices of the new rooms would fall back to the gray of the faces without a room (2026-11-15)
       coloring = coloringOfLevel(level)
 
-      writeRoomColors(geometry, level, coloring, highlighted)
+      writeRoomColors(geometry, level, coloring, lit)
+    },
+    setActive: (rooms: ReadonlySet<number>): void => {
+      lit.active = rooms
+      coloring = coloringOfLevel(level)
+
+      writeRoomColors(geometry, level, coloring, lit)
+    },
+    setRenaming: (room: number | undefined): void => {
+      lit.rename = room
+      coloring = coloringOfLevel(level)
+
+      writeRoomColors(geometry, level, coloring, lit)
     },
     dispose: (): void => {
       material.dispose()

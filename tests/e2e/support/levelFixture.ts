@@ -13,7 +13,7 @@ import type { FullConfig } from '@playwright/test'
  * therefore brings its own small folder: level 8 is the default one of the specs, level 0 has the hundreds of lights,
  * and level 12 the portal and room cases.
  */
-export const FIXTURE_LEVELS = [0, 1, 8, 12] as const
+export const FIXTURE_LEVELS = [0, 1, 8, 10, 12] as const
 
 /**
  * The folder of the fixture data dir the e2e opens the levels from.
@@ -46,6 +46,7 @@ export const FIXTURE_MODELS = [
   'graph/obj3d/interactive/items/movable/mug/mug.ftl',
   'graph/obj3d/interactive/npc/human_base/human_base.ftl',
   'graph/obj3d/interactive/npc/rat_base/rat_base.ftl',
+  'graph/obj3d/interactive/system/camera/camera.ftl',
   'graph/obj3d/interactive/system/marker/marker.ftl',
 ] as const
 

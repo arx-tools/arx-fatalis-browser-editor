@@ -258,6 +258,12 @@ void describe('clipboardInfoOf', () => {
     assert.equal(info.isEmpty, false)
   })
 
+  void it('keeps the group the copy took', () => {
+    const info = clipboardInfoOf({ ...clipboardOf([polygonOf()]), group: { name: 'pillars' } })
+
+    assert.deepEqual(info.group, { name: 'pillars' })
+  })
+
   void it('is not empty when the copy took no face at all', () => {
     const info = clipboardInfoOf(clipboardOf([], new Map(), 'arx:11', { lights: [lightOf()] }))
 

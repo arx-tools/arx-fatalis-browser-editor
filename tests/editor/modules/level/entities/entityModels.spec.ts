@@ -4,6 +4,7 @@ import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Sphere,
 import type { ArxInteractiveObject, ArxVector3 } from 'arx-convert/types'
 import { placeByEntityAngles } from '../../../../../src/editor/modules/level/entities/interactiveModel/views.ts'
 import {
+  entityModelHitAt,
   entityModelIndexAt,
   updateEntityModels,
 } from '../../../../../src/editor/modules/level/entities/entityModels.ts'
@@ -137,6 +138,24 @@ void describe('updateEntityModels', () => {
     updateEntityModels(models, [entity()])
 
     assert.deepEqual(instance.position, new Vector3(1, 2, 3))
+  })
+})
+
+void describe('entityModelHitAt', () => {
+  void it('reads the entity under the crosshair, with the distance of its model', () => {
+    const models = modelsOf(instanceAt(2, { x: 0, y: 0, z: -50 }))
+    const hit = entityModelHitAt(cameraOf(), models, [])
+    const distance = hit?.distance ?? 0
+
+    assert.equal(hit?.index, 2)
+    // the box of the test is 10 wide: the ray meets its face 5 units before its middle
+    assert.ok(Math.abs(distance - 45) < 0.001)
+  })
+
+  void it('gives nothing when the crosshair misses the models', () => {
+    const models = modelsOf(instanceAt(0, { x: 100, y: 0, z: -50 }))
+
+    assert.equal(entityModelHitAt(cameraOf(), models, []), undefined)
   })
 })
 

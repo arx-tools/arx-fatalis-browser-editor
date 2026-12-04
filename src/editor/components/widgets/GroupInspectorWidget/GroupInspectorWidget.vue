@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Pencil, Plus, Power, ScanSearch, Trash2 } from 'lucide-vue-next'
-import { computed, nextTick, shallowRef, useTemplateRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef } from 'vue'
 import {
   createFaceGroupFromSelection,
   deleteFaceGroups,
@@ -8,6 +8,7 @@ import {
   setFaceGroupVisibility,
 } from '../../../modules/groups/groupCommands.ts'
 import { faceGroupRows } from '../../../modules/groups/groupDerived.ts'
+import { hoveredFaceGroup, renamingFaceGroup } from '../../../modules/groups/groupHighlight.ts'
 import { faceIndicesOfGroup } from '../../../modules/groups/groupQueries.ts'
 import { groupsOnAnotherVersion } from '../../../modules/groups/groupState.ts'
 import type { FaceGroupRow } from '../../../modules/groups/groupTypes.ts'
@@ -123,6 +124,8 @@ function pick(row: FaceGroupRow, event: MouseEvent): void {
  */
 async function startRename(row: FaceGroupRow): Promise<void> {
   renaming.value = row.id
+  // the view paints the group while the name is typed, so the author reads which one the name belongs to (TODO 376)
+  renamingFaceGroup.value = row.id
   // the field carries what the row shows, so the default name is there to type over, not only as a placeholder under an
   // empty field
   draft.value = row.label
@@ -144,6 +147,7 @@ function commitRename(): void {
   }
 
   renaming.value = undefined
+  renamingFaceGroup.value = undefined
 
   const group = rows.value.find((row) => {
     return row.id === id
@@ -161,7 +165,23 @@ function commitRename(): void {
  */
 function cancelRename(): void {
   renaming.value = undefined
+  renamingFaceGroup.value = undefined
 }
+
+/**
+ * Previews the group of a row in the view, or clears the preview of the list.
+ *
+ * @param id The id of the group under the pointer, or `undefined` when the pointer left the list.
+ */
+function hoverFaceGroup(id: number | undefined): void {
+  hoveredFaceGroup.value = id
+}
+
+onBeforeUnmount(() => {
+  // a widget that goes takes its previews with it: a stale hover would paint a group no row points at
+  hoveredFaceGroup.value = undefined
+  renamingFaceGroup.value = undefined
+})
 
 /**
  * Goes to a group: the camera steps back from its box, and the faces arrive in the selection.
@@ -253,6 +273,8 @@ function removeGroup(row: FaceGroupRow): void {
         :class="{ 'is-selected': selectedFaceGroups.has(row.id) }"
         @click="pick(row, $event)"
         @dblclick="startRename(row)"
+        @mouseenter="hoverFaceGroup(row.id)"
+        @mouseleave="hoverFaceGroup(undefined)"
       >
         <RowActionButton
           :label="row.visible ? `Hide ${row.label}` : `Show ${row.label}`"

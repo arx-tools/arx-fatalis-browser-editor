@@ -27,7 +27,7 @@ import {
 import { activeFaceGroups } from '../../../modules/groups/groupState.ts'
 import { inGroupOf, selectedGroupPolygons } from '../../../modules/groups/groupSelection.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
-import { hoverRoom, litRooms } from '../../../modules/rooms/roomStore.ts'
+import { hoverRoom, hoverRooms, litRooms, renamingRoom, selectedRooms } from '../../../modules/rooms/roomStore.ts'
 import { pickRoom } from '../../../modules/rooms/roomSelection.ts'
 import { DISABLED_MARKER_GRAY, DISABLED_MARKER_OPACITY, isLightDisabled, isLightMuted } from '../shared/lightMarkers.ts'
 import { entitiesRevision } from '../../../modules/level/edit/entityEditing.ts'
@@ -634,8 +634,14 @@ onMounted(() => {
     isWireframeVisible: () => {
       return isWireframeVisible.value
     },
-    litRooms: () => {
-      return litRooms.value
+    hoverRooms: () => {
+      return hoverRooms.value
+    },
+    activeRooms: () => {
+      return selectedRooms.value
+    },
+    renamingRoom: () => {
+      return renamingRoom.value
     },
     roomRevision: () => {
       return roomRevision.value
@@ -803,7 +809,7 @@ const stopWatchingRooms = watch(isRoomColorsVisible, () => {
 
   // the highlight is painted only while the map is on, and the lit set may have changed while it was off
   if (isRoomColorsVisible.value) {
-    level?.setHighlight(litRooms.value)
+    level?.setRoomHighlight(hoverRooms.value, selectedRooms.value, renamingRoom.value)
     // a pointer that stood still while the map was off has a hover to show now
     pointer.refreshHover()
   } else {
@@ -814,13 +820,14 @@ const stopWatchingRooms = watch(isRoomColorsVisible, () => {
   requestRender()
 })
 
-// the room inspector picks a room: the small views dim the others like the walkable one
-const stopWatchingRoom = watch(litRooms, (picked) => {
+// the room inspector picks a room, and the row being renamed takes a color of its own: the small views dim the others
+// like the walkable one
+const stopWatchingRoom = watch([litRooms, renamingRoom], () => {
   if (!isRoomColorsVisible.value) {
     return
   }
 
-  level?.setHighlight(picked)
+  level?.setRoomHighlight(hoverRooms.value, selectedRooms.value, renamingRoom.value)
   requestRender()
 })
 

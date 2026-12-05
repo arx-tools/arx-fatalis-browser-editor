@@ -211,6 +211,8 @@ export const keyboardActions: readonly KeyboardAction[] = [
     // the character, not the physical key: on the Hungarian (QWERTZ) layout the key labeled Z sits where a US
     // keyboard has Y, and the user presses the label
     keys: [{ key: 'z', mods: ['primary'] }],
+    // a field undoes its own text: the undo of the level must not take the key of it (TODO 381, the scripts)
+    modes: ['editor', 'pointerLocked', 'dialog'],
   },
   {
     id: 'redo',
@@ -222,6 +224,8 @@ export const keyboardActions: readonly KeyboardAction[] = [
       { key: 'y', mods: ['primary'] },
       { key: 'z', mods: ['primary', 'shift'] },
     ],
+    // the redo of a field is the field's, the same way as its undo (TODO 381)
+    modes: ['editor', 'pointerLocked', 'dialog'],
   },
   {
     id: 'openCameraDialog',

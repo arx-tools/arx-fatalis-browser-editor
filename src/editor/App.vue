@@ -314,6 +314,17 @@ const scriptRow = computed(() => {
     return row.index === index
   })
 })
+
+/**
+ * The fingerprint of the scene of the level, which the edits of the scripts are keyed by (TODO 381).
+ *
+ * @remarks
+ * The dialog keeps a record of an edited script under the fingerprint of the level it was made on, so the same path of
+ * another level is another script. A level that is not loaded has no fingerprint, and the dialog stores nothing.
+ */
+const levelFingerprint = computed(() => {
+  return levelStore.map.value?.fingerprint
+})
 </script>
 
 <template>
@@ -325,7 +336,12 @@ const scriptRow = computed(() => {
     <Cover />
     <MissingMapPrompt />
     <HelpPopup />
-    <EntityScriptsModal v-if="scriptRow !== undefined" :row="scriptRow" @close="closeEntityScripts" />
+    <EntityScriptsModal
+      v-if="scriptRow !== undefined"
+      :row="scriptRow"
+      :level-fingerprint="levelFingerprint"
+      @close="closeEntityScripts"
+    />
   </div>
 </template>
 

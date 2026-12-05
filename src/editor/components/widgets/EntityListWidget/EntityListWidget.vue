@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Camera, FileSearch, ScanSearch, Trash2 } from 'lucide-vue-next'
+import { Camera, CodeXml, ScanSearch, Trash2 } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, reactive, shallowRef, useTemplateRef, watch } from 'vue'
 import EmptyMessage from '../../EmptyMessage.vue'
 import SearchField from '../../SearchField.vue'
@@ -34,6 +34,8 @@ import {
 } from '../../../modules/level/entities/entityRows.ts'
 import type { EntityCategory } from '../../../../generator/arxMap/entityNames.ts'
 import { openEntityScriptsOf } from '../../../modules/entities/entityScriptDialog.ts'
+import { entityScriptPathsOf } from '../../../modules/level/entities/interactiveModel/paths.ts'
+import { scriptEditStore } from '../../../modules/asl/scriptEdits.ts'
 
 /**
  * The entities of the level, from the DLF.
@@ -116,6 +118,37 @@ function toggleSection(category: EntityCategory): void {
 const shown = computed(() => {
   return searchRows(rows.value, query.value)
 })
+
+/**
+ * The paths of the scripts of this level the author has an edit of.
+ *
+ * @remarks
+ * The row of an entity marks the script it has a local change of (TODO 381): the text of an edited script lives in the
+ * browser storage, and the list reads the paths of the records of the level it shows. A script the model shares (the
+ * main script of the model) marks every row of the model.
+ */
+const editedScriptPaths = computed<ReadonlySet<string>>(() => {
+  const fingerprint = levelStore.map.value?.fingerprint
+
+  if (fingerprint === undefined) {
+    return new Set()
+  }
+
+  return scriptEditStore.editedPathsOf(fingerprint)
+})
+
+/**
+ * Tells whether a row has an edited script.
+ *
+ * @param row The row to read.
+ *
+ * @returns True when the main or the instance script of the entity has a record.
+ */
+function isScriptEdited(row: EntityRow): boolean {
+  const paths = entityScriptPathsOf(row)
+
+  return editedScriptPaths.value.has(paths.main) || editedScriptPaths.value.has(paths.instance)
+}
 
 /**
  * The sections of the list: one per category the shown rows hold.
@@ -556,16 +589,23 @@ onMounted(() => {
               :class="{ 'is-selected': entitySelectionStore.entities.value.has(row.index) }"
               :data-selected="entitySelectionStore.entities.value.has(row.index)"
               :data-entity-index="row.index"
+              :data-scripts-edited="isScriptEdited(row) ? 'true' : undefined"
               @click="selectRow(row, $event)"
             >
               <span class="name">{{ row.entityName }}</span>
+              <span
+                v-if="isScriptEdited(row)"
+                class="edited"
+                aria-hidden="true"
+                v-tooltip="`The script of ${row.entityName} is edited`"
+              />
               <RowActionButton
                 class="scripts"
-                :label="`Show the scripts of ${row.entityName}`"
+                :label="`Edit the scripts of ${row.entityName}`"
                 muted
                 @click.stop="openEntityScriptsOf(row.index)"
               >
-                <FileSearch :size="14" />
+                <CodeXml :size="14" />
               </RowActionButton>
               <RowActionButton class="jump" :label="`Jump to entity ${row.entityName}`" muted @click.stop="jumpTo(row)">
                 <ScanSearch :size="14" />
@@ -646,6 +686,15 @@ onMounted(() => {
 
     &.is-selected {
       background-color: rgba($accent, 0.15);
+    }
+
+    // the dot of a row whose script has a local change: the record of the text lives in the browser (TODO 381)
+    .edited {
+      flex: none;
+      width: 6px;
+      height: 6px;
+      background: $accent;
+      border-radius: 50%;
     }
 
     .name {

@@ -233,16 +233,35 @@ test('a double click on the model opens the scripts of the entity', async ({ pag
   await expect(numbers).toHaveCount(2196)
 
   // the tokens of the language: the commands, the comments, the events, and the sigils of the game's scripts, which the
-  // viewer reads as the variables they are (TODO 374)
-  await expect(page.locator('[data-script="main"] [data-token="command"]').first()).toBeVisible()
-  await expect(page.locator('[data-script="main"] [data-token="comment"]').first()).toBeVisible()
-  await expect(page.locator('[data-script="main"] [data-token="event"]', { hasText: 'INIT' }).first()).toBeVisible()
-  await expect(
-    page.locator('[data-script="main"] [data-token="variable"]', { hasText: '£voice' }).first(),
-  ).toBeVisible()
-  await expect(
-    page.locator('[data-script="main"] [data-token="variable"]', { hasText: '§player_enemy_send' }).first(),
-  ).toBeVisible()
+  // dialog reads as the variables they are (TODO 374). The field colors them with the highlight API of the page, so the
+  // text of the field keeps its nodes and the browser keeps the undo of it (TODO 381)
+  const tokens = await page.evaluate(() => {
+    const registry = globalThis.CSS?.highlights
+    function textsOf(name: string): string[] {
+      const highlight = registry?.get(name)
+
+      if (highlight === undefined) {
+        return []
+      }
+
+      return [...highlight].map((range) => {
+        return range.startContainer.textContent?.slice(range.startOffset, range.endOffset) ?? ''
+      })
+    }
+
+    return {
+      command: textsOf('asl-command'),
+      comment: textsOf('asl-comment'),
+      event: textsOf('asl-event'),
+      variable: textsOf('asl-variable'),
+    }
+  })
+
+  expect(tokens.command.length).toBeGreaterThan(0)
+  expect(tokens.comment.length).toBeGreaterThan(0)
+  expect(tokens.event).toContain('INIT')
+  expect(tokens.variable).toContain('£voice')
+  expect(tokens.variable).toContain('§player_enemy_send')
   // the instance script of the entity is not in the fixture data dir: its panel has no line at all, the empty panel the
   // dialog shows for a missing file
   await expect(page.locator('[data-script="instance"] .gutter .number')).toHaveCount(0)

@@ -73,6 +73,10 @@ $syntax-flag:                                    hsl(217, 10%, 78%);
 $syntax-punctuation:                             hsl(217,  8%, 66%);
 $syntax-gutter:                                  hsl(217,  7%, 42%);
 
+// the aids of the script editor (TODO 381): the dot of a space and the line of an indentation level, both under the text
+$syntax-whitespace:                              hsl(217,  6%, 41%);
+$syntax-guide:                                   hsl(217,  8%, 24%);
+
 // pure black: only for the translucent shadows and veils
 $ink:                                            hsl(  0,  0%,  0%);
 // what sits on a veil: the wait of a level load, the text over the cover

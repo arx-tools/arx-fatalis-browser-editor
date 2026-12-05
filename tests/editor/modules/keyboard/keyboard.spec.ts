@@ -30,6 +30,10 @@ import {
  */
 type EventOptions = {
   /**
+   * The character the key types, for the actions bound by their label.
+   */
+  key?: string
+  /**
    * The modifiers which are down.
    */
   mods?: Array<'alt' | 'ctrl' | 'meta' | 'shift'>
@@ -68,6 +72,7 @@ function createEvent(
   return {
     event: {
       code,
+      key: options.key,
       ctrlKey: mods.includes('ctrl'),
       altKey: mods.includes('alt'),
       shiftKey: mods.includes('shift'),
@@ -253,12 +258,15 @@ void describe('pickKeyboardAction', () => {
   })
 
   void it('leaves the undo and the redo of a field to the field', () => {
-    // Ctrl+Z in a text field is the undo of the text, not of the level
-    const undo = createEvent('KeyZ', { mods: ['ctrl'] })
-    const redo = createEvent('KeyY', { mods: ['ctrl'] })
+    // Ctrl+Z in a text field is the undo of the text, not of the level. The undo is bound by the label of the key, so
+    // the event carries the character it types: the code alone never matched it (2026-12-04, TODO 381)
+    const undo = createEvent('KeyZ', { key: 'z', mods: ['ctrl'] })
+    const redo = createEvent('KeyY', { key: 'y', mods: ['ctrl'] })
     const bindings = createDefaultBindings(false)
 
+    assert.equal(pickKeyboardAction(undo.event, keyboardActions, bindings, 'editor')?.id, 'undo')
     assert.equal(pickKeyboardAction(undo.event, keyboardActions, bindings, 'typing'), undefined)
+    assert.equal(pickKeyboardAction(redo.event, keyboardActions, bindings, 'editor')?.id, 'redo')
     assert.equal(pickKeyboardAction(redo.event, keyboardActions, bindings, 'typing'), undefined)
   })
 

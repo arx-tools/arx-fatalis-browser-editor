@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
-  ASL_TAB_SIZE,
+  DEFAULT_TAB_SIZE,
   guideRunsOf,
   marksTextOf,
   SPACE_MARK,
   TAB_MARK,
   whitespaceLinesOf,
-} from '../../../../src/editor/modules/asl/whitespace.ts'
+} from '../../../../src/editor/modules/editorText/marks.ts'
 
 /**
  * The marks of the line at the index of the test.
@@ -51,8 +51,8 @@ void describe('whitespaceLinesOf', () => {
 
   void it('draws a tab as an arrow and the blanks of its width', () => {
     // a tab at the start of the line is the width of the tab size: the arrow takes the first column
-    assert.equal(indentOf('\tSET'), ASL_TAB_SIZE)
-    assert.equal(marksOf('\tSET'), `${TAB_MARK}${' '.repeat(ASL_TAB_SIZE - 1)}   `)
+    assert.equal(indentOf('\tSET'), DEFAULT_TAB_SIZE)
+    assert.equal(marksOf('\tSET'), `${TAB_MARK}${' '.repeat(DEFAULT_TAB_SIZE - 1)}   `)
 
     // a tab after a word takes the rest of its width: one column at an odd column, two at an even one
     assert.equal(marksOf('a\tb'), ` ${TAB_MARK} `)
@@ -68,7 +68,7 @@ void describe('whitespaceLinesOf', () => {
 
   void it('reads the width of a line of whitespace only', () => {
     assert.equal(indentOf(' '.repeat(3)), 3)
-    assert.equal(indentOf('\t'), ASL_TAB_SIZE)
+    assert.equal(indentOf('\t'), DEFAULT_TAB_SIZE)
   })
 
   void it('reads the lines the way the gutter numbers them', () => {

@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Pilcrow } from 'lucide-vue-next'
+import TextareaCodeEditor from '../../codeEditor/TextareaCodeEditor.vue'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { currentMapId, roomsSourceOfMap } from '../../../modules/level/source/maps.ts'
-import { indentChangeOf, INDENT_SIZE } from '../../../modules/editorText/indent.ts'
-import { marksTextOf, whitespaceLinesOf } from '../../../modules/editorText/marks.ts'
 import { isRoomsWhitespaceVisible } from '../../../modules/roomsDsl/editorPrefs.ts'
 import { highlightRooms } from '../../../modules/roomsDsl/highlight.ts'
 import { rebuildLevelFromRooms } from '../../../modules/roomsDsl/liveRooms.ts'
@@ -66,11 +65,6 @@ const statistics = computed(() => {
 })
 
 /**
- * The field of the source: the textarea the numbers of the gutter follow.
- */
-const field = useTemplateRef<HTMLTextAreaElement>('field')
-
-/**
  * The number of the lines of the field.
  *
  * @remarks
@@ -79,19 +73,6 @@ const field = useTemplateRef<HTMLTextAreaElement>('field')
  */
 const lineCount = computed(() => {
   return Math.max(1, statistics.value.lines)
-})
-
-/**
- * The text of the gutter: the number of every line, one per row.
- */
-const lineNumbers = computed(() => {
-  const numbers: string[] = []
-
-  for (let line = 1; line <= lineCount.value; line = line + 1) {
-    numbers.push(line.toString())
-  }
-
-  return numbers.join('\n')
 })
 
 /**
@@ -106,48 +87,15 @@ const gutterWidth = computed(() => {
 })
 
 /**
- * How far the field is scrolled down, so the numbers move with its lines.
- */
-const scrollTop = ref(0)
-
-/**
- * How far the field is scrolled sideways, so the colours move with its text.
- */
-const scrollLeft = ref(0)
-
-/**
  * The pieces of the source, with the colour of each.
  *
  * @remarks
- * The field is a textarea, and a textarea has no parts to colour: the colours are a layer **under** it, and the text of
- * the field is transparent (`color: transparent`), so the author sees the layer through it. A layer that dropped one
- * character would move every word of the line it is on, so the pieces cover the source without a gap.
+ * The shared editor draws the pieces under the text of the field (2026-12-06, the owner: the one editor of the two). A
+ * layer that dropped one character would move every word of the line it is on, so the pieces cover the source without a
+ * gap.
  */
 const segments = computed(() => {
   return highlightRooms(text.value)
-})
-
-/**
- * The style of the colour layer: the scroll of the field moves it, and its own overflow clips it.
- */
-const highlightStyle = computed(() => {
-  return { transform: `translate(-${scrollLeft.value}px, -${scrollTop.value}px)` }
-})
-
-/**
- * The marks of the whitespace: a dot for every space and an arrow for every tab, the words left blank.
- *
- * @remarks
- * The layer has the same font and the same scroll as the text, so a mark stands under the character it marks. The tab
- * takes as many columns as its tab stop, the way the browser lays the text out. The switch of the marks is a preference
- * of the browser (2026-12-06, the owner: the features of the ASL editor).
- */
-const marksText = computed(() => {
-  if (!isRoomsWhitespaceVisible.value) {
-    return ''
-  }
-
-  return marksTextOf(whitespaceLinesOf(text.value))
 })
 
 /**
@@ -155,63 +103,6 @@ const marksText = computed(() => {
  */
 function toggleWhitespace(): void {
   isRoomsWhitespaceVisible.value = !isRoomsWhitespaceVisible.value
-}
-
-/**
- * Keeps Tab in the field: a selection indents the lines it touches, a caret takes an indentation level.
- *
- * @remarks
- * The edits run from the last line to the first, so the offsets of the lines above stay the ones of the source. Every
- * edit is an insertion over the selected range, so the browser keeps its own undo (the same trick the script editor
- * uses), and the field reports the new text to the draft and the level.
- *
- * @param event The key press of the field.
- */
-function onKeyDown(event: KeyboardEvent): void {
-  if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) {
-    return
-  }
-
-  event.preventDefault()
-
-  const target = event.target as HTMLTextAreaElement
-  let direction: 'in' | 'out' = 'in'
-
-  if (event.shiftKey) {
-    direction = 'out'
-  }
-
-  // a Tab on a caret puts the indentation at the caret; a selection, even of one line, indents the lines
-  if (!event.shiftKey && target.selectionStart === target.selectionEnd) {
-    document.execCommand('insertText', false, ' '.repeat(INDENT_SIZE))
-
-    return
-  }
-
-  const change = indentChangeOf(target.value, target.selectionStart, target.selectionEnd, direction)
-
-  if (change.edits.length === 0) {
-    return
-  }
-
-  for (const edit of change.edits.toReversed()) {
-    target.setSelectionRange(edit.lineStart, edit.lineStart + edit.leadingLength)
-    document.execCommand('insertText', false, edit.spaces)
-  }
-
-  target.setSelectionRange(change.selection.start, change.selection.end)
-}
-
-/**
- * Follows the scroll of the field with the gutter.
- *
- * @param event The scroll event of the field.
- */
-function onScroll(event: Event): void {
-  const target = event.target as HTMLTextAreaElement
-
-  scrollTop.value = target.scrollTop
-  scrollLeft.value = target.scrollLeft
 }
 
 /**
@@ -378,15 +269,6 @@ function followLevel(): void {
 
   writer = createRoomsDraftWriter(level)
 
-  // a level brings its text from its top: the field and the gutter start there, whatever the scroll of the one before
-  scrollTop.value = 0
-  scrollLeft.value = 0
-
-  if (field.value !== null) {
-    field.value.scrollTop = 0
-    field.value.scrollLeft = 0
-  }
-
   // the text is the source of the level: a draft the author left in the editor is the level they see after a reload, and
   // not the level of the files (2026-12-07, the owner)
   if (draft !== '' && draft !== levelSource.value) {
@@ -397,15 +279,13 @@ function followLevel(): void {
 watch([fingerprint, levelSource], followLevel, { immediate: true })
 
 /**
- * Takes a keystroke of the field into the text, and into the storage after the quiet window.
+ * Takes a change of the field into the text, and into the storage after the quiet window.
  *
- * @param event The input event of the field.
+ * @param value The text of the field.
  */
-function onInput(event: Event): void {
-  const target = event.target as HTMLTextAreaElement
-
-  text.value = target.value
-  writer?.write(target.value)
+function onText(value: string): void {
+  text.value = value
+  writer?.write(value)
   scheduleRebuild()
 }
 
@@ -420,37 +300,18 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="RoomsEditorWidget">
-    <div class="editor">
-      <!-- the numbers of the lines: a column of their own, so the text of the field keeps its width -->
-      <div class="gutter" aria-hidden="true" :style="{ width: gutterWidth }">
-        <div class="numbers" :style="{ transform: `translateY(-${scrollTop}px)` }">{{ lineNumbers }}</div>
-      </div>
-      <div class="field">
-        <!-- the colours of the source: the text of the field is transparent, so this layer is what the author reads -->
-        <pre class="highlight" aria-hidden="true" :style="highlightStyle"><span
-          v-for="(segment, index) in segments"
-          :key="index"
-          :class="`segment-${segment.kind}`"
-        >{{ segment.text }}</span></pre>
-        <!-- the marks of the whitespace: a dot for a space, an arrow for a tab, the words left blank -->
-        <pre class="marks" aria-hidden="true" :style="highlightStyle">{{ marksText }}</pre>
-        <textarea
-          ref="field"
-          class="source"
-          :value="text"
-          :disabled="!isReady"
-          :placeholder="PLACEHOLDER"
-          spellcheck="false"
-          autocapitalize="off"
-          autocomplete="off"
-          wrap="off"
-          aria-label=".rooms source"
-          @input="onInput"
-          @keydown="onKeyDown"
-          @scroll="onScroll"
-        ></textarea>
-      </div>
-    </div>
+    <TextareaCodeEditor
+      :key="fingerprint"
+      :text="text"
+      :segments="segments"
+      :line-count="lineCount"
+      :gutter-width="gutterWidth"
+      :whitespace-visible="isRoomsWhitespaceVisible"
+      :disabled="!isReady"
+      :placeholder="PLACEHOLDER"
+      field-label=".rooms source"
+      @update:text="onText"
+    />
     <footer>
       <span v-if="rebuildError !== ''" class="error" v-tooltip="rebuildError">{{ rebuildError }}</span>
       <span v-else-if="isReady">{{ statistics.lines }} lines, {{ statistics.characters }} characters</span>
@@ -475,155 +336,21 @@ onBeforeUnmount(() => {
 // the text of the draft fills the widget: a code field is a canvas and not a form row, so it takes every pixel the
 // dock gives it, and the row of the numbers under it keeps its line at the bottom
 .RoomsEditorWidget {
+  // the look of the shared editor: the widget is a code field, so the source is set in the size and the padding the owner
+  // asked for (2026-12-05), and the margin keeps the field off the edges of the dock
+  --code-font-size: 12px;
+  --code-line-height: 1.5;
+  --code-field-margin: 8px 10px;
+  --code-gutter-padding: 8px 6px 8px 8px;
+  --code-gutter-color: #{$syntax-gutter};
+  --code-gutter-background: #{$surface-app};
+  --code-gutter-border: 1px solid #{$border-dark};
+  --code-marks-color: #{$syntax-guide};
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
   background: $surface-widget;
-
-  // the field and the numbers of its lines: the gutter keeps a column of its own on the left, the text takes the rest
-  .editor {
-    display: flex;
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-  }
-
-  // the numbers of the lines: the same font and line height as the field, so a number stands on the row of its line; the
-  // column is as tall as the text, and the scroll of the field moves it (the same trick the script viewer uses)
-  .gutter {
-    flex: none;
-    box-sizing: border-box;
-    overflow: hidden;
-    padding: 8px 6px 8px 8px;
-    color: $syntax-gutter;
-    font-family: monospace;
-    font-size: 12px;
-    line-height: 1.5;
-    text-align: right;
-    background: $surface-app;
-    border-right: 1px solid $border-dark;
-    pointer-events: none;
-    user-select: none;
-
-    .numbers {
-      white-space: pre;
-    }
-  }
-
-  // the field and the colours under it: the two are one box of the same font and the same scroll, and the margin is the
-  // padding the owner asked for (2026-12-05): a padding of the field would not move with its scroll
-  .field {
-    position: relative;
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-    margin: 8px 10px;
-  }
-
-  .highlight {
-    position: absolute;
-    inset: 0;
-    // the two layers have to stand on the same row: the pre of the browser has a margin of a line, and the field a
-    // padding of its own, and either one moves the colours off the caret (2026-12-06, the owner: the half line slip)
-    padding: 0;
-    margin: 0;
-    overflow: hidden;
-    color: $text;
-    font-family: monospace;
-    font-size: 12px;
-    line-height: 1.5;
-    white-space: pre;
-    pointer-events: none;
-    tab-size: 2;
-    user-select: none;
-
-    .segment-comment {
-      color: $syntax-comment;
-    }
-
-    .segment-string {
-      color: $syntax-string;
-    }
-
-    .segment-number {
-      color: $syntax-number;
-    }
-
-    .segment-keyword {
-      color: $syntax-command;
-    }
-
-    .segment-source {
-      color: $syntax-label;
-    }
-
-    .segment-modifier {
-      color: $syntax-operator;
-    }
-
-    .segment-alignment {
-      color: $syntax-variable;
-    }
-
-    .segment-variable {
-      color: $syntax-variable;
-    }
-
-    .segment-texture {
-      color: $syntax-string;
-    }
-
-    .segment-brace {
-      color: $syntax-punctuation;
-    }
-  }
-
-  // the marks of the whitespace: over the colours, under the field, with the same font and scroll as both
-  .marks {
-    position: absolute;
-    inset: 0;
-    padding: 0;
-    margin: 0;
-    overflow: hidden;
-    color: $syntax-guide;
-    font-family: monospace;
-    font-size: 12px;
-    line-height: 1.5;
-    white-space: pre;
-    pointer-events: none;
-    tab-size: 2;
-    user-select: none;
-  }
-
-  .source {
-    position: absolute;
-    inset: 0;
-    // the field of the browser has a padding of its own: it would move the caret off the colours under it
-    padding: 0;
-    width: 100%;
-    // the text is the layer under the field: the colours of the source are painted there, and this one only carries the
-    // caret, the selection and the typing (2026-12-05, the owner: a simple colouring of the source)
-    color: transparent;
-    caret-color: $text;
-    font-family: monospace;
-    font-size: 12px;
-    line-height: 1.5;
-    white-space: pre;
-    background: transparent;
-    border: 0;
-    outline: none;
-    resize: none;
-    tab-size: 2;
-
-    &::placeholder {
-      color: $text-subtle;
-    }
-
-    &:disabled {
-      color: $text-muted;
-    }
-  }
 
   footer {
     display: flex;

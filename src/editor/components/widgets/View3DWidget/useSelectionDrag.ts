@@ -27,7 +27,7 @@ import { isPlayerHovered, isPlayerSelected } from '../../../modules/level/entiti
 import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
 import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
 import { selectionModeOf, selectionStore, type SelectionMode } from '../../../modules/selection/selectionStore.ts'
-import { openEntityScriptsOf } from '../../../modules/entities/entityScriptDialog.ts'
+import { openEntityScriptsOf, openPlayerScripts } from '../../../modules/entities/entityScriptDialog.ts'
 import { entityModelHitAt } from '../../../modules/level/entities/entityModels.ts'
 import { isEntitiesVisible, isLevelPickable, isLightsVisible, isRoomColorsVisible } from '../shared/levelDisplay.ts'
 import type { ViewScene } from '../shared/viewScene.ts'
@@ -585,11 +585,17 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
 
       // the nearest target under the crosshair, the way the press takes it: a light takes the double click (the light
       // is not a face, and the fill area of the face behind it is not what the author aimed at, 2026-11-18), the model
-      // of an entity opens the scripts, and the model of the player takes no face either (TODO 373)
+      // of an entity opens its scripts, and the model of the player the script of the player (2026-12-06, the owner)
       const pick = objectPickUnderCrosshair()
 
       if (pick?.kind === 'entity') {
         openEntityScriptsOf(pick.index)
+
+        return
+      }
+
+      if (pick?.kind === 'player') {
+        openPlayerScripts()
 
         return
       }

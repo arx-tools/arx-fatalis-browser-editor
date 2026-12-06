@@ -5,7 +5,7 @@ import {
   leadingIndentOf,
   nextIndentColumnsOf,
   previousIndentColumnsOf,
-} from '../../../../src/editor/modules/asl/indent.ts'
+} from '../../../../src/editor/modules/editorText/indent.ts'
 
 /**
  * Reads the text the edits leave, the way the editor applies them: the last line first, so the offsets of the earlier

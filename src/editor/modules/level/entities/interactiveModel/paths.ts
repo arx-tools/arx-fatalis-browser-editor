@@ -3,6 +3,16 @@ import { categoryOf, entityKindOf } from '../../../../../generator/arxMap/entity
 import { readDataFile } from '../../source/dataDir.ts'
 
 /**
+ * The script of the player, inside the data directory.
+ *
+ * @remarks
+ * The player is not an entity of the level: its script sits beside the model of the player, and the game loads it from
+ * there (`Player.cpp`: `g_resources->getFile("graph/obj3d/interactive/player/player.asl")`). The data directory keys the
+ * paths in lower case, so the capital letters of the file of the game do not matter here.
+ */
+export const PLAYER_SCRIPT_PATH = 'graph/obj3d/interactive/player/player.asl'
+
+/**
  * The folder and the file name of an entity inside the interactive models of the game.
  *
  * @remarks

@@ -180,20 +180,30 @@ test('the gizmo turns the entity, and the undo takes it back', async ({ page }) 
   const { middle } = await openTheEntity(page)
   const before = await exportedEntityOf(page, NPC_ENTITY_INDEX)
 
+  await page.evaluate(() => {
+    globalThis.document.addEventListener('pointermove', (event) => {
+      console.log('PM', event.clientX, event.clientY, event.buttons, globalThis.document.pointerLockElement !== null)
+    })
+  })
+
   // the second edit mode: the rings of the rotate are at the middle of the entity
   await page.keyboard.press('2')
   await nextFrames(page, 2)
 
-  // the green ring turns the model around the vertical axis: a drag of the right edge of it, upward
+  // the green ring turns the model around the vertical axis: a drag along it, outward from the right edge
   await page.mouse.move(middle.x + 70, middle.y)
   await page.mouse.down()
-  await page.mouse.move(middle.x + 70, middle.y - 70, { steps: 10 })
+  await page.mouse.move(middle.x + 140, middle.y, { steps: 10 })
   await page.mouse.up()
   await nextFrames(page, 2)
 
   const after = await exportedEntityOf(page, NPC_ENTITY_INDEX)
 
-  expect(after.orientation).not.toEqual(before.orientation)
+  // the free turn is a real one, and not the normalization of the angles of the export (the `b` of the fixture is -90,
+  // which the export writes as 270 even when nothing turned, 2026-12-06)
+  const delta = ((after.orientation.b - before.orientation.b + 540) % 360) - 180
+
+  expect(Math.abs(delta)).toBeGreaterThan(0)
 
   await page.keyboard.press('ControlOrMeta+z')
   await nextFrames(page, 2)
@@ -202,4 +212,35 @@ test('the gizmo turns the entity, and the undo takes it back', async ({ page }) 
 
   expect(back.position).toEqual(before.position)
   expect(back.orientation).toEqual(before.orientation)
+})
+
+test('the Shift key steps the turned entity by 45 degrees', async ({ page }) => {
+  const { middle } = await openTheEntity(page)
+  const before = await exportedEntityOf(page, NPC_ENTITY_INDEX)
+
+  // the second edit mode: the rings of the rotate are at the middle of the entity
+  await page.keyboard.press('2')
+  await nextFrames(page, 2)
+
+  // Shift takes the rings to the coarse step (2026-12-06, the owner): a drag along the ring is a quarter of the turn,
+  // and without the key the same drag stays free (the test of the free turn is above)
+  await page.keyboard.down('Shift')
+  await nextFrames(page, 2)
+
+  await page.mouse.move(middle.x + 70, middle.y)
+  await page.mouse.down()
+  await page.mouse.move(middle.x + 140, middle.y, { steps: 10 })
+  await page.mouse.up()
+
+  await page.keyboard.up('Shift')
+  await nextFrames(page, 2)
+
+  const after = await exportedEntityOf(page, NPC_ENTITY_INDEX)
+
+  // the vertical turn is the `b` of the orientation: a turn of the ring is a whole number of the coarse step
+  const delta = ((after.orientation.b - before.orientation.b + 540) % 360) - 180
+  const steps = delta / 45
+
+  expect(Math.abs(delta)).toBeGreaterThan(0)
+  expect(Math.abs(steps - Math.round(steps))).toBeLessThan(0.01)
 })

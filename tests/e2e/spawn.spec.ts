@@ -428,6 +428,51 @@ test('the model of the generator picks the spawn of a blank level', async ({ pag
   await pickTheSpawn(page)
 })
 
+test('a double click on the model of the player opens the script of the player', async ({ page, browserName }) => {
+  // the double click of the walkable view reads the target under the pointer lock: that is chromium only in this suite
+  test.skip(browserName !== 'chromium', 'the pointer lock of the walkable view needs chromium here')
+  test.setTimeout(120_000)
+
+  await seedLayout(page, PICK_LAYOUT)
+  await page.goto(editorUrlForLevel(8))
+
+  await pickTheSpawn(page)
+
+  // the double click of the crosshair reads the model under it, and the player is not an entity of the DLF: its own
+  // single script opens (2026-12-06, the owner). The pointer is locked, so the event is dispatched where the view reads
+  // it, the way the double click of the entity model does it
+  await expect
+    .poll(
+      async () => {
+        await page.evaluate(() => {
+          globalThis.document.dispatchEvent(new Event('dblclick', { bubbles: true }))
+        })
+        await nextFrames(page, 2)
+
+        return await page.locator('[role="dialog"]').count()
+      },
+      { timeout: 5000 },
+    )
+    .toBe(1)
+
+  const dialog = page.locator('[role="dialog"]')
+
+  await expect(dialog).toHaveAttribute('aria-label', 'Scripts of player')
+
+  // the player has no instance script: one panel, with the script the game loads for the player
+  await expect(dialog.locator('.panel')).toHaveCount(1)
+  await expect(dialog.locator('[data-panel="instance"]')).toHaveCount(0)
+  await expect(dialog.locator('[data-panel="main"] h3')).toHaveText('Player script')
+  await expect(dialog.locator('[data-script-path="main"]')).toHaveText('graph/obj3d/interactive/player/player.asl')
+  await expect(dialog.locator('[data-panel="main"] [data-mark="missing"]')).toHaveCount(0)
+
+  const field = dialog.locator('[data-script="main"] textarea')
+
+  await expect(field).toBeEditable()
+  await expect(field).toHaveValue(/ON INIT \{/u)
+  await expect(dialog.locator('[data-script="main"] .gutter .numbers')).not.toHaveText('')
+})
+
 /**
  * The model of the spawn takes the yellow line of a selection, the way the models of the entities do.
  *

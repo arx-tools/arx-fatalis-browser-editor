@@ -44,3 +44,18 @@ export function offsetLinesOf(text: string): OffsetLine[] {
 
   return lines
 }
+
+/**
+ * Counts the lines of a text, the way the gutter numbers them.
+ *
+ * @remarks
+ * A break after the last line does not open a line of its own, so a text that ends with a line break has the lines the
+ * gutter shows for it.
+ *
+ * @param text The text to read.
+ *
+ * @returns The number of the lines.
+ */
+export function lineCountOf(text: string): number {
+  return offsetLinesOf(text).length
+}

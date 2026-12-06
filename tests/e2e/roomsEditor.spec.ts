@@ -322,7 +322,7 @@ test('the field colours the source under its text', async ({ page }) => {
         return element.scrollTop
       })
       const style = await highlight.evaluate((element) => {
-        return element.getAttribute('style') ?? ''
+        return (element.firstElementChild as HTMLElement | null)?.getAttribute('style') ?? ''
       })
 
       // the x of the transform is `0px` (the browser turns the `-0px` of the style into it)

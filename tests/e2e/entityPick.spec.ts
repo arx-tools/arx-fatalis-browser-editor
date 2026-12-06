@@ -227,33 +227,36 @@ test('a double click on the model opens the scripts of the entity', async ({ pag
   await expect(page.locator('[data-script="instance"]')).toHaveCount(1)
 
   // the panels are line numbered, the main one runs to the lines of the file of the fixture (`wc -l` of the CRLF file)
-  const numbers = page.locator('[data-script="main"] .gutter .number')
+  const numbers = page.locator('[data-script="main"] .gutter .numbers')
 
-  await expect(numbers.first()).toHaveText('1')
-  await expect(numbers).toHaveCount(2196)
+  await expect
+    .poll(async () => {
+      return ((await numbers.textContent()) ?? '').split('\n').length
+    })
+    .toBe(2196)
+
+  const numbersText = (await numbers.textContent()) ?? ''
+
+  expect(numbersText.startsWith('1\n')).toBe(true)
+  expect(numbersText.endsWith('2196')).toBe(true)
 
   // the tokens of the language: the commands, the comments, the events, and the sigils of the game's scripts, which the
-  // dialog reads as the variables they are (TODO 374). The field colors them with the highlight API of the page, so the
-  // text of the field keeps its nodes and the browser keeps the undo of it (TODO 381)
+  // dialog reads as the variables they are (TODO 374). The field colors them with the pieces of the shared editor under
+  // its text, so the field keeps its own value and the browser its own undo (2026-12-06, the owner)
   const tokens = await page.evaluate(() => {
-    const registry = globalThis.CSS?.highlights
-    function textsOf(name: string): string[] {
-      const highlight = registry?.get(name)
+    const script = globalThis.document.querySelector('[data-script="main"]')
 
-      if (highlight === undefined) {
-        return []
-      }
-
-      return [...highlight].map((range) => {
-        return range.startContainer.textContent?.slice(range.startOffset, range.endOffset) ?? ''
+    function textsOf(kind: string): string[] {
+      return [...(script?.querySelectorAll(`.segment-asl-${kind}`) ?? [])].map((piece) => {
+        return piece.textContent ?? ''
       })
     }
 
     return {
-      command: textsOf('asl-command'),
-      comment: textsOf('asl-comment'),
-      event: textsOf('asl-event'),
-      variable: textsOf('asl-variable'),
+      command: textsOf('command'),
+      comment: textsOf('comment'),
+      event: textsOf('event'),
+      variable: textsOf('variable'),
     }
   })
 
@@ -264,19 +267,18 @@ test('a double click on the model opens the scripts of the entity', async ({ pag
   expect(tokens.variable).toContain('§player_enemy_send')
   // the instance script of the entity is not in the fixture data dir: its panel has no line at all, the empty panel the
   // dialog shows for a missing file
-  await expect(page.locator('[data-script="instance"] .gutter .number')).toHaveCount(0)
+  await expect(page.locator('[data-script="instance"] .gutter .numbers')).toHaveText('')
 
   // the line the owner reads stays 80 characters wide beside the gutter of the numbers (2026-12-03, the 80+ chars of the
   // main script of a human_base)
   const characters = await page.locator('[data-script="main"]').evaluate((node) => {
-    const text = node.querySelector('.text')
-    const gutter = node.querySelector('.gutter')
+    const field = node.querySelector('textarea')
 
-    if (text === null || gutter === null) {
+    if (field === null) {
       return 0
     }
 
-    const style = getComputedStyle(text)
+    const style = getComputedStyle(field)
     const canvas = document.createElement('canvas').getContext('2d')
 
     if (canvas === null) {
@@ -286,7 +288,7 @@ test('a double click on the model opens the scripts of the entity', async ({ pag
     canvas.font = `${style.fontSize} ${style.fontFamily}`
 
     const charWidth = canvas.measureText('M').width
-    const width = node.clientWidth - gutter.getBoundingClientRect().width
+    const width = field.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight)
 
     return Math.floor(width / charWidth)
   })

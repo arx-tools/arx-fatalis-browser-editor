@@ -78,13 +78,13 @@ async function openTheScripts(page: Page): Promise<ScriptRig> {
   await row.locator('.scripts').click()
 
   const dialog = page.locator('[role="dialog"]')
-  const main = dialog.locator('[data-script="main"] [data-editable="main"]')
-  const instance = dialog.locator('[data-script="instance"] [data-editable="instance"]')
+  const main = dialog.locator('[data-script="main"] textarea')
+  const instance = dialog.locator('[data-script="instance"] textarea')
 
   await expect(dialog).toBeVisible()
   await expect(dialog).toHaveAttribute('aria-label', /^Scripts of /u)
-  await expect(main).toHaveAttribute('contenteditable', 'true')
-  await expect(instance).toHaveAttribute('contenteditable', 'true')
+  await expect(main).toBeEditable()
+  await expect(instance).toBeEditable()
 
   return { dialog, list, row, index, main, instance }
 }
@@ -92,80 +92,63 @@ async function openTheScripts(page: Page): Promise<ScriptRig> {
 /**
  * Reads the text of a panel.
  *
- * @param panel The element of the panel.
+ * @param panel The field of the panel.
  *
  * @returns The text the field holds.
  */
 async function textOf(panel: Locator): Promise<string> {
-  return (await panel.textContent()) ?? ''
+  return await panel.inputValue()
+}
+
+/**
+ * Reads the number of the lines the gutter of a panel numbers.
+ *
+ * @param dialog The dialog to read.
+ * @param panel The key of the panel (`main` or `instance`).
+ *
+ * @returns The number of the rows of the numbers of the lines.
+ */
+async function numberedLinesOf(dialog: Locator, panel: 'main' | 'instance'): Promise<number> {
+  const text = (await dialog.locator(`[data-script="${panel}"] .gutter .numbers`).textContent()) ?? ''
+
+  if (text === '') {
+    return 0
+  }
+
+  return text.split('\n').length
 }
 
 /**
  * Puts the caret at the end of a panel, and gives the field the focus.
  *
  * @remarks
- * `Ctrl+End` is not the same gesture in every engine of the suite (firefox keeps the caret of a field where the click put
- * it), and the caret is the setup of the typing, not the step the test measures: the selection of the page names it.
+ * The caret is the setup of the typing, not the step the test measures: the selection of the field names it.
  *
- * @param panel The element of the panel.
+ * @param panel The field of the panel.
  */
 async function putCaretAtEndOf(panel: Locator): Promise<void> {
   await panel.evaluate((node) => {
-    const element = node as HTMLElement
+    const field = node as HTMLTextAreaElement
 
-    element.focus()
-
-    const selection = globalThis.getSelection()
-
-    if (selection === null) {
-      return
-    }
-
-    const range = globalThis.document.createRange()
-
-    range.selectNodeContents(element)
-    range.collapse(false)
-    selection.removeAllRanges()
-    selection.addRange(range)
+    field.focus()
+    field.setSelectionRange(field.value.length, field.value.length)
   })
 }
 
 /**
  * Selects a range of the text of a panel.
  *
- * @param panel The element of the field.
+ * @param panel The field of the panel.
  * @param start The offset the selection starts at.
  * @param end The offset it ends at.
  */
 async function selectTextOf(panel: Locator, start: number, end: number): Promise<void> {
   await panel.evaluate(
     (node, offsets) => {
-      const element = node as HTMLElement
+      const field = node as HTMLTextAreaElement
 
-      element.focus()
-
-      const textNode = element.firstChild
-
-      if (textNode === null) {
-        return
-      }
-
-      if (textNode.nodeType !== Node.TEXT_NODE) {
-        return
-      }
-
-      const selection = globalThis.getSelection()
-
-      if (selection === null) {
-        return
-      }
-
-      const range = globalThis.document.createRange()
-
-      range.setStart(textNode, offsets.start)
-      range.setEnd(textNode, offsets.end)
-      selection.removeAllRanges()
-      selection.addRange(range)
+      field.focus()
+      field.setSelectionRange(offsets.start, offsets.end)
     },
     { start, end },
   )
@@ -204,54 +187,35 @@ function lineIndentedOf(lines: readonly string[], line: number, indent: number):
   return `${' '.repeat(indent)}${content.slice(1)}`
 }
 
-/**
- * Reads the number of the ranges of the highlights of the page.
- *
- * @param page The page to read.
- *
- * @returns The count of the ranges of every kind the tests look at.
- */
-async function highlightCountsOf(page: Page): Promise<{ command: number; comment: number; variable: number }> {
-  return await page.evaluate(() => {
-    const registry = globalThis.CSS?.highlights
-
-    return {
-      command: registry?.get('asl-command')?.size ?? 0,
-      comment: registry?.get('asl-comment')?.size ?? 0,
-      variable: registry?.get('asl-variable')?.size ?? 0,
-    }
-  })
-}
-
 test('the panel of a script edits with the colors of the language and the undo of the browser', async ({ page }) => {
   const { dialog, main } = await openTheScripts(page)
-  const numbers = dialog.locator('[data-script="main"] .gutter .number')
 
   // the panel holds the file of the fixture, line for line
-  await expect(numbers.first()).toHaveText('1')
-  await expect(numbers).toHaveCount(MAIN_SCRIPT_LINES)
-  await expect(main).toContainText('TRAMPLE_ATTACK')
+  await expect
+    .poll(async () => {
+      return await numberedLinesOf(dialog, 'main')
+    })
+    .toBe(MAIN_SCRIPT_LINES)
+  await expect(main).toHaveValue(/TRAMPLE_ATTACK/u)
 
-  // the colors of the language are the highlights of the page: the text of the field keeps its nodes, so the browser
-  // keeps its own undo (TODO 374, 381)
-  const colours = await highlightCountsOf(page)
-
-  expect(colours.command).toBeGreaterThan(0)
-  expect(colours.comment).toBeGreaterThan(0)
-  expect(colours.variable).toBeGreaterThan(0)
+  // the colors of the language are the pieces of the text under the field: the field keeps its own value and the
+  // browser its own undo (2026-12-06, the owner: the one editor of the two)
+  await expect(dialog.locator('[data-script="main"] .segment-asl-command').first()).toBeVisible()
+  await expect(dialog.locator('[data-script="main"] .segment-asl-comment').first()).toBeVisible()
+  await expect(dialog.locator('[data-script="main"] .segment-asl-variable').first()).toBeVisible()
   await expect(dialog.locator('[data-panel="main"] [data-mark="edited"]')).toHaveCount(0)
 
   // the aids of the reading (2026-12-04, the owner): a dot for every space, an arrow for every tab, and a line at every
   // tab stop below the indentation of a line. The file of the fixture has both spaces and tabs, and the language reads
   // a tab as two columns (the tab size of the extension of the language)
-  const marks = dialog.locator('[data-marks="main"]')
+  const marks = dialog.locator('[data-script="main"] .marks')
   const marksBefore = (await marks.textContent()) ?? ''
 
   expect(marksBefore).toContain('·')
   expect(marksBefore).toContain('→')
   await expect
     .poll(async () => {
-      return await dialog.locator('[data-guides="main"] .guide').count()
+      return await dialog.locator('[data-script="main"] .guides .guide').count()
     })
     .toBeGreaterThan(0)
   expect(
@@ -260,37 +224,117 @@ test('the panel of a script edits with the colors of the language and the undo o
     }),
   ).toBe('2')
 
-  // the layers of the aids stand in the coordinates of the whole script, not of the window the panel shows: the field
-  // is as tall as the scroll box, so a scroll does not cut the dots and the guides (2026-12-04, the owner)
-  const layers = await page.evaluate(() => {
-    const code = globalThis.document.querySelector('[data-script="main"]')
-    const field = code?.querySelector('.field')
+  // the field scrolls its text, and the layers follow it: the colors and the marks are read whole, and the guides are
+  // read again for the window the field shows (2026-12-04, the owner: the aids of a script of thousands of lines)
+  const scrolls = await page.evaluate(() => {
+    const script = globalThis.document.querySelector('[data-script="main"]')
+    const field = script?.querySelector('textarea')
 
-    return { scroll: code?.scrollHeight ?? 0, field: field?.getBoundingClientRect().height ?? 0 }
+    return { client: field?.clientHeight ?? 0, scroll: field?.scrollHeight ?? 0 }
   })
 
-  expect(layers.field).toBeGreaterThanOrEqual(layers.scroll - 2)
+  expect(scrolls.scroll).toBeGreaterThan(scrolls.client)
 
   // a line far down the script has its guides too (the ones of the window are read again on the scroll)
-  await dialog.locator('[data-script="main"] .text').evaluate((node) => {
-    const code = node.closest('.code')
+  await main.evaluate((node) => {
+    const field = node as HTMLTextAreaElement
 
-    if (code !== null) {
-      code.scrollTop = 1000 * 14.85
-    }
+    field.scrollTop = 1000 * 14.85
   })
 
   await expect
     .poll(async () => {
-      return await dialog.locator('[data-guides="main"] .guide').count()
+      return await page.evaluate(() => {
+        const script = globalThis.document.querySelector('[data-script="main"]')
+        const field = script?.querySelector('textarea')
+        const top = field?.scrollTop ?? 0
+        const height = field?.clientHeight ?? 0
+
+        if (field === undefined || field === null || top === 0) {
+          return false
+        }
+
+        // the guides of the window stand in the coordinates of the whole script, and the scroll moves the layer with it
+        return [...(script?.querySelectorAll('.guide') ?? [])].some((guide) => {
+          const lineTop = Number.parseFloat((guide as HTMLElement).style.top)
+
+          return lineTop >= top - 40 && lineTop <= top + height
+        })
+      })
     })
-    .toBeGreaterThan(0)
+    .toBe(true)
+
+  // the boxes of the layers stay on the field, and only their text moves under the scroll: a layer that moved its own
+  // box slipped out of the panel (the text over the header), and a page of scroll took it off the field altogether
+  // (2026-12-06, the owner)
+  const boxes = await page.evaluate(() => {
+    const script = globalThis.document.querySelector('[data-script="main"]')
+
+    function boxOf(element: Element | null | undefined): { top: number; bottom: number } | undefined {
+      if (element === null || element === undefined) {
+        return undefined
+      }
+
+      const rect = element.getBoundingClientRect()
+
+      return { top: rect.top, bottom: rect.bottom }
+    }
+
+    return {
+      field: boxOf(script?.querySelector('.field')),
+      highlight: boxOf(script?.querySelector('.highlight')),
+      marks: boxOf(script?.querySelector('.marks')),
+      scrollTop: (script?.querySelector('textarea') as HTMLTextAreaElement | null)?.scrollTop ?? 0,
+    }
+  })
+
+  expect(boxes.scrollTop).toBeGreaterThan(1000)
+  expect(boxes.field).toBeDefined()
+  expect(Math.abs((boxes.highlight?.top ?? 0) - (boxes.field?.top ?? Number.NaN))).toBeLessThanOrEqual(1)
+  expect(Math.abs((boxes.highlight?.bottom ?? 0) - (boxes.field?.bottom ?? Number.NaN))).toBeLessThanOrEqual(1)
+  expect(Math.abs((boxes.marks?.top ?? 0) - (boxes.field?.top ?? Number.NaN))).toBeLessThanOrEqual(1)
+  expect(Math.abs((boxes.marks?.bottom ?? 0) - (boxes.field?.bottom ?? Number.NaN))).toBeLessThanOrEqual(1)
+
+  // the guides of the window stand in the field, not above it: the layer of the guides moved its own box the same way
+  await expect
+    .poll(async () => {
+      return await page.evaluate(() => {
+        const script = globalThis.document.querySelector('[data-script="main"]')
+        const field = script?.querySelector('.field')?.getBoundingClientRect()
+
+        if (field === undefined) {
+          return false
+        }
+
+        return [...(script?.querySelectorAll('.guide') ?? [])].some((guide) => {
+          const rect = guide.getBoundingClientRect()
+
+          return rect.bottom > field.top && rect.top < field.bottom
+        })
+      })
+    })
+    .toBe(true)
+
+  // the layers move with the scroll of the field, so a dot stays under the character it marks
+  await expect
+    .poll(async () => {
+      const scrollTopValue = await main.evaluate((node) => {
+        return (node as HTMLTextAreaElement).scrollTop
+      })
+      const transform = await marks.evaluate((element) => {
+        return (element.firstElementChild as HTMLElement | null)?.style.transform ?? ''
+      })
+
+      return scrollTopValue > 0 && transform.includes(`-${String(scrollTopValue)}px`)
+    })
+    .toBe(true)
 
   // a character typed at the end of the script is an edit: the panel marks it, and it is not in the archive of an
   // export yet
+  await putCaretAtEndOf(main)
+
   const before = await textOf(main)
 
-  await putCaretAtEndOf(main)
   await page.keyboard.type('X')
 
   // the text of the field changed: the engines put the caret of the end of the file on different sides of the newline
@@ -315,7 +359,7 @@ test('the panel of a script edits with the colors of the language and the undo o
     'The code differs from the original script that can be found in the pak files',
   )
 
-  // the undo of the field is the undo of the text, not of the level: the character goes, and the marks with it
+  // the undo of the field is the undo of the text, not the undo of the level: the character goes, and the marks with it
   await page.keyboard.press('Control+z')
 
   await expect
@@ -324,6 +368,42 @@ test('the panel of a script edits with the colors of the language and the undo o
     })
     .toBe(true)
   await expect(dialog.locator('[data-panel="main"] [data-mark="edited"]')).toHaveCount(0)
+})
+
+test('a pasted text keeps its line ends as newlines', async ({ page }) => {
+  const { dialog, main } = await openTheScripts(page)
+
+  await putCaretAtEndOf(main)
+
+  // a paste of a text with the line ends of a file of the game: the clipboard carries CRLF, and the script is a text of
+  // newlines (the export writes the text back into the file)
+  const pasted = 'SET #pasted_a 1\r\nSET #pasted_b 2\r\n// pasted'
+
+  await main.evaluate((node, text) => {
+    const data = new DataTransfer()
+
+    data.setData('text/plain', text)
+
+    // firefox does not take the clipboard data in the init of the event: the test gives it the way a real paste does
+    const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true })
+
+    Object.defineProperty(event, 'clipboardData', { value: data })
+    node.dispatchEvent(event)
+  }, pasted)
+
+  await expect
+    .poll(async () => {
+      const text = await textOf(main)
+
+      return text.endsWith('SET #pasted_a 1\nSET #pasted_b 2\n// pasted')
+    })
+    .toBe(true)
+
+  // a carriage return in the text would break the line ends of the script
+  const afterPaste = await textOf(main)
+
+  expect(afterPaste.includes('\r')).toBe(false)
+  await expect(dialog.locator('[data-panel="main"] [data-mark="edited"]')).toBeVisible()
 })
 
 test('an edit of a script survives a reload, and the revert of the panel takes it back', async ({ page }) => {
@@ -366,15 +446,27 @@ test('an edit of a script survives a reload, and the revert of the panel takes i
   await row.locator('.scripts').click()
 
   const reopened = page.locator('[role="dialog"]')
-  const reopenedMain = reopened.locator('[data-script="main"] [data-editable="main"]')
+  const reopenedMain = reopened.locator('[data-script="main"] textarea')
 
-  await expect(reopenedMain).toContainText(MARKER)
+  await expect
+    .poll(async () => {
+      const text = await reopenedMain.inputValue()
+
+      return text.includes(MARKER)
+    })
+    .toBe(true)
   await expect(reopened.locator('[data-panel="main"] [data-mark="edited"]')).toBeVisible()
 
   // the revert forgets the record: the panel shows the file again, and the row loses its dot
   await reopened.locator('[data-panel="main"] button[aria-label="Revert to the data directory"]').click()
 
-  await expect(reopenedMain).not.toContainText(MARKER)
+  await expect
+    .poll(async () => {
+      const text = await reopenedMain.inputValue()
+
+      return text.includes(MARKER)
+    })
+    .toBe(false)
   await expect(reopened.locator('[data-panel="main"] [data-mark="edited"]')).toHaveCount(0)
 
   await reopened.locator('button[aria-label="Close"]').click()
@@ -397,17 +489,21 @@ test('a script the data directory does not have starts empty, and its edit is ke
 
   // the instance script of the fixture is not in the data directory: the panel is empty, and the header says why
   await expect(dialog.locator('[data-panel="instance"] [data-mark="missing"]')).toBeVisible()
-  await expect(dialog.locator('[data-script="instance"] .gutter .number')).toHaveCount(0)
+  await expect(dialog.locator('[data-script="instance"] .gutter .numbers')).toHaveText('')
 
-  // the click in the empty box of the panel (under the empty field) takes the caret into the script
-  await dialog.locator('[data-script="instance"]').click({ position: { x: 30, y: 200 } })
+  // the field of the panel takes the caret from a click in its box (the field is the whole panel under the numbers)
+  await dialog.locator('[data-script="instance"]').click({ position: { x: 200, y: 200 } })
   await page.keyboard.type('  SET #created_by_the_editor 1')
-  // a press of Enter is a newline of the script, not a block of the browser: the gutter numbers the second line too,
-  // and the new line starts with the indentation of the line the break is on (2026-12-05, the owner)
+  // a press of Enter keeps the indentation of the line it breaks: the gutter numbers the second line too, and the new
+  // line starts with the whitespace of the one before it (2026-12-05, the owner)
   await page.keyboard.press('Enter')
   await page.keyboard.type('TIMERdelay 1 2')
 
-  await expect(dialog.locator('[data-script="instance"] .gutter .number')).toHaveCount(2)
+  await expect
+    .poll(async () => {
+      return await numberedLinesOf(dialog, 'instance')
+    })
+    .toBe(2)
   await expect(dialog.locator('[data-panel="instance"] [data-mark="edited"]')).toBeVisible()
 
   await dialog.locator('button[aria-label="Close"]').click()
@@ -419,10 +515,16 @@ test('a script the data directory does not have starts empty, and its edit is ke
   await row.locator('.scripts').click()
 
   const reopened = page.locator('[role="dialog"]')
-  const reopenedInstance = reopened.locator('[data-script="instance"] [data-editable="instance"]')
+  const reopenedInstance = reopened.locator('[data-script="instance"] textarea')
 
   // the dialog reads the file and the record: the text of the panel is the signal
-  await expect(reopenedInstance).toContainText('SET #created_by_the_editor 1')
+  await expect
+    .poll(async () => {
+      const text = await reopenedInstance.inputValue()
+
+      return text.includes('SET #created_by_the_editor 1')
+    })
+    .toBe(true)
 
   const reopenedText = await textOf(reopenedInstance)
   const reopenedLines = reopenedText.split('\n')
@@ -430,7 +532,11 @@ test('a script the data directory does not have starts empty, and its edit is ke
   // the first line was typed two spaces in, and the Enter took the indentation to the second one
   expect(reopenedLines[0]).toBe('  SET #created_by_the_editor 1')
   expect(reopenedLines[1]).toBe('  TIMERdelay 1 2')
-  await expect(reopened.locator('[data-script="instance"] .gutter .number')).toHaveCount(2)
+  await expect
+    .poll(async () => {
+      return await numberedLinesOf(reopened, 'instance')
+    })
+    .toBe(2)
   await expect(reopened.locator('[data-panel="instance"] [data-mark="missing"]')).toBeVisible()
   await expect(reopened.locator('[data-panel="instance"] [data-mark="edited"]')).toBeVisible()
 })
@@ -438,7 +544,11 @@ test('a script the data directory does not have starts empty, and its edit is ke
 test('Tab indents the selected lines by a level, and Shift+Tab takes it back', async ({ page }) => {
   const { dialog, main } = await openTheScripts(page)
 
-  await expect(dialog.locator('[data-script="main"] .gutter .number')).toHaveCount(MAIN_SCRIPT_LINES)
+  await expect
+    .poll(async () => {
+      return await numberedLinesOf(dialog, 'main')
+    })
+    .toBe(MAIN_SCRIPT_LINES)
 
   const startText = await textOf(main)
   const lines = startText.split('\n')

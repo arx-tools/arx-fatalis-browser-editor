@@ -48,7 +48,7 @@ export type WhitespaceLine = {
    *
    * @remarks
    * A tab counts by its width at the column it starts from, so a tab at the start of the line is the width of
-   * {@link ASL_TAB_SIZE}. The guides of the indentation are the columns below this width.
+   * {@link DEFAULT_TAB_SIZE}. The guides of the indentation are the columns below this width.
    */
   readonly indent: number
 }

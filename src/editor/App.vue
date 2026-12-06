@@ -26,7 +26,8 @@ import { prepareLoadedMap, startLighting } from './modules/level/edit/lighting.t
 import { MAP_PARAMETER, mapIdFromUrl, mapSlugOf, storedMapId } from './modules/level/source/maps/mapId.ts'
 import { levelStore } from './modules/level/edit/levelStore.ts'
 import { entityRowsOf } from './modules/level/entities/entityRows.ts'
-import { closeEntityScripts, entityScriptDialogIndex } from './modules/entities/entityScriptDialog.ts'
+import { entityScriptPathsOf, PLAYER_SCRIPT_PATH } from './modules/level/entities/interactiveModel/paths.ts'
+import { closeEntityScripts, scriptDialogTarget } from './modules/entities/entityScriptDialog.ts'
 import { startTextureCatalog } from './modules/textures/textureCatalog.ts'
 import {
   DATA_DIR_PARAMETER,
@@ -293,26 +294,66 @@ onMounted(async () => {
 })
 // the script dialog takes the pointer: the walkable view locks it, and a locked pointer keeps the author from the
 // panels of the dialog (2026-12-03, the owner)
-watch(entityScriptDialogIndex, (index) => {
-  if (index !== undefined && document.pointerLockElement !== null) {
+watch(scriptDialogTarget, (target) => {
+  if (target !== undefined && document.pointerLockElement !== null) {
     document.exitPointerLock()
   }
 })
 
 /**
- * The row of the entity the script dialog is open on, or `undefined` while it is closed.
+ * What the script dialog shows: the title, the script of the player or the two scripts of an entity.
  */
-const scriptRow = computed(() => {
-  const index = entityScriptDialogIndex.value
+type ScriptDialogRequest = {
+  readonly title: string
+  readonly mainPath: string
+  readonly instancePath: string | undefined
+  readonly entityIndex: number | undefined
+}
+
+/**
+ * The request of the script dialog, or `undefined` while it is closed.
+ *
+ * @remarks
+ * The dialog of an entity reads the two scripts of the object, and the one of the player its single script: the player
+ * has no instance script, so the dialog shows one panel for it (2026-12-06, the owner).
+ */
+const scriptDialogRequest = computed<ScriptDialogRequest | undefined>(() => {
+  const target = scriptDialogTarget.value
   const map = levelStore.map.value
 
-  if (index === undefined || map === undefined) {
+  if (target === undefined) {
     return undefined
   }
 
-  return entityRowsOf(map).find((row) => {
-    return row.index === index
+  if (target.kind === 'player') {
+    return {
+      title: 'Scripts of player',
+      mainPath: PLAYER_SCRIPT_PATH,
+      instancePath: undefined,
+      entityIndex: undefined,
+    }
+  }
+
+  if (map === undefined) {
+    return undefined
+  }
+
+  const row = entityRowsOf(map).find((candidate) => {
+    return candidate.index === target.index
   })
+
+  if (row === undefined) {
+    return undefined
+  }
+
+  const paths = entityScriptPathsOf({ identifier: row.identifier, name: row.name })
+
+  return {
+    title: `Scripts of ${row.entityName}`,
+    mainPath: paths.main,
+    instancePath: paths.instance,
+    entityIndex: row.index,
+  }
 })
 
 /**
@@ -337,8 +378,11 @@ const levelFingerprint = computed(() => {
     <MissingMapPrompt />
     <HelpPopup />
     <EntityScriptsModal
-      v-if="scriptRow !== undefined"
-      :row="scriptRow"
+      v-if="scriptDialogRequest !== undefined"
+      :title="scriptDialogRequest.title"
+      :main-path="scriptDialogRequest.mainPath"
+      :instance-path="scriptDialogRequest.instancePath"
+      :entity-index="scriptDialogRequest.entityIndex"
       :level-fingerprint="levelFingerprint"
       @close="closeEntityScripts"
     />

@@ -1,5 +1,5 @@
 import type { ArxRotation, ArxVector3 } from 'arx-convert/types'
-import { Object3D, Quaternion, Vector3, type Camera, type Scene } from 'three'
+import { MathUtils, Object3D, Quaternion, Vector3, type Camera, type Scene } from 'three'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { watch } from 'vue'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
@@ -11,6 +11,7 @@ import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { entityAnglesOf, entityQuaternionOf } from '../../../modules/level/entities/interactiveModel/views.ts'
 import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
 import { rotateVisible, transformVisible } from '../shared/editModes.ts'
+import { COARSE_ROTATION_SNAP_DEGREES, snapModifierHeld } from '../shared/snapping.ts'
 import { GAME_TURN } from './gizmo/frame.ts'
 import { createPressGuard } from './gizmo/press.ts'
 
@@ -141,6 +142,27 @@ export function createEntityGizmo(options: EntityGizmoOptions): EntityGizmo {
 
   controls.setMode('translate')
   controls.setSpace('local')
+
+  /*
+   * The turn of the rings is free, the way the drag always was: Shift takes it to the coarse step of the selection
+   * gizmo, so a quarter of the turn is one move of the pointer (2026-12-06, the owner). The gizmo reads the key on
+   * every press, and a release puts the free turn back.
+   */
+  /**
+   * Writes the snap the rings use now.
+   */
+  function applyRotationSnap(): void {
+    if (snapModifierHeld.value) {
+      controls.setRotationSnap(MathUtils.degToRad(COARSE_ROTATION_SNAP_DEGREES))
+
+      return
+    }
+
+    controls.setRotationSnap(null)
+  }
+
+  applyRotationSnap()
+  const stopSnapSetting = watch(snapModifierHeld, applyRotationSnap)
 
   options.scene.add(helper)
   options.scene.add(proxy)
@@ -343,6 +365,7 @@ export function createEntityGizmo(options: EntityGizmoOptions): EntityGizmo {
     },
     dispose: (): void => {
       stop()
+      stopSnapSetting()
       controls.removeEventListener('change', options.onRender)
       controls.removeEventListener('objectChange', onObjectChange)
       controls.removeEventListener('mouseDown', onMouseDown)

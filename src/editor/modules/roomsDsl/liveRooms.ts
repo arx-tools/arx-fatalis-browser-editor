@@ -1,6 +1,7 @@
 import type { ArxMap } from '../../../generator/ArxMap.ts'
-import type { RoomsLevel } from '../../../generator/roomsDsl/build.ts'
-import { compileRooms, RoomsDiagnosticError } from '../../../generator/roomsDsl/compile.ts'
+import { buildRoomsLevel, type RoomsLevel } from '../../../generator/roomsDsl/build.ts'
+import { RoomsDiagnosticError } from '../../../generator/roomsDsl/compile.ts'
+import { parseRooms } from '../../../generator/roomsDsl/parse.ts'
 import type { RoomsDiagnostic } from '../../../generator/roomsDsl/types.ts'
 import { history } from '../history/history.ts'
 import { bumpLevelRevision } from '../level/edit/editing.ts'
@@ -16,12 +17,12 @@ import { selectionStore } from '../selection/selectionStore.ts'
  * The side of a square the faces of a source are cut into, in the units of the game.
  *
  * @remarks
- * The editor edits the uv of a face inside `0..1`, and a level of the game keeps its faces small (the cell grid and the
- * collision of the engine want faces of a hundred units or so): a face of the source is cut into these squares, and the
- * texture of every one of them is a whole texture (`per-square`), so a face the author edits is one the editor's uv
- * tools can work on (2026-12-05).
+ * The format cuts a face into squares of fifty units (the old generator's default, and the tile size the basketball
+ * course was made with; 2026-12-06, the owner): the squares only cut the geometry, the texture of a tiled face keeps the
+ * format's hundred units of repeat (`continuous`), whatever the tile size is. The blank level of the editor keeps its
+ * hundred units and its `per-square` uvs: that plane is the editor's own, not a source.
  */
-const TILE_SIZE = 100
+const TILE_SIZE = 50
 
 /**
  * How a rebuild of the level went.
@@ -30,6 +31,15 @@ export type RoomsRebuild =
   | {
       readonly ok: true
       readonly faceCount: number
+      /**
+       * The line of every room of the source, in the order of the rooms.
+       *
+       * @remarks
+       * The rooms of the level carry the numbers of the build (one for every `room add`, from one), so the index of
+       * this list and the room of a polygon say which line of the source built the face: the editor jumps there when a
+       * face or a room is picked (2026-12-06, the owner).
+       */
+      readonly roomLines: readonly number[]
     }
   | {
       readonly ok: false
@@ -108,15 +118,19 @@ function messageOf(error: unknown): string {
  */
 export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promise<RoomsRebuild> {
   const texturesBefore = [...map.fts.textureContainers]
+  const parsed = parseRooms(source)
+
+  if (parsed.diagnostics.length > 0) {
+    const error = new RoomsDiagnosticError(parsed.diagnostics)
+
+    return { ok: false, message: error.message, diagnostics: error.diagnostics }
+  }
+
   let level: RoomsLevel
 
   try {
-    level = compileRooms(source, { origin: map.scenePosition, tileSize: TILE_SIZE, tiledUvs: 'per-square' })
+    level = buildRoomsLevel(parsed.document, { origin: map.scenePosition, tileSize: TILE_SIZE, tiledUvs: 'continuous' })
   } catch (error) {
-    if (error instanceof RoomsDiagnosticError) {
-      return { ok: false, message: error.message, diagnostics: error.diagnostics }
-    }
-
     return { ok: false, message: messageOf(error), diagnostics: [] }
   }
 
@@ -154,5 +168,13 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
     await repaintLevelTextures()
   }
 
-  return { ok: true, faceCount: level.polygons.length }
+  const roomLines = parsed.document.operations
+    .filter((operation) => {
+      return operation.type === 'room'
+    })
+    .map((operation) => {
+      return operation.line
+    })
+
+  return { ok: true, faceCount: level.polygons.length, roomLines }
 }

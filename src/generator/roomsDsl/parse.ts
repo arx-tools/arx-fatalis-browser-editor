@@ -1,13 +1,15 @@
-import { lexRooms, type RoomsLine, type RoomsToken } from './lexer.ts'
-import type {
-  RoomsAlignment,
-  RoomsDefinition,
-  RoomsDiagnostic,
-  RoomsDocument,
-  RoomsFace,
-  RoomsOperation,
-  RoomsParseResult,
-  RoomsTexture,
+import { lexRooms, type RoomsLine, type RoomsPragma, type RoomsToken } from './lexer.ts'
+import {
+  DEFAULT_ROOMS_TEXTURE,
+  ROOMS_FACES,
+  type RoomsAlignment,
+  type RoomsDefinition,
+  type RoomsDiagnostic,
+  type RoomsDocument,
+  type RoomsFace,
+  type RoomsOperation,
+  type RoomsParseResult,
+  type RoomsTexture,
 } from './types.ts'
 
 /**
@@ -32,6 +34,11 @@ const SIZE_PATTERN = /^\d+(?:\.\d+)?$/u
  * The pattern of an alignment of a room.
  */
 const ALIGNMENT_PATTERN = /^[xyz](?:-{0,2}|\+{0,2})$/u
+
+/**
+ * The pattern of an offset of a `cursor move`: a number that may be negative.
+ */
+const OFFSET_PATTERN = /^[+-]?\d+(?:\.\d+)?$/u
 
 /**
  * The pattern of the percentage of the light of a room.
@@ -283,6 +290,27 @@ function sizeOf(token: RoomsToken): number | undefined {
 }
 
 /**
+ * Reads the offset of a `cursor move`: a number that may be negative, so a source can step back.
+ *
+ * @param token The token to read.
+ *
+ * @returns The offset, or `undefined` when the token is not a number.
+ */
+function offsetOf(token: RoomsToken): number | undefined {
+  if (!OFFSET_PATTERN.test(token.value)) {
+    return undefined
+  }
+
+  const value = Number.parseFloat(token.value)
+
+  if (!Number.isFinite(value)) {
+    return undefined
+  }
+
+  return value
+}
+
+/**
  * Reads the alignment of a token.
  *
  * @param token The token to read.
@@ -295,6 +323,250 @@ function alignmentOf(token: RoomsToken): RoomsAlignment | undefined {
   }
 
   return token.value as RoomsAlignment
+}
+
+/**
+ * The value a `$name` of a source stands for: the tokens of its definition.
+ */
+type RoomsVariables = Map<string, readonly RoomsToken[]>
+
+/**
+ * Reads the name a variable definition line defines.
+ *
+ * @remarks
+ * A line defines a variable when it starts with a `$name` and the token after it is the `=`: the rest of the line is
+ * the value. The value is a list of tokens, so a variable can stand for an alignment, a brightness or a whole texture of
+ * a face, not only for a number.
+ *
+ * @param line The line to read.
+ *
+ * @returns The name without the dollar sign, or `undefined` when the line is not a definition.
+ */
+function variableNameOf(line: RoomsLine): string | undefined {
+  const name = line.tokens[0]
+  const equals = line.tokens[1]
+
+  if (name === undefined || equals === undefined) {
+    return undefined
+  }
+
+  if (!name.value.startsWith('$') || equals.value !== '=') {
+    return undefined
+  }
+
+  return name.value.slice(1)
+}
+
+/**
+ * Reads a variable definition of a source.
+ *
+ * @param line The line of the definition.
+ * @param variables The variables of the source so far.
+ * @param diagnostics The collector of the problems of the source.
+ */
+function defineVariableOf(line: RoomsLine, variables: RoomsVariables, diagnostics: RoomsDiagnostic[]): void {
+  const nameToken = line.tokens[0]
+  const equals = line.tokens[1]
+  const value = line.tokens.slice(2)
+  const name = variableNameOf(line) ?? ''
+
+  if (nameToken === undefined || equals === undefined) {
+    return
+  }
+
+  if (name === '') {
+    diagnostics.push(diagnosticOf(nameToken, 'The variable has no name.'))
+
+    return
+  }
+
+  if (value.length === 0) {
+    diagnostics.push(diagnosticOf(equals, `The variable "${name}" has no value.`))
+
+    return
+  }
+
+  if (variables.has(name)) {
+    diagnostics.push(diagnosticOf(nameToken, `The variable "${name}" is already defined.`))
+
+    return
+  }
+
+  const resolved: RoomsToken[] = []
+
+  for (const token of value) {
+    if (!token.value.startsWith('$')) {
+      resolved.push(token)
+
+      continue
+    }
+
+    const parts = variables.get(token.value.slice(1))
+
+    if (parts === undefined) {
+      diagnostics.push(diagnosticOf(token, `The variable "${token.value}" is not known.`))
+
+      return
+    }
+
+    resolved.push(...parts)
+  }
+
+  variables.set(name, resolved)
+}
+
+/**
+ * Replaces the variables of a line with their values.
+ *
+ * @remarks
+ * The substitution is at the level of the tokens: every `$name` word becomes the tokens of its definition, with the
+ * place of the word it stands for, so a diagnostic of the line points at the text the author wrote.
+ *
+ * @param line The line to read.
+ * @param variables The variables of the source so far.
+ * @param diagnostics The collector of the problems of the source.
+ *
+ * @returns The line with its variables resolved, or `undefined` when one of them is not known.
+ */
+function substitutedLineOf(
+  line: RoomsLine,
+  variables: RoomsVariables,
+  diagnostics: RoomsDiagnostic[],
+): RoomsLine | undefined {
+  const tokens: RoomsToken[] = []
+  let failed = false
+
+  for (const token of line.tokens) {
+    if (!token.value.startsWith('$')) {
+      tokens.push(token)
+
+      continue
+    }
+
+    const parts = variables.get(token.value.slice(1))
+
+    if (parts === undefined) {
+      diagnostics.push(diagnosticOf(token, `The variable "${token.value}" is not known.`))
+      failed = true
+
+      continue
+    }
+
+    for (const part of parts) {
+      tokens.push({ type: part.type, value: part.value, line: token.line, column: token.column })
+    }
+  }
+
+  if (failed) {
+    return undefined
+  }
+
+  return { line: line.line, tokens }
+}
+
+/**
+ * Reads a `cursor` line.
+ *
+ * @remarks
+ * `cursor save <name>` keeps the state of the cursor, `cursor restore <name>` goes back to it, and `cursor move <x> <y>
+ * <z> [alignments...]` steps the cursor by a room that has no geometry, so a source can place a room in between two
+ * others without a texture (the #27 of the old generator).
+ *
+ * @param line The line to read.
+ * @param operations The operations of the document so far.
+ * @param diagnostics The collector of the problems of the source.
+ * @param saves The names the source has saved so far.
+ */
+function readCursor(
+  line: RoomsLine,
+  operations: RoomsOperation[],
+  diagnostics: RoomsDiagnostic[],
+  saves: Set<string>,
+): void {
+  const action = line.tokens[1]
+
+  if (action === undefined) {
+    diagnostics.push(
+      diagnosticOfLine(
+        line.line,
+        'The "cursor" starts as "cursor save <name>", "cursor restore <name>" or "cursor move <x> <y> <z>".',
+      ),
+    )
+
+    return
+  }
+
+  const actionName = action.value
+
+  if (actionName === 'save' || actionName === 'restore') {
+    const name = line.tokens[2]
+    const extra = line.tokens[3]
+
+    if (name === undefined || name.value === '') {
+      diagnostics.push(diagnosticOf(action, `The "cursor ${actionName}" needs a name.`))
+
+      return
+    }
+
+    if (extra !== undefined) {
+      diagnostics.push(diagnosticOf(extra, `The "cursor ${actionName}" takes one name.`))
+
+      return
+    }
+
+    if (actionName === 'save') {
+      saves.add(name.value)
+    } else if (!saves.has(name.value)) {
+      diagnostics.push(diagnosticOf(name, `The cursor has no saved position "${name.value}".`))
+    }
+
+    operations.push({ type: 'cursor', action: actionName, name: name.value, line: line.line })
+
+    return
+  }
+
+  if (actionName !== 'move') {
+    diagnostics.push(diagnosticOf(action, `The cursor "${actionName}" is not known: use "save", "restore" or "move".`))
+
+    return
+  }
+
+  const x = line.tokens[2]
+  const y = line.tokens[3]
+  const z = line.tokens[4]
+  const extra = line.tokens[5]
+
+  if (x === undefined || y === undefined || z === undefined) {
+    diagnostics.push(diagnosticOf(action, 'The "cursor move" needs three offsets.'))
+
+    return
+  }
+
+  if (extra !== undefined) {
+    diagnostics.push(diagnosticOf(extra, 'The "cursor move" takes three offsets, and nothing else.'))
+
+    return
+  }
+
+  const values: number[] = []
+
+  for (const token of [x, y, z]) {
+    const value = offsetOf(token)
+
+    if (value === undefined) {
+      diagnostics.push(diagnosticOf(token, `The offset "${token.value}" is not a number.`))
+    } else {
+      values.push(value)
+    }
+  }
+
+  if (values.length !== 3) {
+    return
+  }
+
+  const [dx, dy, dz] = values as [number, number, number]
+
+  operations.push({ type: 'cursor-move', offset: { x: dx, y: dy, z: dz }, line: line.line })
 }
 
 /**
@@ -336,13 +608,19 @@ function defineBlockOf(
     return undefined
   }
 
+  const faces = new Map<RoomsFace, RoomsTexture>()
+
+  for (const face of ROOMS_FACES) {
+    faces.set(face, DEFAULT_ROOMS_TEXTURE)
+  }
+
   if (definitions.has(name.value)) {
     diagnostics.push(diagnosticOf(name, `The definition "${name.value}" is already defined.`))
 
-    return { name: name.value, line: line.line, faces: new Map<RoomsFace, RoomsTexture>(), isNew: false }
+    return { name: name.value, line: line.line, faces, isNew: false }
   }
 
-  return { name: name.value, line: line.line, faces: new Map<RoomsFace, RoomsTexture>(), isNew: true }
+  return { name: name.value, line: line.line, faces, isNew: true }
 }
 
 /**
@@ -548,6 +826,158 @@ function readLight(line: RoomsLine, operations: RoomsOperation[], diagnostics: R
 }
 
 /**
+ * Reads the value of a tile size pragma: a whole number from one to a hundred.
+ *
+ * @param value The text of the value.
+ * @param line The line of the pragma.
+ * @param diagnostics The collector of the problems of the source.
+ *
+ * @returns The tile size, or `undefined` when the value is not one.
+ */
+function tileSizeValueOf(value: string, line: number, diagnostics: RoomsDiagnostic[]): number | undefined {
+  const size = Number(value)
+
+  if (!Number.isSafeInteger(size) || size < 1 || size > 100) {
+    diagnostics.push(diagnosticOfLine(line, `The tile size "${value}" is not a whole number between 1 and 100.`))
+
+    return undefined
+  }
+
+  return size
+}
+
+/**
+ * Reads the `# pragma` comments of a source: the old way of writing the tile size, kept for the files that carry one.
+ *
+ * @param pragmas The pragmas of the source.
+ * @param diagnostics The collector of the problems of the source.
+ *
+ * @returns The tile size of the last pragma, or `undefined` when there is none.
+ */
+function tileSizeOf(pragmas: readonly RoomsPragma[], diagnostics: RoomsDiagnostic[]): number | undefined {
+  let tileSize: number | undefined
+
+  for (const pragma of pragmas) {
+    const words = pragma.text.split(/\s+/u)
+    const name = words[1]
+    const value = words[2]
+    const extra = words[3]
+
+    if (name === undefined) {
+      diagnostics.push(diagnosticOfLine(pragma.line, 'The pragma has no name.'))
+
+      continue
+    }
+
+    if (name !== 'tile-size' && name !== 'tilesize') {
+      diagnostics.push(diagnosticOfLine(pragma.line, `The pragma "${name}" is not known: use "tile-size".`))
+
+      continue
+    }
+
+    if (value === undefined) {
+      diagnostics.push(diagnosticOfLine(pragma.line, 'The "tile-size" pragma needs a number.'))
+
+      continue
+    }
+
+    if (extra !== undefined) {
+      diagnostics.push(diagnosticOfLine(pragma.line, 'The "tile-size" pragma takes one number.'))
+
+      continue
+    }
+
+    const size = tileSizeValueOf(value, pragma.line, diagnostics)
+
+    if (size !== undefined) {
+      tileSize = size
+    }
+  }
+
+  return tileSize
+}
+
+/**
+ * Reads a `pragma tile-size` line.
+ *
+ * @param line The line to read.
+ * @param diagnostics The collector of the problems of the source.
+ *
+ * @returns The tile size of the line, or `undefined` when the line is not a tile size pragma.
+ */
+function tileSizeOfLine(line: RoomsLine, diagnostics: RoomsDiagnostic[]): number | undefined {
+  const name = line.tokens[1]
+  const value = line.tokens[2]
+  const extra = line.tokens[3]
+
+  if (name === undefined) {
+    diagnostics.push(diagnosticOfLine(line.line, 'The pragma has no name.'))
+
+    return undefined
+  }
+
+  if (name.value !== 'tile-size' && name.value !== 'tilesize') {
+    diagnostics.push(diagnosticOfLine(line.line, `The pragma "${name.value}" is not known: use "tile-size".`))
+
+    return undefined
+  }
+
+  if (value === undefined) {
+    diagnostics.push(diagnosticOfLine(line.line, 'The "tile-size" pragma needs a number.'))
+
+    return undefined
+  }
+
+  if (extra !== undefined) {
+    diagnostics.push(diagnosticOfLine(line.line, 'The "tile-size" pragma takes one number.'))
+
+    return undefined
+  }
+
+  return tileSizeValueOf(value.value, line.line, diagnostics)
+}
+
+/**
+ * Drops the rooms of a definition the source does not have, and reports them at their places.
+ *
+ * @param operations The operations of the source.
+ * @param unresolved The rooms with their definition, and the column of the name.
+ * @param definitions The definitions of the document.
+ * @param diagnostics The collector of the problems of the source.
+ *
+ * @returns The operations that stay: the rooms of the default definition and of the ones the source defines.
+ */
+function resolvedOperationsOf(
+  operations: readonly RoomsOperation[],
+  unresolved: ReadonlyArray<{
+    readonly operation: RoomsOperation & { readonly type: 'room' }
+    readonly column: number
+  }>,
+  definitions: ReadonlyMap<string, RoomsDefinition>,
+  diagnostics: RoomsDiagnostic[],
+): RoomsOperation[] {
+  const dropped = new Set<RoomsOperation>()
+
+  for (const record of unresolved) {
+    if (record.operation.definition === 'default' || definitions.has(record.operation.definition)) {
+      continue
+    }
+
+    diagnostics.push({
+      message: `The definition "${record.operation.definition}" is not known.`,
+      line: record.operation.line,
+      column: record.column,
+      endColumn: record.column + record.operation.definition.length,
+    })
+    dropped.add(record.operation)
+  }
+
+  return operations.filter((operation) => {
+    return !dropped.has(operation)
+  })
+}
+
+/**
  * Reads a `.rooms` source.
  *
  * @remarks
@@ -564,11 +994,26 @@ export function parseRooms(source: string): RoomsParseResult {
   const diagnostics: RoomsDiagnostic[] = [...lexed.diagnostics]
   const definitions = new Map<string, RoomsDefinition>()
   const operations: RoomsOperation[] = []
+  const variables: RoomsVariables = new Map()
+  const saves = new Set<string>()
+  let tileSize = tileSizeOf(lexed.pragmas, diagnostics)
   const unresolved: Array<{ readonly operation: RoomsOperation & { readonly type: 'room' }; readonly column: number }> =
     []
   let block: RoomsOpenDefinition | undefined
 
-  for (const line of lexed.lines) {
+  for (const rawLine of lexed.lines) {
+    if (block === undefined && variableNameOf(rawLine) !== undefined) {
+      defineVariableOf(rawLine, variables, diagnostics)
+
+      continue
+    }
+
+    const line = substitutedLineOf(rawLine, variables, diagnostics)
+
+    if (line === undefined) {
+      continue
+    }
+
     if (block !== undefined) {
       const closed = readDefinitionLine(line, block.faces, diagnostics)
 
@@ -611,6 +1056,22 @@ export function parseRooms(source: string): RoomsParseResult {
       continue
     }
 
+    if (keyword.type === 'word' && keyword.value === 'cursor') {
+      readCursor(line, operations, diagnostics, saves)
+
+      continue
+    }
+
+    if (keyword.type === 'word' && keyword.value === 'pragma') {
+      const value = tileSizeOfLine(line, diagnostics)
+
+      if (value !== undefined) {
+        tileSize = value
+      }
+
+      continue
+    }
+
     if (keyword.type === 'brace-close') {
       diagnostics.push(diagnosticOf(keyword, 'The closing brace of a definition has no definition to close.'))
 
@@ -618,7 +1079,10 @@ export function parseRooms(source: string): RoomsParseResult {
     }
 
     diagnostics.push(
-      diagnosticOf(keyword, `The command "${keyword.value}" is not known: use "define", "room" or "with".`),
+      diagnosticOf(
+        keyword,
+        `The command "${keyword.value}" is not known: use "define", "room", "with", "cursor" or "pragma".`,
+      ),
     )
   }
 
@@ -626,25 +1090,13 @@ export function parseRooms(source: string): RoomsParseResult {
     diagnostics.push(diagnosticOfLine(block.line, `The definition "${block.name}" is not closed.`))
   }
 
-  const dropped = new Set<RoomsOperation>()
-
-  for (const record of unresolved) {
-    if (!definitions.has(record.operation.definition)) {
-      diagnostics.push({
-        message: `The definition "${record.operation.definition}" is not known.`,
-        line: record.operation.line,
-        column: record.column,
-        endColumn: record.column + record.operation.definition.length,
-      })
-      dropped.add(record.operation)
-    }
+  let document: RoomsDocument = {
+    definitions,
+    operations: resolvedOperationsOf(operations, unresolved, definitions, diagnostics),
   }
 
-  const document: RoomsDocument = {
-    definitions,
-    operations: operations.filter((operation) => {
-      return !dropped.has(operation)
-    }),
+  if (tileSize !== undefined) {
+    document = { ...document, tileSize }
   }
 
   return { document, diagnostics }

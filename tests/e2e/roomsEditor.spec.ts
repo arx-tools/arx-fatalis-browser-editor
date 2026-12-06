@@ -356,7 +356,7 @@ test('the level follows the text of the .rooms editor, without a reload', async 
       },
       { timeout: 10_000 },
     )
-    .toBe(25)
+    .toBe(100)
 
   // the lights of the source come with the geometry: the smaller plane has no light, and the same source with one has it
   await expect
@@ -373,10 +373,22 @@ test('the level follows the text of the .rooms editor, without a reload', async 
     })
     .toBe(1)
 
+  // the pragma of the source sets the tile size: the same plane with its light is five by five squares of a hundred
+  await field.fill(`pragma tile-size 100\n${SMALL_SOURCE}with light\n`)
+
+  await expect
+    .poll(
+      async () => {
+        return await statOf(page, 'Total faces')
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(25)
+
   // a source with a problem leaves the level as it was, and the footer says what is wrong with it
   await field.fill('room add oops\n')
 
-  await expect(page.locator('[data-widget-kind="rooms-editor"] footer')).toContainText('is not valid')
+  await expect(page.locator('[data-widget-kind="rooms-editor"] footer')).toContainText('1 error')
   expect(await statOf(page, 'Total faces')).toBe(25)
   expect(await statOf(page, 'Lights')).toBe(1)
 })
@@ -405,9 +417,36 @@ test('every room of the source is a room of its own in the room inspector', asyn
 
   await expect(rows).toHaveCount(2)
   await expect(rows.nth(0)).toContainText('room 1')
-  await expect(rows.nth(0)).toContainText('9 faces')
+  await expect(rows.nth(0)).toContainText('36 faces')
   await expect(rows.nth(1)).toContainText('room 2')
-  await expect(rows.nth(1)).toContainText('9 faces')
+  await expect(rows.nth(1)).toContainText('36 faces')
+
+  // the picked room reveals the line of its source: the second room add stands on the last line of the source
+  await rows.nth(1).click()
+
+  const secondRoomStart = TWO_ROOM_SOURCE.split('\n')
+    .slice(0, 7)
+    .reduce((sum, line) => {
+      return sum + line.length + 1
+    }, 0)
+
+  await expect
+    .poll(async () => {
+      return await page.evaluate(() => {
+        const textarea = globalThis.document.querySelector<HTMLTextAreaElement>(
+          '[data-widget-kind="rooms-editor"] textarea',
+        )
+
+        if (textarea === null) {
+          return -1
+        }
+
+        return textarea.selectionStart
+      })
+    })
+    .toBe(secondRoomStart)
+
+  await expect(page.locator('[data-widget-kind="rooms-editor"] .caret-line')).toHaveCount(1)
 })
 
 test('the shared wall of two rooms is taken out of the level', async ({ page }) => {
@@ -437,7 +476,7 @@ room add 300 400 300 box
 room add 300 400 300 box x++
 `)
 
-  // the two rooms have 66 faces each, and the two sides of the shared wall are out: 132 - 24
+  // the two rooms have 264 faces each, and the two sides of the shared wall are out: 528 - 96
   await expect
     .poll(
       async () => {
@@ -445,13 +484,13 @@ room add 300 400 300 box x++
       },
       { timeout: 10_000 },
     )
-    .toBe(108)
+    .toBe(432)
 
   const rows = page.locator('[data-widget-kind="room-inspector"] li.room')
 
   await expect(rows).toHaveCount(2)
-  await expect(rows.nth(0)).toContainText('54 faces')
-  await expect(rows.nth(1)).toContainText('54 faces')
+  await expect(rows.nth(0)).toContainText('216 faces')
+  await expect(rows.nth(1)).toContainText('216 faces')
 })
 
 test('the draft of the level is applied after a reload', async ({ page }) => {
@@ -533,15 +572,15 @@ test('the editor underlines the word of a diagnostic, and the gutter marks its l
 
   // a command the parser does not know yet (the cursor of the basketball course, TODO 400): the word goes under the
   // wave of the diagnosis, the footer says the message, and the gutter marks the line
-  await field.fill('cursor save bbcourse\n')
+  await field.fill('curse save bbcourse\n')
 
   const dialog = page.locator('[data-widget-kind="rooms-editor"]')
 
-  await expect(dialog.locator('footer')).toContainText('is not valid')
+  await expect(dialog.locator('footer')).toContainText('1 error')
 
   const error = dialog.locator('.segment-error')
 
-  await expect(error).toHaveText('cursor')
+  await expect(error).toHaveText('curse')
   await expect(dialog.locator('.gutter .diagnostic-dot')).toHaveCount(1)
 
   // the dot stands on the middle of the text of its line, and in the padding of the gutter, not over the numbers
@@ -714,12 +753,12 @@ test('hovering an underlined word shows the message of its diagnostic', async ({
   const field = sourceField(page)
 
   await expect(field).toBeEnabled({ timeout: 90_000 })
-  await field.fill('cursor save bbcourse\n')
-  await expect(page.locator('[data-widget-kind="rooms-editor"] footer')).toContainText('is not valid')
+  await field.fill('curse save bbcourse\n')
+  await expect(page.locator('[data-widget-kind="rooms-editor"] footer')).toContainText('1 error')
 
   const error = page.locator('[data-widget-kind="rooms-editor"] .segment-error')
 
-  await expect(error).toHaveText('cursor')
+  await expect(error).toHaveText('curse')
   const box = await error.boundingBox()
 
   if (box === null) {
@@ -754,4 +793,35 @@ test('hovering an underlined word shows the message of its diagnostic', async ({
   // away from the word the tooltip goes
   await page.mouse.move(5, 5)
   await expect(tooltip).toHaveCount(0)
+})
+
+test('reads the cursor, the default definition and the variables of a source', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+  const dialog = page.locator('[data-widget-kind="rooms-editor"]')
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await field.fill(`$height = 100
+
+define room {
+  floor custom jorge-[stone].jpg
+}
+
+room add 300 $height 300 room
+cursor save start
+room add 300 $height 300 room y- z++
+cursor move 0 0 50
+room add 300 $height 300 room y- z++
+cursor restore start
+room add 0 0 300 default x+ y+ z+
+`)
+
+  // the source is a level: no underlined word, no mark of a line, and the footer counts the text
+  await expect(dialog.locator('footer')).toContainText('lines,')
+  await expect(dialog.locator('.segment-error')).toHaveCount(0)
+  await expect(dialog.locator('.diagnostic-dot')).toHaveCount(0)
 })

@@ -7,7 +7,17 @@ import {
   type ArxVector3,
   type ArxVertex,
 } from 'arx-convert/types'
-import type { RoomsAlignment, RoomsDefinition, RoomsDocument, RoomsFace, RoomsSize, RoomsTexture } from './types.ts'
+import {
+  DEFAULT_ROOMS_TEXTURE,
+  ROOMS_FACES,
+  type RoomsAlignment,
+  type RoomsDefinition,
+  type RoomsDocument,
+  type RoomsFace,
+  type RoomsOperation,
+  type RoomsSize,
+  type RoomsTexture,
+} from './types.ts'
 import { uniteCoincidentFacesOf } from './union.ts'
 
 /**
@@ -120,11 +130,31 @@ type RoomsCursor = {
 }
 
 /**
+ * The built in definition of the name `default`: the six faces of a room, each with the missing texture.
+ */
+const DEFAULT_DEFINITION: RoomsDefinition = {
+  name: 'default',
+  faces: new Map<RoomsFace, RoomsTexture>(
+    ROOMS_FACES.map((face) => {
+      return [face, DEFAULT_ROOMS_TEXTURE]
+    }),
+  ),
+}
+
+/**
  * The place and the size of the room a light hangs in.
  */
 type RoomsPlacedRoom = {
   readonly size: RoomsSize
   readonly position: ArxVector3
+}
+
+/**
+ * The state a `cursor save` keeps: the cursor, and the room the light of a `with light` hangs in.
+ */
+type RoomsCursorSave = {
+  readonly cursor: RoomsCursor
+  readonly placed: RoomsPlacedRoom | undefined
 }
 
 /**
@@ -442,6 +472,75 @@ function faceFramesOf(bounds: RoomsBounds): RoomsFaceFrame[] {
 }
 
 /**
+ * Copies the place of a cursor or a room.
+ *
+ * @param position The place to copy.
+ *
+ * @returns A copy of it, so a saved state does not follow the moves of the cursor.
+ */
+function copyPositionOf(position: ArxVector3): ArxVector3 {
+  return { x: position.x, y: position.y, z: position.z }
+}
+
+/**
+ * Copies the size of a cursor or a room.
+ *
+ * @param size The size to copy.
+ *
+ * @returns A copy of it, so a saved state does not follow the moves of the cursor.
+ */
+function copySizeOf(size: RoomsSize): RoomsSize {
+  return { x: size.x, y: size.y, z: size.z }
+}
+
+/**
+ * Applies a `cursor` operation of a source: keeps the state of the cursor, or goes back to a kept one.
+ *
+ * @param operation The operation to apply.
+ * @param cursor The cursor to move or to keep.
+ * @param saves The kept states, by the name of the source.
+ * @param placed The room a light would hang in.
+ *
+ * @returns The room a light hangs in after the operation.
+ */
+function applyCursorOf(
+  operation: RoomsOperation & { readonly type: 'cursor' },
+  cursor: RoomsCursor,
+  saves: Map<string, RoomsCursorSave>,
+  placed: RoomsPlacedRoom | undefined,
+): RoomsPlacedRoom | undefined {
+  if (operation.action === 'save') {
+    let savedPlaced: RoomsPlacedRoom | undefined
+
+    if (placed !== undefined) {
+      savedPlaced = { size: copySizeOf(placed.size), position: copyPositionOf(placed.position) }
+    }
+
+    saves.set(operation.name, {
+      cursor: { position: copyPositionOf(cursor.position), previousSize: copySizeOf(cursor.previousSize) },
+      placed: savedPlaced,
+    })
+
+    return placed
+  }
+
+  const save = saves.get(operation.name)
+
+  if (save === undefined) {
+    return placed
+  }
+
+  cursor.position = copyPositionOf(save.cursor.position)
+  cursor.previousSize = copySizeOf(save.cursor.previousSize)
+
+  if (save.placed === undefined) {
+    return undefined
+  }
+
+  return { size: copySizeOf(save.placed.size), position: copyPositionOf(save.placed.position) }
+}
+
+/**
  * Moves a coordinate of the cursor along one of the two horizontal axes.
  *
  * @param position The coordinate to move.
@@ -587,7 +686,7 @@ function lightOf(room: RoomsPlacedRoom, brightness: number): ArxLight {
  */
 export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOptions): RoomsLevel {
   const { origin } = options
-  const tileSize = options.tileSize ?? DEFAULT_TILE_SIZE
+  const tileSize = document.tileSize ?? options.tileSize ?? DEFAULT_TILE_SIZE
   const tiledUvs = options.tiledUvs ?? 'continuous'
   // every `room add` is a room of its own: the source places the boxes, and the FTS rooms follow the order of the source
   let roomNumber = options.firstRoom ?? FIRST_ROOM
@@ -598,6 +697,7 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
     position: { x: 0, y: 0, z: 0 },
     previousSize: { x: 0, y: 0, z: 0 },
   }
+  const saves = new Map<string, RoomsCursorSave>()
   let placed: RoomsPlacedRoom | undefined
 
   for (const operation of document.operations) {
@@ -609,11 +709,33 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
       continue
     }
 
+    if (operation.type === 'cursor') {
+      placed = applyCursorOf(operation, cursor, saves, placed)
+
+      continue
+    }
+
+    if (operation.type === 'cursor-move') {
+      // the cursor steps by the offsets, and the room it came from stays the one the next room is aligned to: the state
+      // of the phantom is the size of the previous room, the way the old generator described the feature (#27)
+      const { offset } = operation
+
+      cursor.position.x = cursor.position.x + offset.x
+      cursor.position.y = cursor.position.y + offset.y
+      cursor.position.z = cursor.position.z + offset.z
+
+      continue
+    }
+
     const room = roomNumber
 
     roomNumber = roomNumber + 1
 
-    const definition: RoomsDefinition | undefined = document.definitions.get(operation.definition)
+    let definition: RoomsDefinition | undefined = document.definitions.get(operation.definition)
+
+    if (definition === undefined && operation.definition === 'default') {
+      definition = DEFAULT_DEFINITION
+    }
 
     if (definition === undefined) {
       continue

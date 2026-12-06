@@ -8,7 +8,7 @@ import { ArxMap } from '../../../../src/generator/ArxMap.ts'
 import { Settings } from '../../../../src/generator/Settings.ts'
 
 /**
- * The source of a smaller plane: a square of five by five squares of the editor.
+ * The source of a smaller plane: a square of ten by ten squares of the editor.
  */
 const SMALL_SOURCE = `define plane {
   ceiling off
@@ -42,9 +42,9 @@ void describe('rebuildLevelFromRooms', () => {
 
     const result = await rebuildLevelFromRooms(map, SMALL_SOURCE)
 
-    t.assert.deepStrictEqual(result, { ok: true, faceCount: 25 })
-    t.assert.strictEqual(map.polygons.length, 25)
-    t.assert.strictEqual(map.statistics.faceCount, 25)
+    t.assert.deepStrictEqual(result, { ok: true, faceCount: 100, roomLines: [7] })
+    t.assert.strictEqual(map.polygons.length, 100)
+    t.assert.strictEqual(map.statistics.faceCount, 100)
   })
 
   void it('leaves the level alone when the source is not a level', async (t: TestContext) => {
@@ -65,7 +65,7 @@ void describe('rebuildLevelFromRooms', () => {
     const map = mapOf()
     const result = await rebuildLevelFromRooms(map, '')
 
-    t.assert.deepStrictEqual(result, { ok: true, faceCount: 0 })
+    t.assert.deepStrictEqual(result, { ok: true, faceCount: 0, roomLines: [] })
     t.assert.strictEqual(map.polygons.length, 0)
   })
 
@@ -145,7 +145,7 @@ void describe('rebuildLevelFromRooms', () => {
 
     const without = await rebuildLevelFromRooms(map, SMALL_SOURCE)
 
-    t.assert.deepStrictEqual(without, { ok: true, faceCount: 25 })
+    t.assert.deepStrictEqual(without, { ok: true, faceCount: 100, roomLines: [7] })
     t.assert.strictEqual(map.lights.length, 0)
 
     await rebuildLevelFromRooms(map, `${SMALL_SOURCE}with light dim\n`)
@@ -155,5 +155,16 @@ void describe('rebuildLevelFromRooms', () => {
     t.assert.strictEqual(map.lights[0]?.intensity, 0.5)
     t.assert.deepStrictEqual(map.lights[0]?.color, { r: 255, g: 230, b: 190, a: 255 })
     t.assert.strictEqual(map.statistics.lightCount, 1)
+  })
+})
+
+void describe('the pragma of the tile size', () => {
+  void it('builds with the tile size of the source over the one of the editor', async (t: TestContext) => {
+    const map = mapOf()
+    const result = await rebuildLevelFromRooms(map, `pragma tile-size 100\n${SMALL_SOURCE}`)
+
+    // the smaller plane of five hundred units is five by five squares of a hundred, or ten by ten of fifty
+    t.assert.deepStrictEqual(result, { ok: true, faceCount: 25, roomLines: [8] })
+    t.assert.strictEqual(map.polygons.length, 25)
   })
 })

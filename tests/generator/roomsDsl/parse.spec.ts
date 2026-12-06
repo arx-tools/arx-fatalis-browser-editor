@@ -259,7 +259,7 @@ void describe('the diagnostics of parseRooms', () => {
 
     t.assert.deepStrictEqual(diagnostics, [
       {
-        message: 'The command "curse" is not known: use "define", "room" or "with".',
+        message: 'The command "curse" is not known: use "define", "room", "with", "cursor" or "pragma".',
         line: 1,
         column: 1,
         endColumn: 6,
@@ -482,5 +482,208 @@ with light bright
 
     t.assert.strictEqual(diagnostics.length, 1)
     t.assert.match(diagnostics[0]?.message ?? '', /brightness "bright" is not known/u)
+  })
+})
+
+void describe('parseRooms: cursor, variables and the default definition', () => {
+  void it('reads the save and the restore of a cursor, in order', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`define room {
+  floor custom floor.jpg
+}
+
+room add 100 100 100 room
+cursor save a
+room add 100 100 100 room
+cursor restore a
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.deepStrictEqual(
+      document.operations.filter((operation) => {
+        return operation.type === 'cursor'
+      }),
+      [
+        { type: 'cursor', action: 'save', name: 'a', line: 6 },
+        { type: 'cursor', action: 'restore', name: 'a', line: 8 },
+      ],
+    )
+  })
+
+  void it('reports a restore of a name the source has not saved', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`define room {
+  floor custom floor.jpg
+}
+
+room add 100 100 100 room
+cursor restore nope
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /"nope"/u)
+  })
+
+  void it('reads a cursor move with its offsets', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`define room {
+  floor custom floor.jpg
+}
+
+room add 100 100 100 room
+cursor move 0 0 50
+room add 100 100 100 room
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.deepStrictEqual(document.operations[1], {
+      type: 'cursor-move',
+      offset: { x: 0, y: 0, z: 50 },
+      line: 6,
+    })
+  })
+
+  void it('resolves a variable in the sizes of a room', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`define room {
+  floor custom floor.jpg
+}
+
+$height = 400
+room add 400 $height 400 room
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.deepStrictEqual(document.operations[0], {
+      type: 'room',
+      size: { x: 400, y: 400, z: 400 },
+      definition: 'room',
+      alignments: [],
+      line: 6,
+    })
+  })
+
+  void it('resolves a variable that stands for an alignment', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`define room {
+  floor custom floor.jpg
+}
+
+$align = z++ x-
+room add 400 400 400 room $align
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.deepStrictEqual((document.operations[0] as { alignments: readonly string[] }).alignments, ['z++', 'x-'])
+  })
+
+  void it('resolves a variable in the texture of a face', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`$wall = arx aliciaroom_mur01.jpg
+define room {
+  floor custom floor.jpg
+  wall $wall
+}
+
+room add 400 400 400 room
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.strictEqual(document.definitions.get('room')?.faces.get('north')?.filename, 'aliciaroom_mur01.jpg')
+    t.assert.strictEqual(document.definitions.get('room')?.faces.get('north')?.source, 'arx')
+  })
+
+  void it('reports a variable that is not known', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`define room {
+  floor custom floor.jpg
+}
+
+room add 100 $height 100 room
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /variable "\$height" is not known/u)
+  })
+
+  void it('reports a variable that is defined twice', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`$height = 400
+$height = 500
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /already defined/u)
+  })
+
+  void it('reports a variable without a value', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`$height =
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /has no value/u)
+  })
+
+  void it('reads a room of the default definition without a definition of its own', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms('room add 500 300 500 default\n')
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.strictEqual(document.operations.length, 1)
+  })
+
+  void it('lets a definition of the source take the name of the default one', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`define default {
+  floor custom own.jpg
+}
+
+room add 500 300 500 default
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.strictEqual(document.definitions.get('default')?.faces.get('floor')?.filename, 'own.jpg')
+  })
+})
+
+void describe('parseRooms: the pragma of the tile size', () => {
+  void it('reads a tile size pragma', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`pragma tile-size 50
+room add 100 100 100 default
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.strictEqual(document.tileSize, 50)
+  })
+
+  void it('reads the old comment form of the pragma', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms('# pragma tile-size 100\n')
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.strictEqual(document.tileSize, 100)
+  })
+
+  void it('takes the last pragma of the source', (t: TestContext) => {
+    const { document } = parseRooms(`pragma tile-size 50
+pragma tile-size 100
+`)
+
+    t.assert.strictEqual(document.tileSize, 100)
+  })
+
+  void it('reports a tile size that is not a whole number between one and a hundred', (t: TestContext) => {
+    const messages = ['0', '101', '50.5', 'abc'].map((value) => {
+      return parseRooms(`pragma tile-size ${value}\n`).diagnostics[0]?.message ?? ''
+    })
+
+    t.assert.strictEqual(messages.length, 4)
+    t.assert.ok(
+      messages.every((message) => {
+        return message.includes('whole number between 1 and 100')
+      }),
+    )
+  })
+
+  void it('reads the two spellings of the pragma as synonyms', (t: TestContext) => {
+    t.assert.strictEqual(parseRooms('pragma tilesize 50\n').document.tileSize, 50)
+    t.assert.strictEqual(parseRooms('# pragma tilesize 50\n').document.tileSize, 50)
+    t.assert.strictEqual(parseRooms('pragma tile-size 50\n').document.tileSize, 50)
+  })
+
+  void it('reports a pragma that is not known', (t: TestContext) => {
+    const { diagnostics } = parseRooms('pragma nope 50\n')
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /is not known/u)
   })
 })

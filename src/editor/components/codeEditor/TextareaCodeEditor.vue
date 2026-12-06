@@ -7,7 +7,7 @@ import {
   type CodeDiagnostic,
 } from '../../modules/editorText/diagnostics.ts'
 import { indentChangeOf, INDENT_SIZE } from '../../modules/editorText/indent.ts'
-import { lineCountOf, lineIndicesOfRange } from '../../modules/editorText/lines.ts'
+import { lineCountOf, lineIndicesOfRange, offsetLinesOf } from '../../modules/editorText/lines.ts'
 import { guideSpansOf, type GuideSpan, type TextMetrics } from '../../modules/editorText/guides.ts'
 import { marksTextOf, whitespaceLinesOf } from '../../modules/editorText/marks.ts'
 import CodeGutter from './CodeGutter.vue'
@@ -381,6 +381,40 @@ function readScroll(): void {
 
   pointerTooltip.value = undefined
 }
+
+/**
+ * Puts the caret on a line of the source, and scrolls the field so the line stands in the middle of it.
+ *
+ * @remarks
+ * A host that shows the place of a face of the level in the text reveals the line of the room that built it: the caret
+ * line of the editor marks it, and the numbers of the gutter follow the selection (2026-12-06, the owner).
+ *
+ * @param line The line to reveal, from one.
+ */
+function revealLine(line: number): void {
+  const element = field.value
+  const measured = metrics.value
+
+  if (element === null || measured === undefined) {
+    return
+  }
+
+  const lines = offsetLinesOf(props.text)
+  const index = Math.min(Math.max(line, 1), Math.max(lines.length, 1)) - 1
+  const start = lines[index]?.start ?? 0
+  const lineOffset = index * measured.lineHeight
+  const lineTop = measured.paddingTop + lineOffset
+  const visible = element.clientHeight - measured.lineHeight
+  const half = visible / 2
+
+  element.focus()
+  element.setSelectionRange(start, start)
+  element.scrollTop = Math.max(0, lineTop - half)
+  readSelection()
+  readScroll()
+}
+
+defineExpose({ revealLine })
 
 /**
  * Reads the measures of the field.

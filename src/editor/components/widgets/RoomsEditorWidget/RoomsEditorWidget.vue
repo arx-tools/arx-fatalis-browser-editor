@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { Pilcrow } from 'lucide-vue-next'
 import TextareaCodeEditor from '../../codeEditor/TextareaCodeEditor.vue'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { currentMapId, roomsSourceOfMap } from '../../../modules/level/source/maps.ts'
 import { DIAGNOSTIC_LANE_WIDTH, type CodeDiagnostic } from '../../../modules/editorText/diagnostics.ts'
 import { isRoomsWhitespaceVisible } from '../../../modules/roomsDsl/editorPrefs.ts'
+import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { highlightRooms } from '../../../modules/roomsDsl/highlight.ts'
 import { rebuildLevelFromRooms } from '../../../modules/roomsDsl/liveRooms.ts'
 import {
@@ -141,10 +142,77 @@ const REBUILD_DELAY_IN_MS = 500
 const rebuildError = ref('')
 
 /**
+ * The core of the editor, so a picked face of the level can reveal the line of its room in the source.
+ */
+const core = useTemplateRef<InstanceType<typeof TextareaCodeEditor>>('core')
+
+/**
+ * The line of every room of the last level the source built: the index of a room says which line made it.
+ */
+const roomLines = ref<readonly number[]>([])
+
+/**
+ * Shows the line of the room of a picked face of the level.
+ *
+ * @remarks
+ * The room inspector, the walkable view and the texture fill all pick the polygons through the selection store: the room
+ * of the first one says which `room add` of the source made the face, and the editor jumps there (2026-12-06, the owner:
+ * the debug of the tile size).
+ */
+watch(
+  () => {
+    return selectionStore.polygons.value
+  },
+  (polygons) => {
+    if (polygons.size === 0) {
+      return
+    }
+
+    const map = levelStore.map.value
+
+    if (map === undefined) {
+      return
+    }
+
+    const first = polygons.values().next().value
+
+    if (first === undefined) {
+      return
+    }
+
+    const polygon = map.polygons[first]
+
+    if (polygon === undefined) {
+      return
+    }
+
+    const line = roomLines.value[polygon.room - 1]
+
+    if (line !== undefined) {
+      core.value?.revealLine(line)
+    }
+  },
+)
+
+/**
  * The problems of the last rebuild: the words of the source they point at are underlined, and the gutter marks their
  * lines (2026-12-06, the owner: the inline diagnostics of the `.rooms` editor).
  */
 const diagnostics = ref<readonly CodeDiagnostic[]>([])
+
+/**
+ * The problems of the source, as the footer sums them up: the count, and not the first message (2026-12-06, the owner:
+ * a source of a legacy level has many, and the count is what the author needs; the tooltip of the footer has the first).
+ */
+const errorSummary = computed(() => {
+  const count = diagnostics.value.length
+
+  if (count === 1) {
+    return '1 error'
+  }
+
+  return `${count} errors`
+})
 
 /**
  * The wait of the rebuild, while the author types.
@@ -202,7 +270,9 @@ function applySource(): void {
       rebuildError.value = ''
       diagnostics.value = []
 
-      if (!result.ok) {
+      if (result.ok) {
+        roomLines.value = result.roomLines
+      } else {
         rebuildError.value = result.message
         diagnostics.value = result.diagnostics
       }
@@ -317,6 +387,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="RoomsEditorWidget">
     <TextareaCodeEditor
+      ref="core"
       :key="fingerprint"
       :text="text"
       :segments="segments"
@@ -330,7 +401,8 @@ onBeforeUnmount(() => {
       @update:text="onText"
     />
     <footer>
-      <span v-if="rebuildError !== ''" class="error" v-tooltip="rebuildError">{{ rebuildError }}</span>
+      <span v-if="diagnostics.length > 0" class="error" v-tooltip="rebuildError">{{ errorSummary }}</span>
+      <span v-else-if="rebuildError !== ''" class="error" v-tooltip="rebuildError">{{ rebuildError }}</span>
       <span v-else-if="isReady">{{ statistics.lines }} lines, {{ statistics.characters }} characters</span>
       <span v-else>Load a level to write a .rooms draft.</span>
       <button

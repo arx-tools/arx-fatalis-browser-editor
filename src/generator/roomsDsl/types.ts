@@ -29,6 +29,28 @@ export type RoomsTexture = {
 }
 
 /**
+ * The texture of the missing texture of the game: the face of a definition the source does not name.
+ *
+ * @remarks
+ * The old generator started every definition from a room of the missing texture, and the lines of the definition
+ * replaced the faces they named: an unnamed face of a definition is the missing texture, not a hole (2026-12-06, the
+ * owner: the shared ceiling of the basketball course). The `off` word of a line is what leaves a face out.
+ */
+export const DEFAULT_ROOMS_TEXTURE: RoomsTexture = {
+  filename: 'jorge-[stone].jpg',
+  source: 'custom',
+  sourcePath: 'textures',
+  fitX: false,
+  fitY: false,
+  scale: 1,
+}
+
+/**
+ * The six faces of a room, in the order the source names them.
+ */
+export const ROOMS_FACES: readonly RoomsFace[] = ['floor', 'ceiling', 'north', 'east', 'south', 'west']
+
+/**
  * One definition of a `.rooms` source: the name a room names, and the textures of its faces.
  */
 export type RoomsDefinition = {
@@ -75,6 +97,17 @@ export type RoomsOperation =
       readonly brightness: number
       readonly line: number
     }
+  | {
+      readonly type: 'cursor'
+      readonly action: 'save' | 'restore'
+      readonly name: string
+      readonly line: number
+    }
+  | {
+      readonly type: 'cursor-move'
+      readonly offset: RoomsSize
+      readonly line: number
+    }
 
 /**
  * The document a `.rooms` source describes.
@@ -82,6 +115,14 @@ export type RoomsOperation =
 export type RoomsDocument = {
   readonly definitions: ReadonlyMap<string, RoomsDefinition>
   readonly operations: readonly RoomsOperation[]
+  /**
+   * The side of a square the source asks for, from its `# pragma tile-size` line.
+   *
+   * @remarks
+   * The source may carry the tile size of its build, the way the lalees file did: the editor uses it when it builds the
+   * level, and the options of the build are only the fallback a source without one takes.
+   */
+  readonly tileSize?: number
 }
 
 /**

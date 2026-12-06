@@ -28,10 +28,24 @@ export type RoomsLine = {
 }
 
 /**
+ * A `# pragma` line of a source: the text after the `#`, and the place of the `#`.
+ *
+ * @remarks
+ * The pragmas are the directives of the format (the tile size of the build); the rest of a comment is left out. The
+ * parser reads the text of the pragma, the lexer only finds the lines of them.
+ */
+export type RoomsPragma = {
+  readonly line: number
+  readonly column: number
+  readonly text: string
+}
+
+/**
  * What the lexer reads of a source.
  */
 export type RoomsLexResult = {
   readonly lines: readonly RoomsLine[]
+  readonly pragmas: readonly RoomsPragma[]
   readonly diagnostics: readonly RoomsDiagnostic[]
 }
 
@@ -139,6 +153,7 @@ function quotedWordOf(
  */
 export function lexRooms(source: string): RoomsLexResult {
   const lines: RoomsLine[] = []
+  const pragmas: RoomsPragma[] = []
   const diagnostics: RoomsDiagnostic[] = []
   const sourceLines = source.split(/\r?\n/u)
 
@@ -152,6 +167,12 @@ export function lexRooms(source: string): RoomsLexResult {
       const character = text[column] ?? ''
 
       if (character === '#') {
+        const comment = text.slice(column + 1).trim()
+
+        if (comment === 'pragma' || comment.startsWith('pragma ')) {
+          pragmas.push({ line: lineNumber, column: column + 1, text: comment })
+        }
+
         break
       }
 
@@ -203,5 +224,5 @@ export function lexRooms(source: string): RoomsLexResult {
     }
   }
 
-  return { lines, diagnostics }
+  return { lines, pragmas, diagnostics }
 }

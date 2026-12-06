@@ -73,6 +73,8 @@ function cornersOf(polygon: ArxPolygon): Array<[number, number, number]> {
 void describe('the rooms of a source', () => {
   void it('gives every room add its own room, in the order of the source', (t: TestContext) => {
     const level = levelOf(`define plane {
+  ceiling off
+  wall off
   floor custom a.jpg
 }
 
@@ -435,5 +437,107 @@ room add 100 100 100 room
     const level = buildRoomsLevel(broken, { origin: { x: 0, y: 0, z: 0 }, tileSize: 100 })
 
     t.assert.strictEqual(level.polygons.length, 121)
+  })
+})
+
+void describe('the cursor, the default definition and the offsets', () => {
+  /**
+   * Reads the middle of the floor of every room, along z.
+   *
+   * @param level The level to read.
+   *
+   * @returns The middle of the floor of every room, by the number of the room.
+   */
+  function floorZOf(level: RoomsLevel): Map<number, number> {
+    const middle = new Map<number, number>()
+
+    for (const polygon of level.polygons) {
+      if (polygon.norm.y !== -1) {
+        continue
+      }
+
+      const zs = polygon.vertices.map((vertex) => {
+        return vertex.z
+      })
+      const low = Math.min(...zs)
+      const high = Math.max(...zs)
+
+      middle.set(polygon.room, (low + high) / 2)
+    }
+
+    return middle
+  }
+
+  void it('builds a room of the default definition with the missing texture', (t: TestContext) => {
+    const level = levelOf('room add 100 100 100 default\n')
+
+    t.assert.deepStrictEqual(
+      level.textureContainers.map((container) => {
+        return container.filename
+      }),
+      ['jorge-[stone].jpg'],
+    )
+    t.assert.ok(level.polygons.length > 0)
+  })
+
+  void it('puts the room of a restore back where the saved room was', (t: TestContext) => {
+    const level = levelOf(`define room {
+  floor custom a.jpg
+}
+
+room add 100 100 100 room
+cursor save a
+room add 100 100 100 room y- z--
+cursor restore a
+room add 100 100 100 room y- z++
+`)
+    const middle = floorZOf(level)
+
+    t.assert.strictEqual(middle.get(1), 0)
+    t.assert.strictEqual(middle.get(2), -100)
+    t.assert.strictEqual(middle.get(3), 100)
+  })
+
+  void it('steps the cursor with the offsets, and the phantom takes no room number', (t: TestContext) => {
+    const level = levelOf(`define room {
+  floor custom a.jpg
+}
+
+room add 100 100 100 room
+cursor move 0 0 50
+room add 100 100 100 room
+`)
+    const middle = floorZOf(level)
+    const rooms = [
+      ...new Set(
+        level.polygons.map((polygon) => {
+          return polygon.room
+        }),
+      ),
+    ]
+
+    t.assert.deepStrictEqual(rooms, [1, 2])
+    t.assert.strictEqual(middle.get(1), 0)
+    t.assert.strictEqual(middle.get(2), 50)
+  })
+})
+
+void describe('the pragma of the tile size', () => {
+  void it('uses the tile size of the source over the one of the options', (t: TestContext) => {
+    const level = levelOf(
+      `pragma tile-size 100
+define room {
+  ceiling off
+  wall off
+  floor custom a.jpg
+}
+
+room add 300 300 300 room
+`,
+      { tileSize: 50 },
+    )
+
+    // the floor of three hundred units is three by three squares of a hundred, or six by six of fifty
+    t.assert.strictEqual(level.polygons.length, 9)
   })
 })

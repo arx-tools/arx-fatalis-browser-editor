@@ -41,7 +41,7 @@ room add 0 0 50 room
     let thrown: unknown
 
     try {
-      compileRooms('cursor save here\n', OPTIONS)
+      compileRooms('curse here\n', OPTIONS)
     } catch (error) {
       thrown = error
     }
@@ -52,10 +52,10 @@ room add 0 0 50 room
 
     assert.equal(thrown.diagnostics.length, 1)
     assert.deepEqual(thrown.diagnostics[0], {
-      message: 'The command "cursor" is not known: use "define", "room" or "with".',
+      message: 'The command "curse" is not known: use "define", "room", "with", "cursor" or "pragma".',
       line: 1,
       column: 1,
-      endColumn: 7,
+      endColumn: 6,
     })
     assert.match(thrown.message, /line 1, column 1/u)
   })

@@ -1,7 +1,9 @@
 import { DLF, FTS, LLF } from 'arx-convert'
-import { ArxLightFlags, type ArxDLF, type ArxFTS, type ArxLight, type ArxLLF } from 'arx-convert/types'
+import type { ArxDLF, ArxFTS, ArxLLF } from 'arx-convert/types'
 import { getHeaderSize } from 'arx-header-size'
 import { BLANK_LEVEL_TEXTURE } from '../../../generator/assets.ts'
+import type { RoomsLevel } from '../../../generator/roomsDsl/build.ts'
+import { compileRooms } from '../../../generator/roomsDsl/compile.ts'
 import type { LevelFiles } from './source/levelSource.ts'
 import { packLevelFile, packWholeFile } from './source/packedFile.ts'
 
@@ -28,27 +30,33 @@ export const NEW_QUEST_LEVEL_INDEX = 1
  * the positions the DLF and the LLF store (the player, the entities, the lights) are **relative** to it, because the game
  * adds the scene position to every one of them (2026-11-27, from the engine: `trans = fsh->Mscenepos`, added to the
  * player, the entities and the lights on load).
+ *
+ * The origin is also the `0/0/0` of the `.rooms` source of a blank level: a room of the source is placed around this
+ * place, the way a room of a map project is placed around the offset of the generator (2026-12-05, the owner).
  */
 export const BLANK_LEVEL_ORIGIN = { x: 6000, y: 0, z: 6000 } as const
 
 /**
- * The side of one tile of a blank level, in game units.
+ * The side of one square of the faces of a blank level, in game units.
  *
  * @remarks
- * The blank level is the one the Arx Level Generator starts from, and what a level needs to be walkable: a floor
- * under the feet of the player. Everything else (walls, textures, lights) is built in the editor.
+ * The format cuts a face into squares of fifty units by default, but a blank level keeps the hundred of the plane the
+ * editor started with (the old `createPlaneMesh` default): the grain of the plane and the number of its polygons stay the
+ * same, and the texture of a tiled face still repeats every hundred units either way.
  */
 export const BLANK_LEVEL_TILE_SIZE = 100
 
 /**
- * How a level made from nothing starts: how many tiles its floor has on a side.
+ * How a level made from nothing starts.
  *
  * @remarks
  * Two of them are planned. `Minimal` is the one of the Arx Level Generator: a single tile, which is the smallest
  * floor the game shows something on. `Flat` gives an 11×11 plane of tiles (a 1100×1100 square), which is more to
- * walk on and to build at — a level starts with a place, not with a dot.
+ * walk on and to build at, and it comes with one light over the middle of the floor (2026-11-20, the owner: a level
+ * starts with a place, not with a dot).
  *
- * The name is what a picker shows, and the shape is only the floor: the rest of a new level is the same in both.
+ * The source is a `.rooms` text: the level is **built** from it, the way a map project of the old generator builds its
+ * geometry from its `map.rooms` (2026-12-05, the owner). The name is what a picker shows.
  */
 export type NewLevelPreset = {
   /**
@@ -56,30 +64,56 @@ export type NewLevelPreset = {
    */
   readonly name: string
   /**
-   * How many tiles of {@link BLANK_LEVEL_TILE_SIZE} the floor has on a side.
+   * The `.rooms` source the level is built from.
    */
-  readonly tiles: number
-  /**
-   * Whether the level comes with one light over the middle of the floor.
-   *
-   * @remarks
-   * The Flat preset brings a light (2026-11-20, the owner): it is the plane the editor opens with, a place to build in,
-   * and the light of a new level is the first thing its author wants to see. It is also what the tests of the fixed
-   * views need: a light without a data directory (the level of the game's files takes ten seconds to load, and a test
-   * of a yellow dot should not pay for it).
-   */
-  readonly lit?: boolean
+  readonly source: string
 }
+
+/**
+ * The definition both blank presets build their floor from.
+ *
+ * @remarks
+ * The three faces other than the floor are `off`: a blank level is a place to build in, and the open sides are what
+ * makes it a plane instead of a room. The texture is the generator's own one, the same the old generator puts under a
+ * new map: a level made from nothing has no file of the game to point at, and the generator carries the file.
+ */
+const PLANE_DEFINITION = `define plane {
+  ceiling off
+  wall off
+  floor custom ${BLANK_LEVEL_TEXTURE}
+}`
+
+/**
+ * The `.rooms` source of the flat plane: a 1100×1100 floor with one light over its middle.
+ *
+ * @remarks
+ * The sizes are the ones of the plane the editor opens with (eleven tiles of a hundred units), and the light is the one
+ * of a plain `with light`. This is the text the level is built from: a source of the editor's own, not a file of the
+ * author's yet.
+ */
+export const FLAT_ROOMS_SOURCE = `${PLANE_DEFINITION}
+
+room add 1100 500 1100 plane
+with light
+`
+
+/**
+ * The `.rooms` source of the minimal level: a single square under the feet of the player, without a light.
+ */
+const MINIMAL_ROOMS_SOURCE = `${PLANE_DEFINITION}
+
+room add 100 500 100 plane
+`
 
 /**
  * The smallest floor the game shows something on: a single tile, which is what the Arx Level Generator starts with.
  */
-export const MINIMAL_PRESET: NewLevelPreset = { name: 'Minimal', tiles: 1 }
+export const MINIMAL_PRESET: NewLevelPreset = { name: 'Minimal', source: MINIMAL_ROOMS_SOURCE }
 
 /**
  * A floor of 11×11 tiles (a 1100×1100 square): more to walk on and to build at, and one light over its middle.
  */
-export const FLAT_PRESET: NewLevelPreset = { name: 'Flat', tiles: 11, lit: true }
+export const FLAT_PRESET: NewLevelPreset = { name: 'Flat', source: FLAT_ROOMS_SOURCE }
 
 /**
  * The ways a new level can start, in the order a picker shows them.
@@ -92,22 +126,12 @@ export const NEW_LEVEL_PRESETS: readonly NewLevelPreset[] = [MINIMAL_PRESET, FLA
 const DEFAULT_NEW_LEVEL_PRESET: NewLevelPreset = MINIMAL_PRESET
 
 /**
- * The texture of the floor: the generator's own one, the same the Arx Level Generator puts under a new map.
- *
- * @remarks
- * The original levels name their textures with the id the game derives from the file name, but a level that brings
- * its own files numbers its containers from 1 (which is what the generator does), so the id here is simply the first
- * one. The texture round (TODO 11) will load {@link GENERATOR_ASSETS} and let the level pick another texture.
- */
-const FLOOR_TEXTURE = { id: 1, filename: BLANK_LEVEL_TEXTURE }
-
-/**
  * How high the player stands above the floor of a blank level.
  *
  * @remarks
- * The game's Y axis points **down**, so the eye of the player is 170 units below the floor's 0 (the renderer mirrors
- * the axis, so the camera stands above the floor). The number is the engine's `Player::baseHeight()` (170), which puts
- * the feet of the player exactly on the floor at 0; the old generator's 180 is close, but leaves the player 10 above it
+ * The game's Y axis points **down**, so the eye of the player is 170 units below the floor's 0 (the renderer mirrors the
+ * axis, so the camera stands above the floor). The number is the engine's `Player::baseHeight()` (170), which puts the
+ * feet of the player exactly on the floor at 0; the old generator's 180 is close, but leaves the player 10 above it
  * (2026-11-25, the owner).
  */
 const PLAYER_HEIGHT = 170
@@ -117,7 +141,7 @@ const PLAYER_HEIGHT = 170
  *
  * @remarks
  * The position of the player is stored **relative to the scene position** (like in the original levels), and the
- * scene sits in the middle of the floor, so the middle of the floor is `0` from it — the camera form shows the sum,
+ * scene sits in the middle of the floor, so the middle of the floor is `0` from it: the camera form shows the sum,
  * which is the middle of the floor in the level's own coordinates.
  */
 const PLAYER = { position: { x: 0, y: -PLAYER_HEIGHT, z: 0 }, orientation: { a: 0, b: 180, g: 0 } }
@@ -130,104 +154,20 @@ const PLAYER = { position: { x: 0, y: -PLAYER_HEIGHT, z: 0 }, orientation: { a: 
 const CELL_COUNT = 160 * 160
 
 /**
- * Builds one tile of the floor of a blank level.
- *
- * @param left The X of the near left corner of the tile, in the coordinates of the level.
- * @param near The Z of its near left corner.
- * @param room The room the tile goes to: the floor's own, unless the tile is a guard of the map.
- *
- * @returns The polygon of that tile, with its corners one tile apart.
- */
-function blankTile(left: number, near: number, room: number = 1): ArxFTS['polygons'][number] {
-  const right = left + BLANK_LEVEL_TILE_SIZE
-  const far = near + BLANK_LEVEL_TILE_SIZE
-
-  return {
-    // the four corners of a quad are not a loop: `a` and `b` are the two ends of one edge of it and `c` and `d` the
-    // two ends of the opposite one, so the perimeter is a, b, d, c. The shape to keep in mind is the cyrillic `и`:
-    // the left stroke is the 0-1 edge, the right one the 2-3 edge. The renderer walks the quad this way (two
-    // triangles, `a,b,c` and `c,b,d`), and writing the corners as a loop makes the second triangle turn backwards
-    // and the back side culling drops it.
-    vertices: [
-      { x: left, y: 0, z: near, u: 0, v: 0, llfColorIdx: 0 },
-      { x: right, y: 0, z: near, u: 1, v: 0, llfColorIdx: 0 },
-      { x: left, y: 0, z: far, u: 0, v: 1, llfColorIdx: 0 },
-      { x: right, y: 0, z: far, u: 1, v: 1, llfColorIdx: 0 },
-    ],
-    textureContainerId: FLOOR_TEXTURE.id,
-    // the game's Y axis points down, so a floor's normal is -1 on it: the renderer mirrors the axis, and an upward
-    // normal here would light the floor from below (which is black in a lit material)
-    norm: { x: 0, y: -1, z: 0 },
-    norm2: { x: 0, y: -1, z: 0 },
-    normals: [
-      { x: 0, y: -1, z: 0 },
-      { x: 0, y: -1, z: 0 },
-      { x: 0, y: -1, z: 0 },
-      { x: 0, y: -1, z: 0 },
-    ],
-    transval: 0,
-    area: BLANK_LEVEL_TILE_SIZE * BLANK_LEVEL_TILE_SIZE,
-    flags: 64,
-    // the Arx Level Generator puts every polygon of a new level into room 1, and an empty room 0 stays reserved
-    room,
-  }
-}
-
-/**
- * How many polygons the files of a blank level carry: the floor.
- *
- * @param preset The preset of the new level.
- *
- * @returns The polygons of the level.
- */
-function polygonCountOf(preset: NewLevelPreset): number {
-  const floor = preset.tiles * preset.tiles
-
-  return floor
-}
-
-/**
- * The side of the floor of a preset, in game units.
- *
- * @param preset The preset of the new level.
- *
- * @returns The size of the square the tiles cover.
- */
-function floorSizeOf(preset: NewLevelPreset): number {
-  return preset.tiles * BLANK_LEVEL_TILE_SIZE
-}
-
-/**
  * The scene of a blank level.
  *
- * @param preset The preset of the new level: how many tiles the floor has on a side.
+ * @param level The parts of the level the source built: its polygons and the textures they name.
  *
- * @returns The FTS of the tiles.
+ * @returns The FTS of the level.
  */
-function blankScene(preset: NewLevelPreset): ArxFTS {
-  const size = floorSizeOf(preset)
-  const middle = size / 2
-  // the floor stands around the origin of the level: the corner of the plane is half of it before it, on both axes
-  const left = BLANK_LEVEL_ORIGIN.x - middle
-  const near = BLANK_LEVEL_ORIGIN.z - middle
-  const polygons: ArxFTS['polygons'] = []
-
-  for (let tileZ = 0; tileZ < preset.tiles; tileZ = tileZ + 1) {
-    for (let tileX = 0; tileX < preset.tiles; tileX = tileX + 1) {
-      const across = tileX * BLANK_LEVEL_TILE_SIZE
-      const along = tileZ * BLANK_LEVEL_TILE_SIZE
-
-      polygons.push(blankTile(left + across, near + along))
-    }
-  }
-
+function blankScene(level: RoomsLevel): ArxFTS {
   return {
     header: {
       levelIdx: NEW_QUEST_LEVEL_INDEX,
       mScenePosition: { x: BLANK_LEVEL_ORIGIN.x, y: BLANK_LEVEL_ORIGIN.y, z: BLANK_LEVEL_ORIGIN.z },
     },
-    textureContainers: [FLOOR_TEXTURE],
-    polygons,
+    textureContainers: [...level.textureContainers],
+    polygons: [...level.polygons],
     // every cell of the grid has to be in the file, an empty one carries no polygon and no anchor
     cells: Array.from({ length: CELL_COUNT }, () => {
       return { polygons: [], anchors: [] }
@@ -253,17 +193,17 @@ function blankScene(preset: NewLevelPreset): ArxFTS {
 /**
  * The description of a blank level: no interactive objects, no fog, no zone and no path.
  *
- * @param preset The preset of the new level: its floor says how many polygons the level has.
+ * @param polygonCount The number of polygons of its scene.
  *
  * @returns The DLF of the floor.
  */
-function blankDescription(preset: NewLevelPreset): ArxDLF {
+function blankDescription(polygonCount: number): ArxDLF {
   return {
     header: {
       lastModifiedBy: 'arx-fatalis-browser-editor',
       lastModifiedAt: 0,
       player: PLAYER,
-      numberOfPolygonsInFTS: polygonCountOf(preset),
+      numberOfPolygonsInFTS: polygonCount,
       levelIdx: NEW_QUEST_LEVEL_INDEX,
     },
     interactiveObjects: [],
@@ -274,68 +214,53 @@ function blankDescription(preset: NewLevelPreset): ArxDLF {
 }
 
 /**
- * The light a lit preset brings: a warm one over the middle of the floor.
+ * The lighting of a blank level: the lights the source gives its rooms, and no baked color yet.
  *
- * @remarks
- * The game's Y axis points down, so the floor is at 0 and the light hangs over it at a negative Y. The numbers are the
- * ones of a torch of the game's own levels (a warm white, a soft falloff), so a blank level does not look like a studio.
+ * @param level The parts of the level the source built.
+ *
+ * @returns The LLF of the level.
  */
-const BLANK_LIGHT: ArxLight = {
-  position: { x: 0, y: -400, z: 0 },
-  color: { r: 255, g: 230, b: 190, a: 255 },
-  fallStart: 100,
-  fallEnd: 900,
-  intensity: 1,
-  exFlicker: { r: 0, g: 0, b: 0, a: 255 },
-  exRadius: 0,
-  exFrequency: 0,
-  exSize: 0,
-  exSpeed: 0,
-  exFlareSize: 0,
-  flags: ArxLightFlags.None,
-}
-
-/**
- * The lighting of a blank level: none, or the one light of a lit preset.
- *
- * @param preset The preset of the new level: its floor says how many polygons the level has, and whether it is lit.
- *
- * @returns The LLF with no light, or with the light over the middle of the floor.
- */
-function blankLighting(preset: NewLevelPreset): ArxLLF {
-  let lights: ArxLight[] = []
-
-  if (preset.lit === true) {
-    lights = [BLANK_LIGHT]
-  }
-
+function blankLighting(level: RoomsLevel): ArxLLF {
   return {
     header: {
       lastModifiedBy: 'arx-fatalis-browser-editor',
       lastModifiedAt: 0,
-      numberOfPolygonsInFTS: polygonCountOf(preset),
+      numberOfPolygonsInFTS: level.polygons.length,
     },
-    lights,
+    lights: [...level.lights],
     colors: [],
   }
 }
 
 /**
- * Builds the three packed files of a blank level: a floor of tiles under the feet of the player.
+ * Builds the three packed files of a blank level: the geometry of a `.rooms` source.
  *
  * @remarks
  * It is the level of the editor when there is nothing to open (no level id in the url, the level of the url does
- * not load, or the user asked for a new one). The floor is walkable and editable, and nothing else is in the file:
- * no wall, no light, no anchor, no portal, no interactive object.
+ * not load, or the user asked for a new one). The source places its rooms around {@link BLANK_LEVEL_ORIGIN}, and the
+ * file carries what it builds: the polygons, the textures they name, and the lights. A plain `.rooms` source has no
+ * anchor, no portal and no interactive object, so none of them is in the files.
  *
- * @param preset How the floor starts: one tile, or an 11×11 plane of them.
+ * The source is the level's own: a mistake of it is a mistake of the editor, so the build throws rather than giving a
+ * level without a floor (the strict entry of the builder).
+ *
+ * @param preset How the level starts: the source of its geometry.
  *
  * @returns The three packed files, in the shape every level source gives.
+ *
+ * @throws When the source of the preset is not valid, and when the packing of a file fails.
  */
 export function createBlankLevelFiles(preset: NewLevelPreset = DEFAULT_NEW_LEVEL_PRESET): LevelFiles {
-  const description = DLF.save(blankDescription(preset))
-  const scene = FTS.save(blankScene(preset))
-  const lighting = LLF.save(blankLighting(preset))
+  const level = compileRooms(preset.source, {
+    origin: BLANK_LEVEL_ORIGIN,
+    tileSize: BLANK_LEVEL_TILE_SIZE,
+    // every square of the floor is the texture once: the editor edits the uv of a face inside 0..1, and a blank level is
+    // the surface the author works on
+    tiledUvs: 'per-square',
+  })
+  const description = DLF.save(blankDescription(level.polygons.length))
+  const scene = FTS.save(blankScene(level))
+  const lighting = LLF.save(blankLighting(level))
 
   // the header of a file is read from the file itself: the scene carries a unique header per texture container (the
   // blank one has none), and the lighting has no header at all

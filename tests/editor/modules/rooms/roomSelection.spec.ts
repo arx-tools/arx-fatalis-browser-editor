@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
-import { facesOfRoom, pickRoom, roomsOfFaces } from '../../../../src/editor/modules/rooms/roomSelection.ts'
-import { selectedRooms } from '../../../../src/editor/modules/rooms/roomStore.ts'
+import {
+  facesOfRoom,
+  isPickOfSelection,
+  pickRoom,
+  roomsOfFaces,
+} from '../../../../src/editor/modules/rooms/roomSelection.ts'
+import { selectedRooms, selectRooms } from '../../../../src/editor/modules/rooms/roomStore.ts'
 import { createBlankLevelFiles, FLAT_PRESET } from '../../../../src/editor/modules/level/blankLevel.ts'
 import { levelStore } from '../../../../src/editor/modules/level/edit/levelStore.ts'
 import { selectionStore } from '../../../../src/editor/modules/selection/selectionStore.ts'
@@ -99,6 +104,47 @@ void describe('roomsOfFaces', () => {
   })
 })
 
+void describe('isPickOfSelection', () => {
+  void it('holds when the selection is exactly the faces of the picked rooms', () => {
+    const map = twoRoomMap()
+    const faces = new Set(facesOfRoom(map, 2))
+
+    assert.equal(isPickOfSelection(map, new Set([2]), faces), true)
+  })
+
+  void it('holds for a pick of more rooms', () => {
+    const map = twoRoomMap()
+    const faces = new Set([...facesOfRoom(map, 1), ...facesOfRoom(map, 2)])
+
+    assert.equal(isPickOfSelection(map, new Set([1, 2]), faces), true)
+  })
+
+  void it('does not hold when the selection has a face the rooms do not', () => {
+    const map = twoRoomMap()
+    const faces = new Set([...facesOfRoom(map, 2), 10])
+
+    assert.equal(isPickOfSelection(map, new Set([2]), faces), false)
+  })
+
+  void it('does not hold when a face of the room is not selected', () => {
+    const map = twoRoomMap()
+
+    // a face of the room is out of the selection: one face selected in a room is not the pick of the room
+    assert.equal(isPickOfSelection(map, new Set([2]), new Set([0, 1])), false)
+  })
+
+  void it('does not hold for a pick of another room', () => {
+    const map = twoRoomMap()
+    const faces = new Set(facesOfRoom(map, 2))
+
+    assert.equal(isPickOfSelection(map, new Set([1]), faces), false)
+  })
+
+  void it('does not hold when nothing is picked', () => {
+    assert.equal(isPickOfSelection(mapOf(), new Set(), new Set()), false)
+  })
+})
+
 void describe('pickRoom', () => {
   afterEach(() => {
     pickRoom(undefined)
@@ -122,14 +168,17 @@ void describe('pickRoom', () => {
     pickRoom(2, 'add')
 
     assert.deepEqual(selectionStore.polygons.value, new Set([10, 0, 1, 2]))
+    assert.deepEqual(selectedRooms.value, new Set([2]))
   })
 
   void it('takes the faces of the room out of the selection', () => {
     levelStore.map.value = twoRoomMap()
     selectionStore.selectMany([10, 0, 1, 2], 'replace')
+    selectRooms(new Set([2]))
 
     pickRoom(2, 'remove')
 
     assert.deepEqual(selectionStore.polygons.value, new Set([10]))
+    assert.deepEqual(selectedRooms.value, new Set())
   })
 })

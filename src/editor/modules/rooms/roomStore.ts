@@ -9,8 +9,10 @@ import { currentRoom } from './roomUnderCrosshair.ts'
  * the panel and the 3D view can not pass values down a component tree. The values are the **ids of the rooms**, not
  * their places in the list, so an edit that changes the list does not point at another room.
  *
- * The set is the one the **selection** writes (`roomSelection.ts`): picking a room selects its faces, and selecting
- * faces highlights the rooms they are in. More than one room can be lit at once (a selection that spans two of them).
+ * The set is the **pick** of the room list and the room map (`roomSelection.ts`): a pick selects the faces of its rooms,
+ * and the set holds the rooms whose faces are exactly the selection. A gesture of the view selects faces, and that is
+ * **not** a pick: one face selected must not paint its whole room (2026-12-05, the owner). More than one room can be
+ * picked at once (`Shift`).
  */
 export const selectedRooms: ShallowRef<ReadonlySet<number>> = shallowRef(new Set())
 
@@ -92,7 +94,7 @@ export const hoverRooms: ComputedRef<ReadonlySet<number>> = computed(() => {
 })
 
 /**
- * The rooms the room map lights: the ones of the selection, the hovered one, and the room under the crosshair.
+ * The rooms the room map lights: the picked ones, the hovered one, and the room under the crosshair.
  */
 export const litRooms: ComputedRef<ReadonlySet<number>> = computed(() => {
   const lit = new Set(selectedRooms.value)

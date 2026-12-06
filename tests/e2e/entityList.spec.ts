@@ -195,7 +195,7 @@ test('the list opens the folder of the entity it arrives with, and scrolls to th
   await expect(page.locator('[data-widget-kind="entity-list"]')).toHaveCount(0)
 
   await page.locator('header button[aria-label="Presets"]').click()
-  await page.locator('.preset-menu .preset-row', { hasText: 'Editor' }).click()
+  await page.locator('.preset-menu .preset-row', { hasText: /^Editor/ }).click()
   await waitForLayoutSettled(page)
 
   const reopened = page.locator('[data-widget-kind="entity-list"]')

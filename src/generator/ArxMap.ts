@@ -447,6 +447,25 @@ export class ArxMap {
   }
 
   /**
+   * Replaces the polygons of the level wholesale, and rebuilds everything that comes from them.
+   *
+   * @remarks
+   * This is the one change of the level that is **not** a step of the history: the source of a level written as a text
+   * (the `.rooms` of the editor) rebuilds the geometry of the whole level, and the steps of the history before it point
+   * at faces that are not there any more, so the caller clears the history and the selection around it. The rest of the
+   * level stays: the texture containers, the anchors, the portals, the lights and the entities of the DLF, because the
+   * text of the source describes the geometry and not them.
+   *
+   * The geometry of the two meshes, the wireframe, the index of the triangles and the statistics are rebuilt from the
+   * polygons; a view follows it when the level revision is bumped, the way it follows an edit.
+   *
+   * @param polygons Every polygon of the new level, in the order the mesh draws them.
+   */
+  replacePolygons(polygons: readonly ArxPolygon[]): void {
+    this.rebuild(polygons)
+  }
+
+  /**
    * Writes lights of the level, by their index in the LLF.
    *
    * @remarks
@@ -499,6 +518,49 @@ export class ArxMap {
     for (const insertion of sorted) {
       this.llf.lights.splice(insertion.index, 0, insertion.light)
     }
+  }
+
+  /**
+   * Replaces the lights of the level wholesale.
+   *
+   * @remarks
+   * The lights of a level written as a text (the `.rooms` of the editor) are the ones of the text: the rebuild of a
+   * level from its source writes them whole, the way {@link ArxMap.replacePolygons} writes the faces. The statistics
+   * read the count of the list on every call, and a view that shows the lights of the level is asked for a frame by a
+   * caller that marks them changed, the way an edit of a light does.
+   *
+   * @param lights Every light of the new level, in the order of the LLF.
+   */
+  replaceLights(lights: readonly ArxLight[]): void {
+    this.llf.lights.splice(0, this.llf.lights.length, ...lights)
+  }
+
+  /**
+   * Replaces the texture containers of the level wholesale.
+   *
+   * @remarks
+   * The textures of a level written as a text (the `.rooms` of the editor) are the ones of the text: the rebuild of a
+   * level from its source names them again, and its faces carry the ids of the source. The containers of the file would
+   * name another texture under the same id, and the faces would draw with it (the paint reads the name of an id). The
+   * lines of the wireframe take the flat color of their new texture too.
+   *
+   * @param containers Every container of the new level.
+   */
+  replaceTextureContainers(containers: ReadonlyArray<{ readonly id: number; readonly filename: string }>): void {
+    this.fts.textureContainers.splice(
+      0,
+      this.fts.textureContainers.length,
+      ...containers.map((container) => {
+        return { ...container }
+      }),
+    )
+    this.textureNames.clear()
+
+    for (const container of this.fts.textureContainers) {
+      this.textureNames.set(container.id, container.filename)
+    }
+
+    this.refreshWireframeColors()
   }
 
   /**

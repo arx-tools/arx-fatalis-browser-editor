@@ -26,6 +26,7 @@ export type KeyboardActionId =
   | 'presetLighter'
   | 'presetPainter'
   | 'presetRooms'
+  | 'presetRoomsEditor'
   | 'presetViewer'
   | 'toggleCameraInfo'
   | 'toggleEntities'
@@ -71,6 +72,16 @@ export type KeyboardAction = {
   modes?: KeyboardMode[]
   hold?: boolean
 }
+
+/**
+ * The modes of a preset action.
+ *
+ * @remarks
+ * The presets are controls of the shell and a function key types nothing, so the layout switches from a text field too
+ * (2026-12-05). Without this the `.rooms` editor would keep F7 for itself while the author writes in it, and the way
+ * back to the other layouts would need a click on a widget first.
+ */
+const PRESET_MODES: KeyboardMode[] = ['editor', 'pointerLocked', 'typing']
 
 /**
  * The action table: every page function, with or without a hotkey.
@@ -293,35 +304,35 @@ export const keyboardActions: readonly KeyboardAction[] = [
     label: 'Viewer',
     group: 'layouts',
     keys: [{ code: 'F1' }],
-    modes: ['editor', 'pointerLocked'],
+    modes: PRESET_MODES,
   },
   {
     id: 'presetEditor',
     label: 'Editor',
     group: 'layouts',
     keys: [{ code: 'F2' }],
-    modes: ['editor', 'pointerLocked'],
+    modes: PRESET_MODES,
   },
   {
     id: 'presetPainter',
     label: 'Painter',
     group: 'layouts',
     keys: [{ code: 'F3' }],
-    modes: ['editor', 'pointerLocked'],
+    modes: PRESET_MODES,
   },
   {
     id: 'presetRooms',
     label: 'Rooms',
     group: 'layouts',
     keys: [{ code: 'F4' }],
-    modes: ['editor', 'pointerLocked'],
+    modes: PRESET_MODES,
   },
   {
     id: 'presetLighter',
     label: 'Lighter',
     group: 'layouts',
     keys: [{ code: 'F5' }],
-    modes: ['editor', 'pointerLocked'],
+    modes: PRESET_MODES,
   },
   {
     id: 'stepPreviousFace',
@@ -365,6 +376,13 @@ export const keyboardActions: readonly KeyboardAction[] = [
     label: 'Entities',
     group: 'layouts',
     keys: [{ code: 'F6' }],
-    modes: ['editor', 'pointerLocked'],
+    modes: PRESET_MODES,
+  },
+  {
+    id: 'presetRoomsEditor',
+    label: '.rooms Editor',
+    group: 'layouts',
+    keys: [{ code: 'F7' }],
+    modes: PRESET_MODES,
   },
 ]

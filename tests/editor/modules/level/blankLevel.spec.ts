@@ -137,7 +137,8 @@ void describe('createBlankLevelFiles', () => {
     // the plane the editor opens with is a place to build in, and the light of the level is the first thing to see
     // (2026-11-20, the owner); the game's Y axis points down, so the light hangs over the floor at a negative one
     assert.equal(map.lights.length, 1)
-    assert.deepEqual(map.lights[0]?.position, { x: 0, y: -400, z: 0 })
+    // the light of a room hangs over the middle of it: the floor is at 0 and the room is 500 high, so it is 250 up
+    assert.deepEqual(map.lights[0]?.position, { x: 0, y: -250, z: 0 })
     // the file keeps the three channels of a light's color: the alpha comes back as the reader normalizes it
     assert.deepEqual([map.lights[0]?.color.r, map.lights[0]?.color.g, map.lights[0]?.color.b], [255, 230, 190])
   })
@@ -147,18 +148,15 @@ void describe('the presets of a new level', () => {
   void it('lists Minimal and then Flat', () => {
     assert.deepEqual(
       NEW_LEVEL_PRESETS.map((preset) => {
-        return [preset.name, preset.tiles]
+        return preset.name
       }),
-      [
-        ['Minimal', 1],
-        ['Flat', 11],
-      ],
+      ['Minimal', 'Flat'],
     )
   })
 
   void it('starts with the Minimal one', () => {
     assert.equal(floorOf(blankMap()).length, 1)
-    assert.equal(MINIMAL_PRESET.tiles, 1)
+    assert.ok(MINIMAL_PRESET.source.includes('room add 100 500 100 plane'))
     assert.equal(NEW_LEVEL_PRESETS[0], MINIMAL_PRESET)
   })
 

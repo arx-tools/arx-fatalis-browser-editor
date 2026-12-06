@@ -2,11 +2,14 @@ import type { Buffer } from 'node:buffer'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { roomsLayout } from '../../src/editor/modules/layout/layoutPresets.ts'
 import {
+  clickCrosshair,
   editorUrl,
   editorUrlForLevel,
+  lockPointer,
   nextFrames,
   screenshotDifference,
   seedLayout,
+  selectionCount,
   statOf,
   waitForLevel,
   waitForLayoutSettled,
@@ -16,9 +19,10 @@ import {
  * The room list and the selection are one thing (TODO 175).
  *
  * @remarks
- * Picking a room in the `Room Inspector` selects its faces, and a selection highlights the rooms it is in. The level of
- * the test is the blank plane: every polygon of it is in room 1, so the row of the room and the count of the selection
- * inspector have to say the same number.
+ * Picking a room in the `Room Inspector` selects its faces; a gesture of the view selects **faces**, and the rooms of
+ * those faces are not picked (2026-12-05, the owner: one face selected painted the whole room). The level of the test is
+ * the blank plane: every polygon of it is in room 1, so the row of the room and the count of the selection inspector
+ * have to say the same number.
  */
 test('a room of the list selects its faces, and a second click clears both', async ({ page }) => {
   test.setTimeout(120_000)
@@ -74,6 +78,62 @@ test('a room of the list selects its faces, and a second click clears both', asy
 
   await expect(row).not.toHaveClass(/is-selected/u)
   expect(await selectedOf('Face Indices')).toBe('0')
+})
+
+/**
+ * One face of the view is a selection, not a pick of its room (2026-12-05, the owner).
+ *
+ * @remarks
+ * The room map and the tint paint a room the author **picked** (the row of the list, the room map) and the room under
+ * the pointer; a face selected in the walkable view is not a pick, so its room must not take the stronger color and the
+ * row of the list must not read as selected. The selection inspector still says which room the faces are in.
+ */
+test('one face selected does not pick its room', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'the pointer lock of the walkable view needs chromium here')
+  test.setTimeout(120_000)
+
+  await seedLayout(page, roomsLayout)
+  // the pose is in the url: the crosshair looks down on a face of the plane (the rooms layout has no camera form)
+  await page.goto('/?map=blank-flat&position=6000,-170,6000&rotation=60,180,0')
+  await waitForLevel(page)
+
+  const view = page.locator('[data-widget-kind="3d-view"] canvas').first()
+  const roomInspector = page.locator('[data-widget-kind="room-inspector"]')
+  const row = roomInspector.locator('li.room').first()
+
+  await expect(row).toBeVisible()
+
+  // the blank plane has one room, and it holds every face of the level
+  await expect(row).toContainText('room 1')
+
+  await lockPointer(page, view)
+  await clickCrosshair(view)
+
+  await expect
+    .poll(async () => {
+      return await selectionCount(page)
+    })
+    .toBe(1)
+
+  // the one face is the selection; the room of it is not a pick of the list
+  await expect(row).not.toHaveClass(/is-selected/u)
+
+  // and the room list is still the place of the pick: a click selects the faces of the room and the row shows it. The
+  // pointer lock keeps the widget clicks away (the browser sends them to the locked canvas), so the test leaves the
+  // scene first; a synthesized Escape does not take the lock off in the headless chromium
+  await page.locator('[data-widget-kind="3d-view"]').evaluate((element) => {
+    element.ownerDocument.exitPointerLock()
+  })
+  await page.waitForTimeout(400)
+
+  await row.click()
+
+  await expect(row).toHaveClass(/is-selected/u)
+  await expect
+    .poll(async () => {
+      return await selectionCount(page)
+    })
+    .toBeGreaterThan(1)
 })
 
 /**
@@ -265,15 +325,17 @@ test('the no room row picks the faces without a room', async ({ page }) => {
   await expect(rows).toHaveCount(1)
   await expect(rows.first()).toContainText('no room')
   await expect(rows.first()).toContainText(String(faces))
-  await expect(rows.first()).toHaveClass(/is-selected/u)
 
-  // a click clears the pick, and another one picks the faces of the row
-  await rows.first().click()
-  await expect(roomInspector.locator('.selection')).toContainText('No faces are selected')
+  // the edit took the faces out of their room, so the pick of the room went with it: the row of the faces without a room
+  // is not picked by the selection, only by a click (2026-12-05, the owner)
+  await expect(rows.first()).not.toHaveClass(/is-selected/u)
+
+  // a click picks the faces of the row
   await rows.first().click()
   await expect(roomInspector.locator('.selection')).toContainText(`${String(faces)} face(s) without a room`)
+  await expect(rows.first()).toHaveClass(/is-selected/u)
 
-  // the undo brings the room 1 back
+  // the undo brings the room 1 back: the row of the faces without a room goes, and the selection is the faces of room 1
   await page.keyboard.press('ControlOrMeta+z')
   await expect(roomInspector.locator('.selection')).toContainText('in room 1')
 })

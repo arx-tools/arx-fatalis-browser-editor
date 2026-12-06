@@ -1,0 +1,429 @@
+import { describe, it, type TestContext } from 'node:test'
+import { parseRooms } from '../../../src/generator/roomsDsl/parse.ts'
+import type { RoomsOperation } from '../../../src/generator/roomsDsl/types.ts'
+
+/**
+ * The source of a flat plane, the one a blank level of the editor starts from.
+ */
+const FLAT_SOURCE = `# the plane of the blank level
+define plane {
+  ceiling off
+  wall off
+  floor custom jorge-[stone].jpg
+}
+
+room add 1100 500 1100 plane
+with light
+`
+
+/**
+ * Reads the rooms of a document.
+ *
+ * @param source The source to parse.
+ *
+ * @returns The room operations, in order.
+ */
+function roomsOf(source: string): Array<RoomsOperation & { readonly type: 'room' }> {
+  const { document } = parseRooms(source)
+  const rooms: Array<RoomsOperation & { readonly type: 'room' }> = []
+
+  for (const operation of document.operations) {
+    if (operation.type === 'room') {
+      rooms.push(operation)
+    }
+  }
+
+  return rooms
+}
+
+void describe('parseRooms', () => {
+  void it('reads the definition of a plane and the room of the source', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(FLAT_SOURCE)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+
+    const plane = document.definitions.get('plane')
+
+    t.assert.strictEqual(plane?.faces.size, 1)
+    t.assert.deepStrictEqual([...(plane?.faces.keys() ?? [])], ['floor'])
+    t.assert.deepStrictEqual(plane?.faces.get('floor'), {
+      filename: 'jorge-[stone].jpg',
+      source: 'custom',
+      fitX: false,
+      fitY: false,
+      scale: 1,
+    })
+
+    t.assert.deepStrictEqual(document.operations, [
+      { type: 'room', size: { x: 1100, y: 500, z: 1100 }, definition: 'plane', alignments: [], line: 8 },
+      { type: 'light', brightness: 1, line: 9 },
+    ])
+  })
+
+  void it('reads the comments out of the source', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`define plane { # the block
+  floor custom jorge-[stone].jpg # the file
+}
+
+room add 100 500 100 plane
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.strictEqual(document.operations.length, 1)
+  })
+
+  void it('reads a quoted file name as one word', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`define plane {
+  floor custom "my stone.jpg"
+}
+
+room add 100 500 100 plane
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.strictEqual(document.definitions.get('plane')?.faces.get('floor')?.filename, 'my stone.jpg')
+  })
+
+  void it('reads the single quote of a file name too', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`define plane {
+  floor custom 'my stone.jpg'
+}
+
+room add 100 500 100 plane
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.strictEqual(document.definitions.get('plane')?.faces.get('floor')?.filename, 'my stone.jpg')
+  })
+
+  void it('reads a custom texture with the folder of its file', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`define room {
+  floor custom textures [stone]-floor.jpg
+}
+
+room add 500 500 500 room
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.deepStrictEqual(document.definitions.get('room')?.faces.get('floor'), {
+      filename: '[stone]-floor.jpg',
+      source: 'custom',
+      sourcePath: 'textures',
+      fitX: false,
+      fitY: false,
+      scale: 1,
+    })
+  })
+
+  void it('reads a texture of the game', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`define room {
+  wall arx aliciaroom_mur02.jpg
+}
+
+room add 500 500 500 room
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.strictEqual(document.definitions.get('room')?.faces.get('east')?.source, 'arx')
+    t.assert.strictEqual(document.definitions.get('room')?.faces.get('west')?.filename, 'aliciaroom_mur02.jpg')
+  })
+
+  void it('reads the three modifiers of a face', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`define room {
+  ceiling off
+  floor custom floor.jpg fit-x
+  wall custom wall.jpg stretch
+}
+
+room add 500 500 500 room
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.deepStrictEqual(document.definitions.get('room')?.faces.get('floor'), {
+      filename: 'floor.jpg',
+      source: 'custom',
+      fitX: true,
+      fitY: false,
+      scale: 1,
+    })
+    t.assert.deepStrictEqual(document.definitions.get('room')?.faces.get('north'), {
+      filename: 'wall.jpg',
+      source: 'custom',
+      fitX: true,
+      fitY: true,
+      scale: 1,
+    })
+  })
+
+  void it('reads the scale of a face', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`define room {
+  floor custom floor.jpg scale:1.5
+}
+
+room add 500 500 500 room
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.strictEqual(document.definitions.get('room')?.faces.get('floor')?.scale, 1.5)
+  })
+
+  void it('lets a specific wall override the four of a wall', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`define room {
+  wall custom wall.jpg
+  wall-north custom north.jpg
+}
+
+room add 500 500 500 room
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.strictEqual(document.definitions.get('room')?.faces.get('north')?.filename, 'north.jpg')
+    t.assert.strictEqual(document.definitions.get('room')?.faces.get('south')?.filename, 'wall.jpg')
+  })
+
+  void it('removes a face a later line turns off', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`define room {
+  wall custom wall.jpg
+  wall-north off
+}
+
+room add 500 500 500 room
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.strictEqual(document.definitions.get('room')?.faces.has('north'), false)
+    t.assert.strictEqual(document.definitions.get('room')?.faces.has('south'), true)
+  })
+
+  void it('reads the alignments of a room in the order of the source', (t: TestContext) => {
+    const rooms = roomsOf(`define room {
+  floor custom floor.jpg
+}
+
+room add 500 500 500 room z++ y- x
+`)
+
+    t.assert.deepStrictEqual(rooms[0]?.alignments, ['z++', 'y-', 'x'])
+  })
+
+  void it('reads the brightness of a light', (t: TestContext) => {
+    const source = `define room {
+  floor custom floor.jpg
+}
+
+room add 500 500 500 room
+with light dim
+
+room add 100 100 100 room
+with light 25%
+`
+    const { document, diagnostics } = parseRooms(source)
+    const lights = document.operations.filter((operation) => {
+      return operation.type === 'light'
+    })
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.deepStrictEqual(
+      lights.map((light) => {
+        return light.brightness
+      }),
+      [0.5, 0.25],
+    )
+  })
+
+  void it('resolves a definition the source writes after the room', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`room add 500 500 500 room
+
+define room {
+  floor custom floor.jpg
+}
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.strictEqual(
+      roomsOf(`define room {
+  floor custom floor.jpg
+}
+
+room add 500 500 500 room
+`).length,
+      1,
+    )
+    t.assert.strictEqual(document.operations.length, 1)
+  })
+})
+
+void describe('the diagnostics of parseRooms', () => {
+  void it('reports an unknown command with its place', (t: TestContext) => {
+    const { diagnostics } = parseRooms('curse room\n')
+
+    t.assert.deepStrictEqual(diagnostics, [
+      { message: 'The command "curse" is not known: use "define", "room" or "with".', line: 1, column: 1 },
+    ])
+  })
+
+  void it('reports a face that is not one of the six', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`define room {
+  ground custom floor.jpg
+}
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /"ground" is not a face/u)
+  })
+
+  void it('reports a face without a texture', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`define room {
+  floor
+}
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /has no texture/u)
+  })
+
+  void it('reports a texture source that is not known', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`define room {
+  floor weird floor.jpg
+}
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /source "weird" is not known/u)
+  })
+
+  void it('reports a broken scale', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`define room {
+  floor custom floor.jpg scale:0
+}
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /not a positive number/u)
+  })
+
+  void it('reports a size that is not a positive number', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`define room {
+  floor custom floor.jpg
+}
+
+room add 500 -5 500 room
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /is not a positive number/u)
+  })
+
+  void it('reports an alignment that is not known', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`define room {
+  floor custom floor.jpg
+}
+
+room add 500 500 500 room upward
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /alignment "upward" is not known/u)
+  })
+
+  void it('reports a room of a definition the source does not have, and leaves the room out', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms('room add 500 500 500 nowhere\n')
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /definition "nowhere" is not known/u)
+    t.assert.deepStrictEqual(document.operations, [])
+  })
+
+  void it('reports a light before a room', (t: TestContext) => {
+    const { diagnostics } = parseRooms('with light\n')
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /needs a room before it/u)
+  })
+
+  void it('reports a definition that is not closed', (t: TestContext) => {
+    const { diagnostics } = parseRooms('define room {\n  floor custom floor.jpg\n')
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /is not closed/u)
+  })
+
+  void it('reports a definition that is not opened', (t: TestContext) => {
+    const { diagnostics } = parseRooms('define room\n')
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /starts as "define <name> \{"/u)
+  })
+
+  void it('reports a definition that is already defined', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`define room {
+  floor custom one.jpg
+}
+
+define room {
+  floor custom two.jpg
+}
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /is already defined/u)
+  })
+
+  void it('reports a quoted word that is not closed', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`define room {
+  floor custom "one.jpg
+}
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /is not closed/u)
+    t.assert.strictEqual(diagnostics[0]?.line, 2)
+  })
+
+  void it('reports a closing brace without a definition', (t: TestContext) => {
+    const { diagnostics } = parseRooms('}\n')
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /has no definition to close/u)
+  })
+
+  void it('reports a "with" that is not a light', (t: TestContext) => {
+    const { diagnostics } = parseRooms('with fog\n')
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /needs the word "light"/u)
+  })
+
+  void it('reports a "room" that is not an add', (t: TestContext) => {
+    const { diagnostics } = parseRooms('room remove 500 500 500 room\n')
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /starts as "room add/u)
+  })
+
+  void it('reports a light with two brightnesses', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`define room {
+  floor custom floor.jpg
+}
+
+room add 100 100 100 room
+with light dim 50%
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /takes one brightness/u)
+  })
+
+  void it('reports a brightness that is not known', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`define room {
+  floor custom floor.jpg
+}
+
+room add 100 100 100 room
+with light bright
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /brightness "bright" is not known/u)
+  })
+})

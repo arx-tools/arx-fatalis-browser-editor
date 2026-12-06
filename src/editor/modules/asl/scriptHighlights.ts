@@ -1,4 +1,7 @@
+import { offsetLinesOf } from '../editorText/lines.ts'
 import { aslTokensOf, type AslTokenKind } from './tokens.ts'
+
+export { offsetLinesOf, type OffsetLine } from '../editorText/lines.ts'
 
 /**
  * The name of the CSS highlight of a kind of token.
@@ -33,48 +36,6 @@ export const ASL_HIGHLIGHT_NAME_OF_KIND: Readonly<Record<AslTokenKind, string | 
 export type OffsetRange = {
   readonly start: number
   readonly end: number
-}
-
-/**
- * The lines of a text, with the offset each one starts at.
- */
-export type OffsetLine = {
-  readonly text: string
-  readonly start: number
-}
-
-/**
- * Splits a text into lines, keeping the offset of each one.
- *
- * @remarks
- * The rule is the one of {@link aslLinesOf}: a break after the last line does not open a line of its own, so a file the
- * game ships (which ends with a line end) has the lines the file has. The line ends of the text are newlines: the dialog
- * normalizes the file it reads (`normalizeScriptTextOf`).
- *
- * @param text The text of the script.
- *
- * @returns The lines, in order.
- */
-export function offsetLinesOf(text: string): OffsetLine[] {
-  if (text === '') {
-    return []
-  }
-
-  const parts = text.split('\n')
-
-  if (parts.length > 1 && parts.at(-1) === '') {
-    parts.pop()
-  }
-
-  const lines: OffsetLine[] = []
-  let start = 0
-
-  for (const line of parts) {
-    lines.push({ text: line, start })
-    start = start + line.length + 1
-  }
-
-  return lines
 }
 
 /**

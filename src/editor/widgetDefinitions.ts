@@ -14,6 +14,7 @@ import EditSettingsWidget from './components/widgets/EditSettingsWidget/EditSett
 import PolygonInspectorWidget from './components/widgets/PolygonInspectorWidget/PolygonInspectorWidget.vue'
 import MapStatisticsWidget from './components/widgets/MapStatisticsWidget/MapStatisticsWidget.vue'
 import RenderPerformanceWidget from './components/widgets/RenderPerformanceWidget/RenderPerformanceWidget.vue'
+import RoomsEditorWidget from './components/widgets/RoomsEditorWidget/RoomsEditorWidget.vue'
 import SelectionInspectorWidget from './components/widgets/SelectionInspectorWidget/SelectionInspectorWidget.vue'
 import LightEditorWidget from './components/widgets/LightEditorWidget/LightEditorWidget.vue'
 import LightInspectorWidget from './components/widgets/LightInspectorWidget/LightInspectorWidget.vue'
@@ -155,6 +156,14 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
     group: 'info',
     create: (label): Widget => {
       return new VueWidget(RoomInspectorWidget, { label })
+    },
+  },
+  {
+    kind: WIDGET_KINDS.roomsEditor,
+    label: '.rooms Editor',
+    group: 'controls',
+    create: (): Widget => {
+      return new VueWidget(RoomsEditorWidget)
     },
   },
   {

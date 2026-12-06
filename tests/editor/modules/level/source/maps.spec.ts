@@ -9,8 +9,10 @@ import {
   mapEntryOf,
   missingDataDirMapOf,
   pascalCaseOf,
+  roomsSourceOfMap,
   type MapGroupEntry,
 } from '../../../../../src/editor/modules/level/source/maps.ts'
+import { FLAT_ROOMS_SOURCE, MINIMAL_PRESET } from '../../../../../src/editor/modules/level/blankLevel.ts'
 
 /**
  * A storage of the test: a map of the values in memory.
@@ -42,6 +44,16 @@ function storageOfTest(): { storage: StorageLike; values: Map<string, string> } 
 function record(): HistoryRecord {
   return { version: 1, kind: 'deleteFaces', faces: [0] }
 }
+
+void describe('roomsSourceOfMap', () => {
+  void it('gives the .rooms source of a blank level, and nothing for a level of the game', () => {
+    // the blank levels are the editor's own sources: the .rooms editor opens with the definition the place came from
+    assert.equal(roomsSourceOfMap('blank:flat'), FLAT_ROOMS_SOURCE)
+    assert.equal(roomsSourceOfMap('blank:minimal'), MINIMAL_PRESET.source)
+    assert.equal(roomsSourceOfMap('arx:8'), undefined)
+    assert.equal(roomsSourceOfMap('custom:0'), undefined)
+  })
+})
 
 void describe('missingDataDirMapOf', () => {
   void it('names the level a link asks for when the folder of the game is not set', () => {

@@ -142,6 +142,7 @@ const presetActions: Readonly<Partial<Record<PresetId, KeyboardActionId>>> = {
   rooms: 'presetRooms',
   lighter: 'presetLighter',
   entities: 'presetEntities',
+  'rooms-editor': 'presetRoomsEditor',
 }
 
 /**
@@ -165,8 +166,8 @@ export type PresetOption = {
    */
   readonly canRedo: boolean
   /**
-   * The key of the preset, when it has one: the five factory presets are on `F1`..`F5`, the blank layout has none
-   * (2026-11-22, the owner).
+   * The key of the preset, when it has one: the factory presets are on `F1`..`F7`, the blank layout has none
+   * (2026-11-22 and 2026-12-05, the owner).
    */
   readonly shortcut?: string
 }

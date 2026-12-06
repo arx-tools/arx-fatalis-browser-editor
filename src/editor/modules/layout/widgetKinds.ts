@@ -71,6 +71,10 @@ export const WIDGET_KINDS = {
    */
   roomInspector: 'room-inspector',
   /**
+   * The source of a level of the `.rooms` format: the text of the author, and the numbers of it.
+   */
+  roomsEditor: 'rooms-editor',
+  /**
    * The interactive objects the DLF of the level carries.
    */
   entityList: 'entity-list',

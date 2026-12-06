@@ -226,13 +226,14 @@ void describe('the layout of the shell', () => {
       shell.presets.value.map((preset) => {
         return preset.label
       }),
-      ['Viewer', 'Editor', 'Painter', 'Rooms', 'Lighter', 'Entities', 'Blank'],
+      ['Viewer', 'Editor', 'Painter', 'Rooms', 'Lighter', 'Entities', '.rooms Editor', 'Blank'],
     )
     assert.deepEqual(
       shell.presets.value.map((preset) => {
         return [preset.canUndo, preset.canRedo]
       }),
       [
+        [false, false],
         [false, false],
         [false, false],
         [false, false],
@@ -268,6 +269,7 @@ void describe('the layout of the shell', () => {
         ['rooms', false, false],
         ['lighter', false, false],
         ['entities', false, false],
+        ['rooms-editor', false, false],
         ['custom', false, false],
       ],
     )
@@ -295,6 +297,7 @@ void describe('the layout of the shell', () => {
         ['rooms', false],
         ['lighter', false],
         ['entities', false],
+        ['rooms-editor', false],
         ['custom', false],
       ],
     )
@@ -354,6 +357,7 @@ void describe('the layout of the shell', () => {
         ['rooms', false],
         ['lighter', false],
         ['entities', false],
+        ['rooms-editor', false],
         ['custom', false],
       ],
     )
@@ -412,6 +416,7 @@ void describe('the layout of the shell', () => {
         ['rooms', false],
         ['lighter', false],
         ['entities', false],
+        ['rooms-editor', false],
         ['custom', false],
       ],
     )

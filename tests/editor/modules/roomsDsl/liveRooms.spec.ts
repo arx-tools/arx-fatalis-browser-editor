@@ -1,0 +1,159 @@
+import { afterEach, describe, it, type TestContext } from 'node:test'
+import { rebuildLevelFromRooms } from '../../../../src/editor/modules/roomsDsl/liveRooms.ts'
+import { createBlankLevelFiles, FLAT_PRESET } from '../../../../src/editor/modules/level/blankLevel.ts'
+import { levelStore } from '../../../../src/editor/modules/level/edit/levelStore.ts'
+import { selectRoom, selectedRooms } from '../../../../src/editor/modules/rooms/roomStore.ts'
+import { selectionStore } from '../../../../src/editor/modules/selection/selectionStore.ts'
+import { ArxMap } from '../../../../src/generator/ArxMap.ts'
+import { Settings } from '../../../../src/generator/Settings.ts'
+
+/**
+ * The source of a smaller plane: a square of five by five squares of the editor.
+ */
+const SMALL_SOURCE = `define plane {
+  ceiling off
+  wall off
+  floor custom jorge-[stone].jpg
+}
+
+room add 500 500 500 plane
+`
+
+/**
+ * Builds the level the editor opens with: the flat plane of the blank level.
+ *
+ * @returns The level, ready to be rebuilt.
+ */
+function mapOf(): ArxMap {
+  const files = createBlankLevelFiles(FLAT_PRESET)
+
+  return new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })
+}
+
+afterEach(() => {
+  levelStore.map.value = undefined
+})
+
+void describe('rebuildLevelFromRooms', () => {
+  void it('rebuilds the geometry of the level from the source', async (t: TestContext) => {
+    const map = mapOf()
+
+    t.assert.strictEqual(map.polygons.length, 121)
+
+    const result = await rebuildLevelFromRooms(map, SMALL_SOURCE)
+
+    t.assert.deepStrictEqual(result, { ok: true, faceCount: 25 })
+    t.assert.strictEqual(map.polygons.length, 25)
+    t.assert.strictEqual(map.statistics.faceCount, 25)
+  })
+
+  void it('leaves the level alone when the source is not a level', async (t: TestContext) => {
+    const map = mapOf()
+    const result = await rebuildLevelFromRooms(map, 'room add oops\n')
+    let message = ''
+
+    if (!result.ok) {
+      message = result.message
+    }
+
+    t.assert.strictEqual(result.ok, false)
+    t.assert.match(message, /is not valid/u)
+    t.assert.strictEqual(map.polygons.length, 121)
+  })
+
+  void it('empties the level of an empty source', async (t: TestContext) => {
+    const map = mapOf()
+    const result = await rebuildLevelFromRooms(map, '')
+
+    t.assert.deepStrictEqual(result, { ok: true, faceCount: 0 })
+    t.assert.strictEqual(map.polygons.length, 0)
+  })
+
+  void it('clears the selection and the room pick the faces were on', async (t: TestContext) => {
+    const map = mapOf()
+
+    selectionStore.selectMany([0, 1], 'replace')
+    selectRoom(1)
+    t.assert.strictEqual(selectionStore.polygons.value.size, 2)
+
+    await rebuildLevelFromRooms(map, SMALL_SOURCE)
+
+    t.assert.strictEqual(selectionStore.polygons.value.size, 0)
+    t.assert.strictEqual(selectedRooms.value.size, 0)
+  })
+
+  void it('writes the colors of the new triangles, so the level is not drawn black', async (t: TestContext) => {
+    const map = mapOf()
+
+    await rebuildLevelFromRooms(map, SMALL_SOURCE)
+
+    const geometry = map.solidMeshes[0]?.geometry
+    const positions = geometry?.getAttribute('position')
+    const colors = geometry?.getAttribute('color')
+
+    t.assert.notStrictEqual(positions, undefined)
+    t.assert.notStrictEqual(colors, undefined)
+    t.assert.strictEqual(colors?.count, positions?.count)
+  })
+
+  void it('names the textures of the source, so a new name reaches the paint', async (t: TestContext) => {
+    const map = mapOf()
+    const source = SMALL_SOURCE.replace('jorge-[stone].jpg', 'aliciaroom_mur02.jpg')
+
+    t.assert.strictEqual(map.textureNameOf(1), 'jorge-[stone].jpg')
+
+    await rebuildLevelFromRooms(map, source)
+
+    t.assert.strictEqual(map.textureNameOf(1), 'aliciaroom_mur02.jpg')
+    t.assert.deepStrictEqual(map.fts.textureContainers, [{ id: 1, filename: 'aliciaroom_mur02.jpg' }])
+  })
+
+  void it('bakes the light of the source into the corners of the new faces', async (t: TestContext) => {
+    const map = mapOf()
+
+    levelStore.map.value = map
+
+    await rebuildLevelFromRooms(map, `${SMALL_SOURCE}with light\n`)
+
+    const indices = map.polygons.flatMap((polygon) => {
+      return polygon.vertices.map((vertex) => {
+        return vertex.llfColorIdx
+      })
+    })
+    const lit = map.llf.colors.filter((color) => {
+      return color.r > 0 || color.g > 0 || color.b > 0
+    })
+
+    // every corner names a color of its own, and the bake of the light writes them
+    t.assert.strictEqual(new Set(indices).size, indices.length)
+    t.assert.notStrictEqual(lit.length, 0)
+  })
+
+  void it('keeps the rest of the level: the textures and the player', async (t: TestContext) => {
+    const map = mapOf()
+
+    await rebuildLevelFromRooms(map, SMALL_SOURCE)
+
+    t.assert.strictEqual(map.textureNameOf(1), 'jorge-[stone].jpg')
+    t.assert.strictEqual(map.player.position.x, 0)
+  })
+
+  void it('writes the light of the source, and takes the lights away with it', async (t: TestContext) => {
+    const map = mapOf()
+
+    t.assert.strictEqual(map.lights.length, 1)
+
+    const without = await rebuildLevelFromRooms(map, SMALL_SOURCE)
+
+    t.assert.deepStrictEqual(without, { ok: true, faceCount: 25 })
+    t.assert.strictEqual(map.lights.length, 0)
+
+    await rebuildLevelFromRooms(map, `${SMALL_SOURCE}with light dim\n`)
+
+    t.assert.strictEqual(map.lights.length, 1)
+    t.assert.deepStrictEqual(map.lights[0]?.position, { x: 0, y: -250, z: 0 })
+    t.assert.strictEqual(map.lights[0]?.intensity, 0.5)
+    t.assert.deepStrictEqual(map.lights[0]?.color, { r: 255, g: 230, b: 190, a: 255 })
+    t.assert.strictEqual(map.statistics.lightCount, 1)
+  })
+})

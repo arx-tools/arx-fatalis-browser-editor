@@ -156,6 +156,26 @@ const BLANK_PRESETS: ReadonlyArray<{ id: string; label: string; preset: NewLevel
 ]
 
 /**
+ * The `.rooms` source the editor built a level of the list from.
+ *
+ * @remarks
+ * The two blank levels are the only ones the editor makes from a source of its own: the rows of the list carry the
+ * preset, and the preset carries the source (2026-12-05). A level of the game, a zip and a map of the game have none, so
+ * the `.rooms` editor of one opens on a page the author writes.
+ *
+ * @param id The value of the map, like `blank:flat`.
+ *
+ * @returns The source of the blank level, or `undefined` when the map is not one of them.
+ */
+export function roomsSourceOfMap(id: string): string | undefined {
+  const entry = BLANK_PRESETS.find((candidate) => {
+    return `blank:${candidate.id}` === id
+  })
+
+  return entry?.preset.source
+}
+
+/**
  * The original levels of the data directory, from 0.
  *
  * @remarks

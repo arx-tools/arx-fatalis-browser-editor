@@ -759,7 +759,9 @@ export function repaintLevelView(): void {
 export async function repaintLevelTextures(): Promise<void> {
   const map = levelStore.map.value
 
-  if (map === undefined) {
+  // a level that is not painted has nothing to repaint: a caller that changes the containers of the level before the
+  // first paint (the live rebuild of a level that never reached a view) leaves the paint to the load
+  if (map === undefined || painted === undefined) {
     return
   }
 

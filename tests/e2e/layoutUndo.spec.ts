@@ -80,7 +80,11 @@ test('a step back to another ratio of two free widgets keeps the layout and the 
 
   // the step of the row, and the first state comes back
   await page.locator('header button[aria-label="Presets"]').click()
-  await page.locator('.preset-row', { hasText: 'Editor' }).locator('button.step').first().click()
+  await page
+    .locator('.preset-row', { hasText: /^Editor/ })
+    .locator('button.step')
+    .first()
+    .click()
   await waitForLayoutSettled(page)
 
   const left = await boxOf(page, 'left-view')

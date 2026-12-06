@@ -150,7 +150,7 @@ test('the heading is the same line with and without an action', async ({ page })
 
   // the group inspector carries the `+` of a new group, and its heading is the same line
   await page.locator('header button[aria-label="Presets"]').click()
-  await page.locator('.preset-menu .preset-row', { hasText: 'Editor' }).click()
+  await page.locator('.preset-menu .preset-row', { hasText: /^Editor/ }).click()
 
   await expect(page.locator('[data-widget-kind="group-inspector"]')).toBeVisible()
 

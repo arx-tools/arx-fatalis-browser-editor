@@ -4,7 +4,7 @@ import { WIDGET_KINDS } from './widgetKinds.ts'
 /**
  * The identifier of a preset of the dock layout.
  */
-export type PresetId = 'custom' | 'editor' | 'entities' | 'lighter' | 'painter' | 'rooms' | 'viewer'
+export type PresetId = 'custom' | 'editor' | 'entities' | 'lighter' | 'painter' | 'rooms' | 'rooms-editor' | 'viewer'
 
 /**
  * One factory preset of the layout.
@@ -426,6 +426,51 @@ export const entitiesLayout: LayoutNode = {
 }
 
 /**
+ * The width of the `.rooms` editor column of the `Rooms Editor` preset, in pixels.
+ *
+ * @remarks
+ * The owner's request (2026-12-05): the source is the work of the layout, so it takes the wider side of the dock. The
+ * number is the first plate of the preset; the author rearranges it on the layout and the header keeps the arrangement
+ * under this preset.
+ */
+const ROOMS_EDITOR_WIDTH = 560
+
+/**
+ * The height of the undo and redo row of the `Rooms Editor` preset, in pixels.
+ *
+ * @remarks
+ * The same 50 as the row of the `Editor` and the `Lighter`, over the `.rooms` editor: the steps of the level are a click
+ * away from the source, and the text itself keeps its own undo (the native one of the field).
+ */
+const ROOMS_EDITOR_UNDO_ROW_HEIGHT = 50
+
+/**
+ * The layout of the `.rooms` work: the source on the left, the walkable view in the middle.
+ *
+ * @remarks
+ * The owner's request (2026-12-05): the `.rooms` editor and the undo and redo row are on one layout with the walkable
+ * view, so the text and the level are seen together. The text takes the left column (the work is the source), the row
+ * of the history sits over it, and the walkable view takes what the column leaves.
+ */
+export const roomsEditorLayout: LayoutNode = {
+  type: 'split',
+  orientation: 'horizontal',
+  sizes: [fixed(ROOMS_EDITOR_WIDTH), auto(1)],
+  children: [
+    {
+      type: 'split',
+      orientation: 'vertical',
+      sizes: [fixed(ROOMS_EDITOR_UNDO_ROW_HEIGHT), auto(1)],
+      children: [
+        { type: 'widget', kind: WIDGET_KINDS.undoRedo },
+        { type: 'widget', kind: WIDGET_KINDS.roomsEditor },
+      ],
+    },
+    { type: 'widget', kind: WIDGET_KINDS.view3d },
+  ],
+}
+
+/**
  * The layout the editor starts with.
  *
  * @remarks
@@ -451,10 +496,10 @@ export const customLayout: LayoutNode = emptyLayout
  * @remarks
  * The `Viewer` is first because it is the one the editor starts with ({@link defaultLayout}): the row of the active
  * layout is the top of the list, so the dropdown opens on the entry the header shows. The `Editor` (the layout of the
- * level work) follows it, the `Painter` (the texture work, 2026-11-04) closes the factory ones, and the `Blank`
- * ({@link customLayout}, 2026-11-06; `Custom` until the owner renamed it) is the last row: the empty dock the user
- * builds on his own. The identifier of that row stays `custom`, because it is the key the browser stores the active
- * layout and its history under.
+ * level work) follows it, the `Painter` (the texture work, 2026-11-04) and the `.rooms Editor` (2026-12-05) close the
+ * factory ones, and the `Blank` ({@link customLayout}, 2026-11-06; `Custom` until the owner renamed it) is the last row:
+ * the empty dock the user builds on his own. The identifier of that row stays `custom`, because it is the key the
+ * browser stores the active layout and its history under.
  */
 export const factoryPresets: readonly FactoryPreset[] = [
   { id: 'viewer', label: 'Viewer', layout: viewerLayout },
@@ -463,6 +508,7 @@ export const factoryPresets: readonly FactoryPreset[] = [
   { id: 'rooms', label: 'Rooms', layout: roomsLayout },
   { id: 'lighter', label: 'Lighter', layout: lighterLayout },
   { id: 'entities', label: 'Entities', layout: entitiesLayout },
+  { id: 'rooms-editor', label: '.rooms Editor', layout: roomsEditorLayout },
   { id: 'custom', label: 'Blank', layout: customLayout },
 ]
 

@@ -136,7 +136,7 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   await page.goto(editorUrl())
 
   await page.locator('header button[aria-label="Presets"]').click()
-  await page.locator('.preset-menu .preset-row', { hasText: 'Editor' }).click()
+  await page.locator('.preset-menu .preset-row', { hasText: /^Editor/ }).click()
 
   await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(8)
   await expect
@@ -222,7 +222,7 @@ test('the rooms preset comes with the sizes the owner measured', async ({ page }
   })
 
   await page.locator('header button[aria-label="Presets"]').click()
-  await page.locator('.preset-menu .preset-row', { hasText: 'Rooms' }).click()
+  await page.locator('.preset-menu .preset-row', { hasText: /^Rooms/ }).click()
 
   await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(6)
   await expect
@@ -329,7 +329,7 @@ test('every layout keeps its own history, and the steps of the menu take it back
 
   const menu = page.locator('header button[aria-label="Presets"]')
   const viewerRow = page.locator('.preset-row', { hasText: 'Viewer' })
-  const editorRow = page.locator('.preset-row', { hasText: 'Editor' })
+  const editorRow = page.locator('.preset-row', { hasText: /^Editor/ })
   // the viewer has no free info widget: the keys take the left column and the right one is locked, so the walkable view
   // is the one that a step of the layout can move (2026-11-15)
   const keys = page.locator('[data-widget-kind="3d-view"]')
@@ -435,14 +435,15 @@ test('every layout keeps its own history, and the steps of the menu take it back
 })
 
 /**
- * The six factory presets are on the function keys, in the order of the Presets menu.
+ * The factory presets are on the function keys, in the order of the Presets menu.
  *
  * @remarks
- * The list is a list, not a sorted one: F1 is the viewer of the menu's first row, and so on to the lighter (2026-11-22,
- * the owner). The blank layout has no key of its own. The browser would open its own F1 (the help), F3 (the find) and F5
- * (the reload) on those keys, and the editor stops it: a page that reloaded would lose the preset the test just read.
+ * The list is a list, not a sorted one: F1 is the viewer of the menu's first row, and so on to the `.rooms` editor
+ * (2026-11-22 and 2026-12-05, the owner). The blank layout has no key of its own. The browser would open its own F1 (the
+ * help), F3 (the find) and F5 (the reload) on those keys, and the editor stops it: a page that reloaded would lose the
+ * preset the test just read.
  */
-test('the function keys switch the six presets in the order of the menu', async ({ page }) => {
+test('the function keys switch the presets in the order of the menu', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 850 })
   await page.goto(editorUrl())
 
@@ -455,6 +456,7 @@ test('the function keys switch the six presets in the order of the menu', async 
     ['F4', 'Rooms'],
     ['F5', 'Lighter'],
     ['F6', 'Entities'],
+    ['F7', '.rooms Editor'],
   ] as const
 
   for (const [key, name] of presets) {
@@ -470,22 +472,23 @@ test('the function keys switch the six presets in the order of the menu', async 
     await expect(page.locator('header button[aria-label="Presets"]')).toContainText(`(${key})`)
   }
 
-  // the blank layout has no key of its own: a key without a preset leaves the layout where it is (the sixth preset)
-  await page.keyboard.press('F7')
+  // the blank layout has no key of its own: a key without a preset leaves the layout where it is (the last preset)
+  await page.keyboard.press('F8')
 
   await expect
     .poll(async () => {
       return await presetName(page)
     })
-    .toBe('Entities')
+    .toBe('.rooms Editor')
 
-  // the rows of the menu say the keys of the same list, and the blank layout says none
+  // the rows of the menu say the keys of the same list, and the blank layout says none: the key of a row finds it,
+  // because the names of the two `Rooms` rows are one prefix of the other
   await page.locator('header button[aria-label="Presets"]').click()
 
   const rows = page.locator('.preset-menu .preset-row')
 
   for (const [key, name] of presets) {
-    await expect(rows.filter({ hasText: name })).toContainText(`(${key})`)
+    await expect(rows.filter({ hasText: `(${key})` }).locator('.name')).toHaveText(name)
   }
 
   await expect(rows.filter({ hasText: 'Blank' })).not.toContainText('(')

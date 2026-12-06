@@ -403,16 +403,23 @@ void describe('handleKeyDown', () => {
     assert.equal(calls, 0)
   })
 
-  void it('keeps a bound function key from the browser while a text field has the focus', () => {
+  void it('fires the preset of a function key while a text field has the focus', () => {
+    let calls = 0
+
+    onKeyboardAction('presetPainter', () => {
+      calls = calls + 1
+    })
     const { event, preventDefaultCalls } = createEvent('F3', { target: { tagName: 'INPUT' } })
 
-    // the preset does not fire while the field is typed into, but the find of the browser does not open either
-    assert.equal(handleKeyDown(event), undefined)
+    // a function key types nothing, so the preset switches the layout from the field (2026-12-05): the `Find` of the
+    // browser stays away too
+    assert.equal(handleKeyDown(event), 'presetPainter')
+    assert.equal(calls, 1)
     assert.equal(preventDefaultCalls(), 1)
   })
 
   void it('leaves an unbound function key to the browser', () => {
-    const { event, preventDefaultCalls } = createEvent('F7', { target: { tagName: 'INPUT' } })
+    const { event, preventDefaultCalls } = createEvent('F9', { target: { tagName: 'INPUT' } })
 
     assert.equal(handleKeyDown(event), undefined)
     assert.equal(preventDefaultCalls(), 0)

@@ -343,7 +343,7 @@ test('a preset switched in the edit mode comes with the locks on the plates', as
   // the preset is chosen while the edit mode is on: its widgets are built now, and their plates are mounted before the
   // locks of the tree are written on them
   await page.locator('header button[aria-label="Presets"]').click()
-  await page.locator('.preset-menu .preset-row', { hasText: 'Rooms' }).click()
+  await page.locator('.preset-menu .preset-row', { hasText: /^Rooms/ }).click()
 
   await expect
     .poll(async () => {

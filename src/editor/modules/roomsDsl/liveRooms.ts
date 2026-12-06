@@ -1,6 +1,7 @@
 import type { ArxMap } from '../../../generator/ArxMap.ts'
 import type { RoomsLevel } from '../../../generator/roomsDsl/build.ts'
-import { compileRooms } from '../../../generator/roomsDsl/compile.ts'
+import { compileRooms, RoomsDiagnosticError } from '../../../generator/roomsDsl/compile.ts'
+import type { RoomsDiagnostic } from '../../../generator/roomsDsl/types.ts'
 import { history } from '../history/history.ts'
 import { bumpLevelRevision } from '../level/edit/editing.ts'
 import { bakeLighting } from '../level/edit/lighting.ts'
@@ -33,6 +34,7 @@ export type RoomsRebuild =
   | {
       readonly ok: false
       readonly message: string
+      readonly diagnostics: readonly RoomsDiagnostic[]
     }
 
 /**
@@ -111,7 +113,11 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
   try {
     level = compileRooms(source, { origin: map.scenePosition, tileSize: TILE_SIZE, tiledUvs: 'per-square' })
   } catch (error) {
-    return { ok: false, message: messageOf(error) }
+    if (error instanceof RoomsDiagnosticError) {
+      return { ok: false, message: error.message, diagnostics: error.diagnostics }
+    }
+
+    return { ok: false, message: messageOf(error), diagnostics: [] }
   }
 
   // the faces are new: the selection, the room pick and the steps of the history point at the old ones

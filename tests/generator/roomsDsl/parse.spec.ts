@@ -258,8 +258,52 @@ void describe('the diagnostics of parseRooms', () => {
     const { diagnostics } = parseRooms('curse room\n')
 
     t.assert.deepStrictEqual(diagnostics, [
-      { message: 'The command "curse" is not known: use "define", "room" or "with".', line: 1, column: 1 },
+      {
+        message: 'The command "curse" is not known: use "define", "room" or "with".',
+        line: 1,
+        column: 1,
+        endColumn: 6,
+      },
     ])
+  })
+
+  void it('gives the token of the problem its end column, so the editor can underline it', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`define room {
+  ground custom floor.jpg
+}
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [
+      {
+        message: 'The word "ground" is not a face of a room: use "floor", "ceiling", "wall" or "wall-<direction>".',
+        line: 2,
+        column: 3,
+        endColumn: 9,
+      },
+    ])
+  })
+
+  void it('gives the definition of a room its end column', (t: TestContext) => {
+    const { diagnostics } = parseRooms('room add 500 500 500 nope\n')
+
+    t.assert.deepStrictEqual(diagnostics, [
+      { message: 'The definition "nope" is not known.', line: 1, column: 22, endColumn: 26 },
+    ])
+  })
+
+  void it('underlines the rest of the line of a quoted text that is not closed', (t: TestContext) => {
+    const source = '  floor custom "floor.jpg'
+    const { diagnostics } = parseRooms(source)
+    const quoted = diagnostics.find((candidate) => {
+      return candidate.message === 'The quoted text is not closed.'
+    })
+
+    t.assert.deepStrictEqual(quoted, {
+      message: 'The quoted text is not closed.',
+      line: 1,
+      column: 16,
+      endColumn: source.length + 1,
+    })
   })
 
   void it('reports a face that is not one of the six', (t: TestContext) => {
@@ -302,7 +346,7 @@ void describe('the diagnostics of parseRooms', () => {
     t.assert.match(diagnostics[0]?.message ?? '', /not a positive number/u)
   })
 
-  void it('reports a size that is not a positive number', (t: TestContext) => {
+  void it('reports a size that is not a length of zero or more', (t: TestContext) => {
     const { diagnostics } = parseRooms(`define room {
   floor custom floor.jpg
 }
@@ -311,7 +355,20 @@ room add 500 -5 500 room
 `)
 
     t.assert.strictEqual(diagnostics.length, 1)
-    t.assert.match(diagnostics[0]?.message ?? '', /is not a positive number/u)
+    t.assert.match(diagnostics[0]?.message ?? '', /is not a length of zero or more/u)
+  })
+
+  void it('accepts a room of zero width, height or depth', (t: TestContext) => {
+    const { diagnostics, document } = parseRooms(`define room {
+  floor custom floor.jpg
+}
+
+room add 0 0 50 room
+room add 20 0 300 room x++ y+ z--
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.strictEqual(document.operations.length, 2)
   })
 
   void it('reports an alignment that is not known', (t: TestContext) => {

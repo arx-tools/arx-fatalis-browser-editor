@@ -59,3 +59,63 @@ export function offsetLinesOf(text: string): OffsetLine[] {
 export function lineCountOf(text: string): number {
   return offsetLinesOf(text).length
 }
+
+/**
+ * Reads the lines a range of a text touches.
+ *
+ * @remarks
+ * The range is the offsets the selection covers (`[start, end)`); a collapsed range is the line of the caret. The line
+ * the range ends at its first column is not touched: the selection stops before its first character (the rule of the
+ * indentation of a selection). A text that ends with a line break has the line the caret stands on after it, and an
+ * empty text has its one line.
+ *
+ * @param text The text to read.
+ * @param start The offset the range starts at.
+ * @param end The offset it ends at.
+ *
+ * @returns The indices of the lines, from the smallest, from zero.
+ */
+export function lineIndicesOfRange(text: string, start: number, end: number): number[] {
+  const lines = offsetLinesOf(text)
+  const starts = lines.map((line) => {
+    return line.start
+  })
+
+  if (text.endsWith('\n')) {
+    starts.push(text.length)
+  }
+
+  if (starts.length === 0) {
+    starts.push(0)
+  }
+
+  const from = Math.max(0, Math.min(start, end, text.length))
+  const to = Math.max(0, Math.min(Math.max(start, end), text.length))
+  let first = 0
+
+  for (const [index, lineStart] of starts.entries()) {
+    if (lineStart <= from) {
+      first = index
+    } else {
+      break
+    }
+  }
+
+  let last = first
+
+  for (let index = first; index < starts.length; index = index + 1) {
+    if ((starts[index] ?? 0) < to) {
+      last = index
+    } else {
+      break
+    }
+  }
+
+  const indices: number[] = []
+
+  for (let index = first; index <= last; index = index + 1) {
+    indices.push(index)
+  }
+
+  return indices
+}

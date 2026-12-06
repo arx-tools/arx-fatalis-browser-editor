@@ -520,3 +520,238 @@ test('the source of the .rooms editor keeps the text through a layout switch and
   await waitForLevelInStore(page)
   await expect(sourceField(page)).toHaveValue(SOURCE)
 })
+
+test('the editor underlines the word of a diagnostic, and the gutter marks its line', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+
+  // a command the parser does not know yet (the cursor of the basketball course, TODO 400): the word goes under the
+  // wave of the diagnosis, the footer says the message, and the gutter marks the line
+  await field.fill('cursor save bbcourse\n')
+
+  const dialog = page.locator('[data-widget-kind="rooms-editor"]')
+
+  await expect(dialog.locator('footer')).toContainText('is not valid')
+
+  const error = dialog.locator('.segment-error')
+
+  await expect(error).toHaveText('cursor')
+  await expect(dialog.locator('.gutter .diagnostic-dot')).toHaveCount(1)
+
+  // the dot stands on the middle of the text of its line, and in the padding of the gutter, not over the numbers
+  // (2026-12-06, the owner: the dots were on the numbers and a pixel above the middle)
+  const geometry = await page.evaluate(() => {
+    const widget = globalThis.document.querySelector('[data-widget-kind="rooms-editor"]')
+    const word = widget?.querySelector('.segment-error')
+    const dot = widget?.querySelector('.diagnostic-dot')
+    const numbers = widget?.querySelector('.numbers')
+    const field = widget?.querySelector('textarea')
+
+    if (
+      word === null ||
+      word === undefined ||
+      dot === null ||
+      dot === undefined ||
+      numbers === null ||
+      numbers === undefined ||
+      field === null ||
+      field === undefined
+    ) {
+      return undefined
+    }
+
+    const wordBox = word.getBoundingClientRect()
+    const dotBox = dot.getBoundingClientRect()
+    const numbersBox = numbers.getBoundingClientRect()
+    const style = globalThis.getComputedStyle(field)
+    const canvas = globalThis.document.createElement('canvas').getContext('2d')
+
+    if (canvas === null) {
+      return undefined
+    }
+
+    canvas.font = `${style.fontSize} ${style.fontFamily}`
+
+    const capitals = canvas.measureText('M')
+    const lowercase = canvas.measureText('x')
+    const lineHeight = Number.parseFloat(style.lineHeight)
+    const halfLine = lineHeight / 2
+    const fontAscent = capitals.fontBoundingBoxAscent ?? halfLine
+    const fontDescent = capitals.fontBoundingBoxDescent ?? halfLine
+    const xHeight = lowercase.actualBoundingBoxAscent ?? fontAscent
+
+    const halfLeading = (lineHeight - (fontAscent + fontDescent)) / 2
+    const wordOffset = wordBox.top - numbersBox.top
+    const line = Math.round(wordOffset / lineHeight)
+    const lineOffset = line * lineHeight
+    const baseline = numbersBox.top + lineOffset + halfLeading + fontAscent
+    const halfX = xHeight / 2
+    const dotHalf = dotBox.height / 2
+
+    return {
+      dot: dotBox.top + dotHalf,
+      text: baseline - halfX,
+      dotLeft: dotBox.left,
+      dotRight: dotBox.right,
+      numbersLeft: numbersBox.left,
+    }
+  })
+
+  expect(geometry).toBeDefined()
+  expect(Math.abs((geometry?.text ?? 0) - (geometry?.dot ?? 10_000))).toBeLessThanOrEqual(1.5)
+  expect((geometry?.numbersLeft ?? 0) - (geometry?.dotRight ?? 0)).toBeGreaterThanOrEqual(4)
+
+  // a source without a problem puts the marks away
+  await field.fill(FLAT_ROOMS_SOURCE)
+
+  await expect(error).toHaveCount(0)
+  await expect(dialog.locator('.gutter .diagnostic-dot')).toHaveCount(0)
+})
+
+test('the line of the cursor is stronger in the numbers, and marked by the faint lines of its row', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+
+  // the caret on the second line: its number is stronger, the first one is not
+  await field.evaluate((node) => {
+    const textarea = node as HTMLTextAreaElement
+    const lines = textarea.value.split('\n')
+    const start = (lines[0]?.length ?? 0) + 1
+
+    textarea.focus()
+    textarea.setSelectionRange(start, start)
+    textarea.dispatchEvent(new Event('select'))
+  })
+
+  async function activeNumbers(): Promise<string[]> {
+    return await page.evaluate(() => {
+      return [...globalThis.document.querySelectorAll('[data-widget-kind="rooms-editor"] .number.is-active')].map(
+        (element) => {
+          return (element.textContent ?? '').trim()
+        },
+      )
+    })
+  }
+
+  expect(await activeNumbers()).toEqual(['2'])
+
+  // the faint lines of the row: its top and bottom, as tall as the line, from the end of its text
+  const caret = await page.evaluate(() => {
+    const widget = globalThis.document.querySelector('[data-widget-kind="rooms-editor"]')
+    const line = widget?.querySelector('.caret-line')
+    const numbers = widget?.querySelector('.numbers')
+    const fieldElement = widget?.querySelector('textarea')
+
+    if (
+      line === null ||
+      line === undefined ||
+      numbers === null ||
+      numbers === undefined ||
+      fieldElement === null ||
+      fieldElement === undefined
+    ) {
+      return undefined
+    }
+
+    const lineBox = line.getBoundingClientRect()
+    const numbersBox = numbers.getBoundingClientRect()
+    const lineHeight = Number.parseFloat(globalThis.getComputedStyle(fieldElement).lineHeight)
+
+    return {
+      top: lineBox.top,
+      height: lineBox.height,
+      left: lineBox.left,
+      expectedTop: numbersBox.top + lineHeight,
+      lineHeight,
+    }
+  })
+
+  expect(caret).toBeDefined()
+  expect(Math.abs((caret?.top ?? 0) - (caret?.expectedTop ?? 10_000))).toBeLessThanOrEqual(1)
+  expect(Math.abs((caret?.height ?? 0) - (caret?.lineHeight ?? 0))).toBeLessThanOrEqual(1)
+
+  // a selection of the second and the third line: both numbers are stronger
+  await field.evaluate((node) => {
+    const textarea = node as HTMLTextAreaElement
+    const lines = textarea.value.split('\n')
+    const starts = [0]
+
+    for (const line of lines.slice(0, -1)) {
+      starts.push((starts.at(-1) ?? 0) + line.length + 1)
+    }
+
+    const from = starts[1] ?? 0
+    const to = (starts[2] ?? 0) + (lines[2]?.length ?? 0)
+
+    textarea.focus()
+    textarea.setSelectionRange(from, to)
+    textarea.dispatchEvent(new Event('select'))
+  })
+
+  expect(await activeNumbers()).toEqual(['2', '3'])
+})
+
+test('hovering an underlined word shows the message of its diagnostic', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await field.fill('cursor save bbcourse\n')
+  await expect(page.locator('[data-widget-kind="rooms-editor"] footer')).toContainText('is not valid')
+
+  const error = page.locator('[data-widget-kind="rooms-editor"] .segment-error')
+
+  await expect(error).toHaveText('cursor')
+  const box = await error.boundingBox()
+
+  if (box === null) {
+    throw new Error('The word of the diagnostic has no box.')
+  }
+
+  const halfWidth = box.width / 2
+  const halfHeight = box.height / 2
+
+  await page.mouse.move(box.x + halfWidth, box.y + halfHeight)
+
+  const tooltip = page.locator('.diagnostic-tooltip')
+
+  await expect(tooltip).toBeVisible()
+  await expect(tooltip).toContainText('not known')
+
+  // the tooltip stands beside the pointer, in the place of the window (the host may transform its own boxes)
+  const tooltipBox = await tooltip.boundingBox()
+
+  if (tooltipBox === null) {
+    throw new Error('The tooltip has no box.')
+  }
+
+  expect(Math.abs(tooltipBox.x - (box.x + halfWidth + 14))).toBeLessThanOrEqual(2)
+  expect(Math.abs(tooltipBox.y - (box.y + halfHeight + 14))).toBeLessThanOrEqual(2)
+
+  // the bottom of the row is over the word too: the piece reaches the whole line box, not only the box of its glyphs
+  await page.mouse.move(box.x + halfWidth, box.y + box.height - 1)
+  await expect(tooltip).toBeVisible()
+  await expect(tooltip).toContainText('not known')
+
+  // away from the word the tooltip goes
+  await page.mouse.move(5, 5)
+  await expect(tooltip).toHaveCount(0)
+})

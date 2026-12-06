@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
+import { MathUtils } from 'three'
+import {
+  diagnosticLinesOf,
+  segmentsWithDiagnosticsOf,
+  type CodeDiagnostic,
+} from '../../modules/editorText/diagnostics.ts'
 import { indentChangeOf, INDENT_SIZE } from '../../modules/editorText/indent.ts'
-import { lineCountOf } from '../../modules/editorText/lines.ts'
+import { lineCountOf, lineIndicesOfRange } from '../../modules/editorText/lines.ts'
 import { guideSpansOf, type GuideSpan, type TextMetrics } from '../../modules/editorText/guides.ts'
 import { marksTextOf, whitespaceLinesOf } from '../../modules/editorText/marks.ts'
 import CodeGutter from './CodeGutter.vue'
@@ -81,6 +87,10 @@ const props = withDefaults(
      * The hint of an empty field.
      */
     readonly placeholder?: string
+    /**
+     * The problems of the source: the words of them are underlined, and the gutter marks their lines.
+     */
+    readonly diagnostics?: readonly CodeDiagnostic[]
   }>(),
   {
     lineCount: undefined,
@@ -102,6 +112,20 @@ const emit = defineEmits<{
  * The field of the source: the textarea the layers follow.
  */
 const field = useTemplateRef<HTMLTextAreaElement>('field')
+
+/**
+ * The pieces of the text, with the colors of the host and the words a diagnostic marks.
+ */
+const renderedSegments = computed(() => {
+  return segmentsWithDiagnosticsOf(props.segments, props.text, props.diagnostics ?? [])
+})
+
+/**
+ * The lines the gutter marks for a diagnostic.
+ */
+const diagnosticLines = computed(() => {
+  return diagnosticLinesOf(props.diagnostics ?? [])
+})
 
 /**
  * The number of the lines of the source, as the gutter shows them.
@@ -144,6 +168,100 @@ const scrollLeft = ref(0)
 const windowHeight = ref(0)
 
 /**
+ * The message of the diagnostic under the pointer, and the place of the pointer: the tooltip of the underlined word.
+ */
+const pointerTooltip = ref<{ readonly message: string; readonly x: number; readonly y: number } | undefined>(undefined)
+
+/**
+ * The selection of the field: the offsets of its two ends in the text.
+ */
+const selectionStart = ref(0)
+const selectionEnd = ref(0)
+
+/**
+ * Reads the message of the diagnostic under the pointer.
+ *
+ * @remarks
+ * The colored layer is under the field, so the pointer of the field is the one that knows the place: the elements of
+ * the point include the underlined piece under the field, and the piece carries the message of its diagnostic.
+ *
+ * @param event The move of the mouse.
+ */
+function onPointerMove(event: MouseEvent): void {
+  const elements = document.elementsFromPoint(event.clientX, event.clientY)
+  const marked = elements.find((element) => {
+    return element instanceof HTMLElement && element.classList.contains('segment-error')
+  })
+  let message: string | undefined
+
+  if (marked instanceof HTMLElement) {
+    message = marked.dataset.message
+  }
+
+  if (message === null || message === undefined) {
+    pointerTooltip.value = undefined
+
+    return
+  }
+
+  pointerTooltip.value = { message, x: event.clientX + 14, y: event.clientY + 14 }
+}
+
+/**
+ * Puts the tooltip of the pointer away.
+ */
+function onPointerLeave(): void {
+  pointerTooltip.value = undefined
+}
+
+/**
+ * Reads the selection of the field.
+ *
+ * @remarks
+ * The numbers of the lines of the cursor and of the selection are stronger, and the line of the cursor gets the faint
+ * lines at its top and bottom: both read the selection of the field, at every change of it.
+ */
+function readSelection(): void {
+  const element = field.value
+
+  if (element === null) {
+    return
+  }
+
+  selectionStart.value = element.selectionStart
+  selectionEnd.value = element.selectionEnd
+}
+
+/**
+ * The lines the cursor and the selection touch, from zero.
+ */
+const activeLineIndices = computed(() => {
+  return lineIndicesOfRange(props.text, selectionStart.value, selectionEnd.value)
+})
+
+/**
+ * The lines whose numbers the gutter marks, from one.
+ */
+const activeLines = computed(() => {
+  return activeLineIndices.value.map((index) => {
+    return index + 1
+  })
+})
+
+/**
+ * The line of the cursor: the line a selection ends at, or the line of the caret.
+ */
+const caretLine = computed(() => {
+  const last = activeLineIndices.value.at(-1)
+
+  if (last === undefined) {
+    return 1
+  }
+
+  return last + 1
+})
+
+/**
  * The transform of the layers: the scroll of the field moves their text with it.
  *
  * @remarks
@@ -155,9 +273,74 @@ const scrollTransform = computed(() => {
 })
 
 /**
+ * The measures of the field, and the middle of the text of a line, which the marks of the gutter stand on.
+ */
+type FieldMetrics = TextMetrics & {
+  /**
+   * The middle of the lowercase text of a line, in pixels from the top of the line box.
+   *
+   * @remarks
+   * The line box is centered on the font's ascent and descent, and the lowercase letters sit above its middle: the mark
+   * of a line stands on the middle of the x-height, the way the author sees the line (2026-12-06, the owner: the dots
+   * were a pixel above the middle).
+   */
+  readonly markCenter: number
+}
+
+/**
  * The measures of the field, read from its computed style.
  */
-const metrics = ref<TextMetrics | undefined>(undefined)
+const metrics = ref<FieldMetrics | undefined>(undefined)
+
+/**
+ * The place of the mark of a line, in the gutter.
+ *
+ * @remarks
+ * The numbers of the gutter start under its padding, and the scroll of the field moves them: the dot of a diagnostic
+ * follows the row of its line the same way.
+ *
+ * @param line The line of the source, from one.
+ *
+ * @returns The top of the mark, as a CSS length.
+ */
+function diagnosticTopOf(line: number): string {
+  const measured = metrics.value
+
+  if (measured === undefined) {
+    return '0px'
+  }
+
+  // the lane is as tall as the numbers, and its own box does not move with the scroll of the field
+  const lineOffset = (line - 1) * measured.lineHeight
+
+  return `${Math.round(lineOffset + measured.markCenter - scrollTop.value)}px`
+}
+
+/**
+ * The style of the faint lines of the line of the cursor: the top and the bottom of the line, from the end of its text
+ * to the end of the field.
+ */
+const caretLineStyle = computed(() => {
+  const measured = metrics.value
+
+  if (measured === undefined) {
+    return undefined
+  }
+
+  const line = caretLine.value
+  const marks = marksLines.value[line - 1]
+  const columns = marks?.marks.length ?? 0
+  const textWidth = columns * measured.charWidth
+  const lineOffset = (line - 1) * measured.lineHeight
+  const left = measured.paddingLeft + textWidth - scrollLeft.value
+  const top = measured.paddingTop + lineOffset - scrollTop.value
+
+  return {
+    top: `${Math.round(top)}px`,
+    left: `${Math.round(left)}px`,
+    height: `${Math.round(measured.lineHeight)}px`,
+  }
+})
 
 /**
  * The observer of the size of the field, while the component is mounted.
@@ -195,6 +378,8 @@ function readScroll(): void {
   scrollTop.value = element.scrollTop
   scrollLeft.value = element.scrollLeft
   windowHeight.value = element.clientHeight
+
+  pointerTooltip.value = undefined
 }
 
 /**
@@ -222,11 +407,26 @@ function measure(): void {
 
   canvas.font = `${style.fontSize} ${style.fontFamily}`
 
+  const capitals = canvas.measureText('M')
+  const lowercase = canvas.measureText('x')
+  const fontAscent = capitals.fontBoundingBoxAscent
+  const fontDescent = capitals.fontBoundingBoxDescent
+  const xHeight = lowercase.actualBoundingBoxAscent
+  let markCenter = lineHeight / 2
+
+  if (fontAscent !== undefined && fontDescent !== undefined && xHeight !== undefined) {
+    const halfLeading = (lineHeight - (fontAscent + fontDescent)) / 2
+    const halfXHeight = xHeight / 2
+
+    markCenter = halfLeading + fontAscent - halfXHeight
+  }
+
   metrics.value = {
-    charWidth: canvas.measureText('M').width,
+    charWidth: capitals.width,
     lineHeight,
     paddingTop: Number.parseFloat(style.paddingTop),
     paddingLeft: Number.parseFloat(style.paddingLeft),
+    markCenter: MathUtils.clamp(markCenter, 0, lineHeight),
   }
 }
 
@@ -340,11 +540,14 @@ function onPaste(event: ClipboardEvent): void {
  */
 function onInput(event: Event): void {
   emit('update:text', (event.target as HTMLTextAreaElement).value)
+  readSelection()
+  pointerTooltip.value = undefined
 }
 
 onMounted(() => {
   readScroll()
   measure()
+  readSelection()
 
   const element = field.value
 
@@ -367,16 +570,30 @@ onBeforeUnmount(() => {
 <template>
   <div class="editor">
     <!-- the numbers of the lines: a column of their own, so the text of the field keeps its width -->
-    <CodeGutter :line-count="gutterLines" :scroll-top="scrollTop" :width="gutterWidth" :min-digits="gutterMinDigits" />
+    <CodeGutter
+      :line-count="gutterLines"
+      :scroll-top="scrollTop"
+      :width="gutterWidth"
+      :min-digits="gutterMinDigits"
+      :active-lines="activeLines"
+    >
+      <span
+        v-for="line in diagnosticLines"
+        :key="line"
+        class="diagnostic-dot"
+        :style="{ top: diagnosticTopOf(line) }"
+      />
+    </CodeGutter>
     <div class="field">
       <!-- the colors of the source: the text of the field is transparent, so this layer is what the author reads -->
       <pre
         class="highlight"
         aria-hidden="true"
       ><span class="highlight-text" :style="{ transform: scrollTransform }"><span
-        v-for="(segment, index) in segments"
+        v-for="(segment, index) in renderedSegments"
         :key="index"
-        :class="`segment-${segment.kind}`"
+        :class="[`segment-${segment.kind}`, { 'segment-error': segment.error }]"
+        :data-message="segment.message"
       >{{ segment.text }}</span></span></pre>
       <!-- the marks of the whitespace: a dot for a space, an arrow for a tab, the words left blank -->
       <WhitespaceLayer class="marks" :text="marksText" :transform="scrollTransform" />
@@ -385,6 +602,10 @@ onBeforeUnmount(() => {
         <div class="guide-text" :style="{ transform: scrollTransform }">
           <span v-for="guide in guideSpans" :key="guide.key" class="guide" :style="guide.style" />
         </div>
+      </div>
+      <!-- the faint lines of the line of the cursor: from the end of its text to the end of the field -->
+      <div class="caret-line-layer" aria-hidden="true">
+        <div v-if="caretLineStyle !== undefined" class="caret-line" :style="caretLineStyle" />
       </div>
       <textarea
         ref="field"
@@ -401,11 +622,28 @@ onBeforeUnmount(() => {
         @input="onInput"
         @keydown="onKeyDown"
         @beforeinput="onBeforeInput"
+        @select="readSelection"
+        @keyup="readSelection"
+        @mouseup="readSelection"
+        @focus="readSelection"
         @paste="onPaste"
+        @mousemove="onPointerMove"
+        @mouseleave="onPointerLeave"
         @scroll="readScroll"
         @drop.prevent
       ></textarea>
     </div>
+    <!-- the message of the diagnostic under the pointer: it stands beside the underlined word, in the place of the
+    pointer of the window (a transformed host would move a fixed box, so it goes to the body) -->
+    <Teleport to="body">
+      <div
+        v-if="pointerTooltip !== undefined"
+        class="diagnostic-tooltip"
+        :style="{ left: `${pointerTooltip.x}px`, top: `${pointerTooltip.y}px` }"
+      >
+        {{ pointerTooltip.message }}
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -466,6 +704,32 @@ onBeforeUnmount(() => {
   white-space: pre;
 }
 
+// the word a diagnostic marks: the color of its token stays, and a red wavy line goes under it
+.segment-error {
+  // the piece stands on the row of the line, not only on the box of its glyphs: the vertical padding reaches the top
+  // and the bottom of the line box, so the pointer finds the diagnostic anywhere over the text (2026-12-06, the owner:
+  // the tooltip went away a pixel below the middle of the word)
+  padding-top: 2px;
+  padding-bottom: 2px;
+  text-decoration: underline wavy $danger-bright;
+  text-decoration-skip-ink: none;
+  text-underline-offset: 2px;
+  // the piece takes the pointer of the point, so the field finds the message of its diagnostic under the cursor
+  pointer-events: auto;
+}
+
+// the mark of a line of a diagnostic in the lane: the dot follows the row of the line
+.diagnostic-dot {
+  position: absolute;
+  left: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: $danger-bright;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
 // the marks of the whitespace: over the colors, under the field, with the same font and scroll as both
 .marks {
   color: var(--code-marks-color, #{$syntax-guide});
@@ -490,6 +754,39 @@ onBeforeUnmount(() => {
 .guide-text {
   position: absolute;
   inset: 0;
+}
+
+// the message of the diagnostic under the pointer: a small box beside the word
+.diagnostic-tooltip {
+  position: fixed;
+  z-index: 10000;
+  max-width: 320px;
+  padding: 4px 7px;
+  color: $text;
+  font-size: 11px;
+  line-height: 1.35;
+  background: $surface-float;
+  border: 1px solid $border-dark;
+  border-radius: 3px;
+  box-shadow: 0 2px 6px rgba($ink, 0.35);
+  pointer-events: none;
+}
+
+// the line of the cursor: a faint line at its top and its bottom, from the end of the text of the line to the end of the
+// field, the way the editors of the trade show where the cursor stands
+.caret-line-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.caret-line {
+  position: absolute;
+  right: 0;
+  box-sizing: border-box;
+  border-top: 1px solid rgba($text, 0.2);
+  border-bottom: 1px solid rgba($text, 0.2);
 }
 
 .guide {

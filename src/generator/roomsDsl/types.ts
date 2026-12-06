@@ -86,11 +86,17 @@ export type RoomsDocument = {
 
 /**
  * One problem of a source, with the place it was found at.
+ *
+ * @remarks
+ * The `column` is the first column of the problem, from one. The `endColumn` is the column **after** its last character,
+ * when the problem is a token of the source (an unknown command, a size that is not a number): the editor underlines the
+ * text between the two. A problem of a whole line leaves it out, and the editor underlines the line.
  */
 export type RoomsDiagnostic = {
   readonly message: string
   readonly line: number
   readonly column: number
+  readonly endColumn?: number
 }
 
 /**

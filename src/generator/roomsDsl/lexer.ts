@@ -119,6 +119,7 @@ function quotedWordOf(
       message: 'The quoted text is not closed.',
       line: lineNumber,
       column: start + 1,
+      endColumn: text.length + 1,
     })
   }
 

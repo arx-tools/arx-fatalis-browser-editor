@@ -1,5 +1,40 @@
 import { buildRoomsLevel, type RoomsLevel, type RoomsLevelOptions } from './build.ts'
 import { parseRooms } from './parse.ts'
+import type { RoomsDiagnostic } from './types.ts'
+
+/**
+ * The error of a source that has a diagnostic.
+ *
+ * @remarks
+ * The strict entry refuses to build a source with a problem, and the error carries **every** diagnostic of it: the
+ * editor underlines the words of the text with them, and the message of the first one is what the field says. A plain
+ * `Error` would lose the places of the problems.
+ */
+export class RoomsDiagnosticError extends Error {
+  /**
+   * The problems of the source, in the order the parser found them.
+   */
+  readonly diagnostics: readonly RoomsDiagnostic[]
+
+  /**
+   * Builds the error of a source with its problems.
+   *
+   * @param diagnostics The problems of the source.
+   */
+  constructor(diagnostics: readonly RoomsDiagnostic[]) {
+    const first = diagnostics[0]
+    const place = `line ${first?.line ?? 0}, column ${first?.column ?? 0}`
+    let rest = ''
+
+    if (diagnostics.length > 1) {
+      rest = ` (and ${diagnostics.length - 1} more)`
+    }
+
+    super(`The .rooms source is not valid at ${place}: ${first?.message ?? 'unknown problem'}${rest}`)
+    this.name = 'RoomsDiagnosticError'
+    this.diagnostics = diagnostics
+  }
+}
 
 /**
  * Reads a `.rooms` source and builds the parts of a level from it.
@@ -21,15 +56,7 @@ export function compileRooms(source: string, options: RoomsLevelOptions): RoomsL
   const { document, diagnostics } = parseRooms(source)
 
   if (diagnostics.length > 0) {
-    const first = diagnostics[0]
-    const place = `line ${first?.line ?? 0}, column ${first?.column ?? 0}`
-    let rest = ''
-
-    if (diagnostics.length > 1) {
-      rest = ` (and ${diagnostics.length - 1} more)`
-    }
-
-    throw new Error(`The .rooms source is not valid at ${place}: ${first?.message ?? 'unknown problem'}${rest}`)
+    throw new RoomsDiagnosticError(diagnostics)
   }
 
   return buildRoomsLevel(document, options)

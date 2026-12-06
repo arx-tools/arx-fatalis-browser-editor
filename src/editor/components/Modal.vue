@@ -114,7 +114,8 @@ onBeforeUnmount(() => {
 
     // a dialog of two text panels: the pair fits eighty characters of the monospace font on every line
     &.is-wider {
-      width: min(1240px, 96vw);
+      // the lane of the diagnostics took room in the gutter: the box keeps the eighty characters of the scripts
+      width: min(1272px, 96vw);
     }
     max-height: 80vh;
     color: $text;

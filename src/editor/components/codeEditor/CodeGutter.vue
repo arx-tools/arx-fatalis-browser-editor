@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { DIAGNOSTIC_LANE_WIDTH } from '../../modules/editorText/diagnostics.ts'
 
 /**
  * The numbers of the lines of a source, in a column beside its text.
@@ -28,6 +29,10 @@ const props = withDefaults(
      * The width of the column, as a CSS length.
      */
     readonly width?: string
+    /**
+     * The lines whose numbers are stronger: the line of the caret, and the lines of a selection.
+     */
+    readonly activeLines?: readonly number[]
     /**
      * The least number of digits the column keeps room for.
      *
@@ -59,10 +64,30 @@ const numbers = computed(() => {
 })
 
 /**
- * The text of the numbers: one row for every line.
+ * The rows of the numbers: the text of every row, and the line break after it.
+ *
+ * @remarks
+ * The numbers are one text in the gutter, so the line breaks are inside the rows: the spans are inline, and the text
+ * content of the column is the numbers with a break between them, the way the tests read it.
  */
-const numbersText = computed(() => {
-  return numbers.value.join('\n')
+const numberRows = computed(() => {
+  return numbers.value.map((number, index) => {
+    const last = index === numbers.value.length - 1
+    let text = `${number}\n`
+
+    if (last) {
+      text = number.toString()
+    }
+
+    return { number, text }
+  })
+})
+
+/**
+ * The numbers of the lines that are stronger.
+ */
+const activeSet = computed(() => {
+  return new Set(props.activeLines)
 })
 
 /**
@@ -117,13 +142,26 @@ const numbersStyle = computed(() => {
 
 <template>
   <div class="gutter" aria-hidden="true" :style="gutterStyle">
-    <div class="numbers" :style="numbersStyle">{{ numbersText }}</div>
+    <div class="lane" :style="{ width: `${DIAGNOSTIC_LANE_WIDTH}px` }"><slot /></div>
+    <div class="numbers" :style="numbersStyle">
+      <span
+        v-for="row in numberRows"
+        :key="row.number"
+        class="number"
+        :class="{ 'is-active': activeSet.has(row.number) }"
+        >{{ row.text }}</span
+      >
+    </div>
   </div>
 </template>
 
 <style scoped lang="scss">
+@use '../../palette' as *;
+
 // the column of the numbers: the host places it and sets its font, so a number stands on the row of its line
 .gutter {
+  position: relative;
+  display: flex;
   flex: none;
   box-sizing: border-box;
   overflow: hidden;
@@ -132,6 +170,19 @@ const numbersStyle = computed(() => {
 }
 
 .numbers {
+  flex: none;
   white-space: pre;
+}
+
+// the number of the line of the caret, and of the lines of a selection, is stronger than the rest
+.number.is-active {
+  color: $text;
+}
+
+// the lane of the marks: a fixed strip at the left of the numbers, the way the editors of the trade keep it
+.lane {
+  position: relative;
+  flex: none;
+  overflow: hidden;
 }
 </style>

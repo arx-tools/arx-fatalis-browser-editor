@@ -24,7 +24,7 @@ const FACE_WORDS = new Map<string, readonly RoomsFace[]>([
 ])
 
 /**
- * The pattern of a room size: a positive number of the game's units, in whole units or with a fraction of one.
+ * The pattern of a room size: a number of the game's units of zero or more, in whole units or with a fraction of one.
  */
 const SIZE_PATTERN = /^\d+(?:\.\d+)?$/u
 
@@ -76,7 +76,7 @@ type RoomsModifier = {
  * @returns The problem, at the place of the token.
  */
 function diagnosticOf(token: RoomsToken, message: string): RoomsDiagnostic {
-  return { message, line: token.line, column: token.column }
+  return { message, line: token.line, column: token.column, endColumn: token.column + token.value.length }
 }
 
 /**
@@ -275,7 +275,7 @@ function sizeOf(token: RoomsToken): number | undefined {
 
   const value = Number.parseFloat(token.value)
 
-  if (!Number.isFinite(value) || value <= 0) {
+  if (!Number.isFinite(value) || value < 0) {
     return undefined
   }
 
@@ -443,7 +443,7 @@ function roomOf(
     const value = sizeOf(token)
 
     if (value === undefined) {
-      diagnostics.push(diagnosticOf(token, `The size "${token.value}" is not a positive number.`))
+      diagnostics.push(diagnosticOf(token, `The size "${token.value}" is not a length of zero or more.`))
     } else {
       values.push(value)
     }
@@ -634,6 +634,7 @@ export function parseRooms(source: string): RoomsParseResult {
         message: `The definition "${record.operation.definition}" is not known.`,
         line: record.operation.line,
         column: record.column,
+        endColumn: record.column + record.operation.definition.length,
       })
       dropped.add(record.operation)
     }

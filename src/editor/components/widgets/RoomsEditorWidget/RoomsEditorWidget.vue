@@ -4,6 +4,7 @@ import { Pilcrow } from 'lucide-vue-next'
 import TextareaCodeEditor from '../../codeEditor/TextareaCodeEditor.vue'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { currentMapId, roomsSourceOfMap } from '../../../modules/level/source/maps.ts'
+import { DIAGNOSTIC_LANE_WIDTH, type CodeDiagnostic } from '../../../modules/editorText/diagnostics.ts'
 import { isRoomsWhitespaceVisible } from '../../../modules/roomsDsl/editorPrefs.ts'
 import { highlightRooms } from '../../../modules/roomsDsl/highlight.ts'
 import { rebuildLevelFromRooms } from '../../../modules/roomsDsl/liveRooms.ts'
@@ -83,7 +84,10 @@ const lineCount = computed(() => {
  * gutter grows with it, and the source keeps the rest of the widget.
  */
 const gutterWidth = computed(() => {
-  return `calc(${Math.max(2, lineCount.value.toString().length)}ch + 15px)`
+  const digits = Math.max(2, lineCount.value.toString().length)
+  const sides = 15 + DIAGNOSTIC_LANE_WIDTH
+
+  return `calc(${digits}ch + ${sides}px)`
 })
 
 /**
@@ -135,6 +139,12 @@ const REBUILD_DELAY_IN_MS = 500
  * see which line the problem is on. The footer reads it, and the tooltip of the footer has the whole sentence.
  */
 const rebuildError = ref('')
+
+/**
+ * The problems of the last rebuild: the words of the source they point at are underlined, and the gutter marks their
+ * lines (2026-12-06, the owner: the inline diagnostics of the `.rooms` editor).
+ */
+const diagnostics = ref<readonly CodeDiagnostic[]>([])
 
 /**
  * The wait of the rebuild, while the author types.
@@ -190,14 +200,19 @@ function applySource(): void {
       }
 
       rebuildError.value = ''
+      diagnostics.value = []
+
       if (!result.ok) {
         rebuildError.value = result.message
+        diagnostics.value = result.diagnostics
       }
     })
     .catch((error: unknown) => {
       if (generation !== applyCount) {
         return
       }
+
+      diagnostics.value = []
 
       if (error instanceof Error) {
         rebuildError.value = error.message
@@ -250,6 +265,7 @@ function followLevel(): void {
   }
 
   rebuildError.value = ''
+  diagnostics.value = []
 
   const level = fingerprint.value
 
@@ -306,6 +322,7 @@ onBeforeUnmount(() => {
       :segments="segments"
       :line-count="lineCount"
       :gutter-width="gutterWidth"
+      :diagnostics="diagnostics"
       :whitespace-visible="isRoomsWhitespaceVisible"
       :disabled="!isReady"
       :placeholder="PLACEHOLDER"

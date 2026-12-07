@@ -77,21 +77,50 @@ export type RoomsSize = {
 }
 
 /**
- * One operation of a `.rooms` source, in the order the source writes it.
+ * A room of a `.rooms` source: the size, the definition, the alignments and the line it stands on.
  *
  * @remarks
  * The `line` is the line of the source the operation stands on, so a diagnostic of the builder points at the text the
  * author sees. The definition of a room is a name the parser resolves, so the builder reads the definition from the
  * document and never sees an unknown one.
  */
+export type RoomsRoomOperation = {
+  readonly size: RoomsSize
+  readonly definition: string
+  readonly alignments: readonly RoomsAlignment[]
+  readonly line: number
+}
+
+/**
+ * A `room add` of a `.rooms` source: a room of the level.
+ */
+export type RoomsAddOperation = RoomsRoomOperation & {
+  readonly type: 'room'
+}
+
+/**
+ * A `room remove` of a `.rooms` source: a box cut out of the room before it.
+ *
+ * @remarks
+ * The cut is not a room of its own: its faces join the room it cuts (the one before it), and the room number of the
+ * source does not step. The box is placed the way a `room add` places its room, so the alignments and the cursor move
+ * the same way.
+ */
+export type RoomsRemoveOperation = RoomsRoomOperation & {
+  readonly type: 'room-remove'
+}
+
+/**
+ * The two operations that place a box of a definition: the room of the level, and the cut of a room.
+ */
+export type RoomsRoomCommand = RoomsAddOperation | RoomsRemoveOperation
+
+/**
+ * One operation of a `.rooms` source, in the order the source writes it.
+ */
 export type RoomsOperation =
-  | {
-      readonly type: 'room'
-      readonly size: RoomsSize
-      readonly definition: string
-      readonly alignments: readonly RoomsAlignment[]
-      readonly line: number
-    }
+  | RoomsAddOperation
+  | RoomsRemoveOperation
   | {
       readonly type: 'light'
       readonly brightness: number

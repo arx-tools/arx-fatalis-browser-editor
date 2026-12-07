@@ -397,6 +397,96 @@ test('the level follows the text of the .rooms editor, without a reload', async 
   expect(await statOf(page, 'Lights')).toBe(0)
 })
 
+test('bakes the palette of the union of two overlapping rooms without a hole', async ({ page }) => {
+  const errors: string[] = []
+
+  page.on('pageerror', (error) => {
+    errors.push(error.message)
+  })
+
+  await page.setViewportSize({ width: 1631, height: 900 })
+  // the realistic profile reads the palette the rebuild bakes: a corner without a color used to leave an undefined
+  // entry, and the paint of the level crashed on it (2026-12-07)
+  await page.addInitScript(() => {
+    localStorage.setItem('lightingProfile', '"Realistic"')
+  })
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto('/?map=blank-flat')
+
+  await waitForLevel(page)
+
+  const field = sourceField(page)
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await field.fill(`pragma tile-size 50
+
+room add 500 400 700 default
+with light 70%
+
+cursor move -50 0 0
+
+room add 300 300 500 default x++
+with light
+`)
+
+  await expect
+    .poll(
+      async () => {
+        return await statOf(page, 'Total faces')
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(824)
+
+  // the bake of the palette is a promise after the rebuild: give it a moment, and then the page has to be clean
+  await page.waitForTimeout(1500)
+
+  expect(errors).toStrictEqual([])
+})
+
+test('builds a room remove from the text, with the cut in the level', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto('/?map=blank-flat')
+
+  await waitForLevel(page)
+
+  const field = sourceField(page)
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await field.fill(`pragma tile-size 50
+
+define column {
+  wall custom jorge-[stone].jpg
+}
+
+room add 700 300 700 default
+with light
+cursor move 100 0 0
+room remove 100 300 100 column y-
+with light
+`)
+
+  // the cut is a CSG subtraction: the faces of the room, the four walls of the cut and the two lights
+  await expect
+    .poll(
+      async () => {
+        return await statOf(page, 'Total faces')
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(768)
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Lights')
+    })
+    .toBe(2)
+
+  await expect(page.locator('[data-widget-kind="rooms-editor"] footer')).not.toContainText('error')
+})
+
 test('the .rooms source is a step of the global history, and the level follows the undo', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 900 })
 

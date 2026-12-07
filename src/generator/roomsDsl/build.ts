@@ -7,6 +7,8 @@ import {
   type ArxVector3,
   type ArxVertex,
 } from 'arx-convert/types'
+import { isQuad } from 'arx-convert/utils'
+import { CsgError, csgOf } from '../csg/csg.ts'
 import {
   DEFAULT_ROOMS_TEXTURE,
   ROOMS_FACES,
@@ -18,7 +20,7 @@ import {
   type RoomsSize,
   type RoomsTexture,
 } from './types.ts'
-import { uniteCoincidentFacesOf } from './union.ts'
+import { type RoomsSolid, uniteRoomsOf } from './roomUnion.ts'
 
 /**
  * The options of a level built from a `.rooms` document.
@@ -667,6 +669,215 @@ function lightOf(room: RoomsPlacedRoom, brightness: number): ArxLight {
 }
 
 /**
+ * The parts a room of a source is built with: how its faces are cut, and the texture containers of the level.
+ */
+type RoomsRoomShape = {
+  /**
+   * The side of the square a face is cut into.
+   */
+  readonly tileSize: number
+  /**
+   * Whether the texture coordinates of a tiled face start over on every square.
+   */
+  readonly tiledUvs: 'continuous' | 'per-square'
+  /**
+   * The texture containers of the level, by the name of the file.
+   */
+  readonly containers: Map<string, number>
+  /**
+   * Whether a face the definition leaves out is a face of the missing texture.
+   *
+   * @remarks
+   * A cut of a room is a brush of the CSG, and the brush has to be closed: the faces the definition leaves out are
+   * filled with the missing texture. A room of the level leaves them out.
+   */
+  readonly fillMissing?: boolean
+}
+
+/**
+ * Reads the six sides of a box, in the coordinates of the level.
+ *
+ * @param position The middle of the box on the floor.
+ * @param size The size of the box.
+ * @param origin The place the `0/0/0` of the source stands at in the level.
+ *
+ * @returns The bounds of the box.
+ */
+function boundsOf(position: ArxVector3, size: RoomsSize, origin: ArxVector3): RoomsBounds {
+  const halfWidth = size.x / 2
+  const halfDepth = size.z / 2
+
+  return {
+    x0: position.x - halfWidth + origin.x,
+    x1: position.x + halfWidth + origin.x,
+    yFloor: position.y + origin.y,
+    yCeil: position.y - size.y + origin.y,
+    z0: position.z - halfDepth + origin.z,
+    z1: position.z + halfDepth + origin.z,
+  }
+}
+
+/**
+ * Reads the definition a room or a cut names.
+ *
+ * @param name The name the source wrote.
+ * @param document The document of the source.
+ *
+ * @returns The definition, or `undefined` when the source does not have it.
+ */
+function definitionOf(name: string, document: RoomsDocument): RoomsDefinition | undefined {
+  const definition = document.definitions.get(name)
+
+  if (definition === undefined && name === 'default') {
+    return DEFAULT_DEFINITION
+  }
+
+  return definition
+}
+
+/**
+ * Reads the id of a texture container, adding it to the level when it does not have it yet.
+ *
+ * @param containers The map of the texture containers of the level, by the name of the file.
+ * @param filename The name of the texture, relative to the textures of the game.
+ *
+ * @returns The id the level knows the file by, a new one when it did not have it.
+ */
+function textureContainerIdOf(containers: Map<string, number>, filename: string): number {
+  let id = containers.get(filename)
+
+  if (id === undefined) {
+    id = containers.size + 1
+    containers.set(filename, id)
+  }
+
+  return id
+}
+
+/**
+ * Builds the faces of a box of a definition.
+ *
+ * @remarks
+ * A face the definition does not name (`off`) has no polygon, which is what makes the flat plane of the editor. A cut
+ * of a room is a brush of the CSG, and the brush has to be closed: the `fillMissing` option gives a face the definition
+ * leaves out the missing texture, so the library sees a solid. The top and the bottom of a cut are dropped from the
+ * result anyway (they are the floor and the ceiling of the room), but the side walls of a cut are the surfaces the
+ * author sees, so a cut definition has to name its walls.
+ *
+ * @param bounds The six sides of the box.
+ * @param definition The definition of its faces.
+ * @param room The room the faces belong to.
+ * @param shape How the faces are cut, where their textures go, and whether a missing face is filled.
+ *
+ * @returns The faces of the box, in the order of the builder.
+ */
+function polygonsOfRoom(
+  bounds: RoomsBounds,
+  definition: RoomsDefinition,
+  room: number,
+  shape: RoomsRoomShape,
+): ArxPolygon[] {
+  const polygons: ArxPolygon[] = []
+
+  for (const frame of faceFramesOf(bounds)) {
+    let texture = definition.faces.get(frame.face)
+
+    if (texture === undefined) {
+      if (shape.fillMissing !== true) {
+        continue
+      }
+
+      texture = DEFAULT_ROOMS_TEXTURE
+    }
+
+    const textureContainerId = textureContainerIdOf(shape.containers, texture.filename)
+
+    polygons.push(
+      ...facePolygonsOf(frame, texture, {
+        textureContainerId,
+        room,
+        tileSize: shape.tileSize,
+        tiledUvs: shape.tiledUvs,
+      }),
+    )
+  }
+
+  return polygons
+}
+
+/**
+ * Cuts a room with the box of a `room remove`.
+ *
+ * @remarks
+ * The cut is the precise CSG subtraction of the box from the room, and the box is a closed brush: its top and bottom are
+ * the floor and the ceiling of the room, and they are not a surface of the level, so the operation drops them (the
+ * `operandKeep` of the CSG). The four side walls of the cut stay, with the textures of the cut definition, and they
+ * belong to the room they cut (the owner's decision, 2026-12-07). The room of a cut has to be a closed volume: the
+ * library needs a solid, and a room with a face missing gives no cut.
+ *
+ * @param target The faces of the room to cut.
+ * @param cut The faces of the box to cut out.
+ * @param line The line of the `room remove`, for the message of a failure.
+ *
+ * @returns The faces of the room after the cut.
+ *
+ * @throws When the room is not a closed volume.
+ */
+function cutRoomOf(target: readonly ArxPolygon[], cut: readonly ArxPolygon[], line: number): ArxPolygon[] {
+  try {
+    return csgOf(target, cut, 'subtract', {
+      operandKeep: (polygon) => {
+        return polygon.norm.y === 0
+      },
+      quadMerge: 'axis-aligned',
+    })
+  } catch (error) {
+    if (!(error instanceof CsgError)) {
+      throw error
+    }
+
+    throw new CsgError(`The room remove at line ${line} can not cut the room: ${error.message}`, { cause: error })
+  }
+}
+
+/**
+ * Numbers the corners of the faces of a level, in the order the palette bakes them.
+ *
+ * @remarks
+ * Every corner of a face names a color of the LLF palette, in the order of the walk: the files of a level carry their
+ * palette that way (the FTS writer numbers it by the corners), and the bake of the editor reads the index of a corner to
+ * write its light. A builder that left every corner on the first color would flatten the light of the level into one
+ * entry (2026-12-05, the live rebuild of the `.rooms` editor).
+ *
+ * A triangle is three colors: the fourth corner of the file repeats the first one, and neither the bake nor the game
+ * reads a color for it. A step that gave it an index of its own left a hole in the palette, and the bake of the
+ * realistic profile wrote a sparse array the paint crashed on (2026-12-07, the CSG triangles of the union).
+ *
+ * @param polygons The faces of the level, in the order they are built.
+ */
+function numberTheCornersOf(polygons: readonly ArxPolygon[]): void {
+  let colorIndex = 0
+
+  for (const polygon of polygons) {
+    let count = 3
+
+    if (isQuad(polygon)) {
+      count = 4
+    }
+
+    for (let at = 0; at < count; at = at + 1) {
+      polygon.vertices[at].llfColorIdx = colorIndex + at
+    }
+
+    if (count === 3) {
+      polygon.vertices[3].llfColorIdx = colorIndex
+    }
+
+    colorIndex = colorIndex + count
+  }
+}
+
+/**
  * Builds the polygons, the lights and the textures of a `.rooms` document.
  *
  * @remarks
@@ -675,9 +886,12 @@ function lightOf(room: RoomsPlacedRoom, brightness: number): ArxLight {
  * around the origin of the level (the game's map is 16000 units wide, and a level made from nothing starts in the middle
  * of it), while the lights stay relative to the scene position, the way the level stores them.
  *
- * The rooms are **not** merged: a shared wall of two rooms stays in both, and a cut-out is a later round (TODO 5, the
- * CSG). The document has to be valid (the parser resolves the definitions), and a room of it that names a definition the
- * document does not have is left out.
+ * The rooms are joined: a shared wall of two rooms that only touch is taken out by the naive union (both faces of the
+ * same rectangle go), and two rooms that overlap are a real CSG union, so the wall between them and the floor under the
+ * overlap do not stay (TODO 206). A `room remove` cuts a box out of the room before it: the cut is a CSG subtraction,
+ * and the four side walls of the box join the faces of the room (the top and the bottom of the box are the floor and the
+ * ceiling of the room, and they are left out). The document has to be valid (the parser resolves the definitions), and a
+ * room of it that names a definition the document does not have is left out.
  *
  * @param document The document to build.
  * @param options Where the level stands, and how its faces are cut.
@@ -690,7 +904,7 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
   const tiledUvs = options.tiledUvs ?? 'continuous'
   // every `room add` is a room of its own: the source places the boxes, and the FTS rooms follow the order of the source
   let roomNumber = options.firstRoom ?? FIRST_ROOM
-  const polygons: ArxPolygon[] = []
+  const solids: RoomsSolid[] = []
   const lights: ArxLight[] = []
   const containers = new Map<string, number>()
   const cursor: RoomsCursor = {
@@ -699,6 +913,10 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
   }
   const saves = new Map<string, RoomsCursorSave>()
   let placed: RoomsPlacedRoom | undefined
+  // the room the next `room remove` cuts, and the room number its faces take: the cut does not step the number, and a
+  // chain of cuts cuts the same room (2026-12-07, the owner)
+  let lastSolidIndex: number | undefined
+  let lastRoom: number | undefined
 
   for (const operation of document.operations) {
     if (operation.type === 'light') {
@@ -727,15 +945,48 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
       continue
     }
 
+    const definition = definitionOf(operation.definition, document)
+
+    if (operation.type === 'room-remove') {
+      const { size } = operation
+
+      alignCursor(cursor, size, operation.alignments)
+
+      const position = { ...cursor.position }
+
+      if (definition !== undefined && lastRoom !== undefined) {
+        const bounds = boundsOf(position, size, origin)
+        // the cut is a closed brush, so the faces the definition leaves out are the missing texture: the top and the
+        // bottom of it are dropped by the CSG, and the side walls are the ones the author sees
+        const cut = polygonsOfRoom(bounds, definition, lastRoom, {
+          tileSize,
+          tiledUvs,
+          containers,
+          fillMissing: true,
+        })
+        let target: RoomsSolid | undefined
+
+        if (lastSolidIndex !== undefined) {
+          target = solids.at(lastSolidIndex)
+        }
+
+        if (target !== undefined && lastSolidIndex !== undefined) {
+          solids[lastSolidIndex] = {
+            polygons: cutRoomOf(target.polygons, cut, operation.line),
+            bounds: target.bounds,
+          }
+        }
+      }
+
+      cursor.previousSize = size
+      placed = { size, position }
+
+      continue
+    }
+
     const room = roomNumber
 
     roomNumber = roomNumber + 1
-
-    let definition: RoomsDefinition | undefined = document.definitions.get(operation.definition)
-
-    if (definition === undefined && operation.definition === 'default') {
-      definition = DEFAULT_DEFINITION
-    }
 
     if (definition === undefined) {
       continue
@@ -745,55 +996,26 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
 
     const { size } = operation
     const position = { ...cursor.position }
-    const halfWidth = size.x / 2
-    const halfDepth = size.z / 2
-    const bounds: RoomsBounds = {
-      x0: position.x - halfWidth + origin.x,
-      x1: position.x + halfWidth + origin.x,
-      yFloor: position.y + origin.y,
-      yCeil: position.y - size.y + origin.y,
-      z0: position.z - halfDepth + origin.z,
-      z1: position.z + halfDepth + origin.z,
-    }
-    const frames = faceFramesOf(bounds)
+    const bounds = boundsOf(position, size, origin)
+    const roomPolygons = polygonsOfRoom(bounds, definition, room, { tileSize, tiledUvs, containers })
 
-    for (const frame of frames) {
-      const texture = definition.faces.get(frame.face)
-
-      if (texture === undefined) {
-        continue
-      }
-
-      let textureContainerId = containers.get(texture.filename)
-
-      if (textureContainerId === undefined) {
-        textureContainerId = containers.size + 1
-        containers.set(texture.filename, textureContainerId)
-      }
-
-      polygons.push(...facePolygonsOf(frame, texture, { textureContainerId, room, tileSize, tiledUvs }))
+    if (roomPolygons.length > 0) {
+      solids.push({ polygons: roomPolygons, bounds })
+      lastSolidIndex = solids.length - 1
+    } else {
+      lastSolidIndex = undefined
     }
 
+    lastRoom = room
     cursor.previousSize = size
     placed = { size, position }
   }
 
-  // the shared walls of two rooms are one wall: the naive union takes both faces out, so the rooms open into each other
-  // (2026-12-06, the owner; the real CSG comes with the big face)
-  const united = uniteCoincidentFacesOf(polygons)
+  // the rooms that only touch keep the naive union (the two faces of a shared wall go), and the ones that overlap go
+  // through the CSG, so the wall between them and the floor under the overlap do not stay (2026-12-07, TODO 206)
+  const united = uniteRoomsOf(solids, { quadMerge: 'axis-aligned' })
 
-  // every corner of the level names a color of the LLF palette, in the order of the walk: the files of a level carry
-  // their palette that way (the FTS writer numbers it by the corners), and the bake of the editor reads the index of a
-  // corner to write its light. A builder that left every corner on the first color would flatten the light of the level
-  // into one entry (2026-12-05, the live rebuild of the .rooms editor)
-  let colorIndex = 0
-
-  for (const polygon of united) {
-    for (const vertex of polygon.vertices) {
-      vertex.llfColorIdx = colorIndex
-      colorIndex = colorIndex + 1
-    }
-  }
+  numberTheCornersOf(united)
 
   return {
     polygons: united,

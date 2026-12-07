@@ -9,6 +9,7 @@ import {
   type RoomsFace,
   type RoomsOperation,
   type RoomsParseResult,
+  type RoomsRoomCommand,
   type RoomsTexture,
 } from './types.ts'
 
@@ -930,34 +931,50 @@ function readBlockLineOf(
 }
 
 /**
- * Reads a `room add` line.
+ * Reads a `room add` or a `room remove` line.
+ *
+ * @remarks
+ * The two commands place a box of a definition the same way: the sizes, the definition and the alignments are the same,
+ * and only the effect on the level differs (a room of its own, or a cut of the room before it). A `room remove` needs a
+ * room before it, because there is nothing to cut otherwise.
  *
  * @param line The line to read.
  * @param operations The operations of the document so far.
  * @param diagnostics The collector of the problems of the source.
  *
- * @returns The room with the column of its definition, or `undefined` when the line is wrong.
+ * @returns The command with the column of its definition, or `undefined` when the line is wrong.
  */
 function roomOf(
   line: RoomsLine,
   operations: RoomsOperation[],
   diagnostics: RoomsDiagnostic[],
-): { readonly operation: RoomsOperation & { readonly type: 'room' }; readonly column: number } | undefined {
-  const [, add, x, y, z, definition] = line.tokens
+): { readonly operation: RoomsRoomCommand; readonly column: number } | undefined {
+  const [, command, x, y, z, definition] = line.tokens
 
-  if (add === undefined) {
-    diagnostics.push(diagnosticOfLine(line.line, 'Invalid room line: missing "add" after "room".'))
+  if (command === undefined) {
+    diagnostics.push(diagnosticOfLine(line.line, 'Invalid room line: missing "add" or "remove" after "room".'))
 
     return undefined
   }
 
-  if (add.value !== 'add') {
+  if (command.value !== 'add' && command.value !== 'remove') {
     diagnostics.push(
       diagnosticOf(
-        add,
-        `Invalid room line: the word after "room" is "${add.value}", and the command starts with "add".`,
+        command,
+        `Invalid room line: the word after "room" is "${command.value}", and the command starts with "add" or "remove".`,
       ),
     )
+
+    return undefined
+  }
+
+  if (
+    command.value === 'remove' &&
+    operations.every((operation) => {
+      return operation.type !== 'room'
+    })
+  ) {
+    diagnostics.push(diagnosticOf(command, 'The "room remove" needs a room before it.'))
 
     return undefined
   }
@@ -976,7 +993,7 @@ function roomOf(
     })
 
   if (missing.length > 0) {
-    diagnostics.push(diagnosticOf(add, `The "room add" is missing: ${missing.join(', ')}.`))
+    diagnostics.push(diagnosticOf(command, `The "room ${command.value}" is missing: ${missing.join(', ')}.`))
 
     return undefined
   }
@@ -1022,8 +1039,22 @@ function roomOf(
     return undefined
   }
 
-  const operation: RoomsOperation & { readonly type: 'room' } = {
-    type: 'room',
+  if (command.value === 'add') {
+    const operation: RoomsRoomCommand = {
+      type: 'room',
+      size: { x: width, y: height, z: depth },
+      definition: definition.value,
+      alignments,
+      line: line.line,
+    }
+
+    operations.push(operation)
+
+    return { operation, column: definition.column }
+  }
+
+  const operation: RoomsRoomCommand = {
+    type: 'room-remove',
     size: { x: width, y: height, z: depth },
     definition: definition.value,
     alignments,
@@ -1220,7 +1251,7 @@ function tileSizeOfLine(line: RoomsLine, diagnostics: RoomsDiagnostic[]): number
 function resolvedOperationsOf(
   operations: readonly RoomsOperation[],
   unresolved: ReadonlyArray<{
-    readonly operation: RoomsOperation & { readonly type: 'room' }
+    readonly operation: RoomsRoomCommand
     readonly column: number
   }>,
   definitions: ReadonlyMap<string, RoomsDefinition>,
@@ -1267,8 +1298,7 @@ export function parseRooms(source: string): RoomsParseResult {
   const variables: RoomsVariables = new Map()
   const saves = new Set<string>()
   let tileSize = tileSizeOf(lexed.pragmas, diagnostics)
-  const unresolved: Array<{ readonly operation: RoomsOperation & { readonly type: 'room' }; readonly column: number }> =
-    []
+  const unresolved: Array<{ readonly operation: RoomsRoomCommand; readonly column: number }> = []
   let block: RoomsOpenDefinition | undefined
 
   for (let index = 0; index < lexed.lines.length; index = index + 1) {

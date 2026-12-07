@@ -168,6 +168,18 @@ void describe('highlightRooms', () => {
     ])
   })
 
+  void it('colours a room remove, and keeps its definition name plain', (t: TestContext) => {
+    t.assert.deepStrictEqual(piecesOf('room remove 1 2 3 room x- y-\n'), [
+      'keyword=room',
+      'keyword=remove',
+      'number=1',
+      'number=2',
+      'number=3',
+      'alignment=x-',
+      'alignment=y-',
+    ])
+  })
+
   void it('keeps the definition name of a room with a variable size plain', (t: TestContext) => {
     t.assert.deepStrictEqual(piecesOf('room add 50 $corridorHeight 200 room x++ y-\n'), [
       'keyword=room',

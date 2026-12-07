@@ -68,7 +68,13 @@ function walkCornersOf(map: ArxMap, visit: CornerVisit): number {
  *
  * @returns The three channels in the working color space.
  */
-function linearOf(entry: ArxColor): readonly [number, number, number] {
+function linearOf(entry: ArxColor | undefined): readonly [number, number, number] {
+  // a palette with a hole is not a level: a step that gave a corner an index of its own without baking it (the fourth
+  // corner of a triangle, 2026-12-07) leaves one. The paint stays on and draws the hole white instead of crashing
+  if (entry === undefined) {
+    return [1, 1, 1]
+  }
+
   const color = new Color().setRGB(entry.r / 255, entry.g / 255, entry.b / 255, SRGBColorSpace)
 
   return [color.r, color.g, color.b]

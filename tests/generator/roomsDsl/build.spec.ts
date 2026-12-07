@@ -1,9 +1,11 @@
 import { describe, it, type TestContext } from 'node:test'
 import type { ArxPolygon, ArxVector3 } from 'arx-convert/types'
+import { isQuad } from 'arx-convert/utils'
 import { buildRoomsLevel, type RoomsLevel, type RoomsLevelOptions } from '../../../src/generator/roomsDsl/build.ts'
 import { compileRooms } from '../../../src/generator/roomsDsl/compile.ts'
 import type { RoomsDocument } from '../../../src/generator/roomsDsl/types.ts'
 import { parseRooms } from '../../../src/generator/roomsDsl/parse.ts'
+import { isClosedVolume, signedVolumeOf } from '../../../src/generator/csg/volume.ts'
 
 /**
  * The source of a flat plane with the generator's own texture.
@@ -135,6 +137,306 @@ room add 100 100 100 box x++
     t.assert.strictEqual(level.polygons.length, 10)
     // no two faces stand on the same rectangle
     t.assert.strictEqual(keys.size, level.polygons.length)
+  })
+})
+
+void describe('the union of two rooms that overlap', () => {
+  void it('joins them into one closed volume, without the walls inside each other', (t: TestContext) => {
+    const level = levelOf(`pragma tile-size 50
+
+room add 500 400 700 default
+with light 70%
+
+cursor move -50 0 0
+
+room add 300 300 500 default x++
+with light
+`)
+    let floorArea = 0
+
+    for (const polygon of level.polygons) {
+      if (polygon.norm.y === -1) {
+        floorArea = floorArea + polygon.area
+      }
+    }
+
+    const innerWalls = level.polygons.filter((polygon) => {
+      const xs = polygon.vertices.map((vertex) => {
+        return vertex.x
+      })
+      const onTheEastWall = xs.every((x) => {
+        return Math.abs(x - 250) < 1e-3
+      })
+      const onTheWestWall = xs.every((x) => {
+        return Math.abs(x - 200) < 1e-3
+      })
+
+      if (!onTheEastWall && !onTheWestWall) {
+        return false
+      }
+
+      return polygon.vertices.every((vertex) => {
+        return vertex.y >= -300 - 1e-3 && vertex.y <= 1e-3 && vertex.z >= -250 - 1e-3 && vertex.z <= 250 + 1e-3
+      })
+    })
+
+    // the union of the two boxes: 500 * 400 * 700 + 300 * 300 * 500 - 50 * 300 * 500
+    t.assert.strictEqual(isClosedVolume(level.polygons), true)
+    t.assert.strictEqual(Math.round(signedVolumeOf(level.polygons)), -177_500_000)
+    // the floor of the union is 500 * 700 + 300 * 500 - 50 * 500, with no hole and no double face
+    t.assert.strictEqual(Math.round(floorArea), 475_000)
+    // the wall the two rooms share is not there any more
+    t.assert.strictEqual(innerWalls.length, 0)
+  })
+
+  void it('keeps the room of every face of the union', (t: TestContext) => {
+    const level = levelOf(`pragma tile-size 50
+
+room add 500 400 700 default
+with light 70%
+
+cursor move -50 0 0
+
+room add 300 300 500 default x++
+with light
+`)
+    const rooms = new Set(
+      level.polygons.map((polygon) => {
+        return polygon.room
+      }),
+    )
+
+    t.assert.deepStrictEqual(
+      [...rooms].toSorted((one, other) => {
+        return one - other
+      }),
+      [1, 2],
+    )
+  })
+})
+
+/**
+ * Tells whether the perimeter of a face runs along the two axes of its plane.
+ *
+ * @param polygon The face to read.
+ *
+ * @returns True when every edge of the perimeter stays on one of the two axes.
+ */
+function isAxisAligned(polygon: ArxPolygon): boolean {
+  const [a, b, c, d] = polygon.vertices
+
+  if (a === undefined || b === undefined || c === undefined || d === undefined) {
+    return false
+  }
+
+  const normal = polygon.norm
+  const x = Math.abs(normal.x)
+  const y = Math.abs(normal.y)
+  const z = Math.abs(normal.z)
+  let first = 0
+  let second = 1
+
+  if (x >= y && x >= z) {
+    first = 1
+    second = 2
+  } else if (y >= z) {
+    first = 0
+    second = 2
+  } else {
+    first = 0
+    second = 1
+  }
+
+  const loop = [a, b, d, c]
+
+  for (let at = 0; at < loop.length; at = at + 1) {
+    const from = loop[at]
+    const to = loop[(at + 1) % loop.length]
+
+    if (from === undefined || to === undefined) {
+      return false
+    }
+
+    const one = [from.x, from.y, from.z][first] ?? 0
+    const other = [to.x, to.y, to.z][first] ?? 0
+    const oneOnSecond = [from.x, from.y, from.z][second] ?? 0
+    const otherOnSecond = [to.x, to.y, to.z][second] ?? 0
+
+    if (Math.abs(one - other) > 1e-3 && Math.abs(oneOnSecond - otherOnSecond) > 1e-3) {
+      return false
+    }
+  }
+
+  return true
+}
+
+/**
+ * Reads the id of a texture container of a level, by the name of its file.
+ *
+ * @param level The level to read.
+ * @param filename The name of the texture.
+ *
+ * @returns The id of the container, or `undefined` when the level does not have it.
+ */
+function containerIdOf(level: RoomsLevel, filename: string): number | undefined {
+  return level.textureContainers.find((container) => {
+    return container.filename === filename
+  })?.id
+}
+
+void describe('the grid of the union', () => {
+  void it('keeps the grid of the rooms: no diamond quad of two tiles', (t: TestContext) => {
+    const level = levelOf(`pragma tile-size 50
+
+room add 500 400 700 default
+with light 70%
+
+cursor move -50 0 0
+
+room add 300 300 500 default x++
+with light
+`)
+    const diamonds = level.polygons.filter((polygon) => {
+      return isQuad(polygon) && !isAxisAligned(polygon)
+    })
+
+    t.assert.strictEqual(diamonds.length, 0)
+  })
+})
+
+void describe('the room remove', () => {
+  /**
+   * The source of a large room with a column cut out of it, and a light in the cut.
+   */
+  const REMOVE_SOURCE = `pragma tile-size 50
+
+define column {
+  wall custom column.jpg
+}
+
+room add 700 300 700 default
+with light
+cursor move 100 0 0
+room remove 100 300 100 column y-
+with light
+`
+
+  void it('cuts the box out of the room, and keeps the four side walls of the cut', (t: TestContext) => {
+    const level = levelOf(REMOVE_SOURCE)
+    const columnId = containerIdOf(level, 'column.jpg')
+    let columnArea = 0
+    let floorArea = 0
+    let ceilingArea = 0
+
+    for (const polygon of level.polygons) {
+      if (polygon.textureContainerId === columnId) {
+        columnArea = columnArea + polygon.area
+      }
+
+      if (polygon.norm.y === -1) {
+        floorArea = floorArea + polygon.area
+      }
+
+      if (polygon.norm.y === 1) {
+        ceilingArea = ceilingArea + polygon.area
+      }
+    }
+
+    // the four walls of the cut are 100 wide and 300 high, and its top and bottom are not faces of the level
+    t.assert.strictEqual(Math.round(columnArea), 120_000)
+    // the floor and the ceiling of the room lose the footprint of the cut: 700 * 700 - 100 * 100
+    t.assert.strictEqual(Math.round(floorArea), 480_000)
+    t.assert.strictEqual(Math.round(ceilingArea), 480_000)
+  })
+
+  void it('gives the faces of the cut the room they cut', (t: TestContext) => {
+    const level = levelOf(REMOVE_SOURCE)
+    const rooms = new Set(
+      level.polygons.map((polygon) => {
+        return polygon.room
+      }),
+    )
+
+    t.assert.deepStrictEqual([...rooms], [1])
+  })
+
+  void it('puts the light after the cut into the cut', (t: TestContext) => {
+    const level = levelOf(REMOVE_SOURCE)
+    const xs = level.lights.map((light) => {
+      return light.position.x
+    })
+
+    // the first light hangs in the room, the second one in the cut, a hundred units to the east
+    t.assert.deepStrictEqual(xs, [0, 100])
+  })
+
+  void it('refuses to cut a room that is not a closed volume', (t: TestContext) => {
+    const source = `define plane {
+  ceiling off
+  wall off
+  floor custom a.jpg
+}
+
+room add 700 300 700 plane
+room remove 100 300 100 default y-
+`
+
+    t.assert.throws(() => {
+      levelOf(source)
+    }, /room remove at line 8 can not cut the room/u)
+  })
+})
+
+void describe('the palette of the union', () => {
+  void it('gives a triangle three colors, and leaves its fourth corner on the first one', (t: TestContext) => {
+    // the cut is off the tile grid: its boundary leaves triangles in the wall (the union of the two rooms is a grid,
+    // and the axis-aligned merge makes every face of it a quad)
+    const level = levelOf(`pragma tile-size 50
+
+define column {
+  wall custom a.jpg
+}
+
+room add 500 400 700 default
+cursor move 25 0 0
+room remove 100 300 100 column y-
+`)
+    const used: number[] = []
+    const fourthCorners: Array<{ readonly first: number | undefined; readonly fourth: number | undefined }> = []
+
+    for (const polygon of level.polygons) {
+      let count = 3
+
+      if (isQuad(polygon)) {
+        count = 4
+      }
+
+      for (let at = 0; at < count; at = at + 1) {
+        used.push(polygon.vertices[at].llfColorIdx ?? -1)
+      }
+
+      if (!isQuad(polygon)) {
+        fourthCorners.push({ first: polygon.vertices[0].llfColorIdx, fourth: polygon.vertices[3].llfColorIdx })
+      }
+    }
+
+    // the palette of the level is the corners it bakes: a hole (an index the bake does not write) would leave an
+    // undefined entry, and the paint of the realistic profile crashed on it (2026-12-07)
+    t.assert.deepStrictEqual(
+      used,
+      Array.from({ length: used.length }, (_value, index) => {
+        return index
+      }),
+    )
+
+    t.assert.deepStrictEqual(
+      fourthCorners.map((corner) => {
+        return corner.fourth
+      }),
+      fourthCorners.map((corner) => {
+        return corner.first
+      }),
+    )
   })
 })
 
@@ -442,27 +744,35 @@ room add 100 100 100 room
 
 void describe('the cursor, the default definition and the offsets', () => {
   /**
-   * Reads the middle of the floor of every room, along z.
+   * Reads the middle of every room, along z, from the extent of its faces.
+   *
+   * @remarks
+   * The middle of a room is read from the whole extent of its faces rather than from one floor polygon: the union of two
+   * rooms that overlap splits the floor into pieces, and the last piece of a room is not the middle of the room.
    *
    * @param level The level to read.
    *
-   * @returns The middle of the floor of every room, by the number of the room.
+   * @returns The middle of every room, by the number of the room.
    */
   function floorZOf(level: RoomsLevel): Map<number, number> {
-    const middle = new Map<number, number>()
+    const lows = new Map<number, number>()
+    const highs = new Map<number, number>()
 
     for (const polygon of level.polygons) {
-      if (polygon.norm.y !== -1) {
-        continue
-      }
-
       const zs = polygon.vertices.map((vertex) => {
         return vertex.z
       })
       const low = Math.min(...zs)
       const high = Math.max(...zs)
 
-      middle.set(polygon.room, (low + high) / 2)
+      lows.set(polygon.room, Math.min(lows.get(polygon.room) ?? low, low))
+      highs.set(polygon.room, Math.max(highs.get(polygon.room) ?? high, high))
+    }
+
+    const middle = new Map<number, number>()
+
+    for (const [room, low] of lows) {
+      middle.set(room, (low + (highs.get(room) ?? low)) / 2)
     }
 
     return middle
@@ -503,9 +813,9 @@ room add 100 100 100 room y- z++
   floor custom a.jpg
 }
 
-room add 100 100 100 room
+room add 40 100 40 room
 cursor move 0 0 50
-room add 100 100 100 room
+room add 40 100 40 room
 `)
     const middle = floorZOf(level)
     const rooms = [

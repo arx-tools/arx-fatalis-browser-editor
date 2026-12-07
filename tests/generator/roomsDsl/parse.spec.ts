@@ -571,18 +571,50 @@ define window {}
     t.assert.match(diagnostics[0]?.message ?? '', /needs the word "light"/u)
   })
 
-  void it('reports a "room" that is not an add', (t: TestContext) => {
-    const { diagnostics } = parseRooms('room remove 500 500 500 room\n')
+  void it('reports a "room" that is neither an add nor a remove', (t: TestContext) => {
+    const { diagnostics } = parseRooms('room subtract 500 500 500 room\n')
 
     t.assert.strictEqual(diagnostics.length, 1)
-    t.assert.match(diagnostics[0]?.message ?? '', /the word after "room" is "remove"/u)
+    t.assert.match(diagnostics[0]?.message ?? '', /the word after "room" is "subtract"/u)
+    t.assert.match(diagnostics[0]?.message ?? '', /starts with "add" or "remove"/u)
   })
 
-  void it('reports a room line without the add word', (t: TestContext) => {
+  void it('reports a room line without the add or remove word', (t: TestContext) => {
     const { diagnostics } = parseRooms('room\n')
 
     t.assert.strictEqual(diagnostics.length, 1)
-    t.assert.match(diagnostics[0]?.message ?? '', /missing "add" after "room"/u)
+    t.assert.match(diagnostics[0]?.message ?? '', /missing "add" or "remove" after "room"/u)
+  })
+
+  void it('reports a room remove without a room before it', (t: TestContext) => {
+    const { diagnostics } = parseRooms('room remove 100 300 100 column y-\n')
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /needs a room before it/u)
+  })
+
+  void it('reads a room remove after the room it cuts, without stepping the number', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`room add 700 300 700 default
+room remove 100 300 100 default y-
+room add 100 100 100 default
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.deepStrictEqual(
+      document.operations.map((operation) => {
+        return operation.type
+      }),
+      ['room', 'room-remove', 'room'],
+    )
+  })
+
+  void it('names the missing pieces of a room remove', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`room add 700 300 700 default
+room remove 100
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /"room remove" is missing: y size, z size, definition name/u)
   })
 
   void it('names the missing pieces of a room add', (t: TestContext) => {

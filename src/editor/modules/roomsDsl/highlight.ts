@@ -40,7 +40,7 @@ type RoomsRule = {
  * The words of the format the highlighter colours as a keyword.
  */
 const KEYWORDS =
-  'define|room|add|with|light|cursor|save|restore|move|pragma|tile-size|tilesize|floor|ceiling|wall-north|wall-east|wall-south|wall-west|wall'
+  'define|room|add|remove|with|light|cursor|save|restore|move|pragma|tile-size|tilesize|floor|ceiling|wall-north|wall-east|wall-south|wall-west|wall'
 
 /**
  * The words a face names its texture source with.
@@ -89,7 +89,7 @@ const RULES: readonly RoomsRule[] = [
   // the name of a define block and the definition of a room add are names of the source, not words of the language: a
   // block called `room` stays white, and the `room` of its `room add` lines too (2026-12-07, the owner)
   { kind: 'plain', pattern: /(?<=\bdefine[\t ]+)[^\s#{}]+/y },
-  { kind: 'plain', pattern: /(?<=\broom[\t ]+add[\t ]+\S+[\t ]+\S+[\t ]+\S+[\t ]+)[^\s#{}]+/y },
+  { kind: 'plain', pattern: /(?<=\broom[\t ]+(?:add|remove)[\t ]+\S+[\t ]+\S+[\t ]+\S+[\t ]+)[^\s#{}]+/y },
   // the game's texture names have no extension (`[WOOD]_FLOOR1`), so the word after `arx` is a texture whatever it looks
   // like. A name with an extension is the rule above; the `custom` files are real files, so their extension is there.
   { kind: 'texture', pattern: /(?<=\barx[\t ]+)[^\s#(){}]+/y },

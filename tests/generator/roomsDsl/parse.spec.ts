@@ -459,14 +459,64 @@ room add 500 500 500 room upward
     const { diagnostics } = parseRooms('define room {\n  floor custom floor.jpg\n')
 
     t.assert.strictEqual(diagnostics.length, 1)
-    t.assert.match(diagnostics[0]?.message ?? '', /is not closed/u)
+    t.assert.match(diagnostics[0]?.message ?? '', /missing "\}"/u)
+    t.assert.strictEqual(diagnostics[0]?.line, 2)
   })
 
   void it('reports a definition that is not opened', (t: TestContext) => {
     const { diagnostics } = parseRooms('define room\n')
 
     t.assert.strictEqual(diagnostics.length, 1)
-    t.assert.match(diagnostics[0]?.message ?? '', /starts as "define <name> \{"/u)
+    t.assert.match(diagnostics[0]?.message ?? '', /missing "\{"/u)
+  })
+
+  void it('reads a block whose opening brace is missing, and keeps its faces', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`define door
+  floor custom door.jpg
+  wall custom wall.jpg
+}
+
+room add 100 200 100 door
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /missing "\{"/u)
+    t.assert.strictEqual(document.definitions.get('door')?.faces.get('floor')?.filename, 'door.jpg')
+    t.assert.strictEqual(
+      document.operations.filter((operation) => {
+        return operation.type === 'room'
+      }).length,
+      1,
+    )
+  })
+
+  void it('closes a block at the next operation, and keeps its faces', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`define door {
+  floor custom door.jpg
+room add 100 200 100 door
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /missing "\}"/u)
+    t.assert.strictEqual(diagnostics[0]?.line, 2)
+    t.assert.strictEqual(document.definitions.get('door')?.faces.get('floor')?.filename, 'door.jpg')
+    t.assert.strictEqual(
+      document.operations.filter((operation) => {
+        return operation.type === 'room'
+      }).length,
+      1,
+    )
+  })
+
+  void it('keeps the default texture of a face whose line is wrong', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`define door {
+  floor arx door.jpg fit-xy
+}
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /not a modifier/u)
+    t.assert.strictEqual(document.definitions.get('door')?.faces.get('floor')?.filename, 'jorge-[stone].jpg')
   })
 
   void it('reports a definition that is already defined', (t: TestContext) => {
@@ -525,7 +575,42 @@ define window {}
     const { diagnostics } = parseRooms('room remove 500 500 500 room\n')
 
     t.assert.strictEqual(diagnostics.length, 1)
-    t.assert.match(diagnostics[0]?.message ?? '', /starts as "room add/u)
+    t.assert.match(diagnostics[0]?.message ?? '', /the word after "room" is "remove"/u)
+  })
+
+  void it('reports a room line without the add word', (t: TestContext) => {
+    const { diagnostics } = parseRooms('room\n')
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /missing "add" after "room"/u)
+  })
+
+  void it('names the missing pieces of a room add', (t: TestContext) => {
+    const { diagnostics } = parseRooms('room add 100\n')
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /missing: y size, z size, definition name/u)
+  })
+
+  void it('reports a cursor line without an action', (t: TestContext) => {
+    const { diagnostics } = parseRooms('cursor\n')
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /missing "save", "restore" or "move"/u)
+  })
+
+  void it('names the missing offsets of a cursor move', (t: TestContext) => {
+    const { diagnostics } = parseRooms('cursor move 10\n')
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /missing: y offset, z offset/u)
+  })
+
+  void it('reports the opening brace that is not the last token', (t: TestContext) => {
+    const { diagnostics } = parseRooms('define room {}\n')
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /the opening "\{" has to be the last token/u)
   })
 
   void it('reports a light with two brightnesses', (t: TestContext) => {
@@ -551,7 +636,20 @@ with light bright
 `)
 
     t.assert.strictEqual(diagnostics.length, 1)
-    t.assert.match(diagnostics[0]?.message ?? '', /brightness "bright" is not known/u)
+    t.assert.match(diagnostics[0]?.message ?? '', /Invalid brightness level: use "dim" or a value between 0% and 100%/u)
+  })
+
+  void it('reports a brightness above a hundred percent', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`define room {
+  floor custom floor.jpg
+}
+
+room add 100 100 100 room
+with light 200%
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /Invalid brightness level: use "dim" or a value between 0% and 100%/u)
   })
 })
 

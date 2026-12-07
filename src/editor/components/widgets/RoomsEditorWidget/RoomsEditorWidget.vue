@@ -8,7 +8,9 @@ import { DIAGNOSTIC_LANE_WIDTH, type CodeDiagnostic } from '../../../modules/edi
 import { isRoomsWhitespaceVisible } from '../../../modules/roomsDsl/editorPrefs.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { highlightRooms } from '../../../modules/roomsDsl/highlight.ts'
-import { rebuildLevelFromRooms } from '../../../modules/roomsDsl/liveRooms.ts'
+import { rebuildLevelFromRooms, roomsSourceDiagnostics } from '../../../modules/roomsDsl/liveRooms.ts'
+import { runMetadataStep } from '../../../modules/history/history.ts'
+import { createRoomsSourceRecord } from '../../../modules/history/records/roomsSource.ts'
 import {
   createRoomsDraftWriter,
   draftStatisticsOf,
@@ -254,6 +256,55 @@ let queued = false
 let applyCount = 0
 
 /**
+ * The source of the last level the editor built: the `from` of the next step of the history, and the source an undo
+ * goes back to.
+ */
+let lastAppliedSource = ''
+
+/**
+ * The source of a step of the history that is being applied: the rebuild it starts does not record a step of its own.
+ */
+let historySource: string | undefined
+
+/**
+ * Puts a source of the history on the editor, and rebuilds the level from it.
+ *
+ * @param source The source the step brings back.
+ */
+function applySourceFromHistory(source: string): void {
+  if (text.value === source) {
+    return
+  }
+
+  historySource = source
+  text.value = source
+  writer?.write(source)
+  // the step applies a source, and a source records a step: the two are a cycle, and the rebuild comes after this
+  // function in the file
+  // eslint-disable-next-line no-use-before-define -- the step applies a source, and the rebuild applies the step
+  applySource()
+}
+
+/**
+ * Records a change of the source in the history of the editor.
+ *
+ * @param from The source before the change.
+ * @param to The source after the change.
+ */
+function recordSource(from: string, to: string): void {
+  runMetadataStep({
+    label: 'Edit the .rooms source',
+    record: createRoomsSourceRecord(from, to),
+    apply: (): void => {
+      applySourceFromHistory(to)
+    },
+    revert: (): void => {
+      applySourceFromHistory(from)
+    },
+  })
+}
+
+/**
  * Rebuilds the level from the text right away, or says why it can not.
  */
 function applySource(): void {
@@ -271,24 +322,37 @@ function applySource(): void {
     return
   }
 
+  const source = text.value
+  const fromHistory = historySource === source
+
+  if (fromHistory) {
+    historySource = undefined
+  }
+
   applying = true
   applyCount = applyCount + 1
   const generation = applyCount
 
-  rebuildLevelFromRooms(map, text.value)
+  rebuildLevelFromRooms(map, source)
     .then((result) => {
       if (generation !== applyCount) {
         return
       }
 
       rebuildError.value = ''
-      diagnostics.value = []
 
       if (result.ok) {
         roomLines.value = result.roomLines
-      } else {
-        rebuildError.value = result.message
         diagnostics.value = result.diagnostics
+
+        if (!fromHistory && source !== lastAppliedSource) {
+          recordSource(lastAppliedSource, source)
+        }
+
+        lastAppliedSource = source
+      } else {
+        diagnostics.value = result.diagnostics
+        rebuildError.value = result.message
       }
     })
     .catch((error: unknown) => {
@@ -350,11 +414,14 @@ function followLevel(): void {
 
   rebuildError.value = ''
   diagnostics.value = []
+  roomsSourceDiagnostics.value = []
+  historySource = undefined
 
   const level = fingerprint.value
 
   if (level === undefined) {
     text.value = ''
+    lastAppliedSource = ''
 
     return
   }
@@ -367,6 +434,7 @@ function followLevel(): void {
     text.value = draft
   }
 
+  lastAppliedSource = text.value
   writer = createRoomsDraftWriter(level)
 
   // the text is the source of the level: a draft the author left in the editor is the level they see after a reload, and
@@ -419,6 +487,7 @@ onBeforeUnmount(() => {
       :error="rebuildError"
       :summary="footerSummary"
       :whitespace-visible="isRoomsWhitespaceVisible"
+      :partial="diagnostics.length > 0"
       whitespace-label="Show whitespace"
       @toggle-whitespace="toggleWhitespace"
       @go-to="goToProblem"

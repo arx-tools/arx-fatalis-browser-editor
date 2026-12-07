@@ -26,6 +26,15 @@ const FACE_WORDS = new Map<string, readonly RoomsFace[]>([
 ])
 
 /**
+ * The words that start an operation of the source.
+ *
+ * @remarks
+ * A line of one of them inside a definition is not a face of the block: the block is missing its closing brace, and it
+ * is closed before the operation is read (2026-12-07, the owner).
+ */
+const TOP_LEVEL_WORDS = new Set(['define', 'room', 'with', 'cursor', 'pragma'])
+
+/**
  * The pattern of a room size: a number of the game's units of zero or more, in whole units or with a fraction of one.
  */
 const SIZE_PATTERN = /^\d+(?:\.\d+)?$/u
@@ -63,6 +72,14 @@ type RoomsOpenDefinition = {
   readonly line: number
   readonly faces: Map<RoomsFace, RoomsTexture>
   readonly isNew: boolean
+  /**
+   * The last line of the block the source wrote so far.
+   *
+   * @remarks
+   * A block the source does not close is closed at the next operation or at the end of the source, and the missing
+   * brace is reported at this line: the last face line of the block, or its header when it has none (2026-12-07).
+   */
+  lastLine: number
 }
 
 /**
@@ -600,10 +617,7 @@ function readCursor(
 
   if (action === undefined) {
     diagnostics.push(
-      diagnosticOfLine(
-        line.line,
-        'The "cursor" starts as "cursor save <name>", "cursor restore <name>" or "cursor move <x> <y> <z>".',
-      ),
+      diagnosticOfLine(line.line, 'Invalid cursor line: missing "save", "restore" or "move" after "cursor".'),
     )
 
     return
@@ -649,9 +663,25 @@ function readCursor(
   const z = line.tokens[4]
   const extra = line.tokens[5]
 
-  if (x === undefined || y === undefined || z === undefined) {
-    diagnostics.push(diagnosticOf(action, 'The "cursor move" needs three offsets.'))
+  const missing = [
+    { name: 'x offset', present: x !== undefined },
+    { name: 'y offset', present: y !== undefined },
+    { name: 'z offset', present: z !== undefined },
+  ]
+    .filter((part) => {
+      return !part.present
+    })
+    .map((part) => {
+      return part.name
+    })
 
+  if (missing.length > 0) {
+    diagnostics.push(diagnosticOf(action, `The "cursor move" is missing: ${missing.join(', ')}.`))
+
+    return
+  }
+
+  if (x === undefined || y === undefined || z === undefined) {
     return
   }
 
@@ -690,9 +720,15 @@ function readCursor(
  * error: the first definition stays, and the lines of the second one are read into a definition that the document does
  * not keep, so the rest of the source is still read.
  *
+ * A line without the opening brace is a missing token, not a shape of the block: the problem names the brace, and the
+ * block whose body follows is read all the same, so the faces of a source with one mistake are still there (2026-12-07,
+ * the owner). The next line decides whether the body follows: a face line or a closing brace means the block starts at
+ * the next line.
+ *
  * @param line The line to read.
  * @param definitions The definitions of the document so far.
  * @param diagnostics The collector of the problems of the source.
+ * @param nextLine The next line of the source, when there is one: the lookahead of the missing brace.
  *
  * @returns The open block, or `undefined` when the line is not a definition.
  */
@@ -700,6 +736,7 @@ function defineBlockOf(
   line: RoomsLine,
   definitions: Map<string, RoomsDefinition>,
   diagnostics: RoomsDiagnostic[],
+  nextLine: RoomsLine | undefined,
 ): RoomsOpenDefinition | undefined {
   const [keyword, name, brace] = line.tokens
 
@@ -722,6 +759,8 @@ function defineBlockOf(
   }
 
   const isBlockStart = brace?.type === 'brace-open' && line.tokens.length === 3
+  const next = nextLine?.tokens[0]
+  const nextStartsBlock = next !== undefined && (FACE_WORDS.has(next.value) || next.type === 'brace-close')
 
   // the name is the mistake of a duplicate, whatever shape the rest of the line has: a block with the same name has
   // already been read, and the lines of this one are not kept (2026-12-07, the owner: `define window {}` is a
@@ -731,20 +770,55 @@ function defineBlockOf(
       diagnosticOf(name, `Duplicate definition: a define block with the same name "${name.value}" is already defined.`),
     )
 
-    if (!isBlockStart) {
-      return undefined
+    if (isBlockStart || (nextStartsBlock && brace === undefined && line.tokens.length === 2)) {
+      return { name: name.value, line: line.line, faces, isNew: false, lastLine: line.line }
     }
-
-    return { name: name.value, line: line.line, faces, isNew: false }
-  }
-
-  if (!isBlockStart) {
-    diagnostics.push(diagnosticOf(name, 'The definition of a room starts as "define <name> {".'))
 
     return undefined
   }
 
-  return { name: name.value, line: line.line, faces, isNew: true }
+  if (isBlockStart) {
+    return { name: name.value, line: line.line, faces, isNew: true, lastLine: line.line }
+  }
+
+  if (brace === undefined) {
+    // the opening brace is the missing token: a block whose body follows is read without it, so the faces are kept and
+    // the mistake does not cascade through every line of the block (2026-12-07, the owner)
+    diagnostics.push(diagnosticOf(name, 'Invalid define block: missing "{" (opening curly bracket).'))
+
+    if (nextStartsBlock && line.tokens.length === 2) {
+      return { name: name.value, line: line.line, faces, isNew: true, lastLine: line.line }
+    }
+
+    return undefined
+  }
+
+  diagnostics.push(diagnosticOf(name, 'Invalid define block: the opening "{" has to be the last token of the line.'))
+
+  return undefined
+}
+
+/**
+ * Closes a definition the source did not close.
+ *
+ * @remarks
+ * The block is closed at the next operation or at the end of the source; the faces read so far stay, and the missing
+ * brace is reported at the last line of the block. A duplicate block is not kept, as at its normal close (2026-12-07).
+ *
+ * @param block The block the source did not close.
+ * @param definitions The definitions of the document.
+ * @param diagnostics The collector of the problems of the source.
+ */
+function closeOpenDefinition(
+  block: RoomsOpenDefinition,
+  definitions: Map<string, RoomsDefinition>,
+  diagnostics: RoomsDiagnostic[],
+): void {
+  diagnostics.push(diagnosticOfLine(block.lastLine, 'Invalid define block: missing "}" (closing curly bracket).'))
+
+  if (block.isNew) {
+    definitions.set(block.name, { name: block.name, faces: block.faces })
+  }
 }
 
 /**
@@ -812,6 +886,50 @@ function readDefinitionLine(
 }
 
 /**
+ * Reads the next line of an open definition.
+ *
+ * @remarks
+ * A line of an operation closes the block the source did not close: the block's faces stay, the missing brace is
+ * reported at its last line, and the caller reads the operation on its own. Any other line is a face of the block, or
+ * the closing brace of it (2026-12-07, the owner).
+ *
+ * @param block The block the line belongs to.
+ * @param line The face, the closing brace, or the operation that ends the block.
+ * @param definitions The definitions of the document.
+ * @param diagnostics The collector of the problems of the source.
+ *
+ * @returns The block after the line (undefined when it closed), and whether the loop goes on to the next line.
+ */
+function readBlockLineOf(
+  block: RoomsOpenDefinition,
+  line: RoomsLine,
+  definitions: Map<string, RoomsDefinition>,
+  diagnostics: RoomsDiagnostic[],
+): { readonly block: RoomsOpenDefinition | undefined; readonly next: boolean } {
+  const [first] = line.tokens
+
+  if (first?.type === 'word' && TOP_LEVEL_WORDS.has(first.value)) {
+    closeOpenDefinition(block, definitions, diagnostics)
+
+    return { block: undefined, next: false }
+  }
+
+  const closed = readDefinitionLine(line, block.faces, diagnostics)
+
+  if (closed) {
+    if (block.isNew) {
+      definitions.set(block.name, { name: block.name, faces: block.faces })
+    }
+
+    return { block: undefined, next: true }
+  }
+
+  block.lastLine = line.line
+
+  return { block, next: true }
+}
+
+/**
  * Reads a `room add` line.
  *
  * @param line The line to read.
@@ -827,15 +945,43 @@ function roomOf(
 ): { readonly operation: RoomsOperation & { readonly type: 'room' }; readonly column: number } | undefined {
   const [, add, x, y, z, definition] = line.tokens
 
-  if (add?.value !== 'add') {
-    diagnostics.push(diagnosticOfLine(line.line, 'The "room" starts as "room add <x> <y> <z> <definition>".'))
+  if (add === undefined) {
+    diagnostics.push(diagnosticOfLine(line.line, 'Invalid room line: missing "add" after "room".'))
+
+    return undefined
+  }
+
+  if (add.value !== 'add') {
+    diagnostics.push(
+      diagnosticOf(
+        add,
+        `Invalid room line: the word after "room" is "${add.value}", and the command starts with "add".`,
+      ),
+    )
+
+    return undefined
+  }
+
+  const missing = [
+    { name: 'x size', present: x !== undefined },
+    { name: 'y size', present: y !== undefined },
+    { name: 'z size', present: z !== undefined },
+    { name: 'definition name', present: definition !== undefined },
+  ]
+    .filter((part) => {
+      return !part.present
+    })
+    .map((part) => {
+      return part.name
+    })
+
+  if (missing.length > 0) {
+    diagnostics.push(diagnosticOf(add, `The "room add" is missing: ${missing.join(', ')}.`))
 
     return undefined
   }
 
   if (x === undefined || y === undefined || z === undefined || definition === undefined) {
-    diagnostics.push(diagnosticOf(add, 'The "room add" needs three sizes and the name of a definition.'))
-
     return undefined
   }
 
@@ -926,7 +1072,7 @@ function readLight(line: RoomsLine, operations: RoomsOperation[], diagnostics: R
 
       if (!Number.isFinite(value) || value < 0 || value > 100) {
         diagnostics.push(
-          diagnosticOf(brightness, `The brightness "${brightness.value}" is not known: use "dim" or a percentage.`),
+          diagnosticOf(brightness, 'Invalid brightness level: use "dim" or a value between 0% and 100%.'),
         )
 
         return
@@ -1125,7 +1271,13 @@ export function parseRooms(source: string): RoomsParseResult {
     []
   let block: RoomsOpenDefinition | undefined
 
-  for (const rawLine of lexed.lines) {
+  for (let index = 0; index < lexed.lines.length; index = index + 1) {
+    const rawLine = lexed.lines[index]
+
+    if (rawLine === undefined) {
+      continue
+    }
+
     if (block === undefined && variableNameOf(rawLine) !== undefined) {
       defineVariableOf(rawLine, variables, diagnostics)
 
@@ -1139,17 +1291,13 @@ export function parseRooms(source: string): RoomsParseResult {
     }
 
     if (block !== undefined) {
-      const closed = readDefinitionLine(line, block.faces, diagnostics)
+      const step = readBlockLineOf(block, line, definitions, diagnostics)
 
-      if (closed) {
-        if (block.isNew) {
-          definitions.set(block.name, { name: block.name, faces: block.faces })
-        }
+      block = step.block
 
-        block = undefined
+      if (step.next) {
+        continue
       }
-
-      continue
     }
 
     const [keyword] = line.tokens
@@ -1159,7 +1307,7 @@ export function parseRooms(source: string): RoomsParseResult {
     }
 
     if (keyword.type === 'word' && keyword.value === 'define') {
-      block = defineBlockOf(line, definitions, diagnostics)
+      block = defineBlockOf(line, definitions, diagnostics, lexed.lines[index + 1])
 
       continue
     }
@@ -1211,7 +1359,7 @@ export function parseRooms(source: string): RoomsParseResult {
   }
 
   if (block !== undefined) {
-    diagnostics.push(diagnosticOfLine(block.line, `The definition "${block.name}" is not closed.`))
+    closeOpenDefinition(block, definitions, diagnostics)
   }
 
   let document: RoomsDocument = {

@@ -42,30 +42,78 @@ void describe('rebuildLevelFromRooms', () => {
 
     const result = await rebuildLevelFromRooms(map, SMALL_SOURCE)
 
-    t.assert.deepStrictEqual(result, { ok: true, faceCount: 100, roomLines: [7] })
+    t.assert.deepStrictEqual(result, {
+      ok: true,
+      faceCount: 100,
+      roomLines: [7],
+      diagnostics: [],
+      partial: false,
+    })
     t.assert.strictEqual(map.polygons.length, 100)
     t.assert.strictEqual(map.statistics.faceCount, 100)
   })
 
-  void it('leaves the level alone when the source is not a level', async (t: TestContext) => {
+  void it('builds the valid parts of a source with a problem', async (t: TestContext) => {
     const map = mapOf()
-    const result = await rebuildLevelFromRooms(map, 'room add oops\n')
-    let message = ''
+    const result = await rebuildLevelFromRooms(map, `${SMALL_SOURCE}room add oops\n`)
 
-    if (!result.ok) {
-      message = result.message
+    let faceCount: number | undefined
+    let partial: boolean | undefined
+    let problems = 0
+
+    if (result.ok) {
+      faceCount = result.faceCount
+      partial = result.partial
+      problems = result.diagnostics.length
     }
 
-    t.assert.strictEqual(result.ok, false)
-    t.assert.match(message, /is not valid/u)
-    t.assert.strictEqual(map.polygons.length, 121)
+    t.assert.strictEqual(result.ok, true)
+    t.assert.strictEqual(faceCount, 100)
+    t.assert.strictEqual(partial, true)
+    t.assert.strictEqual(problems, 1)
+    t.assert.strictEqual(map.polygons.length, 100)
+  })
+
+  void it('builds a room whose definition is missing its opening brace', async (t: TestContext) => {
+    const map = mapOf()
+    const source = `define plane
+  ceiling off
+  wall off
+  floor custom jorge-[stone].jpg
+}
+
+room add 500 500 500 plane
+`
+    const result = await rebuildLevelFromRooms(map, source)
+
+    let faceCount: number | undefined
+    let partial: boolean | undefined
+    let message = ''
+
+    if (result.ok) {
+      faceCount = result.faceCount
+      partial = result.partial
+      message = result.diagnostics[0]?.message ?? ''
+    }
+
+    t.assert.strictEqual(result.ok, true)
+    t.assert.strictEqual(faceCount, 100)
+    t.assert.strictEqual(partial, true)
+    t.assert.match(message, /missing "\{"/u)
+    t.assert.strictEqual(map.polygons.length, 100)
   })
 
   void it('empties the level of an empty source', async (t: TestContext) => {
     const map = mapOf()
     const result = await rebuildLevelFromRooms(map, '')
 
-    t.assert.deepStrictEqual(result, { ok: true, faceCount: 0, roomLines: [] })
+    t.assert.deepStrictEqual(result, {
+      ok: true,
+      faceCount: 0,
+      roomLines: [],
+      diagnostics: [],
+      partial: false,
+    })
     t.assert.strictEqual(map.polygons.length, 0)
   })
 
@@ -145,7 +193,13 @@ void describe('rebuildLevelFromRooms', () => {
 
     const without = await rebuildLevelFromRooms(map, SMALL_SOURCE)
 
-    t.assert.deepStrictEqual(without, { ok: true, faceCount: 100, roomLines: [7] })
+    t.assert.deepStrictEqual(without, {
+      ok: true,
+      faceCount: 100,
+      roomLines: [7],
+      diagnostics: [],
+      partial: false,
+    })
     t.assert.strictEqual(map.lights.length, 0)
 
     await rebuildLevelFromRooms(map, `${SMALL_SOURCE}with light dim\n`)
@@ -164,7 +218,13 @@ void describe('the pragma of the tile size', () => {
     const result = await rebuildLevelFromRooms(map, `pragma tile-size 100\n${SMALL_SOURCE}`)
 
     // the smaller plane of five hundred units is five by five squares of a hundred, or ten by ten of fifty
-    t.assert.deepStrictEqual(result, { ok: true, faceCount: 25, roomLines: [8] })
+    t.assert.deepStrictEqual(result, {
+      ok: true,
+      faceCount: 25,
+      roomLines: [8],
+      diagnostics: [],
+      partial: false,
+    })
     t.assert.strictEqual(map.polygons.length, 25)
   })
 })

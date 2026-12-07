@@ -1,6 +1,6 @@
+import { shallowRef } from 'vue'
 import type { ArxMap } from '../../../generator/ArxMap.ts'
 import { buildRoomsLevel, type RoomsLevel } from '../../../generator/roomsDsl/build.ts'
-import { RoomsDiagnosticError } from '../../../generator/roomsDsl/compile.ts'
 import { parseRooms } from '../../../generator/roomsDsl/parse.ts'
 import type { RoomsDiagnostic } from '../../../generator/roomsDsl/types.ts'
 import { history } from '../history/history.ts'
@@ -25,6 +25,16 @@ import { selectionStore } from '../selection/selectionStore.ts'
 const TILE_SIZE = 50
 
 /**
+ * The problems of the last `.rooms` source the editor read.
+ *
+ * @remarks
+ * The live rebuild builds the valid parts of a source with problems (2026-12-07, the owner: the good parts of the file
+ * are still on the screen), so the problems are not a failed build any more. The export reads this store, and says that
+ * the level it writes is the valid part of a source with mistakes.
+ */
+export const roomsSourceDiagnostics = shallowRef<readonly RoomsDiagnostic[]>([])
+
+/**
  * How a rebuild of the level went.
  */
 export type RoomsRebuild =
@@ -40,6 +50,15 @@ export type RoomsRebuild =
        * face or a room is picked (2026-12-06, the owner).
        */
       readonly roomLines: readonly number[]
+      /**
+       * The problems of the source the level was built from: empty for a clean source, and the mistakes the valid parts
+       * were built around otherwise (2026-12-07, the owner).
+       */
+      readonly diagnostics: readonly RoomsDiagnostic[]
+      /**
+       * Whether the level is the valid part of a source with problems.
+       */
+      readonly partial: boolean
     }
   | {
       readonly ok: false
@@ -120,24 +139,24 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
   const texturesBefore = [...map.fts.textureContainers]
   const parsed = parseRooms(source)
 
-  if (parsed.diagnostics.length > 0) {
-    const error = new RoomsDiagnosticError(parsed.diagnostics)
-
-    return { ok: false, message: error.message, diagnostics: error.diagnostics }
-  }
+  // the problems do not stop the build any more: the document is the part of the source that could be read, and the
+  // level is that part (2026-12-07, the owner: the good parts of the file are still on the screen)
+  roomsSourceDiagnostics.value = parsed.diagnostics
 
   let level: RoomsLevel
 
   try {
     level = buildRoomsLevel(parsed.document, { origin: map.scenePosition, tileSize: TILE_SIZE, tiledUvs: 'continuous' })
   } catch (error) {
-    return { ok: false, message: messageOf(error), diagnostics: [] }
+    return { ok: false, message: messageOf(error), diagnostics: parsed.diagnostics }
   }
 
   // the faces are new: the selection, the room pick and the steps of the history point at the old ones
   selectionStore.clear()
   selectRoom(undefined)
-  history.clear()
+  // the polygons are new: the level steps of the history point at faces that are gone; the names, the groups and the
+  // source of the editor stay (2026-12-07, the owner)
+  history.dropLevelSteps()
 
   map.replacePolygons(level.polygons)
   // the lights are the ones of the text too: a room of the source brings its light, and a source without one leaves the
@@ -176,5 +195,11 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
       return operation.line
     })
 
-  return { ok: true, faceCount: level.polygons.length, roomLines }
+  return {
+    ok: true,
+    faceCount: level.polygons.length,
+    roomLines,
+    diagnostics: parsed.diagnostics,
+    partial: parsed.diagnostics.length > 0,
+  }
 }

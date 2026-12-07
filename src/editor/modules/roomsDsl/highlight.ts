@@ -75,6 +75,9 @@ const RULES: readonly RoomsRule[] = [
   { kind: 'texture', pattern: new RegExp(`[^\\s(){}]+\\.(?:${IMAGE_EXTENSIONS})(?![\\w-])`, 'iy') },
   { kind: 'modifier', pattern: /scale:\d+(?:\.\d+)?/y },
   { kind: 'modifier', pattern: new RegExp(`(?:${MODIFIERS})(?![\\w-])`, 'y') },
+  // the brightness of a `with light` is a parameter of the light, like the modifiers of a face: purple, not a word of the
+  // language (2026-12-07, the owner)
+  { kind: 'modifier', pattern: /(?<=\bwith[\t ]+light[\t ]+)[^\s#{}]+/y },
   // an alignment is the axis with zero to two signs (`x`, `x-`, `x--`, and the same on `y` and `z`): a bare `x` is an
   // alignment too, which is what the middle of the previous room means (2026-12-07, the owner). It is a token of its
   // own: the `y` at the end of `fit-xy` is the letter of the word, not an alignment
@@ -83,6 +86,10 @@ const RULES: readonly RoomsRule[] = [
   // the name a `cursor save` or a `cursor restore` keeps: a name of the source, not a word of the language (2026-12-07,
   // the owner: yellow, while the names of the define blocks stay white)
   { kind: 'cursor-name', pattern: /(?<=\bcursor[\t ]+(?:save|restore)[\t ]+)[^\s#{}]+/y },
+  // the name of a define block and the definition of a room add are names of the source, not words of the language: a
+  // block called `room` stays white, and the `room` of its `room add` lines too (2026-12-07, the owner)
+  { kind: 'plain', pattern: /(?<=\bdefine[\t ]+)[^\s#{}]+/y },
+  { kind: 'plain', pattern: /(?<=\broom[\t ]+add[\t ]+\S+[\t ]+\S+[\t ]+\S+[\t ]+)[^\s#{}]+/y },
   // the game's texture names have no extension (`[WOOD]_FLOOR1`), so the word after `arx` is a texture whatever it looks
   // like. A name with an extension is the rule above; the `custom` files are real files, so their extension is there.
   { kind: 'texture', pattern: /(?<=\barx[\t ]+)[^\s#(){}]+/y },

@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test'
 import { FTS, LLF } from 'arx-convert'
 import JSZip from 'jszip'
 import { roomsLayout } from '../../src/editor/modules/layout/layoutPresets.ts'
+import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
 import { testLayout } from '../support/layouts.ts'
 import { unpackArxFile } from '../../src/generator/files.ts'
 import {
@@ -12,6 +13,7 @@ import {
   editorUrlForLevel,
   openZip,
   readPose,
+  renameKinds,
   seedLayout,
   seedLightingProfile,
   waitForLevel,
@@ -534,4 +536,31 @@ test('the export says which entities have no floor under them', async ({ page })
   // the report of the export adds its own lines beside the one of the level, and does not write it twice
   await expect(dialog.locator('.notice')).toHaveCount(1)
   await expect(dialog.locator('.notices')).toContainText(stranded)
+})
+
+test('the export warns about the valid parts of a .rooms source with problems', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 850 })
+
+  // the numbers of the level and the source on one dock: the statistics read the built level
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto('/?map=blank-flat')
+  await waitForLevel(page)
+
+  const field = page.locator('[data-widget-kind="rooms-editor"] textarea')
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await field.fill('room add oops\n')
+
+  await expect(page.locator('[data-widget-kind="rooms-editor"] footer')).toContainText('1 error')
+
+  await page.locator('header button[aria-label="Export the level as a zip"]').click()
+
+  const dialog = page.locator('[role="dialog"][aria-label="Export Map"]')
+
+  await expect(dialog).toBeVisible()
+
+  // the partial level is exported, but the dialog says what it is (2026-12-07, the owner)
+  await expect(dialog.locator('.warnings')).toContainText(
+    'The .rooms source has 1 error: the export contains only the valid parts of the level.',
+  )
 })

@@ -17,6 +17,7 @@ import { currentMapId, currentMapManifest, poseOfMap } from '../modules/level/so
 import { exportTexturesFor } from '../modules/export/exportTextures.ts'
 import { bytesOf, entryOfName, levelTextureSources } from '../modules/textures/textureCatalog.ts'
 import { roomProblemsOf } from '../modules/rooms/roomProblems.ts'
+import { roomsSourceDiagnostics } from '../modules/roomsDsl/liveRooms.ts'
 import Modal from './Modal.vue'
 import SectionTitle from './SectionTitle.vue'
 import NumberField from './NumberField.vue'
@@ -184,15 +185,39 @@ const noticeTexts = computed<string[]>(() => {
 })
 
 /**
- * The lines of the Warnings section: what is wrong with the rooms, and what the export found.
+ * The line of the `.rooms` source with problems: the level is built from its valid parts, and the archive follows the
+ * level (2026-12-07, the owner: the partial level is exported with a warning).
+ */
+const sourceWarning = computed<string>(() => {
+  const count = roomsSourceDiagnostics.value.length
+
+  if (count === 0) {
+    return ''
+  }
+
+  if (count === 1) {
+    return 'The .rooms source has 1 error: the export contains only the valid parts of the level.'
+  }
+
+  return `The .rooms source has ${count} errors: the export contains only the valid parts of the level.`
+})
+
+/**
+ * The lines of the Warnings section: what is wrong with the rooms, what the export found, and the source with problems.
  */
 const warningTexts = computed(() => {
-  return [
+  const texts = [
     ...warnings.value.map((problem) => {
       return problem.text
     }),
     ...exportProblems.value,
   ]
+
+  if (sourceWarning.value !== '') {
+    return [...texts, sourceWarning.value]
+  }
+
+  return texts
 })
 
 const hasLevel = computed(() => {

@@ -164,4 +164,37 @@ void describe('createHistory', () => {
     assert.deepEqual(history.undoStack.value, [])
     assert.deepEqual(history.redoStack.value, [])
   })
+
+  void it('drops the level steps and keeps the metadata ones', () => {
+    const history = createHistory()
+    const level = step('level')
+    const name = { ...step('name').command, metadata: true }
+
+    history.run(level.command)
+    history.run(name)
+    history.dropLevelSteps()
+
+    assert.deepEqual(
+      history.undoStack.value.map((command) => {
+        return command.label
+      }),
+      ['name'],
+    )
+  })
+
+  void it('drops the level steps of the redo side too', () => {
+    const history = createHistory()
+    const name = { ...step('name').command, metadata: true }
+
+    history.run(name)
+    history.undo()
+    history.dropLevelSteps()
+
+    assert.deepEqual(
+      history.redoStack.value.map((command) => {
+        return command.label
+      }),
+      ['name'],
+    )
+  })
 })

@@ -233,6 +233,10 @@ function contentLabelOf(record: ContentRecord): string {
  * @returns What the step does, like `Delete 3 face(s)` or `Set texture on 4 face(s)`.
  */
 export function labelOf(record: HistoryRecord): string {
+  if (record.kind === 'roomsSource') {
+    return 'Edit the .rooms source'
+  }
+
   if (record.kind === 'setTexture') {
     return `Set texture on ${record.faces.length} face(s)`
   }

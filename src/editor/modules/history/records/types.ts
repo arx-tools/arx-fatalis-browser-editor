@@ -720,6 +720,7 @@ export type HistoryRecord =
   | ImportMeshRecord
   | PasteFacesRecord
   | RenameFaceGroupRecord
+  | RoomsSourceRecord
   | RotateFacesRecord
   | ScaleFacesRecord
   | SetEntityPositionRecord
@@ -731,6 +732,27 @@ export type HistoryRecord =
   | SetTextureRecord
   | SetUvRecord
   | TranslateFacesRecord
+
+/**
+ * The step that replaces the source of the `.rooms` editor.
+ *
+ * @remarks
+ * The step is metadata: the level is rebuilt from the source, and the source is the one the draft of the editor keeps,
+ * so the step is not replayed on a load, and the persistence does not write it (the source of the level is the draft,
+ * 2026-12-07, the owner).
+ */
+export type RoomsSourceRecord = {
+  readonly version: number
+  readonly kind: 'roomsSource'
+  /**
+   * The source of the editor before the step.
+   */
+  readonly from: string
+  /**
+   * The source of the editor after the step.
+   */
+  readonly to: string
+}
 
 /**
  * The polygon list of a level, as a step changes it.

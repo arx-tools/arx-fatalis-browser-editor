@@ -38,6 +38,10 @@ const props = withDefaults(
      * The tooltip and the name of the whitespace switch.
      */
     readonly whitespaceLabel?: string
+    /**
+     * Whether the level was built from the valid parts of a source with problems.
+     */
+    readonly partial?: boolean
   }>(),
   {
     diagnostics: () => {
@@ -47,6 +51,7 @@ const props = withDefaults(
     error: '',
     whitespaceVisible: false,
     whitespaceLabel: 'Show whitespace',
+    partial: false,
   },
 )
 
@@ -268,6 +273,7 @@ onBeforeUnmount(cancelClose)
       <button v-if="count > 0" type="button" class="toggle" :aria-expanded="isOpen" @click="isOpen = !isOpen">
         <ChevronRight class="chevron" :class="{ 'is-open': isOpen }" :size="11" />
         {{ countLabel }}
+        <span v-if="partial" class="partial">partial</span>
       </button>
       <span v-else-if="error !== ''" class="error" v-tooltip="error">{{ error }}</span>
       <span v-else-if="summary !== ''" class="summary">{{ summary }}</span>
@@ -375,6 +381,14 @@ onBeforeUnmount(cancelClose)
   background: transparent;
   border: 0;
   cursor: pointer;
+}
+
+.partial {
+  padding-left: 4px;
+  color: $text-subtle;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .chevron {

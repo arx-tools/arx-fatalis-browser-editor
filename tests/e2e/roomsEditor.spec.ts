@@ -385,12 +385,94 @@ test('the level follows the text of the .rooms editor, without a reload', async 
     )
     .toBe(25)
 
-  // a source with a problem leaves the level as it was, and the footer says what is wrong with it
+  // a source with a problem builds its valid parts: this one has none, so the level is empty
   await field.fill('room add oops\n')
 
   await expect(page.locator('[data-widget-kind="rooms-editor"] footer')).toContainText('1 error')
-  expect(await statOf(page, 'Total faces')).toBe(25)
-  expect(await statOf(page, 'Lights')).toBe(1)
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(0)
+  expect(await statOf(page, 'Lights')).toBe(0)
+})
+
+test('the .rooms source is a step of the global history, and the level follows the undo', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto('/?map=blank-flat')
+
+  const faces = await waitForLevel(page)
+
+  expect(faces).toBe(121)
+
+  const field = sourceField(page)
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+
+  const undo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]')
+  const redo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Redo"]')
+
+  // the level has no source step yet
+  await expect(undo).toBeDisabled()
+
+  const sourceB =
+    'define plane {\n  ceiling off\n  wall off\n  floor custom jorge-[stone].jpg\n}\n\nroom add 300 300 300 plane\n'
+
+  await field.fill(SMALL_SOURCE)
+
+  await expect
+    .poll(async () => {
+      return await undo.isEnabled()
+    })
+    .toBe(true)
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(100)
+
+  await field.fill(sourceB)
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(36)
+
+  // the undo of the source puts the source and the level of it back
+  await undo.click()
+  await expect(field).toHaveValue(SMALL_SOURCE)
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(100)
+
+  await undo.click()
+  await expect(field).toHaveValue(FLAT_ROOMS_SOURCE)
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(484)
+
+  await redo.click()
+  await expect(field).toHaveValue(SMALL_SOURCE)
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(100)
+
+  await redo.click()
+  await expect(field).toHaveValue(sourceB)
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(36)
 })
 
 test('every room of the source is a room of its own in the room inspector', async ({ page }) => {
@@ -780,6 +862,43 @@ test('a misspelled modifier is underlined at the word of it', async ({ page }) =
 
   await expect(footer.locator('.problem-list li').first()).toContainText('2:29')
   await expect(footer.locator('.problem-list li').first()).toContainText('word "fit-xy" is not a modifier')
+})
+
+test('a block whose opening brace is missing is built from its valid parts', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  // the numbers of the level and the source on one dock: the statistics read the built level
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto('/?map=blank-flat')
+
+  const faces = await waitForLevel(page)
+
+  expect(faces).toBe(121)
+
+  const field = sourceField(page)
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+
+  const source =
+    'define door\n  floor arx jorge-[stone].jpg\n  wall arx jorge-[stone].jpg\n  ceiling arx jorge-[stone].jpg\n}\n\nroom add 500 300 500 door\n'
+
+  await field.fill(source)
+
+  const widget = page.locator('[data-widget-kind="rooms-editor"]')
+
+  const footer = widget.locator('.CodeEditorFooter')
+
+  await expect(footer).toContainText('1 error')
+  await expect(footer.locator('.partial')).toHaveText('partial')
+
+  // the missing brace is the one problem, and the block is built from the faces that follow it
+  await expect(widget.locator('.segment-error')).toHaveText('door')
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(440)
 })
 
 test('the popup of a problem keeps the text selectable, and its action jumps to the problem', async ({ page }) => {

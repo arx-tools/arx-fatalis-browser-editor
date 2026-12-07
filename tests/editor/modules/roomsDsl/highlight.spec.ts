@@ -150,6 +150,62 @@ void describe('highlightRooms', () => {
     ])
   })
 
+  void it('keeps a definition name that is a word of the language plain', (t: TestContext) => {
+    t.assert.deepStrictEqual(piecesOf('define room {\n  floor custom a.jpg\n}\n\nroom add 1 2 3 room x++ y-\n'), [
+      'keyword=define',
+      'brace={',
+      'keyword=floor',
+      'source=custom',
+      'texture=a.jpg',
+      'brace=}',
+      'keyword=room',
+      'keyword=add',
+      'number=1',
+      'number=2',
+      'number=3',
+      'alignment=x++',
+      'alignment=y-',
+    ])
+  })
+
+  void it('keeps the definition name of a room with a variable size plain', (t: TestContext) => {
+    t.assert.deepStrictEqual(piecesOf('room add 50 $corridorHeight 200 room x++ y-\n'), [
+      'keyword=room',
+      'keyword=add',
+      'number=50',
+      'variable=$corridorHeight',
+      'number=200',
+      'alignment=x++',
+      'alignment=y-',
+    ])
+  })
+
+  void it('colours the brightness of a light as a modifier', (t: TestContext) => {
+    t.assert.deepStrictEqual(
+      piecesOf('define room {\n  floor custom a.jpg\n}\n\nroom add 1 2 3 room\nwith light dim\n'),
+      [
+        'keyword=define',
+        'brace={',
+        'keyword=floor',
+        'source=custom',
+        'texture=a.jpg',
+        'brace=}',
+        'keyword=room',
+        'keyword=add',
+        'number=1',
+        'number=2',
+        'number=3',
+        'keyword=with',
+        'keyword=light',
+        'modifier=dim',
+      ],
+    )
+  })
+
+  void it('colours a percentage brightness as a modifier', (t: TestContext) => {
+    t.assert.deepStrictEqual(piecesOf('with light 50%\n'), ['keyword=with', 'keyword=light', 'modifier=50%'])
+  })
+
   void it('colours a quoted word as one string', (t: TestContext) => {
     t.assert.deepStrictEqual(piecesOf('  floor custom "my file.jpg"\n'), [
       'keyword=floor',

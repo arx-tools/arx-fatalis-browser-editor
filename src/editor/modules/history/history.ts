@@ -104,6 +104,15 @@ export type History = {
    */
   readonly clear: () => void
   /**
+   * Drops the steps that change the level, and keeps the metadata steps (the names, the groups, the `.rooms` source).
+   *
+   * @remarks
+   * A rebuild of the level from the `.rooms` source replaces every polygon, so the steps of the level before it point at
+   * faces that are gone. The metadata steps are not indices of the level: the names, the groups and the source of the
+   * editor stay, so the undo of the source can go back to it (2026-12-07, the owner).
+   */
+  readonly dropLevelSteps: () => void
+  /**
    * Puts a step on the undo side without running it.
    *
    * @remarks
@@ -176,6 +185,14 @@ export function createHistory(): History {
     clear: (): void => {
       undoStack.value = []
       redoStack.value = []
+    },
+    dropLevelSteps: (): void => {
+      undoStack.value = undoStack.value.filter((command) => {
+        return command.metadata === true
+      })
+      redoStack.value = redoStack.value.filter((command) => {
+        return command.metadata === true
+      })
     },
     restoreApplied: (command: HistoryCommand): void => {
       undoStack.value = [...undoStack.value, command].slice(-HISTORY_DEPTH)

@@ -624,8 +624,14 @@ export function resetHistorySteps(): void {
  * @returns The steps of the editor, oldest first, and the length of the applied part.
  */
 export function snapshotOfHistory(): HistorySnapshot {
-  const applied = history.undoStack.value
-  const undone = history.redoStack.value
+  // the source of the `.rooms` editor is the draft, not the map history: its steps are not written, and the position
+  // counts the steps that stay (2026-12-07, the owner)
+  const applied = history.undoStack.value.filter((command) => {
+    return command.record.kind !== 'roomsSource'
+  })
+  const undone = history.redoStack.value.filter((command) => {
+    return command.record.kind !== 'roomsSource'
+  })
 
   return {
     records: [

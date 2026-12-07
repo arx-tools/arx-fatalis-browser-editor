@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { RotateCcw } from 'lucide-vue-next'
-import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import Modal from '../../Modal.vue'
 import RowActionButton from '../../RowActionButton.vue'
+import CodeEditorFooter from '../../codeEditor/CodeEditorFooter.vue'
 import TextareaCodeEditor from '../../codeEditor/TextareaCodeEditor.vue'
 import { readDataFile } from '../../../modules/level/source/dataDir.ts'
+import { isAslWhitespaceVisible } from '../../../modules/asl/editorPrefs.ts'
+import type { CodeDiagnostic } from '../../../modules/editorText/diagnostics.ts'
+import { lineCountOf } from '../../../modules/editorText/lines.ts'
 import {
   createScriptEditWriter,
   normalizeScriptTextOf,
@@ -159,6 +163,12 @@ const panels = shallowRef<{ readonly main: Panel; readonly instance: Panel }>({
   main: EMPTY_PANEL,
   instance: EMPTY_PANEL,
 })
+
+/**
+ * The fields of the two panels, so the footer of a panel puts the caret on a problem of it.
+ */
+const mainCore = useTemplateRef<InstanceType<typeof TextareaCodeEditor>>('mainCore')
+const instanceCore = useTemplateRef<InstanceType<typeof TextareaCodeEditor>>('instanceCore')
 
 /**
  * What the dialog has to say of the files.
@@ -416,6 +426,48 @@ function flush(): void {
   writer.flush()
 }
 
+/**
+ * The line of the footer of a panel: the lines and the characters of its script.
+ *
+ * @param text The text of the panel.
+ *
+ * @returns The summary the footer shows when the script has no problem.
+ */
+function footerSummaryOf(text: string): string {
+  return `${lineCountOf(text)} lines, ${text.length} characters`
+}
+
+/**
+ * Switches the marks of the whitespace of the two panels.
+ *
+ * @remarks
+ * The preference is one for the editor, like the one of the `.rooms` editor: the two panels of a dialog show the same
+ * aids (2026-12-07, the owner).
+ */
+function toggleWhitespace(): void {
+  isAslWhitespaceVisible.value = !isAslWhitespaceVisible.value
+}
+
+/**
+ * Puts the caret on the place of a problem of a panel.
+ *
+ * @remarks
+ * The footer of a panel lists the problems of its script (the ASL checks of the 403 will fill it); a click on one of
+ * them focuses the field of that panel and puts the caret on the word of the problem.
+ *
+ * @param panel The panel whose script the problem is in.
+ * @param diagnostic The problem the author clicked.
+ */
+function goToProblemOf(panel: 'main' | 'instance', diagnostic: CodeDiagnostic): void {
+  let core = instanceCore.value
+
+  if (panel === 'main') {
+    core = mainCore.value
+  }
+
+  core?.revealPosition(diagnostic.line, diagnostic.column)
+}
+
 onMounted(() => {
   // a reload of the page is not a close of the dialog: the keystroke of the last second goes with it
   globalThis.addEventListener('beforeunload', flush)
@@ -459,16 +511,24 @@ onBeforeUnmount(() => {
           </div>
         </header>
         <TextareaCodeEditor
+          ref="mainCore"
           class="code"
           data-script="main"
           :text="panels.main.text"
           :segments="mainSegments"
           field-label="The main script"
           :gutter-min-digits="4"
-          whitespace-visible
+          :whitespace-visible="isAslWhitespaceVisible"
           guides-visible
           :read-only="state !== 'ready'"
           @update:text="updateTextOf('main', $event)"
+        />
+        <CodeEditorFooter
+          :summary="footerSummaryOf(panels.main.text)"
+          :whitespace-visible="isAslWhitespaceVisible"
+          whitespace-label="Show whitespace"
+          @toggle-whitespace="toggleWhitespace"
+          @go-to="goToProblemOf('main', $event)"
         />
       </section>
       <section v-if="instancePath !== undefined" class="panel" data-panel="instance">
@@ -496,16 +556,24 @@ onBeforeUnmount(() => {
           </div>
         </header>
         <TextareaCodeEditor
+          ref="instanceCore"
           class="code"
           data-script="instance"
           :text="panels.instance.text"
           :segments="instanceSegments"
           field-label="The instance script"
           :gutter-min-digits="4"
-          whitespace-visible
+          :whitespace-visible="isAslWhitespaceVisible"
           guides-visible
           :read-only="state !== 'ready'"
           @update:text="updateTextOf('instance', $event)"
+        />
+        <CodeEditorFooter
+          :summary="footerSummaryOf(panels.instance.text)"
+          :whitespace-visible="isAslWhitespaceVisible"
+          whitespace-label="Show whitespace"
+          @toggle-whitespace="toggleWhitespace"
+          @go-to="goToProblemOf('instance', $event)"
         />
       </section>
     </div>

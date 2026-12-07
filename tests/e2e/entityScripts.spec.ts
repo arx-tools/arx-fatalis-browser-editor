@@ -595,3 +595,26 @@ test('Tab indents the selected lines by a level, and Shift+Tab takes it back', a
   expect(atTheStart[1]).toBe(lineIndentedOf(lines, 1, 0))
   expect(atTheStart[2]).toBe(lineIndentedOf(lines, 2, 0))
 })
+
+test('the footer of a panel counts the lines, and switches the whitespace', async ({ page }) => {
+  const { dialog } = await openTheScripts(page)
+
+  const footer = dialog.locator('[data-panel="main"] .CodeEditorFooter')
+
+  await expect(footer).toContainText(`${String(MAIN_SCRIPT_LINES)} lines`)
+
+  const whitespace = footer.locator('.whitespace')
+
+  await expect(whitespace).toHaveAttribute('aria-pressed', 'true')
+
+  await whitespace.hover()
+
+  await expect(page.locator('.v-popper--theme-tooltip .v-popper__inner:visible')).toContainText('Show whitespace')
+
+  await whitespace.click()
+
+  await expect(whitespace).toHaveAttribute('aria-pressed', 'false')
+
+  // the marks of the whitespace leave the field of the panel too
+  await expect(dialog.locator('[data-script="main"] .marks')).toHaveText('')
+})

@@ -582,6 +582,16 @@ test('the editor underlines the word of a diagnostic, and the gutter marks its l
 
   await expect(error).toHaveText('curse')
   await expect(dialog.locator('.gutter .diagnostic-dot')).toHaveCount(1)
+  await expect(dialog.locator('.gutter .diagnostic-dot')).toHaveCSS('background-color', 'rgb(255, 0, 0)')
+
+  // the wave under the word is the exact red of the dots (2026-12-07, the owner)
+  await expect
+    .poll(async () => {
+      return await error.evaluate((element) => {
+        return globalThis.getComputedStyle(element).textDecorationColor
+      })
+    })
+    .toBe('rgb(255, 0, 0)')
 
   // the dot stands on the middle of the text of its line, and in the padding of the gutter, not over the numbers
   // (2026-12-06, the owner: the dots were on the numbers and a pixel above the middle)
@@ -651,6 +661,188 @@ test('the editor underlines the word of a diagnostic, and the gutter marks its l
 
   await expect(error).toHaveCount(0)
   await expect(dialog.locator('.gutter .diagnostic-dot')).toHaveCount(0)
+})
+
+test('the footer opens the list of the problems of the source', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+
+  await field.fill('curse save bbcourse\n')
+
+  const footer = page.locator('[data-widget-kind="rooms-editor"] .CodeEditorFooter')
+
+  await expect(footer).toContainText('1 error')
+
+  const toggle = footer.locator('.toggle')
+
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+
+  await toggle.click()
+
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+
+  const problem = footer.locator('.problem-list li')
+
+  await expect(problem).toHaveCount(1)
+  await expect(problem.first()).toContainText('1:1')
+  await expect(problem.first()).toContainText('not known')
+
+  // the footer lists the place and the message of every problem, and the copy stands beside the count
+  await expect(footer.locator('.copy')).toBeVisible()
+})
+
+test('a problem of the footer puts the caret on its place, and the list is a zebra', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+
+  const source = 'define room {\n  wall arx ALICIAROOM_MUR01 fit-xy\n  wall arx ALICIAROOM_MUR01 barmi\n}\n'
+
+  await field.fill(source)
+
+  const footer = page.locator('[data-widget-kind="rooms-editor"] .CodeEditorFooter')
+
+  await expect(footer).toContainText('2 errors')
+
+  await footer.locator('.toggle').click()
+
+  const rows = footer.locator('.problem-list li')
+
+  await expect(rows).toHaveCount(2)
+
+  // the message of a row is one line: the whole text is in the popup of the row (2026-12-07, the owner)
+  const message = rows.first().locator('.message')
+
+  await expect(message).toHaveCSS('white-space', 'nowrap')
+  await expect(message).toHaveCSS('text-overflow', 'ellipsis')
+
+  // the rows alternate: the eye follows a message across the two columns of the list
+  const backgrounds = await rows.evaluateAll((elements) => {
+    return elements.map((element) => {
+      return globalThis.getComputedStyle(element).backgroundColor
+    })
+  })
+
+  expect(backgrounds[0]).not.toBe(backgrounds[1])
+
+  // the second problem is on line 3, column 29: the click focuses the field and puts the caret on the word
+  await rows.nth(1).click()
+
+  await expect(field).toBeFocused()
+
+  const lines = source.split('\n')
+  const expected =
+    lines.slice(0, 2).reduce((total, line) => {
+      return total + line.length + 1
+    }, 0) + 28
+
+  const caret = await field.evaluate((element) => {
+    return (element as HTMLTextAreaElement).selectionStart
+  })
+
+  expect(caret).toBe(expected)
+})
+
+test('a misspelled modifier is underlined at the word of it', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+
+  await field.fill('define room {\n  wall arx ALICIAROOM_MUR01 fit-xy\n}\n')
+
+  const widget = page.locator('[data-widget-kind="rooms-editor"]')
+
+  // the typo is the word of the problem, not the `arx` of the face (2026-12-07, the owner: the error of the
+  // screenshot pointed at the source word)
+  await expect(widget.locator('.segment-error')).toHaveText('fit-xy')
+
+  const footer = widget.locator('.CodeEditorFooter')
+
+  await expect(footer).toContainText('1 error')
+
+  await footer.locator('.toggle').click()
+
+  await expect(footer.locator('.problem-list li').first()).toContainText('2:29')
+  await expect(footer.locator('.problem-list li').first()).toContainText('word "fit-xy" is not a modifier')
+})
+
+test('the popup of a problem keeps the text selectable, and its action jumps to the problem', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+
+  const source = 'define room {\n  wall arx ALICIAROOM_MUR01 fit-xy\n  wall arx ALICIAROOM_MUR01 barmi\n}\n'
+
+  await field.fill(source)
+
+  const footer = page.locator('[data-widget-kind="rooms-editor"] .CodeEditorFooter')
+
+  await expect(footer).toContainText('2 errors')
+
+  await footer.locator('.toggle').click()
+
+  const rows = footer.locator('.problem-list li')
+
+  await rows.first().hover()
+
+  const popup = page.locator('.problem-popup')
+
+  await expect(popup).toBeVisible()
+  await expect(popup).toContainText('2:29')
+  await expect(popup).toContainText('not a modifier')
+
+  // the pointer walks into the popup: the two hover areas add up, and the popup does not close
+  await popup.hover()
+  await page.waitForTimeout(300)
+  await expect(popup).toBeVisible()
+
+  // the message is a text: the author selects it inside the popup
+  const message = popup.locator('.problem-popup-message')
+  const text = (await message.textContent()) ?? ''
+
+  await message.evaluate((element) => {
+    const range = globalThis.document.createRange()
+
+    range.selectNodeContents(element)
+
+    const selection = globalThis.getSelection()
+
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+  })
+
+  const selected = await page.evaluate(() => {
+    return globalThis.getSelection()?.toString() ?? ''
+  })
+
+  expect(selected).toBe(text)
+
+  // the action of the popup jumps to the problem, and the popup goes away
+  await popup.locator('.problem-popup-go').click()
+
+  await expect(field).toBeFocused()
+  await expect(popup).toHaveCount(0)
 })
 
 test('the line of the cursor is stronger in the numbers, and marked by the faint lines of its row', async ({
@@ -744,7 +936,7 @@ test('the line of the cursor is stronger in the numbers, and marked by the faint
   expect(await activeNumbers()).toEqual(['2', '3'])
 })
 
-test('hovering an underlined word shows the message of its diagnostic', async ({ page }) => {
+test('hovering an underlined word opens a fixed popup of its message', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
@@ -759,6 +951,7 @@ test('hovering an underlined word shows the message of its diagnostic', async ({
   const error = page.locator('[data-widget-kind="rooms-editor"] .segment-error')
 
   await expect(error).toHaveText('curse')
+
   const box = await error.boundingBox()
 
   if (box === null) {
@@ -770,29 +963,59 @@ test('hovering an underlined word shows the message of its diagnostic', async ({
 
   await page.mouse.move(box.x + halfWidth, box.y + halfHeight)
 
-  const tooltip = page.locator('.diagnostic-tooltip')
+  const popup = page.locator('.diagnostic-popup')
 
-  await expect(tooltip).toBeVisible()
-  await expect(tooltip).toContainText('not known')
+  await expect(popup).toBeVisible()
+  await expect(popup).toContainText('not known')
 
-  // the tooltip stands beside the pointer, in the place of the window (the host may transform its own boxes)
-  const tooltipBox = await tooltip.boundingBox()
+  // the popup stands over the word (or under it, when there is no room over it), not beside the pointer
+  const popupBox = await popup.boundingBox()
 
-  if (tooltipBox === null) {
-    throw new Error('The tooltip has no box.')
+  if (popupBox === null) {
+    throw new Error('The popup has no box.')
   }
 
-  expect(Math.abs(tooltipBox.x - (box.x + halfWidth + 14))).toBeLessThanOrEqual(2)
-  expect(Math.abs(tooltipBox.y - (box.y + halfHeight + 14))).toBeLessThanOrEqual(2)
+  expect(Math.abs(popupBox.x - box.x)).toBeLessThanOrEqual(2)
+
+  const above = popupBox.y + popupBox.height <= box.y + 1
+  const below = popupBox.y >= box.y + box.height - 1
+
+  expect(above || below).toBe(true)
 
   // the bottom of the row is over the word too: the piece reaches the whole line box, not only the box of its glyphs
   await page.mouse.move(box.x + halfWidth, box.y + box.height - 1)
-  await expect(tooltip).toBeVisible()
-  await expect(tooltip).toContainText('not known')
+  await expect(popup).toBeVisible()
 
-  // away from the word the tooltip goes
+  // the pointer walks into the popup: the two hover areas add up, and the popup does not close
+  await popup.hover()
+  await page.waitForTimeout(300)
+  await expect(popup).toBeVisible()
+
+  // the message is a text: the author selects it inside the popup
+  const message = popup.locator('.diagnostic-popup-message')
+  const text = (await message.textContent()) ?? ''
+
+  await message.evaluate((element) => {
+    const range = globalThis.document.createRange()
+
+    range.selectNodeContents(element)
+
+    const selection = globalThis.getSelection()
+
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+  })
+
+  const selected = await page.evaluate(() => {
+    return globalThis.getSelection()?.toString() ?? ''
+  })
+
+  expect(selected).toBe(text)
+
+  // away from the word and the popup the popup goes
   await page.mouse.move(5, 5)
-  await expect(tooltip).toHaveCount(0)
+  await page.waitForTimeout(300)
+  await expect(popup).toHaveCount(0)
 })
 
 test('reads the cursor, the default definition and the variables of a source', async ({ page }) => {

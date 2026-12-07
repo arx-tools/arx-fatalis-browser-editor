@@ -99,18 +99,30 @@ function diagnosticOfLine(line: number, message: string): RoomsDiagnostic {
 }
 
 /**
+ * A word at the place of a modifier that is a modifier, but not a usable one, and the message of the problem.
+ *
+ * @remarks
+ * The only modifier that can be broken this way is the scale: `scale:` with a number that is zero or not a number. Any
+ * other word after the file is not a modifier at all, and the caller reports it at the word (2026-12-07, the owner:
+ * anything after the file name that is not a known modifier is underlined).
+ */
+type RoomsModifierProblem = {
+  readonly message: string
+}
+
+/**
  * Reads the modifier of a texture.
  *
  * @remarks
- * The modifier is the last token of a face line, and it is one of `fit-x`, `fit-y`, `stretch` and `scale:<n>`. A word
- * that only starts like a modifier (a `scale:` without a usable number) is a mistake of the source, not a filename, so
- * it is reported as such.
+ * The modifier is one of `fit-x`, `fit-y`, `stretch` and `scale:<n>`. A `scale:` with a number that is not a positive
+ * one is returned as a problem, and the caller reports it at the word: a broken modifier has to point at the word of
+ * the source, not at the `arx` of the face.
  *
  * @param token The token to read.
  *
- * @returns The modifier, `invalid` for a broken one, or `undefined` when the token is not a modifier.
+ * @returns The modifier, the problem of a broken scale, or `undefined` when the token is not a modifier.
  */
-function modifierOf(token: RoomsToken): RoomsModifier | 'invalid' | undefined {
+function modifierOf(token: RoomsToken): RoomsModifier | RoomsModifierProblem | undefined {
   if (token.value === 'fit-x') {
     return { fitX: true, fitY: false, scale: 1 }
   }
@@ -132,10 +144,158 @@ function modifierOf(token: RoomsToken): RoomsModifier | 'invalid' | undefined {
   const value = Number.parseFloat(scale.groups?.scale ?? '')
 
   if (!Number.isFinite(value) || value <= 0) {
-    return 'invalid'
+    return { message: 'The scale of the texture is not a positive number.' }
   }
 
   return { fitX: false, fitY: false, scale: value }
+}
+
+/**
+ * The message of a word that is not a modifier.
+ *
+ * @param word The word of the source.
+ *
+ * @returns The sentence the parser reports at the word.
+ */
+function notAModifierMessageOf(word: string): string {
+  return `The word "${word}" is not a modifier: use "fit-x", "fit-y", "stretch" or "scale:<n>".`
+}
+
+/**
+ * Reads the modifiers of a texture after its file.
+ *
+ * @remarks
+ * A face has one modifier, and it is the first word after its file. A word that is not a modifier is a mistake of the
+ * source, and it is reported at the word; a second word is a mistake too, whatever it is, because the format carries one
+ * modifier (2026-12-07, the owner).
+ *
+ * @param tokens The words after the file of the texture.
+ * @param diagnostics The collector of the problems of the source.
+ *
+ * @returns The modifier, or `undefined` when a word after the file is not one.
+ */
+function modifiersOf(tokens: readonly RoomsToken[], diagnostics: RoomsDiagnostic[]): RoomsModifier | undefined {
+  const first = tokens[0]
+
+  if (first === undefined) {
+    return { fitX: false, fitY: false, scale: 1 }
+  }
+
+  const modifier = modifierOf(first)
+
+  if (modifier === undefined) {
+    diagnostics.push(diagnosticOf(first, notAModifierMessageOf(first.value)))
+
+    return undefined
+  }
+
+  if ('message' in modifier) {
+    diagnostics.push(diagnosticOf(first, modifier.message))
+
+    return undefined
+  }
+
+  const second = tokens[1]
+
+  if (second !== undefined) {
+    diagnostics.push(diagnosticOf(second, `The texture takes one modifier, and "${second.value}" is a second one.`))
+
+    return undefined
+  }
+
+  return modifier
+}
+
+/**
+ * Reads the texture of a `custom` face: the file, the optional folder of the file, and the modifier.
+ *
+ * @remarks
+ * The file of `custom` is one or two words, so the parser can not tell a second file word from an unknown modifier: it
+ * takes the first two words as the file, and a known modifier as the modifier. A word after the file that is not a
+ * modifier is reported at the word (2026-12-07, the owner).
+ *
+ * @param source The word `custom`.
+ * @param afterCustom The words after it.
+ * @param diagnostics The collector of the problems of the source.
+ *
+ * @returns The texture, or `undefined` when the line is wrong.
+ */
+function customTextureOf(
+  source: RoomsToken,
+  afterCustom: readonly RoomsToken[],
+  diagnostics: RoomsDiagnostic[],
+): RoomsTexture | undefined {
+  const last = afterCustom.at(-1)
+
+  if (last === undefined) {
+    diagnostics.push(
+      diagnosticOf(source, 'The word "custom" takes a file name, and optionally the folder of the file.'),
+    )
+
+    return undefined
+  }
+
+  let fileWords = afterCustom.slice(0, 2)
+  let modifierTokens: readonly RoomsToken[] = []
+  const candidate = modifierOf(last)
+
+  if (candidate !== undefined && !('message' in candidate)) {
+    fileWords = afterCustom.slice(0, -1)
+    modifierTokens = [last]
+  } else if (candidate !== undefined && 'message' in candidate) {
+    // the scale is a modifier, not a file word: it is broken, and the word before it is the file
+    if (afterCustom.length >= 2) {
+      diagnostics.push(diagnosticOf(last, candidate.message))
+
+      return undefined
+    }
+  } else if (afterCustom.length > 2) {
+    const extra = afterCustom[2]
+
+    if (extra !== undefined) {
+      diagnostics.push(diagnosticOf(extra, notAModifierMessageOf(extra.value)))
+
+      return undefined
+    }
+  }
+
+  if (fileWords.length !== 1 && fileWords.length !== 2) {
+    diagnostics.push(
+      diagnosticOf(source, 'The word "custom" takes a file name, and optionally the folder of the file.'),
+    )
+
+    return undefined
+  }
+
+  const filename = fileWords.at(-1)
+
+  if (filename === undefined) {
+    return undefined
+  }
+
+  if (filename.value === '') {
+    diagnostics.push(diagnosticOf(filename, 'The file name of the texture is empty.'))
+
+    return undefined
+  }
+
+  const modifier = modifiersOf(modifierTokens, diagnostics)
+
+  if (modifier === undefined) {
+    return undefined
+  }
+
+  if (fileWords.length === 2) {
+    const sourcePath = fileWords[0]
+
+    if (sourcePath === undefined) {
+      return undefined
+    }
+
+    return { filename: filename.value, source: 'custom', sourcePath: sourcePath.value, ...modifier }
+  }
+
+  return { filename: filename.value, source: 'custom', ...modifier }
 }
 
 /**
@@ -146,6 +306,11 @@ function modifierOf(token: RoomsToken): RoomsModifier | 'invalid' | undefined {
  * texture of the game), or `custom <filename>` with the folder of the file in front of it when the source names one
  * (`custom textures <filename>`). The modifier of the old format comes after the file. A filename with a space is a
  * quoted word, so the lexer has one token for it.
+ *
+ * The file of `arx` is one word, so every word after it is a modifier: the first one that is not is reported at the word
+ * (2026-12-07, the owner: anything after the file name that is not a known modifier is underlined). The file of
+ * `custom` is one or two words, so the parser can not tell a second file word from an unknown modifier: it takes the
+ * first two words as the file, and a known modifier as the modifier.
  *
  * @param tokens The tokens of the line: the face first, the texture after it.
  * @param diagnostics The collector of the problems of the source.
@@ -170,8 +335,10 @@ function textureOf(tokens: readonly RoomsToken[], diagnostics: RoomsDiagnostic[]
   const first = words[0]
 
   if (first.value === 'off') {
-    if (words.length > 1) {
-      diagnostics.push(diagnosticOf(first, 'The word "off" takes no other word after it.'))
+    const extra = words[1]
+
+    if (extra !== undefined) {
+      diagnostics.push(diagnosticOf(extra, 'The word "off" takes no other word after it.'))
 
       return undefined
     }
@@ -179,70 +346,12 @@ function textureOf(tokens: readonly RoomsToken[], diagnostics: RoomsDiagnostic[]
     return 'off'
   }
 
-  const last = words.at(-1)
-
-  if (last === undefined) {
-    return undefined
-  }
-
-  const modifier = modifierOf(last)
-
-  if (modifier === 'invalid') {
-    diagnostics.push(diagnosticOf(last, 'The scale of the texture is not a positive number.'))
-
-    return undefined
-  }
-
-  let fileWords = words
-  let fitX = false
-  let fitY = false
-  let scale = 1
-
-  if (modifier !== undefined) {
-    fileWords = words.slice(0, -1)
-    fitX = modifier.fitX
-    fitY = modifier.fitY
-    scale = modifier.scale
-  }
-
-  const sourceWord = fileWords[0] as RoomsToken | undefined
-
-  if (sourceWord === undefined) {
-    diagnostics.push(diagnosticOf(last, 'The face has no texture: name "off", "arx" or "custom".'))
-
-    return undefined
-  }
-
-  if (sourceWord.value === 'arx') {
-    if (fileWords.length !== 2) {
-      diagnostics.push(diagnosticOf(sourceWord, 'The word "arx" takes exactly one file name.'))
-
-      return undefined
-    }
-
-    const filename = fileWords[1]
-
-    if (filename.value === '') {
-      diagnostics.push(diagnosticOf(filename, 'The file name of the texture is empty.'))
-
-      return undefined
-    }
-
-    return { filename: filename.value, source: 'arx', fitX, fitY, scale }
-  }
-
-  if (sourceWord.value === 'custom') {
-    if (fileWords.length !== 2 && fileWords.length !== 3) {
-      diagnostics.push(
-        diagnosticOf(sourceWord, 'The word "custom" takes a file name, and optionally the folder of the file.'),
-      )
-
-      return undefined
-    }
-
-    const filename = fileWords.at(-1)
+  if (first.value === 'arx') {
+    const filename = words[1]
 
     if (filename === undefined) {
+      diagnostics.push(diagnosticOf(first, 'The word "arx" takes exactly one file name.'))
+
       return undefined
     }
 
@@ -252,17 +361,21 @@ function textureOf(tokens: readonly RoomsToken[], diagnostics: RoomsDiagnostic[]
       return undefined
     }
 
-    if (fileWords.length === 3) {
-      const sourcePath = fileWords[1]
+    const modifier = modifiersOf(words.slice(2), diagnostics)
 
-      return { filename: filename.value, source: 'custom', sourcePath: sourcePath.value, fitX, fitY, scale }
+    if (modifier === undefined) {
+      return undefined
     }
 
-    return { filename: filename.value, source: 'custom', fitX, fitY, scale }
+    return { filename: filename.value, source: 'arx', ...modifier }
+  }
+
+  if (first.value === 'custom') {
+    return customTextureOf(first, words.slice(1), diagnostics)
   }
 
   diagnostics.push(
-    diagnosticOf(sourceWord, `The texture source "${sourceWord.value}" is not known: use "off", "arx" or "custom".`),
+    diagnosticOf(first, `The texture source "${first.value}" is not known: use "off", "arx" or "custom".`),
   )
 
   return undefined
@@ -596,12 +709,6 @@ function defineBlockOf(
     return undefined
   }
 
-  if (brace?.type !== 'brace-open' || line.tokens.length !== 3) {
-    diagnostics.push(diagnosticOf(name, 'The definition of a room starts as "define <name> {".'))
-
-    return undefined
-  }
-
   if (name.value === '') {
     diagnostics.push(diagnosticOf(name, 'The name of the definition is empty.'))
 
@@ -614,10 +721,27 @@ function defineBlockOf(
     faces.set(face, DEFAULT_ROOMS_TEXTURE)
   }
 
+  const isBlockStart = brace?.type === 'brace-open' && line.tokens.length === 3
+
+  // the name is the mistake of a duplicate, whatever shape the rest of the line has: a block with the same name has
+  // already been read, and the lines of this one are not kept (2026-12-07, the owner: `define window {}` is a
+  // duplicate first, not a line that does not start like a block)
   if (definitions.has(name.value)) {
-    diagnostics.push(diagnosticOf(name, `The definition "${name.value}" is already defined.`))
+    diagnostics.push(
+      diagnosticOf(name, `Duplicate definition: a define block with the same name "${name.value}" is already defined.`),
+    )
+
+    if (!isBlockStart) {
+      return undefined
+    }
 
     return { name: name.value, line: line.line, faces, isNew: false }
+  }
+
+  if (!isBlockStart) {
+    diagnostics.push(diagnosticOf(name, 'The definition of a room starts as "define <name> {".'))
+
+    return undefined
   }
 
   return { name: name.value, line: line.line, faces, isNew: true }

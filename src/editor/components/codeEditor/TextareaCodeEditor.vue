@@ -114,6 +114,11 @@ const emit = defineEmits<{
 const field = useTemplateRef<HTMLTextAreaElement>('field')
 
 /**
+ * The box of the popup of a diagnostic, so the leave of the field knows when the pointer goes into it.
+ */
+const popupElement = useTemplateRef<HTMLElement>('popup')
+
+/**
  * The pieces of the text, with the colors of the host and the words a diagnostic marks.
  */
 const renderedSegments = computed(() => {
@@ -168,9 +173,34 @@ const scrollLeft = ref(0)
 const windowHeight = ref(0)
 
 /**
- * The message of the diagnostic under the pointer, and the place of the pointer: the tooltip of the underlined word.
+ * The popup of a diagnostic: the message, the place of the word it belongs to, and whether it stands above the word.
  */
-const pointerTooltip = ref<{ readonly message: string; readonly x: number; readonly y: number } | undefined>(undefined)
+type DiagnosticPopup = {
+  readonly message: string
+  readonly left: number
+  readonly top: number
+  readonly above: boolean
+}
+
+/**
+ * The popup of the diagnostic under the pointer, when one is open.
+ */
+const diagnosticPopup = ref<DiagnosticPopup | undefined>(undefined)
+
+/**
+ * How long the popup waits before it closes, in milliseconds.
+ *
+ * @remarks
+ * The pointer has to walk from the word into the popup, and the two are a few pixels apart: the wait is the time of
+ * that walk. The `pointerenter` of the popup cancels it, so the popup closes only when the pointer leaves both
+ * (2026-12-07, the owner: the hover of a problem, like the one of an editor).
+ */
+const POPUP_CLOSE_DELAY_IN_MS = 200
+
+/**
+ * The wait of the close of the popup, while the pointer is away.
+ */
+let popupCloseTimer: ReturnType<typeof setTimeout> | undefined
 
 /**
  * The selection of the field: the offsets of its two ends in the text.
@@ -179,11 +209,43 @@ const selectionStart = ref(0)
 const selectionEnd = ref(0)
 
 /**
- * Reads the message of the diagnostic under the pointer.
+ * Stops the wait of the close of the popup.
+ */
+function cancelPopupClose(): void {
+  if (popupCloseTimer !== undefined) {
+    clearTimeout(popupCloseTimer)
+    popupCloseTimer = undefined
+  }
+}
+
+/**
+ * Puts the popup away right now.
+ */
+function hideDiagnosticPopup(): void {
+  cancelPopupClose()
+  diagnosticPopup.value = undefined
+}
+
+/**
+ * Waits a little before the popup goes away, so the pointer can cross the gap between the word and it.
+ */
+function schedulePopupClose(): void {
+  cancelPopupClose()
+
+  popupCloseTimer = setTimeout(() => {
+    popupCloseTimer = undefined
+    diagnosticPopup.value = undefined
+  }, POPUP_CLOSE_DELAY_IN_MS)
+}
+
+/**
+ * Reads the message of the diagnostic under the pointer, and opens its popup over the word.
  *
  * @remarks
  * The colored layer is under the field, so the pointer of the field is the one that knows the place: the elements of
- * the point include the underlined piece under the field, and the piece carries the message of its diagnostic.
+ * the point include the underlined piece under the field, and the piece carries the message of its diagnostic. The
+ * popup stands over the word, and under it when the word is too close to the top of the window for the box; the text
+ * of it is selectable, and the pointer can walk into it without closing it (2026-12-07, the owner).
  *
  * @param event The move of the mouse.
  */
@@ -192,26 +254,54 @@ function onPointerMove(event: MouseEvent): void {
   const marked = elements.find((element) => {
     return element instanceof HTMLElement && element.classList.contains('segment-error')
   })
-  let message: string | undefined
 
-  if (marked instanceof HTMLElement) {
-    message = marked.dataset.message
-  }
-
-  if (message === null || message === undefined) {
-    pointerTooltip.value = undefined
+  if (!(marked instanceof HTMLElement)) {
+    schedulePopupClose()
 
     return
   }
 
-  pointerTooltip.value = { message, x: event.clientX + 14, y: event.clientY + 14 }
+  const { message } = marked.dataset
+
+  if (message === undefined || message === '') {
+    schedulePopupClose()
+
+    return
+  }
+
+  cancelPopupClose()
+
+  const box = marked.getBoundingClientRect()
+  const above = box.top > 160
+  const left = Math.min(Math.max(box.left, 8), Math.max(globalThis.innerWidth - 376, 8))
+  let top = box.bottom + 6
+
+  if (above) {
+    top = box.top - 6
+  }
+
+  diagnosticPopup.value = { message, left, top, above }
 }
 
 /**
- * Puts the tooltip of the pointer away.
+ * Schedules the close of the popup when the pointer leaves the field.
+ *
+ * @remarks
+ * The popup stands over the field (or under it), so the pointer that walks from the word into the popup leaves the
+ * field: the `relatedTarget` of the leave is the popup, and the wait is not started then. The `pointerenter` of the
+ * popup cancels a wait the moves of the field started, and the popup closes only when the pointer leaves both
+ * (2026-12-07, the owner).
+ *
+ * @param event The leave of the pointer of the field.
  */
-function onPointerLeave(): void {
-  pointerTooltip.value = undefined
+function onPointerLeave(event: MouseEvent): void {
+  const related = event.relatedTarget
+
+  if (related instanceof Node && popupElement.value?.contains(related) === true) {
+    return
+  }
+
+  schedulePopupClose()
 }
 
 /**
@@ -379,19 +469,21 @@ function readScroll(): void {
   scrollLeft.value = element.scrollLeft
   windowHeight.value = element.clientHeight
 
-  pointerTooltip.value = undefined
+  hideDiagnosticPopup()
 }
 
 /**
- * Puts the caret on a line of the source, and scrolls the field so the line stands in the middle of it.
+ * Puts the caret on a place of the source, and scrolls the field so the line stands in the middle of it.
  *
  * @remarks
- * A host that shows the place of a face of the level in the text reveals the line of the room that built it: the caret
- * line of the editor marks it, and the numbers of the gutter follow the selection (2026-12-06, the owner).
+ * A host that shows the place of a face of the level in the text reveals the line of the room that built it; a host
+ * that lists the problems of the source reveals the word of one of them: the caret stands on its column, the editor
+ * takes the focus, and the author types where the problem is (2026-12-07, the owner).
  *
  * @param line The line to reveal, from one.
+ * @param column The column of the line to put the caret on, from one; the end of the line when it is past it.
  */
-function revealLine(line: number): void {
+function revealPosition(line: number, column = 1): void {
   const element = field.value
   const measured = metrics.value
 
@@ -401,20 +493,31 @@ function revealLine(line: number): void {
 
   const lines = offsetLinesOf(props.text)
   const index = Math.min(Math.max(line, 1), Math.max(lines.length, 1)) - 1
-  const start = lines[index]?.start ?? 0
+  const lineStart = lines[index]?.start ?? 0
+  const lineLength = lines[index]?.text.length ?? 0
+  const offset = lineStart + Math.min(Math.max(column - 1, 0), lineLength)
   const lineOffset = index * measured.lineHeight
   const lineTop = measured.paddingTop + lineOffset
   const visible = element.clientHeight - measured.lineHeight
   const half = visible / 2
 
   element.focus()
-  element.setSelectionRange(start, start)
+  element.setSelectionRange(offset, offset)
   element.scrollTop = Math.max(0, lineTop - half)
   readSelection()
   readScroll()
 }
 
-defineExpose({ revealLine })
+/**
+ * Puts the caret on the start of a line of the source.
+ *
+ * @param line The line to reveal, from one.
+ */
+function revealLine(line: number): void {
+  revealPosition(line)
+}
+
+defineExpose({ revealLine, revealPosition })
 
 /**
  * Reads the measures of the field.
@@ -575,7 +678,7 @@ function onPaste(event: ClipboardEvent): void {
 function onInput(event: Event): void {
   emit('update:text', (event.target as HTMLTextAreaElement).value)
   readSelection()
-  pointerTooltip.value = undefined
+  hideDiagnosticPopup()
 }
 
 onMounted(() => {
@@ -598,6 +701,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   observer?.disconnect()
   observer = undefined
+  cancelPopupClose()
 })
 </script>
 
@@ -667,15 +771,20 @@ onBeforeUnmount(() => {
         @drop.prevent
       ></textarea>
     </div>
-    <!-- the message of the diagnostic under the pointer: it stands beside the underlined word, in the place of the
-    pointer of the window (a transformed host would move a fixed box, so it goes to the body) -->
+    <!-- the popup of the diagnostic under the pointer: it stands over the underlined word, in the place of the window
+    (a transformed host would move a fixed box, so it goes to the body), and the pointer can walk from the word into it
+    without closing it, so its text is selectable and a later action has a place (2026-12-07, the owner) -->
     <Teleport to="body">
       <div
-        v-if="pointerTooltip !== undefined"
-        class="diagnostic-tooltip"
-        :style="{ left: `${pointerTooltip.x}px`, top: `${pointerTooltip.y}px` }"
+        v-if="diagnosticPopup !== undefined"
+        ref="popup"
+        class="diagnostic-popup"
+        :class="{ 'is-above': diagnosticPopup.above }"
+        :style="{ left: `${diagnosticPopup.left}px`, top: `${diagnosticPopup.top}px` }"
+        @pointerenter="cancelPopupClose"
+        @pointerleave="schedulePopupClose"
       >
-        {{ pointerTooltip.message }}
+        <p class="diagnostic-popup-message">{{ diagnosticPopup.message }}</p>
       </div>
     </Teleport>
   </div>
@@ -745,7 +854,7 @@ onBeforeUnmount(() => {
   // the tooltip went away a pixel below the middle of the word)
   padding-top: 2px;
   padding-bottom: 2px;
-  text-decoration: underline wavy $danger-bright;
+  text-decoration: underline wavy $diagnostic-error;
   text-decoration-skip-ink: none;
   text-underline-offset: 2px;
   // the piece takes the pointer of the point, so the field finds the message of its diagnostic under the cursor
@@ -759,7 +868,7 @@ onBeforeUnmount(() => {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: $danger-bright;
+  background: $diagnostic-error;
   pointer-events: none;
   transform: translateY(-50%);
 }
@@ -790,20 +899,32 @@ onBeforeUnmount(() => {
   inset: 0;
 }
 
-// the message of the diagnostic under the pointer: a small box beside the word
-.diagnostic-tooltip {
+// the popup of a diagnostic: it stands over the underlined word (or under it, when there is no room over it), and the
+// pointer can walk from the word into it without closing it, so its text is selectable (2026-12-07, the owner)
+.diagnostic-popup {
   position: fixed;
   z-index: 10000;
-  max-width: 320px;
-  padding: 4px 7px;
+  max-width: 360px;
+  padding: 6px 8px;
   color: $text;
   font-size: 11px;
-  line-height: 1.35;
+  line-height: 1.4;
   background: $surface-float;
   border: 1px solid $border-dark;
   border-radius: 3px;
-  box-shadow: 0 2px 6px rgba($ink, 0.35);
-  pointer-events: none;
+  box-shadow: 0 4px 12px rgba($ink, 0.4);
+  pointer-events: auto;
+  user-select: text;
+
+  &.is-above {
+    transform: translateY(-100%);
+  }
+}
+
+.diagnostic-popup-message {
+  margin: 0;
+  white-space: normal;
+  word-break: break-word;
 }
 
 // the line of the cursor: a faint line at its top and its bottom, from the end of the text of the line to the end of the
@@ -870,23 +991,27 @@ onBeforeUnmount(() => {
 }
 
 .segment-source {
-  color: $syntax-label;
+  color: $syntax-command;
 }
 
 .segment-modifier {
-  color: $syntax-operator;
+  color: $syntax-rooms-alignment;
 }
 
 .segment-alignment {
-  color: $syntax-variable;
+  color: $syntax-rooms-alignment;
 }
 
 .segment-variable {
-  color: $syntax-variable;
+  color: $syntax-rooms-variable;
+}
+
+.segment-cursor-name {
+  color: $syntax-rooms-cursor-name;
 }
 
 .segment-texture {
-  color: $syntax-string;
+  color: $syntax-rooms-texture;
 }
 
 .segment-brace {

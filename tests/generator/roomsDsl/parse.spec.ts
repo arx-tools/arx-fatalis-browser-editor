@@ -346,6 +346,63 @@ void describe('the diagnostics of parseRooms', () => {
     t.assert.match(diagnostics[0]?.message ?? '', /not a positive number/u)
   })
 
+  void it('reports a misspelled modifier at the word of it', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`define room {
+  wall arx ALICIAROOM_MUR01 fit-xy
+}
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /word "fit-xy" is not a modifier/u)
+    t.assert.strictEqual(diagnostics[0]?.line, 2)
+    t.assert.strictEqual(diagnostics[0]?.column, 29)
+    t.assert.strictEqual(diagnostics[0]?.endColumn, 35)
+  })
+
+  void it('reports any word after the file of an arx face at the word', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`define room {
+  wall arx ALICIAROOM_MUR01 anything
+}
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /word "anything" is not a modifier/u)
+    t.assert.strictEqual(diagnostics[0]?.line, 2)
+    t.assert.strictEqual(diagnostics[0]?.column, 29)
+  })
+
+  void it('reports a second modifier after the first one at the second word', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`define room {
+  wall arx ALICIAROOM_MUR01 fit-x fit-y
+}
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /one modifier/u)
+    t.assert.strictEqual(diagnostics[0]?.column, 35)
+  })
+
+  void it('reports the word after the file of a custom face at the word', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`define room {
+  wall custom textures forest.bmp anything
+}
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /word "anything" is not a modifier/u)
+    t.assert.strictEqual(diagnostics[0]?.column, 35)
+  })
+
+  void it('keeps a file name that starts with fit- as the file of the face', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`define room {
+  wall custom fit-texture.jpg
+}
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.strictEqual(document.definitions.get('room')?.faces.get('north')?.filename, 'fit-texture.jpg')
+  })
+
   void it('reports a size that is not a length of zero or more', (t: TestContext) => {
     const { diagnostics } = parseRooms(`define room {
   floor custom floor.jpg
@@ -424,6 +481,19 @@ define room {
 
     t.assert.strictEqual(diagnostics.length, 1)
     t.assert.match(diagnostics[0]?.message ?? '', /is already defined/u)
+  })
+
+  void it('reports a duplicate definition before the shape of its line', (t: TestContext) => {
+    const { diagnostics } = parseRooms(`define window {
+  floor custom one.jpg
+}
+
+define window {}
+`)
+
+    t.assert.strictEqual(diagnostics.length, 1)
+    t.assert.match(diagnostics[0]?.message ?? '', /Duplicate definition/u)
+    t.assert.strictEqual(diagnostics[0]?.line, 5)
   })
 
   void it('reports a quoted word that is not closed', (t: TestContext) => {

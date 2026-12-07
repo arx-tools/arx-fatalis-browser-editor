@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
-import { Pilcrow } from 'lucide-vue-next'
 import TextareaCodeEditor from '../../codeEditor/TextareaCodeEditor.vue'
+import CodeEditorFooter from '../../codeEditor/CodeEditorFooter.vue'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { currentMapId, roomsSourceOfMap } from '../../../modules/level/source/maps.ts'
 import { DIAGNOSTIC_LANE_WIDTH, type CodeDiagnostic } from '../../../modules/editorText/diagnostics.ts'
@@ -147,6 +147,19 @@ const rebuildError = ref('')
 const core = useTemplateRef<InstanceType<typeof TextareaCodeEditor>>('core')
 
 /**
+ * Puts the caret on the place of a problem of the source.
+ *
+ * @remarks
+ * The footer of the editor lists the problems; a click on one of them sends the place here, the field takes the focus,
+ * and the caret stands on the word of the problem, so the author types where the mistake is (2026-12-07, the owner).
+ *
+ * @param diagnostic The problem the author clicked.
+ */
+function goToProblem(diagnostic: CodeDiagnostic): void {
+  core.value?.revealPosition(diagnostic.line, diagnostic.column)
+}
+
+/**
  * The line of every room of the last level the source built: the index of a room says which line made it.
  */
 const roomLines = ref<readonly number[]>([])
@@ -201,17 +214,18 @@ watch(
 const diagnostics = ref<readonly CodeDiagnostic[]>([])
 
 /**
- * The problems of the source, as the footer sums them up: the count, and not the first message (2026-12-06, the owner:
- * a source of a legacy level has many, and the count is what the author needs; the tooltip of the footer has the first).
+ * The problems of the source, as the footer lists them: the count, and the place and the message of every one.
+ *
+ * @remarks
+ * The footer of the shared editor shows the count as a button and opens the list (2026-12-07, the owner): this widget
+ * gives the problems and the summary, the line itself is the component's.
  */
-const errorSummary = computed(() => {
-  const count = diagnostics.value.length
-
-  if (count === 1) {
-    return '1 error'
+const footerSummary = computed(() => {
+  if (!isReady.value) {
+    return 'Load a level to write a .rooms draft.'
   }
 
-  return `${count} errors`
+  return `${statistics.value.lines} lines, ${statistics.value.characters} characters`
 })
 
 /**
@@ -400,22 +414,15 @@ onBeforeUnmount(() => {
       field-label=".rooms source"
       @update:text="onText"
     />
-    <footer>
-      <span v-if="diagnostics.length > 0" class="error" v-tooltip="rebuildError">{{ errorSummary }}</span>
-      <span v-else-if="rebuildError !== ''" class="error" v-tooltip="rebuildError">{{ rebuildError }}</span>
-      <span v-else-if="isReady">{{ statistics.lines }} lines, {{ statistics.characters }} characters</span>
-      <span v-else>Load a level to write a .rooms draft.</span>
-      <button
-        type="button"
-        class="whitespace"
-        :aria-pressed="isRoomsWhitespaceVisible"
-        aria-label="Show whitespace"
-        v-tooltip="'Show whitespace'"
-        @click="toggleWhitespace"
-      >
-        <Pilcrow :size="12" />
-      </button>
-    </footer>
+    <CodeEditorFooter
+      :diagnostics="diagnostics"
+      :error="rebuildError"
+      :summary="footerSummary"
+      :whitespace-visible="isRoomsWhitespaceVisible"
+      whitespace-label="Show whitespace"
+      @toggle-whitespace="toggleWhitespace"
+      @go-to="goToProblem"
+    />
   </div>
 </template>
 
@@ -440,44 +447,5 @@ onBeforeUnmount(() => {
   height: 100%;
   min-height: 0;
   background: $surface-widget;
-
-  footer {
-    display: flex;
-    flex: none;
-    padding: 4px 10px;
-    color: $text-muted;
-    font-size: 10px;
-    border-top: 1px solid $border-dark;
-
-    // the line of the status is one: a source that is not a level says why, and the whole sentence is on the tooltip
-    span {
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .error {
-      color: $danger-bright;
-    }
-
-    .whitespace {
-      flex: none;
-      margin-left: auto;
-      padding: 0;
-      color: $text-muted;
-      background: transparent;
-      border: 0;
-      cursor: pointer;
-
-      &:hover {
-        color: $text;
-      }
-
-      &[aria-pressed='true'] {
-        color: $syntax-label;
-      }
-    }
-  }
 }
 </style>

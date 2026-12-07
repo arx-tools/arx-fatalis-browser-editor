@@ -10,6 +10,7 @@ export type RoomsSegmentKind =
   | 'source'
   | 'modifier'
   | 'alignment'
+  | 'cursor-name'
   | 'variable'
   | 'texture'
   | 'brace'
@@ -38,7 +39,8 @@ type RoomsRule = {
 /**
  * The words of the format the highlighter colours as a keyword.
  */
-const KEYWORDS = 'define|room|add|with|light|cursor|save|restore|pragma'
+const KEYWORDS =
+  'define|room|add|with|light|cursor|save|restore|move|pragma|tile-size|tilesize|floor|ceiling|wall-north|wall-east|wall-south|wall-west|wall'
 
 /**
  * The words a face names its texture source with.
@@ -65,14 +67,28 @@ const IMAGE_EXTENSIONS = 'jpe?g|png|bmp|tga|dds|gif'
  * face. The patterns are sticky (`y`), so a rule only matches at the character the scan stands on.
  */
 const RULES: readonly RoomsRule[] = [
+  // a `# pragma` line keeps the `#` as a comment marker, and the words of the pragma stay the words of the language: the
+  // tile size of a source is a keyword, not a note (2026-12-07, the owner)
+  { kind: 'comment', pattern: /#(?=[\t ]*pragma(?![\w-]))/y },
   { kind: 'comment', pattern: /#[^\n]*/y },
   { kind: 'string', pattern: /"(?:\\.|[^\n"\\])*"?|'(?:\\.|[^\n'\\])*'?/y },
   { kind: 'texture', pattern: new RegExp(`[^\\s(){}]+\\.(?:${IMAGE_EXTENSIONS})(?![\\w-])`, 'iy') },
   { kind: 'modifier', pattern: /scale:\d+(?:\.\d+)?/y },
   { kind: 'modifier', pattern: new RegExp(`(?:${MODIFIERS})(?![\\w-])`, 'y') },
-  { kind: 'alignment', pattern: /[xyz](?:--|-|\+\+|\+)(?![\w-])/y },
+  // an alignment is the axis with zero to two signs (`x`, `x-`, `x--`, and the same on `y` and `z`): a bare `x` is an
+  // alignment too, which is what the middle of the previous room means (2026-12-07, the owner). It is a token of its
+  // own: the `y` at the end of `fit-xy` is the letter of the word, not an alignment
+  { kind: 'alignment', pattern: /(?<![\w-])[xyz](?:--|-|\+\+|\+)?(?![\w-])/y },
   { kind: 'variable', pattern: /\$[^\s{}]+/y },
-  { kind: 'number', pattern: /\d+(?:\.\d+)?/y },
+  // the name a `cursor save` or a `cursor restore` keeps: a name of the source, not a word of the language (2026-12-07,
+  // the owner: yellow, while the names of the define blocks stay white)
+  { kind: 'cursor-name', pattern: /(?<=\bcursor[\t ]+(?:save|restore)[\t ]+)[^\s#{}]+/y },
+  // the game's texture names have no extension (`[WOOD]_FLOOR1`), so the word after `arx` is a texture whatever it looks
+  // like. A name with an extension is the rule above; the `custom` files are real files, so their extension is there.
+  { kind: 'texture', pattern: /(?<=\barx[\t ]+)[^\s#(){}]+/y },
+  // a number is a token of its own: a digit inside a name (`FLOOR1`, `MUR01`) is part of the name, and a negative offset
+  // (`cursor move -100 ...`) is one number with its sign (2026-12-07, the owner)
+  { kind: 'number', pattern: /(?<![\w-])-?\d+(?:\.\d+)?(?![\w-])/y },
   { kind: 'keyword', pattern: new RegExp(`(?:${KEYWORDS})(?![\\w-])`, 'y') },
   { kind: 'source', pattern: new RegExp(`(?:${SOURCES})(?![\\w-])`, 'y') },
   { kind: 'brace', pattern: /\{|\}/y },

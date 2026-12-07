@@ -40,11 +40,12 @@ export type RoomsLevelOptions = {
    * The side of the square a face is cut into, in the units of the game.
    *
    * @remarks
-   * The old format divides every face into squares of fifty units by default. A level that wants the faces of the old
-   * generator (`createPlaneMesh`, a hundred units) passes the larger size, and the texture of a tiled face keeps its
-   * size: the repeat of the texture is a hundred units, so it does not follow the cut.
+   * A face is cut into squares of a hundred units by default (the old generator's plane, `createPlaneMesh`; 2026-12-07,
+   * the owner). A source that wants the finer fifty units passes the smaller size (the basketball course, the lalees
+   * file), and the texture of a tiled face keeps its size: the repeat of the texture is a hundred units, so it does not
+   * follow the cut.
    *
-   * @default 50
+   * @default 100
    */
   readonly tileSize?: number
   /**
@@ -63,7 +64,7 @@ export type RoomsLevelOptions = {
    *
    * @remarks
    * `continuous` is the way the old generator laid a texture on a face: the coordinates run on with the face, so a
-   * texture of a hundred units covers four squares of fifty without a seam. `per-square` restarts them on every square,
+   * texture of a hundred units covers a square of a hundred without a seam. `per-square` restarts them on every square,
    * which is how the levels of the game keep the uv of a face inside the texture: the editor clamps an edited coordinate
    * into `0..1`, so a face it edits has to keep its uv there. The blank level of the editor takes the second, and a level
    * built from a source of an author takes the first, the way its old file drew it.
@@ -93,8 +94,13 @@ const TEXTURE_SIZE = 100
 
 /**
  * The default side of a square of a face, in the units of the game.
+ *
+ * @remarks
+ * A hundred units is the old generator's plane (`createPlaneMesh`), and the blank level of the editor: a face of a
+ * `.rooms` source without a `pragma tile-size` is cut into squares of a hundred (2026-12-07, the owner). A source that
+ * wants the finer grid passes the pragma.
  */
-const DEFAULT_TILE_SIZE = 50
+const DEFAULT_TILE_SIZE = 100
 
 /**
  * The room the first room of a source goes into.

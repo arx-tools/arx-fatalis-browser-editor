@@ -356,7 +356,7 @@ test('the level follows the text of the .rooms editor, without a reload', async 
       },
       { timeout: 10_000 },
     )
-    .toBe(100)
+    .toBe(25)
 
   // the lights of the source come with the geometry: the smaller plane has no light, and the same source with one has it
   await expect
@@ -373,8 +373,8 @@ test('the level follows the text of the .rooms editor, without a reload', async 
     })
     .toBe(1)
 
-  // the pragma of the source sets the tile size: the same plane with its light is five by five squares of a hundred
-  await field.fill(`pragma tile-size 100\n${SMALL_SOURCE}with light\n`)
+  // the pragma of the source sets the tile size: the same plane with its light is ten by ten squares of fifty
+  await field.fill(`pragma tile-size 50\n${SMALL_SOURCE}with light\n`)
 
   await expect
     .poll(
@@ -383,7 +383,7 @@ test('the level follows the text of the .rooms editor, without a reload', async 
       },
       { timeout: 10_000 },
     )
-    .toBe(25)
+    .toBe(100)
 
   // a source with a problem builds its valid parts: this one has none, so the level is empty
   await field.fill('room add oops\n')
@@ -521,7 +521,7 @@ test('the .rooms source is a step of the global history, and the level follows t
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(100)
+    .toBe(25)
 
   await field.fill(sourceB)
 
@@ -529,7 +529,7 @@ test('the .rooms source is a step of the global history, and the level follows t
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(36)
+    .toBe(9)
 
   // the undo of the source puts the source and the level of it back
   await undo.click()
@@ -538,7 +538,7 @@ test('the .rooms source is a step of the global history, and the level follows t
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(100)
+    .toBe(25)
 
   await undo.click()
   await expect(field).toHaveValue(FLAT_ROOMS_SOURCE)
@@ -546,7 +546,7 @@ test('the .rooms source is a step of the global history, and the level follows t
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(484)
+    .toBe(121)
 
   await redo.click()
   await expect(field).toHaveValue(SMALL_SOURCE)
@@ -554,7 +554,7 @@ test('the .rooms source is a step of the global history, and the level follows t
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(100)
+    .toBe(25)
 
   await redo.click()
   await expect(field).toHaveValue(sourceB)
@@ -562,7 +562,7 @@ test('the .rooms source is a step of the global history, and the level follows t
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(36)
+    .toBe(9)
 })
 
 test('every room of the source is a room of its own in the room inspector', async ({ page }) => {
@@ -589,9 +589,9 @@ test('every room of the source is a room of its own in the room inspector', asyn
 
   await expect(rows).toHaveCount(2)
   await expect(rows.nth(0)).toContainText('room 1')
-  await expect(rows.nth(0)).toContainText('36 faces')
+  await expect(rows.nth(0)).toContainText('9 faces')
   await expect(rows.nth(1)).toContainText('room 2')
-  await expect(rows.nth(1)).toContainText('36 faces')
+  await expect(rows.nth(1)).toContainText('9 faces')
 
   // the picked room reveals the line of its source: the second room add stands on the last line of the source
   await rows.nth(1).click()
@@ -638,7 +638,9 @@ test('the shared wall of two rooms is taken out of the level', async ({ page }) 
   await expect(field).toBeEnabled({ timeout: 90_000 })
 
   // two rooms of a box: the shared wall goes, and the rooms open into each other
-  await field.fill(`define box {
+  await field.fill(`pragma tile-size 50
+
+define box {
   floor custom jorge-[stone].jpg
   wall custom jorge-[stone].jpg
   ceiling custom jorge-[stone].jpg
@@ -988,7 +990,7 @@ test('a block whose opening brace is missing is built from its valid parts', asy
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(440)
+    .toBe(110)
 })
 
 test('the popup of a problem keeps the text selectable, and its action jumps to the problem', async ({ page }) => {

@@ -145,7 +145,7 @@ export type RoomsDocument = {
   readonly definitions: ReadonlyMap<string, RoomsDefinition>
   readonly operations: readonly RoomsOperation[]
   /**
-   * The side of a square the source asks for, from its `# pragma tile-size` line.
+   * The side of a square the source asks for, from its `pragma tile-size` line.
    *
    * @remarks
    * The source may carry the tile size of its build, the way the lalees file did: the editor uses it when it builds the

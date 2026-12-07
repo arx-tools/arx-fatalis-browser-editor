@@ -8,7 +8,7 @@ import { ArxMap } from '../../../../src/generator/ArxMap.ts'
 import { Settings } from '../../../../src/generator/Settings.ts'
 
 /**
- * The source of a smaller plane: a square of ten by ten squares of the editor.
+ * The source of a smaller plane: a square of five by five squares of a hundred (the default tile size).
  */
 const SMALL_SOURCE = `define plane {
   ceiling off
@@ -44,13 +44,13 @@ void describe('rebuildLevelFromRooms', () => {
 
     t.assert.deepStrictEqual(result, {
       ok: true,
-      faceCount: 100,
+      faceCount: 25,
       roomLines: [7],
       diagnostics: [],
       partial: false,
     })
-    t.assert.strictEqual(map.polygons.length, 100)
-    t.assert.strictEqual(map.statistics.faceCount, 100)
+    t.assert.strictEqual(map.polygons.length, 25)
+    t.assert.strictEqual(map.statistics.faceCount, 25)
   })
 
   void it('builds the valid parts of a source with a problem', async (t: TestContext) => {
@@ -68,10 +68,10 @@ void describe('rebuildLevelFromRooms', () => {
     }
 
     t.assert.strictEqual(result.ok, true)
-    t.assert.strictEqual(faceCount, 100)
+    t.assert.strictEqual(faceCount, 25)
     t.assert.strictEqual(partial, true)
     t.assert.strictEqual(problems, 1)
-    t.assert.strictEqual(map.polygons.length, 100)
+    t.assert.strictEqual(map.polygons.length, 25)
   })
 
   void it('builds a room whose definition is missing its opening brace', async (t: TestContext) => {
@@ -97,10 +97,10 @@ room add 500 500 500 plane
     }
 
     t.assert.strictEqual(result.ok, true)
-    t.assert.strictEqual(faceCount, 100)
+    t.assert.strictEqual(faceCount, 25)
     t.assert.strictEqual(partial, true)
     t.assert.match(message, /missing "\{"/u)
-    t.assert.strictEqual(map.polygons.length, 100)
+    t.assert.strictEqual(map.polygons.length, 25)
   })
 
   void it('empties the level of an empty source', async (t: TestContext) => {
@@ -195,7 +195,7 @@ room add 500 500 500 plane
 
     t.assert.deepStrictEqual(without, {
       ok: true,
-      faceCount: 100,
+      faceCount: 25,
       roomLines: [7],
       diagnostics: [],
       partial: false,
@@ -215,16 +215,17 @@ room add 500 500 500 plane
 void describe('the pragma of the tile size', () => {
   void it('builds with the tile size of the source over the one of the editor', async (t: TestContext) => {
     const map = mapOf()
-    const result = await rebuildLevelFromRooms(map, `pragma tile-size 100\n${SMALL_SOURCE}`)
+    const result = await rebuildLevelFromRooms(map, `pragma tile-size 50\n${SMALL_SOURCE}`)
 
-    // the smaller plane of five hundred units is five by five squares of a hundred, or ten by ten of fifty
+    // the smaller plane of five hundred units is ten by ten squares of fifty; without the pragma it would be five by
+    // five squares of the default hundred
     t.assert.deepStrictEqual(result, {
       ok: true,
-      faceCount: 25,
+      faceCount: 100,
       roomLines: [8],
       diagnostics: [],
       partial: false,
     })
-    t.assert.strictEqual(map.polygons.length, 25)
+    t.assert.strictEqual(map.polygons.length, 100)
   })
 })

@@ -846,11 +846,12 @@ room add 100 100 100 default
     t.assert.strictEqual(document.tileSize, 50)
   })
 
-  void it('reads the old comment form of the pragma', (t: TestContext) => {
-    const { document, diagnostics } = parseRooms('# pragma tile-size 100\n')
+  void it('keeps a `# pragma` line a comment', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms('# pragma tile-size 100\nroom add 100 100 100 default\n')
 
+    // the `#` is always a comment: a commented-out pragma sets nothing (2026-12-07, the owner)
     t.assert.deepStrictEqual(diagnostics, [])
-    t.assert.strictEqual(document.tileSize, 100)
+    t.assert.strictEqual(document.tileSize, undefined)
   })
 
   void it('takes the last pragma of the source', (t: TestContext) => {
@@ -876,7 +877,6 @@ pragma tile-size 100
 
   void it('reads the two spellings of the pragma as synonyms', (t: TestContext) => {
     t.assert.strictEqual(parseRooms('pragma tilesize 50\n').document.tileSize, 50)
-    t.assert.strictEqual(parseRooms('# pragma tilesize 50\n').document.tileSize, 50)
     t.assert.strictEqual(parseRooms('pragma tile-size 50\n').document.tileSize, 50)
   })
 

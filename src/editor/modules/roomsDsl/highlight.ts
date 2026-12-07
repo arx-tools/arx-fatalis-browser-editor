@@ -67,9 +67,8 @@ const IMAGE_EXTENSIONS = 'jpe?g|png|bmp|tga|dds|gif'
  * face. The patterns are sticky (`y`), so a rule only matches at the character the scan stands on.
  */
 const RULES: readonly RoomsRule[] = [
-  // a `# pragma` line keeps the `#` as a comment marker, and the words of the pragma stay the words of the language: the
-  // tile size of a source is a keyword, not a note (2026-12-07, the owner)
-  { kind: 'comment', pattern: /#(?=[\t ]*pragma(?![\w-]))/y },
+  // a `#` is always a comment, the whole line: the pragma of a source is the `pragma` line of its own (2026-12-07, the
+  // owner: the `# pragma` line was parsed as a pragma, and a commented-out pragma could not be turned off)
   { kind: 'comment', pattern: /#[^\n]*/y },
   { kind: 'string', pattern: /"(?:\\.|[^\n"\\])*"?|'(?:\\.|[^\n'\\])*'?/y },
   { kind: 'texture', pattern: new RegExp(`[^\\s(){}]+\\.(?:${IMAGE_EXTENSIONS})(?![\\w-])`, 'iy') },

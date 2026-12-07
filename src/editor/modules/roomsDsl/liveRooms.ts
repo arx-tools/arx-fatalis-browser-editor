@@ -17,12 +17,12 @@ import { selectionStore } from '../selection/selectionStore.ts'
  * The side of a square the faces of a source are cut into, in the units of the game.
  *
  * @remarks
- * The format cuts a face into squares of fifty units (the old generator's default, and the tile size the basketball
- * course was made with; 2026-12-06, the owner): the squares only cut the geometry, the texture of a tiled face keeps the
- * format's hundred units of repeat (`continuous`), whatever the tile size is. The blank level of the editor keeps its
- * hundred units and its `per-square` uvs: that plane is the editor's own, not a source.
+ * The format cuts a face into squares of a hundred units by default (the old generator's plane; 2026-12-07, the owner),
+ * and a source that wants the finer grid passes a `pragma tile-size 50`. The squares only cut the geometry, the texture
+ * of a tiled face keeps the format's hundred units of repeat (`continuous`), whatever the tile size is. The blank level
+ * of the editor keeps its hundred units and its `per-square` uvs: that plane is the editor's own, not a source.
  */
-const TILE_SIZE = 50
+const TILE_SIZE = 100
 
 /**
  * The problems of the last `.rooms` source the editor read.

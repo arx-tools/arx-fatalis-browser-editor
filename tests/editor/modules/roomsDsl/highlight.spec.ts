@@ -11,7 +11,8 @@ const SOURCE = `define plane {
   wall-north scale:1.5
 }
 
-# pragma tile-size 50
+pragma tile-size 50
+# a note to the end of its line
 $roomHeight = 400
 room add 400 $roomHeight 400 plane x- z++ with light
 `
@@ -97,22 +98,14 @@ void describe('highlightRooms', () => {
     t.assert.deepStrictEqual(piecesOf('# a note to the end of its line\n'), ['comment=# a note to the end of its line'])
   })
 
-  void it('colours the words of a pragma, and not the whole line as a comment', (t: TestContext) => {
-    t.assert.deepStrictEqual(piecesOf('# pragma tile-size 50\n'), [
-      'comment=#',
-      'keyword=pragma',
-      'keyword=tile-size',
-      'number=50',
-    ])
+  void it('keeps a `# pragma` line a comment, the whole line', (t: TestContext) => {
+    t.assert.deepStrictEqual(piecesOf('# pragma tile-size 50\n'), ['comment=# pragma tile-size 50'])
+    t.assert.deepStrictEqual(piecesOf('#pragma tilesize 50\n'), ['comment=#pragma tilesize 50'])
   })
 
-  void it('colours the old spelling of the tile size pragma', (t: TestContext) => {
-    t.assert.deepStrictEqual(piecesOf('#pragma tilesize 50\n'), [
-      'comment=#',
-      'keyword=pragma',
-      'keyword=tilesize',
-      'number=50',
-    ])
+  void it('colours the words of the pragma line', (t: TestContext) => {
+    t.assert.deepStrictEqual(piecesOf('pragma tile-size 50\n'), ['keyword=pragma', 'keyword=tile-size', 'number=50'])
+    t.assert.deepStrictEqual(piecesOf('pragma tilesize 50\n'), ['keyword=pragma', 'keyword=tilesize', 'number=50'])
   })
 
   void it('colours the alignments with and without a sign', (t: TestContext) => {

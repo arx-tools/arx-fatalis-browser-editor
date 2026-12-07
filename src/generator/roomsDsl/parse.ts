@@ -1,4 +1,4 @@
-import { lexRooms, type RoomsLine, type RoomsPragma, type RoomsToken } from './lexer.ts'
+import { lexRooms, type RoomsLine, type RoomsToken } from './lexer.ts'
 import {
   DEFAULT_ROOMS_TEXTURE,
   ROOMS_FACES,
@@ -1148,57 +1148,6 @@ function tileSizeValueOf(value: string, line: number, diagnostics: RoomsDiagnost
 }
 
 /**
- * Reads the `# pragma` comments of a source: the old way of writing the tile size, kept for the files that carry one.
- *
- * @param pragmas The pragmas of the source.
- * @param diagnostics The collector of the problems of the source.
- *
- * @returns The tile size of the last pragma, or `undefined` when there is none.
- */
-function tileSizeOf(pragmas: readonly RoomsPragma[], diagnostics: RoomsDiagnostic[]): number | undefined {
-  let tileSize: number | undefined
-
-  for (const pragma of pragmas) {
-    const words = pragma.text.split(/\s+/u)
-    const name = words[1]
-    const value = words[2]
-    const extra = words[3]
-
-    if (name === undefined) {
-      diagnostics.push(diagnosticOfLine(pragma.line, 'The pragma has no name.'))
-
-      continue
-    }
-
-    if (name !== 'tile-size' && name !== 'tilesize') {
-      diagnostics.push(diagnosticOfLine(pragma.line, `The pragma "${name}" is not known: use "tile-size".`))
-
-      continue
-    }
-
-    if (value === undefined) {
-      diagnostics.push(diagnosticOfLine(pragma.line, 'The "tile-size" pragma needs a number.'))
-
-      continue
-    }
-
-    if (extra !== undefined) {
-      diagnostics.push(diagnosticOfLine(pragma.line, 'The "tile-size" pragma takes one number.'))
-
-      continue
-    }
-
-    const size = tileSizeValueOf(value, pragma.line, diagnostics)
-
-    if (size !== undefined) {
-      tileSize = size
-    }
-  }
-
-  return tileSize
-}
-
-/**
  * Reads a `pragma tile-size` line.
  *
  * @param line The line to read.
@@ -1297,7 +1246,7 @@ export function parseRooms(source: string): RoomsParseResult {
   const operations: RoomsOperation[] = []
   const variables: RoomsVariables = new Map()
   const saves = new Set<string>()
-  let tileSize = tileSizeOf(lexed.pragmas, diagnostics)
+  let tileSize: number | undefined
   const unresolved: Array<{ readonly operation: RoomsRoomCommand; readonly column: number }> = []
   let block: RoomsOpenDefinition | undefined
 

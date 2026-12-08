@@ -776,13 +776,16 @@ type RoomsRoomShape = {
    */
   readonly containers: Map<string, number>
   /**
-   * Whether a face the definition leaves out is a face of the missing texture.
+   * The texture a face the definition leaves out gets, when the box is closed for the CSG.
    *
    * @remarks
    * A cut of a room is a brush of the CSG, and the brush has to be closed: the faces the definition leaves out are
-   * filled with the missing texture. A room of the level leaves them out.
+   * filled. The filled faces of a **cut** are the surfaces the author sees (the side walls the definition did not
+   * name), so they take the missing texture (2026-12-07). The brush of a **room** is closed with the same texture, but
+   * the union drops those faces from its result, so the room takes a texture its definition already names: the level
+   * does not carry a texture it does not show (2026-12-08).
    */
-  readonly fillMissing?: boolean
+  readonly fillTexture?: RoomsTexture
 }
 
 /**
@@ -846,54 +849,71 @@ function textureContainerIdOf(containers: Map<string, number>, filename: string)
 }
 
 /**
- * Builds the faces of a box of a definition.
+ * The faces of a box of a definition, and the ones the definition leaves out.
+ */
+type RoomsBoxFaces = {
+  /**
+   * Every face of the box, in the order of the builder: the ones the definition names, and the ones it leaves out (the
+   * missing texture).
+   */
+  readonly polygons: ArxPolygon[]
+  /**
+   * The faces the definition leaves out.
+   *
+   * @remarks
+   * A face the definition does not name (`off`) has no polygon in the level, which is what makes the flat plane of the
+   * editor. The CSG needs a closed solid, so the brush of a room is closed with the missing texture, and the filled
+   * faces are named here: the union drops them from its result (2026-12-08, the closed brush of an open room).
+   */
+  readonly filled: ReadonlySet<ArxPolygon>
+}
+
+/**
+ * Builds the faces of a box of a definition, and names the ones the definition leaves out.
  *
  * @remarks
- * A face the definition does not name (`off`) has no polygon, which is what makes the flat plane of the editor. A cut
- * of a room is a brush of the CSG, and the brush has to be closed: the `fillMissing` option gives a face the definition
- * leaves out the missing texture, so the library sees a solid. The top and the bottom of a cut are dropped from the
- * result anyway (they are the floor and the ceiling of the room), but the side walls of a cut are the surfaces the
- * author sees, so a cut definition has to name its walls.
+ * A cut of a room is a brush of the CSG, and the brush has to be closed: this fills a face the definition leaves out
+ * with the missing texture, so the library sees a solid. The top and the bottom of a cut are dropped from the result
+ * anyway (they are the floor and the ceiling of the room), but the side walls of a cut are the surfaces the author
+ * sees, so a cut definition has to name its walls.
  *
  * @param bounds The six sides of the box.
  * @param definition The definition of its faces.
  * @param room The room the faces belong to.
- * @param shape How the faces are cut, where their textures go, and whether a missing face is filled.
+ * @param shape How the faces are cut, and where their textures go.
  *
- * @returns The faces of the box, in the order of the builder.
+ * @returns The faces of the box, and the ones the definition leaves out.
  */
-function polygonsOfRoom(
+function boxFacesOf(
   bounds: RoomsBounds,
   definition: RoomsDefinition,
   room: number,
   shape: RoomsRoomShape,
-): ArxPolygon[] {
+): RoomsBoxFaces {
   const polygons: ArxPolygon[] = []
+  const filled = new Set<ArxPolygon>()
 
   for (const frame of faceFramesOf(bounds)) {
-    let texture = definition.faces.get(frame.face)
-
-    if (texture === undefined) {
-      if (shape.fillMissing !== true) {
-        continue
-      }
-
-      texture = DEFAULT_ROOMS_TEXTURE
-    }
-
+    const named = definition.faces.get(frame.face)
+    const texture = named ?? shape.fillTexture ?? DEFAULT_ROOMS_TEXTURE
     const textureContainerId = textureContainerIdOf(shape.containers, texture.filename)
+    const faces = facePolygonsOf(frame, texture, {
+      textureContainerId,
+      room,
+      tileSize: shape.tileSize,
+      tiledUvs: shape.tiledUvs,
+    })
 
-    polygons.push(
-      ...facePolygonsOf(frame, texture, {
-        textureContainerId,
-        room,
-        tileSize: shape.tileSize,
-        tiledUvs: shape.tiledUvs,
-      }),
-    )
+    for (const polygon of faces) {
+      polygons.push(polygon)
+
+      if (named === undefined) {
+        filled.add(polygon)
+      }
+    }
   }
 
-  return polygons
+  return { polygons, filled }
 }
 
 /**
@@ -1039,13 +1059,17 @@ function cutRoomsOf(cut: RoomsCut): readonly ArxPolygon[] | undefined {
 
     // the faces of the cut belong to the room they cut, so a plug across three rooms has a piece in each of them
     // (2026-12-07, the owner)
-    const polygons = polygonsOfRoom(bounds, definition, first.room, { ...shape, fillMissing: true })
+    const { polygons } = boxFacesOf(bounds, definition, first.room, shape)
 
     if (named) {
       facesOfTarget = polygons
     }
 
-    solids[at] = { polygons: cutRoomOf(solid, polygons, line), bounds: solid.bounds }
+    // the room after the cut is a closed volume of its own: the cut drops the faces at its floor and ceiling, and the
+    // walls it leaves join the room
+    const cut = cutRoomOf(solid, polygons, line)
+
+    solids[at] = { polygons: cut, bounds: solid.bounds, solid: { polygons: cut, filled: new Set() } }
   }
 
   return facesOfTarget
@@ -1279,11 +1303,25 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
     const { size } = operation
     const position = { ...cursor.position }
     const bounds = boundsOf(position, size, origin)
-    const roomPolygons = polygonsOfRoom(bounds, definition, room, { tileSize, tiledUvs, containers })
+    const faces = boxFacesOf(bounds, definition, room, {
+      tileSize,
+      tiledUvs,
+      containers,
+      fillTexture: definition.faces.values().next().value,
+    })
+    // the level shows the faces the definition names: the ones the brush is closed with are a volume for the CSG and
+    // not a surface of it (2026-12-08)
+    let roomPolygons = faces.polygons
+
+    if (faces.filled.size > 0) {
+      roomPolygons = faces.polygons.filter((polygon) => {
+        return !faces.filled.has(polygon)
+      })
+    }
 
     if (roomPolygons.length > 0) {
       elements.push({ line: operation.line, type: 'room', room, polygons: roomPolygons })
-      solids.push({ polygons: roomPolygons, bounds })
+      solids.push({ polygons: roomPolygons, bounds, solid: { polygons: faces.polygons, filled: faces.filled } })
       lastSolidIndex = solids.length - 1
     } else {
       lastSolidIndex = undefined

@@ -1,6 +1,15 @@
 import { expect, test, type Page } from '@playwright/test'
 import { editorLayout, roomsLayout } from '../../src/editor/modules/layout/layoutPresets.ts'
-import { editorUrl, lockPointer, seedLayout, waitForLayoutSettled, waitForLevel } from './support/editor.ts'
+import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
+import { testLayout } from '../support/layouts.ts'
+import {
+  editorUrl,
+  lockPointer,
+  renameKinds,
+  seedLayout,
+  waitForLayoutSettled,
+  waitForLevel,
+} from './support/editor.ts'
 
 /**
  * The factory presets carry the sizes the owner measured.
@@ -492,6 +501,51 @@ test('the function keys switch the presets in the order of the menu', async ({ p
   }
 
   await expect(rows.filter({ hasText: 'Blank' })).not.toContainText('(')
+})
+
+/**
+ * A text field keeps the function keys of the browser.
+ *
+ * @remarks
+ * The `.rooms` and the ASL editor are where the author writes, and the `F3` find of the browser is what the key is for
+ * there: the presets do not switch the layout while a field has the focus (2026-12-08, the owner; the 2026-12-05
+ * decision was the other way around).
+ */
+test('a text field keeps the function keys of the browser', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 850 })
+  // the layout of the tests, with the polygon inspector turned into the `.rooms Editor`: the statistics are in it, and
+  // the field is the one the author types in
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto(editorUrl())
+
+  await waitForLevel(page)
+  const field = page.locator('[data-widget-kind="rooms-editor"] textarea')
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await field.click()
+
+  // the preset of the header is the one the layout came from, and the keys leave it there while the field has the focus
+  const before = await presetName(page)
+
+  await page.keyboard.press('F1')
+  await page.keyboard.press('F3')
+
+  await expect
+    .poll(async () => {
+      return await presetName(page)
+    })
+    .toBe(before)
+
+  // a click outside of the field gives the keys back to the editor
+  await page.locator('header button[aria-label="Presets"]').focus()
+
+  await page.keyboard.press('F1')
+
+  await expect
+    .poll(async () => {
+      return await presetName(page)
+    })
+    .toBe('Viewer')
 })
 
 /**

@@ -77,11 +77,13 @@ export type KeyboardAction = {
  * The modes of a preset action.
  *
  * @remarks
- * The presets are controls of the shell and a function key types nothing, so the layout switches from a text field too
- * (2026-12-05). Without this the `.rooms` editor would keep F7 for itself while the author writes in it, and the way
- * back to the other layouts would need a click on a widget first.
+ * The presets are controls of the shell, but a function key **belongs to the browser while a text field has the focus**
+ * (2026-12-08, the owner): in the `.rooms` and the ASL editor the author wants the `F3` find of the browser, and the
+ * layout switch took that key away (the 2026-12-05 decision was the other way around). The presets fire in the editor
+ * and under a locked pointer, and a field keeps the function keys of the browser. The layout comes back with a click on
+ * a widget, or with the menu of the presets (a key for a field can follow, if the author asks for one).
  */
-const PRESET_MODES: KeyboardMode[] = ['editor', 'pointerLocked', 'typing']
+const PRESET_MODES: KeyboardMode[] = ['editor', 'pointerLocked']
 
 /**
  * The action table: every page function, with or without a hotkey.

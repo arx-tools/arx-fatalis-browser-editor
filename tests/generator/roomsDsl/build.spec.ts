@@ -754,6 +754,136 @@ room remove 200 400 200 door y-
   })
 })
 
+void describe('the union of the rooms with an open room among them', () => {
+  void it('joins the closed rooms of the group, and keeps the open one as it is', (t: TestContext) => {
+    // the open plane of a source of the old generator touches the second room: it can not be a solid of the CSG, and it
+    // must not take the union away from the rooms that can (2026-12-08, the owner: the walls of a large source stayed)
+    const level = levelOf(`define plane {
+  ceiling off
+  wall off
+  floor custom a.jpg
+}
+
+room add 1000 400 700 default
+
+cursor save main-hall
+cursor restore main-hall
+cursor move 0 0 7
+room add 300 300 500 default x++
+room add 300 400 300 plane x++ y-
+`)
+    const sharedWall = level.polygons.filter((polygon) => {
+      const xs = polygon.vertices.map((vertex) => {
+        return vertex.x
+      })
+      const ys = polygon.vertices.map((vertex) => {
+        return vertex.y
+      })
+      const zs = polygon.vertices.map((vertex) => {
+        return vertex.z
+      })
+
+      return (
+        xs.every((x) => {
+          return Math.abs(x - 500) < 1e-3
+        }) &&
+        ys.every((y) => {
+          return y >= -300 - 1e-3 && y <= 1e-3
+        }) &&
+        zs.every((z) => {
+          return z >= -243 - 1e-3 && z <= 257 + 1e-3
+        })
+      )
+    })
+
+    // the shared wall of the two rooms is out, the way it is without the plane: the plane did not stop the CSG
+    t.assert.strictEqual(sharedWall.length, 0)
+    // the plane keeps its floor
+    t.assert.ok(
+      level.polygons.some((polygon) => {
+        return polygon.room === 3
+      }),
+    )
+  })
+})
+
+void describe('the open room as a closed brush of the CSG', () => {
+  /**
+   * The source of two rooms that only touch over a part of a wall, and an open room on the far side of the second one.
+   *
+   * @remarks
+   * The open room has no ceiling: it could not be a solid of the CSG, so the naive union had to cut its walls, and the
+   * naive union only takes out the faces that are exactly the same rectangle (2026-12-08, the owner: the windows of the
+   * lalees source came back as walls at the default tile size, where the two faces are split differently).
+   */
+  const OPEN_SOURCE = `define open {
+  ceiling off
+  wall custom b.jpg
+  floor custom c.jpg
+}
+
+room add 1000 400 700 default
+cursor move 0 0 7
+room add 300 300 500 default x++
+cursor move 0 0 7
+room add 300 300 500 open x++
+`
+
+  /**
+   * Counts the faces of the level that lie on the plane of `x` where the two small rooms meet.
+   *
+   * @param level The level whose faces are read.
+   * @param x The plane of the meeting, in the units of the game.
+   *
+   * @returns The faces on it, within the height and the depth of the two small rooms.
+   */
+  function facesOnPlaneOf(level: RoomsLevel, x: number): ArxPolygon[] {
+    return level.polygons.filter((polygon) => {
+      const xs = polygon.vertices.map((vertex) => {
+        return vertex.x
+      })
+      const ys = polygon.vertices.map((vertex) => {
+        return vertex.y
+      })
+      const zs = polygon.vertices.map((vertex) => {
+        return vertex.z
+      })
+
+      return (
+        xs.every((value) => {
+          return Math.abs(value - x) < 1e-3
+        }) &&
+        ys.every((y) => {
+          return y >= -300 - 1e-3 && y <= 1e-3
+        }) &&
+        zs.every((z) => {
+          return z >= -236 - 1e-3 && z <= 257 + 1e-3
+        })
+      )
+    })
+  }
+
+  void it('cuts the wall of an open room that only touches a part of a wall', (t: TestContext) => {
+    const level = levelOf(OPEN_SOURCE)
+
+    // the small room's east wall and the open room's west wall are out: the fill of the missing ceiling made the open
+    // room a solid of the CSG
+    t.assert.strictEqual(facesOnPlaneOf(level, 800).length, 0)
+    // the open room keeps its floor and its walls
+    t.assert.ok(
+      level.polygons.some((polygon) => {
+        return polygon.room === 3 && polygon.norm.y !== 0
+      }),
+    )
+  })
+
+  void it('cuts the same wall at the finer tile size of a source', (t: TestContext) => {
+    const level = levelOf(OPEN_SOURCE, { tileSize: 50 })
+
+    t.assert.strictEqual(facesOnPlaneOf(level, 800).length, 0)
+  })
+})
+
 void describe('the elements of the lines', () => {
   void it('reads the box of every line of the source that made one', (t: TestContext) => {
     const level = levelOf(`define door {

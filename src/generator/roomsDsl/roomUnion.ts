@@ -1,6 +1,6 @@
 import type { ArxPolygon } from 'arx-convert/types'
 import { CsgError, unionOf, type CsgOptions } from '../csg/csg.ts'
-import { isClosedVolume } from '../csg/volume.ts'
+import { isClosedVolume, signedVolumeOf } from '../csg/volume.ts'
 import { uniteCoincidentFacesOf } from './union.ts'
 
 /**
@@ -38,13 +38,42 @@ export type RoomsSolidBounds = {
  */
 export type RoomsSolid = {
   /**
-   * The faces of the room, in the order the builder made them.
+   * The faces of the room, in the order the builder made them: what the level shows of it.
    */
   readonly polygons: readonly ArxPolygon[]
   /**
    * The box of the room, which is what the overlap of two rooms is read from.
    */
   readonly bounds: RoomsSolidBounds
+  /**
+   * The room as a **closed** volume, which is what the CSG works with.
+   *
+   * @remarks
+   * The CSG needs a solid, and a source of the old generator is full of open rooms: an outside plane has no ceiling and
+   * no wall on one of its sides. The brush is the box of the room with every face of its definition filled (the faces it
+   * leaves out get the missing texture), and `filled` names the ones it added: they close the volume for the union, and
+   * they are not surfaces of the level, so the union drops them from its result (2026-12-08, the owner: the windows of a
+   * source came back as walls at a tile size where the faces of the two rooms do not line up for the naive union).
+   */
+  readonly solid: {
+    readonly polygons: readonly ArxPolygon[]
+    readonly filled: ReadonlySet<ArxPolygon>
+  }
+}
+
+/**
+ * Tells whether the brush of a room is a volume the CSG can work with.
+ *
+ * @remarks
+ * A brush is closed when every edge of it meets one other face, and the library needs a volume: a phantom room of a
+ * source (a room of a zero size, the offset of the old format) closes no volume, and it joins the level as it is.
+ *
+ * @param room The room to read.
+ *
+ * @returns True when the room is a closed volume with a volume.
+ */
+function isSolidOf(room: RoomsSolid): boolean {
+  return isClosedVolume(room.solid.polygons) && Math.abs(signedVolumeOf(room.solid.polygons)) > 0
 }
 
 /**
@@ -188,19 +217,45 @@ function groupsOf(solids: readonly RoomsSolid[]): number[][] {
 }
 
 /**
+ * Pushes the faces the level shows of the rooms of a group.
+ *
+ * @param polygons The faces of the level, so far.
+ * @param rooms The rooms of the group, in the order of the source.
+ * @param joined The rooms a CSG operation took, whose faces are its result instead (every room when there is none).
+ */
+function pushRoomsOf(
+  polygons: ArxPolygon[],
+  rooms: ReadonlyArray<RoomsSolid | undefined>,
+  joined?: ReadonlySet<RoomsSolid>,
+): void {
+  for (const room of rooms) {
+    if (room === undefined || joined?.has(room) === true) {
+      continue
+    }
+
+    for (const polygon of room.polygons) {
+      polygons.push(polygon)
+    }
+  }
+}
+
+/**
  * Joins the rooms of a source into one level.
  *
  * @remarks
  * The rooms of a source are boxes, and two of them may overlap: the `cursor move` of the sample moves the second room
  * fifty units into the first one, and a naive removal of the fully coincident faces leaves both walls there and takes a
- * strip of the floor out. This is the real union of the **closed** boxes: the room groups that share a volume go through
- * the CSG, and a group that is not closed (a room with a missing wall, a flat plane) keeps its faces, for the naive
- * union to open the shared walls of the ones that touch.
+ * strip of the floor out. This is the real union of the **closed** boxes: every room of a group is a closed volume for
+ * the CSG (the faces its definition leaves out are filled, and the union drops the filled ones from its result), so a
+ * room of a source of the old generator, an outside plane with no ceiling, is joined like the others (2026-12-08, the
+ * owner: the openings of the windows of such a source stayed walls at the default tile size, where the two faces of a
+ * meeting are split differently and the naive union could not match them).
  *
  * The faces of the rooms that do not overlap are passed through as they are, and the naive union runs on the result at
  * the end: a shared wall of two rooms that only touch is still taken out, the way the old generator did it. A group the
  * CSG can not run on (a self-intersecting shape, a library failure) falls back to its own faces and the naive union, so a
- * source of an author never breaks the editor.
+ * source of an author never breaks the editor. A phantom room (a room of a zero size) encloses no volume: it keeps its
+ * faces as they are.
  *
  * @param solids The rooms of the source, in the order of the source.
  * @param options How the CSG makes its quads (the `.rooms` builder asks for the axis-aligned ones).
@@ -216,20 +271,39 @@ export function uniteRoomsOf(solids: readonly RoomsSolid[], options: CsgOptions 
     const rooms = group.map((at) => {
       return solids[at]
     })
-    const volumes = rooms.map((room) => {
-      return room?.polygons ?? []
+    // the rooms of the group the CSG can work with: a room of a zero size (a phantom) is no volume, and it joins the
+    // level as it is
+    const closed = rooms.filter((room) => {
+      return room !== undefined && isSolidOf(room)
     })
+    const joined = new Set(closed)
 
-    if (
-      rooms.length > 1 &&
-      rooms.every((room) => {
-        return room !== undefined && isClosedVolume(room.polygons)
-      })
-    ) {
+    if (closed.length > 1) {
+      // the faces the brushes are closed with are not surfaces of the level: the union drops them from its result
+      const filled = new Set<ArxPolygon>()
+
+      for (const room of closed) {
+        for (const polygon of room.solid.filled) {
+          filled.add(polygon)
+        }
+      }
+
       try {
-        for (const polygon of unionOf(volumes, options)) {
+        for (const polygon of unionOf(
+          closed.map((room) => {
+            return room.solid.polygons
+          }),
+          {
+            ...options,
+            keepOf: (polygon) => {
+              return !filled.has(polygon)
+            },
+          },
+        )) {
           polygons.push(polygon)
         }
+
+        pushRoomsOf(polygons, rooms, joined)
 
         continue
       } catch (error) {
@@ -239,11 +313,8 @@ export function uniteRoomsOf(solids: readonly RoomsSolid[], options: CsgOptions 
       }
     }
 
-    for (const volume of volumes) {
-      for (const polygon of volume) {
-        polygons.push(polygon)
-      }
-    }
+    // the rooms the CSG does not join keep the faces the level shows of them
+    pushRoomsOf(polygons, rooms)
   }
 
   return uniteCoincidentFacesOf(polygons)

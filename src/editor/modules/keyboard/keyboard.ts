@@ -370,9 +370,10 @@ export function handleKeyDown(event: KeyboardDownEvent): KeyboardActionId | unde
   const action = pickKeyboardAction(event, keyboardActions, combos, mode)
 
   if (action === undefined) {
-    // a bound function key stays with the editor in the modes the action does not fire in: the browser's own F1, F3
-    // and F5 would leave the page, and none of them types a character
-    if (FUNCTION_KEY.test(event.code) && isBoundKey(event, keyboardActions, combos)) {
+    // a bound function key stays with the editor in the modes the action does not fire in: the browser's own F1 and F5
+    // would leave the page, and none of them types a character. A **text field** is the exception: the F3 find and the
+    // F1 help are the browser's there, and the editor is the one that writes (2026-12-08, the owner)
+    if (mode !== 'typing' && FUNCTION_KEY.test(event.code) && isBoundKey(event, keyboardActions, combos)) {
       event.preventDefault?.()
     }
 

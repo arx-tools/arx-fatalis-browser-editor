@@ -88,6 +88,7 @@ export function createScriptPreviewOverlay(): ScriptPreviewOverlay {
   mesh.visible = false
 
   let shown = false
+  let hasPositions = false
 
   return {
     meshes: [mesh],
@@ -110,11 +111,14 @@ export function createScriptPreviewOverlay(): ScriptPreviewOverlay {
       geometry.computeBoundingSphere()
       mesh.geometry.dispose()
       mesh.geometry = geometry
-      mesh.visible = shown && positions.length > 0
+      hasPositions = positions.length > 0
+      mesh.visible = shown && hasPositions
     },
     setVisible: (visible: boolean): void => {
+      // the geometry of the mark has no position attribute before the first set of faces: the empty geometry of a fresh
+      // mesh has nothing to read, and the switch of the editor comes before the faces of a level (2026-12-08)
       shown = visible
-      mesh.visible = visible && mesh.geometry.getAttribute('position').count > 0
+      mesh.visible = visible && hasPositions
     },
     dispose: (): void => {
       mesh.geometry.dispose()

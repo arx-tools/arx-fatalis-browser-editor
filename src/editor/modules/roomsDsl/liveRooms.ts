@@ -2,6 +2,7 @@ import { shallowRef } from 'vue'
 import type { ArxMap } from '../../../generator/ArxMap.ts'
 import { buildRoomsLevel, type RoomsLevel, type RoomsLineElement } from '../../../generator/roomsDsl/build.ts'
 import { parseRooms } from '../../../generator/roomsDsl/parse.ts'
+import { documentSignatureOf } from '../../../generator/roomsDsl/signature.ts'
 import type { RoomsDiagnostic } from '../../../generator/roomsDsl/types.ts'
 import { history } from '../history/history.ts'
 import { bumpLevelRevision } from '../level/edit/editing.ts'
@@ -40,6 +41,17 @@ export const roomsSourceDiagnostics = shallowRef<readonly RoomsDiagnostic[]>([])
 export type RoomsRebuild =
   | {
       readonly ok: true
+      /**
+       * Whether the source reads the same as the one the level was built from, so the level was not touched.
+       *
+       * @remarks
+       * The editor writes the text of the source on every keystroke, and a press of Enter at the end of a line, a
+       * comment or a piece of whitespace is a text the level does not follow: the rebuild of a large level costs a
+       * second, and the geometry, the selection, the rooms and the history do not change for it (2026-12-08, the
+       * owner). The counts of the answer are the ones of the level of the moment, and only the problems of the source
+       * are read again.
+       */
+      readonly unchanged: boolean
       readonly faceCount: number
       /**
        * The line of every room of the source, in the order of the rooms.
@@ -119,6 +131,24 @@ function messageOf(error: unknown): string {
 }
 
 /**
+ * What the last build made of a source, for the level it was built on.
+ */
+type RoomsBuild = {
+  readonly map: ArxMap
+  /**
+   * The signature of the source of the build: a source with the same signature builds the same level.
+   */
+  readonly signature: string
+  readonly roomLines: readonly number[]
+  readonly elements: readonly RoomsLineElement[]
+}
+
+/**
+ * The last build of a source, while its level is the one the editor shows.
+ */
+let lastBuild: RoomsBuild | undefined
+
+/**
  * Rebuilds the geometry of the level from the text of the `.rooms` editor.
  *
  * @remarks
@@ -147,6 +177,22 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
   // the problems do not stop the build any more: the document is the part of the source that could be read, and the
   // level is that part (2026-12-07, the owner: the good parts of the file are still on the screen)
   roomsSourceDiagnostics.value = parsed.diagnostics
+
+  const signature = documentSignatureOf(parsed.document)
+
+  // a source that reads the same builds the same level: the geometry, the selection, the rooms and the history stay
+  // (2026-12-08, the owner: a press of Enter, a comment and the whitespace are not a rebuild)
+  if (lastBuild?.map === map && lastBuild.signature === signature) {
+    return {
+      ok: true,
+      unchanged: true,
+      faceCount: map.polygons.length,
+      roomLines: lastBuild.roomLines,
+      elements: lastBuild.elements,
+      diagnostics: parsed.diagnostics,
+      partial: parsed.diagnostics.length > 0,
+    }
+  }
 
   let level: RoomsLevel
 
@@ -204,8 +250,11 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
       return operation.line
     })
 
+  lastBuild = { map, signature, roomLines, elements: level.elements }
+
   return {
     ok: true,
+    unchanged: false,
     faceCount: level.polygons.length,
     roomLines,
     elements: level.elements,

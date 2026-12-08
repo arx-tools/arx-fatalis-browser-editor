@@ -18,7 +18,7 @@ import {
 } from '../../../modules/roomsDsl/scriptPreview.ts'
 import { rebuildLevelFromRooms, roomsSourceDiagnostics } from '../../../modules/roomsDsl/liveRooms.ts'
 import type { RoomsLineElement } from '../../../../generator/roomsDsl/build.ts'
-import { runMetadataStep } from '../../../modules/history/history.ts'
+import { history } from '../../../modules/history/history.ts'
 import { createRoomsSourceRecord } from '../../../modules/history/records/roomsSource.ts'
 import {
   createRoomsDraftWriter,
@@ -379,13 +379,21 @@ function applySourceFromHistory(source: string): void {
 /**
  * Records a change of the source in the history of the editor.
  *
+ * @remarks
+ * The source is already in the field: the step goes on the history **without running it** (`restoreApplied`). A step
+ * that ran would write its source into the field, and the source of the step is the text the rebuild started from, not
+ * the text of the moment: an author who typed while the rebuild was running would lose those characters, and the caret
+ * of the field would jump to the end of the text it wrote (2026-12-08, the owner: the caret of a large `.rooms` source
+ * jumped to the end while typing). The `apply` of the step runs on a redo, where the field has to follow it.
+ *
  * @param from The source before the change.
  * @param to The source after the change.
  */
 function recordSource(from: string, to: string): void {
-  runMetadataStep({
+  history.restoreApplied({
     label: 'Edit the .rooms source',
     record: createRoomsSourceRecord(from, to),
+    metadata: true,
     apply: (): void => {
       applySourceFromHistory(to)
     },

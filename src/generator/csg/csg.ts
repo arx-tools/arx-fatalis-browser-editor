@@ -35,6 +35,16 @@ export type CsgOptions = {
    */
   readonly operandKeep?: (polygon: ArxPolygon) => boolean
   /**
+   * Which faces of the **volumes** the union keeps.
+   *
+   * @remarks
+   * The rooms of a `.rooms` source are closed for the CSG with the faces their definition leaves out (the missing
+   * texture), and those faces are not a surface of the level: the union drops them from its result (2026-12-08, the
+   * closed brush of an open room). A face the predicate gives `false` for is still a part of the brush (the volume has to
+   * be closed), and its triangles are left out of the result.
+   */
+  readonly keepOf?: (polygon: ArxPolygon) => boolean
+  /**
    * How the two halves of a face are put back together.
    *
    * @remarks
@@ -248,7 +258,7 @@ export function csgOf(
  * Every volume has to be closed and look at the same side. The result keeps that side.
  *
  * @param solids The faces of the volumes to join, in the order they come.
- * @param options How the quads of the result are made.
+ * @param options How the quads of the result are made, and which faces of the volumes it keeps.
  *
  * @returns The faces of the union, or an empty list when there is nothing to join.
  *
@@ -282,11 +292,11 @@ export function unionOf(solids: ReadonlyArray<readonly ArxPolygon[]>, options: C
 
   const evaluator = evaluatorOf()
 
-  let current = brushOf(first)
+  let current = brushOf(first, { keep: options.keepOf })
 
   try {
     for (const volume of volumes.slice(1)) {
-      const next = brushOf(volume)
+      const next = brushOf(volume, { keep: options.keepOf })
       let merged: Brush
 
       try {

@@ -41,6 +41,30 @@ with light
 `
 
 /**
+ * The source of many rooms, one beside the other.
+ *
+ * @remarks
+ * A rebuild of a source of this size runs long enough for the author to type while it runs: the field, the history and
+ * the level are written while the rebuild of the level is still on its way (2026-12-08, the owner: the caret jumped to
+ * the end of a large `.rooms` source).
+ *
+ * @param count How many rooms the source has.
+ *
+ * @returns The source, with a room for every count.
+ */
+function manyRoomsSourceOf(count: number): string {
+  const source = [
+    'define room {\n  floor custom jorge-[stone].jpg\n  wall custom jorge-[stone].jpg\n  ceiling custom jorge-[stone].jpg\n}\n\n',
+  ]
+
+  for (let at = 0; at < count; at = at + 1) {
+    source.push('room add 500 300 500 room x++\n')
+  }
+
+  return source.join('')
+}
+
+/**
  * The field of the source on the dock.
  *
  * @param page The page to read.
@@ -534,6 +558,64 @@ room remove 100 100 100 default
   await expect(page.locator('[data-widget-kind="rooms-editor"] footer')).not.toContainText('error')
 })
 
+test('keeps the text and the caret of a line the author types while the rebuild runs', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto('/?map=blank-flat')
+
+  await waitForLevel(page)
+
+  const field = sourceField(page)
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await field.fill(manyRoomsSourceOf(120))
+
+  await expect
+    .poll(
+      async () => {
+        return await statOf(page, 'Total faces')
+      },
+      { timeout: 60_000 },
+    )
+    .toBeGreaterThan(1000)
+
+  // the caret at the end of the first room, where a typed modifier goes
+  await field.evaluate((element) => {
+    const textarea = element as HTMLTextAreaElement
+    const at = textarea.value.indexOf('room add 500 300 500 room')
+    const end = textarea.value.indexOf('\n', at)
+
+    textarea.focus()
+    textarea.setSelectionRange(end, end)
+  })
+
+  // the first keystroke starts the wait of the rebuild, and the rest of the line is typed while it runs
+  await page.keyboard.type(' ', { delay: 50 })
+  await page.waitForTimeout(600)
+  await page.keyboard.type('x--', { delay: 120 })
+  await page.waitForTimeout(4000)
+
+  // the rebuild of the source of the moment before does not write itself back into the field: the typed modifier is
+  // there, and the caret is after it
+  await expect
+    .poll(async () => {
+      return await field.evaluate((element) => {
+        return (element as HTMLTextAreaElement).value.includes('room add 500 300 500 room x++ x--')
+      })
+    })
+    .toBe(true)
+
+  const caret = await field.evaluate((element) => {
+    const textarea = element as HTMLTextAreaElement
+    const at = textarea.value.indexOf('room add 500 300 500 room x++ x--')
+
+    return { caret: textarea.selectionStart, expected: at + 'room add 500 300 500 room x++ x--'.length }
+  })
+
+  expect(caret.caret).toBe(caret.expected)
+})
+
 test('moves the lines of the caret, and toggles the comment of the lines', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 900 })
 
@@ -801,6 +883,105 @@ room add 300 400 300 box x++
   await expect(rows.nth(1)).toContainText('216 faces')
 })
 
+test('opens the editor with the mark of the line of the caret already on', async ({ page }) => {
+  const errors: string[] = []
+
+  page.on('pageerror', (error) => {
+    errors.push(error.message)
+  })
+
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  // the switch of the mark is a preference of the browser: an author who left it on opens the editor with it on, and
+  // the level of the view is attached with the switch already on (2026-12-08: the empty geometry of the mark threw)
+  await page.addInitScript(() => {
+    localStorage.setItem('roomsScriptPreview', 'true')
+  })
+  await page.goto('/?map=blank-flat')
+
+  const faces = await waitForLevel(page)
+
+  expect(faces).toBe(121)
+
+  const field = sourceField(page)
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await field.fill(TWO_ROOM_SOURCE)
+  await field.click()
+  await page.keyboard.press('Control+Home')
+  await page.waitForTimeout(1500)
+
+  // the mark of the line of the caret is on, and the editor of the level did not break on it
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(18)
+  expect(errors).toStrictEqual([])
+})
+
+test('a newline at the end of the source is not a rebuild of the level', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  await seedLayout(
+    page,
+    renameKinds(testLayout, {
+      [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor,
+      [WIDGET_KINDS.groupInspector]: WIDGET_KINDS.roomInspector,
+    }),
+  )
+  await page.goto('/?map=blank-flat')
+
+  await waitForLevel(page)
+
+  const field = sourceField(page)
+  const source = `pragma tile-size 50
+
+define box {
+  floor custom jorge-[stone].jpg
+  wall custom jorge-[stone].jpg
+  ceiling custom jorge-[stone].jpg
+}
+
+room add 300 400 300 box
+room add 300 400 300 box x++
+`
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await field.fill(source)
+
+  await expect
+    .poll(
+      async () => {
+        return await statOf(page, 'Total faces')
+      },
+      { timeout: 10_000 },
+    )
+    .toBeGreaterThan(100)
+
+  // the rebuild of the fill is over (the statistics say the faces before the bake of the palette does), so the pick made
+  // now stays until the next rebuild
+  await page.waitForTimeout(2000)
+
+  // a room of the inspector is picked: the selection of its faces is what a rebuild of the level drops
+  const rows = page.locator('[data-widget-kind="room-inspector"] li.room')
+
+  await rows.nth(0).click()
+  await expect(rows.nth(0)).toHaveClass(/is-selected/u)
+
+  // a press of Enter at the end of the source: another line of the text, and the same level. The focus goes to the field
+  // without a click, because a click of the page drops the selection (2026-12-08)
+  await field.focus()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.press('Enter')
+
+  await expect(field).toHaveValue(`${source}\n`)
+
+  // the wait of the rebuild passes: a rebuild would clear the selection and the pick of the room
+  await page.waitForTimeout(2000)
+  await expect(rows.nth(0)).toHaveClass(/is-selected/u)
+})
+
 test('the draft of the level is applied after a reload', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 900 })
 
@@ -848,8 +1029,12 @@ test('the source of the .rooms editor keeps the text through a layout switch and
     `${SOURCE.split('\n').length} lines, ${SOURCE.length} characters`,
   )
 
-  // the field keeps the focus and the preset still switches: the function key is not a character, so the layout is
-  // not a hostage of the editor (the flush of the widget writes the text before it goes)
+  // a text field keeps the function keys of the browser (2026-12-08, the owner: the `F3` find in the editor), so the
+  // layout switches after the field lets the focus go: the text follows it (the flush of the widget writes the text
+  // before it goes)
+  await sourceField(page).evaluate((element) => {
+    ;(element as HTMLTextAreaElement).blur()
+  })
   await page.keyboard.press('F2')
   await expect
     .poll(async () => {

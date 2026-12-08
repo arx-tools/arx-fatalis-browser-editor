@@ -19,6 +19,7 @@ import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
 import { isPlayerHovered, isPlayerSelected } from '../../../modules/level/entities/playerSpawn.ts'
 import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
 import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
+import { isScriptPreviewOn, scriptPreview } from '../../../modules/roomsDsl/scriptPreview.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import {
   isEntitiesVisible,
@@ -35,9 +36,11 @@ import { updateLightMarkers, type LightMarkerTextures } from '../shared/lightMar
 import type { LevelWireframe } from '../shared/levelScene.ts'
 import type { LightRadiusSpheres } from '../shared/lightRadiusSpheres.ts'
 import type { LightSelectionOverlay } from '../shared/lightSelectionOverlay.ts'
+import type { ScriptPreviewOverlay } from '../shared/scriptPreviewOverlay.ts'
 import { normalsLayers, type NormalsOverlay } from '../shared/normalsOverlay.ts'
 import type { PortalOverlay } from '../shared/portalOverlay.ts'
 import { editedLightOf } from './editedLight.ts'
+import { updateScriptPreviewOf } from './levelAttach.ts'
 import type { EntityOutline, PlayerOutline } from './entityOutline.ts'
 import type { FrameLoop } from './frameLoop.ts'
 import { applyRoomHighlight, repaintRooms, scheduleNormals, updateVisibility, type OverlayHost } from './overlays.ts'
@@ -57,6 +60,8 @@ export type ViewWatchesHost = {
   readonly lightMarkers: () => Group | undefined
   readonly lightRadiusSpheres: () => LightRadiusSpheres | undefined
   readonly lightSelection: () => LightSelectionOverlay | undefined
+  readonly scriptPreviewMark: () => ScriptPreviewOverlay | undefined
+  readonly scriptPreviewLights: () => LightSelectionOverlay | undefined
   readonly lightTextures: () => LightMarkerTextures | undefined
   readonly loadedMap: () => ArxMap | undefined
   readonly loop: () => FrameLoop
@@ -322,6 +327,23 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
   // the selection is shared with the statistics widget: a change draws the fill of the polygons, and gives the lines of
   // the selected faces their color (the rebuild waits between two frames of a sweep, like an edit does)
 
+  // the mark of the lines of the caret of the `.rooms` editor: the faces and the light of the line the author stands on
+  // (TODO 426). The mark is built from the source polygons, so it follows the store and the switch of the editor, not a
+  // revision of the level
+
+  const stopScriptPreview = watch([scriptPreview, isScriptPreviewOn, isLightsVisible], () => {
+    const map = host.loadedMap()
+
+    if (map !== undefined) {
+      updateScriptPreviewOf(
+        { scriptPreviewMark: host.scriptPreviewMark(), scriptPreviewLights: host.scriptPreviewLights() },
+        map,
+      )
+    }
+
+    host.loop().requestRender()
+  })
+
   const stopSelection = watch(selectionStore.polygons, () => {
     host.dragSelection().updateHighlight()
     scheduleNormals(host.overlays)
@@ -364,6 +386,7 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
     stopRoomRename,
     stopRoomHover,
     stopTextures,
+    stopScriptPreview,
     stopSelection,
     stopGroups,
     stopGroupPreview,

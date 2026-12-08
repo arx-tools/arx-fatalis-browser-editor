@@ -147,8 +147,9 @@ void describe('createFixedViewLevel', () => {
     level.show(map)
 
     assert.equal(level.meshes().length, map.solidMeshes.length)
-    // the wrappers of the level, the room map and the three layers of the room tint (TODO 380)
-    assert.equal(countOf(scene, 'mesh'), map.solidMeshes.length + 4)
+    // the wrappers of the level, the room map, the three layers of the room tint (TODO 380) and the mark of the lines of
+    // the caret of the `.rooms` editor (TODO 426)
+    assert.equal(countOf(scene, 'mesh'), map.solidMeshes.length + 5)
     assert.equal(countOf(scene, 'line'), 1)
 
     assert.ok(

@@ -27,6 +27,7 @@ import {
 } from '../shared/levelDisplay.ts'
 import { activeFaceGroups } from '../../../modules/groups/groupState.ts'
 import { inGroupOf, selectedGroupPolygons } from '../../../modules/groups/groupSelection.ts'
+import { isScriptPreviewOn, scriptPreview } from '../../../modules/roomsDsl/scriptPreview.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import {
   hoverRoom,
@@ -144,6 +145,15 @@ const LIGHT_DOT_COLOR = '#ffd54a'
 const LIGHT_DOT_RADIUS = 1.5
 
 /**
+ * The lilac of the mark of the lines of the caret of the `.rooms` editor.
+ *
+ * @remarks
+ * The same lilac the walkable view fills the faces with (`scriptPreviewOverlay`), so the ring of a light and the fill of
+ * the box of a line of the source read as one mark (2026-12-08, the owner).
+ */
+const SCRIPT_PREVIEW_COLOR = '#d295e4'
+
+/**
  * The color of the dot of an entity, in the fixed views.
  *
  * @remarks
@@ -232,7 +242,13 @@ function drawLightDots(
   const halfWidth = width / 2
   const halfHeight = height / 2
 
-  for (const mark of level?.lightMarks() ?? []) {
+  let previewLights = new Set<number>()
+
+  if (isScriptPreviewOn.value) {
+    previewLights = new Set(scriptPreview.value.lights)
+  }
+
+  for (const [index, mark] of (level?.lightMarks() ?? []).entries()) {
     const point = mark.position.clone().project(target.camera)
 
     if (Math.abs(point.z) > 1) {
@@ -266,6 +282,16 @@ function drawLightDots(
     context.beginPath()
     context.arc(x, y, LIGHT_DOT_RADIUS, 0, Math.PI * 2)
     context.fill()
+
+    // the light of a `with light` line of the caret of the `.rooms` editor takes the ring of the mark (TODO 426)
+    if (previewLights.has(index)) {
+      context.globalAlpha = 1
+      context.strokeStyle = SCRIPT_PREVIEW_COLOR
+      context.lineWidth = 2
+      context.beginPath()
+      context.arc(x, y, LIGHT_DOT_RADIUS + 3, 0, Math.PI * 2)
+      context.stroke()
+    }
   }
 
   context.globalAlpha = 1
@@ -696,6 +722,7 @@ onMounted(() => {
       if (map !== undefined) {
         levelOfView.show(map)
         levelOfView.setSelection(selectedPolygonsOf(map), inGroupOf(selectedGroupPolygons.value))
+        levelOfView.setScriptPreview()
         frameView()
       }
     },
@@ -864,6 +891,20 @@ function writeSelection(): void {
   requestRender()
 }
 
+/**
+ * Writes the mark of the lines of the caret of the `.rooms` editor into the level of the view.
+ *
+ * @remarks
+ * The mark is the editor's, not the map's: the source lines of the caret and the switch of the eye are read from their
+ * store, and the fill and the ring of the light follow them (TODO 426).
+ */
+function writeScriptPreview(): void {
+  level?.setScriptPreview()
+  requestRender()
+}
+
+const stopWatchingScriptPreview = watch([scriptPreview, isScriptPreviewOn, isLightsVisible], writeScriptPreview)
+
 const stopWatchingSelection = watch(selectionStore.polygons, writeSelection)
 const stopWatchingGroups = watch(activeFaceGroups, writeSelection)
 
@@ -883,6 +924,7 @@ onBeforeUnmount(() => {
     stopWatchingRooms,
     stopWatchingRoom,
     stopWatchingTextures,
+    stopWatchingScriptPreview,
     stopWatchingSelection,
     stopWatchingGroups,
     stopWatchingLights,

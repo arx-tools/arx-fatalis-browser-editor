@@ -34,13 +34,14 @@ const FOCUS_FILL = 'rgba(255, 255, 0, 0.35)'
 /**
  * Draws the ring of a light: two white circles, so it reads around a marker of any color.
  *
- * @param filled Whether the circle is filled with the yellow of the focused lights.
+ * @param filled Whether the circle is filled with the color of the focused lights.
+ * @param fill The fill of the ring, when it is not the yellow of the focus.
  *
- * @returns The ring as a canvas texture, white or with the yellow fill of the focus.
+ * @returns The ring as a canvas texture, white or with the fill of the focus.
  *
  * @throws When the browser gives no 2D canvas to draw the ring on.
  */
-export function createRingTexture(filled: boolean): CanvasTexture {
+export function createRingTexture(filled: boolean, fill: string = FOCUS_FILL): CanvasTexture {
   const canvas = document.createElement('canvas')
   canvas.width = RING_TEXTURE_SIZE
   canvas.height = RING_TEXTURE_SIZE
@@ -56,7 +57,7 @@ export function createRingTexture(filled: boolean): CanvasTexture {
   if (filled) {
     context.beginPath()
     context.arc(center, center, center - 6, 0, Math.PI * 2)
-    context.fillStyle = FOCUS_FILL
+    context.fillStyle = fill
     context.fill()
   }
 
@@ -131,11 +132,13 @@ export type LightSelectionOverlay = {
 /**
  * Builds the overlay of the light selection.
  *
+ * @param fill The fill of the ring of a focused light, when it is not the yellow of the pick.
+ *
  * @returns The overlay, with no ring on it.
  */
-export function createLightSelectionOverlay(): LightSelectionOverlay {
+export function createLightSelectionOverlay(fill?: string): LightSelectionOverlay {
   const hoverTexture = createRingTexture(false)
-  const focusTexture = createRingTexture(true)
+  const focusTexture = createRingTexture(true, fill)
   const group = new Group()
   const sprites: Sprite[] = []
 

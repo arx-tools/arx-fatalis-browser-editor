@@ -1,5 +1,5 @@
 import { afterEach, describe, it, type TestContext } from 'node:test'
-import { rebuildLevelFromRooms } from '../../../../src/editor/modules/roomsDsl/liveRooms.ts'
+import { rebuildLevelFromRooms, type RoomsRebuild } from '../../../../src/editor/modules/roomsDsl/liveRooms.ts'
 import { createBlankLevelFiles, FLAT_PRESET } from '../../../../src/editor/modules/level/blankLevel.ts'
 import { levelStore } from '../../../../src/editor/modules/level/edit/levelStore.ts'
 import { selectRoom, selectedRooms } from '../../../../src/editor/modules/rooms/roomStore.ts'
@@ -30,6 +30,31 @@ function mapOf(): ArxMap {
   return new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })
 }
 
+/**
+ * Reads the result of a rebuild without the level element of its lines.
+ *
+ * @remarks
+ * The faces and the lights a line of the source made are read by the tests of the builder and of the editor's mark: the
+ * tests of a rebuild read the counts and the problems, so the elements are left out of them.
+ *
+ * @param result The result of the rebuild.
+ *
+ * @returns The counts and the problems of a rebuild that ran, and the message of the one that did not.
+ */
+function countsOf(result: RoomsRebuild): unknown {
+  if (!result.ok) {
+    return { ok: false, message: result.message, diagnostics: result.diagnostics }
+  }
+
+  return {
+    ok: true,
+    faceCount: result.faceCount,
+    roomLines: result.roomLines,
+    diagnostics: result.diagnostics,
+    partial: result.partial,
+  }
+}
+
 afterEach(() => {
   levelStore.map.value = undefined
 })
@@ -42,7 +67,7 @@ void describe('rebuildLevelFromRooms', () => {
 
     const result = await rebuildLevelFromRooms(map, SMALL_SOURCE)
 
-    t.assert.deepStrictEqual(result, {
+    t.assert.deepStrictEqual(countsOf(result), {
       ok: true,
       faceCount: 25,
       roomLines: [7],
@@ -107,7 +132,7 @@ room add 500 500 500 plane
     const map = mapOf()
     const result = await rebuildLevelFromRooms(map, '')
 
-    t.assert.deepStrictEqual(result, {
+    t.assert.deepStrictEqual(countsOf(result), {
       ok: true,
       faceCount: 0,
       roomLines: [],
@@ -193,7 +218,7 @@ room add 500 500 500 plane
 
     const without = await rebuildLevelFromRooms(map, SMALL_SOURCE)
 
-    t.assert.deepStrictEqual(without, {
+    t.assert.deepStrictEqual(countsOf(without), {
       ok: true,
       faceCount: 25,
       roomLines: [7],
@@ -246,7 +271,7 @@ void describe('the pragma of the tile size', () => {
 
     // the smaller plane of five hundred units is ten by ten squares of fifty; without the pragma it would be five by
     // five squares of the default hundred
-    t.assert.deepStrictEqual(result, {
+    t.assert.deepStrictEqual(countsOf(result), {
       ok: true,
       faceCount: 100,
       roomLines: [8],

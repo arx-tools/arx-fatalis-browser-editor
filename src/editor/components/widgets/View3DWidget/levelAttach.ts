@@ -8,6 +8,7 @@ import { zipFilesOf, type ZipFiles } from '../../../modules/level/source/zipFile
 import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
 import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
 import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
+import { isScriptPreviewOn, scriptPreview } from '../../../modules/roomsDsl/scriptPreview.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
 import {
   isEntitiesVisible,
@@ -30,6 +31,7 @@ import { attachNormals, normalsLayers, type NormalsOverlay } from '../shared/nor
 import { attachPortalLines, type PortalOverlay } from '../shared/portalOverlay.ts'
 import { createRoomOverlay, type RoomOverlay } from '../shared/roomOverlay.ts'
 import { createRoomTint, type RoomTint } from '../shared/roomTint.ts'
+import { createScriptPreviewOverlay, type ScriptPreviewOverlay } from '../shared/scriptPreviewOverlay.ts'
 import { createZoneOverlay, type ZoneOverlay } from '../shared/zoneOverlay.ts'
 import { createFogOverlay, type FogOverlay } from '../shared/fogOverlay.ts'
 import type { ViewScene } from '../shared/viewScene.ts'
@@ -64,6 +66,8 @@ export type LevelHandles = {
   rooms?: RoomOverlay
   roomTint?: RoomTint
   selection?: PolygonSelectionOverlay
+  scriptPreviewMark?: ScriptPreviewOverlay
+  scriptPreviewLights?: LightSelectionOverlay
   shown?: Mesh[]
   entityModels?: Group
   wireframe?: LevelWireframe
@@ -80,6 +84,45 @@ export type LevelContext = {
   readonly selectionGizmo: () => SelectionGizmo | undefined
   readonly spawnGizmo: () => SpawnGizmo | undefined
   readonly view: ViewScene<PerspectiveCamera>
+}
+
+/**
+ * The fill of the ring of a light a `with light` line of the `.rooms` source made.
+ *
+ * @remarks
+ * The lilac of the mark of the faces (`scriptPreviewOverlay`), at the transparency of the fill of a picked light: the two
+ * marks of a line of the source read as one (2026-12-08, the owner).
+ */
+const PREVIEW_RING_FILL = 'rgba(210, 149, 228, 0.35)'
+
+/**
+ * Puts the mark of the lines of the caret of the `.rooms` editor on the scene.
+ *
+ * @remarks
+ * The editor writes the faces and the lights of the lines of the caret into a store (`scriptPreview`), and this puts
+ * them on the view: the faces in the lilac of the format, and the ring of the light of a `with light` line, with the
+ * markers of the lights. The mark is off while the switch of the editor is off, and the faces of a source are a reading
+ * aid: they are not a selection, and nothing of the level follows them.
+ *
+ * @param handles The mark of the faces and the rings of the lights of the view.
+ * @param map The level the mark is drawn on.
+ */
+export function updateScriptPreviewOf(
+  handles: Pick<LevelHandles, 'scriptPreviewMark' | 'scriptPreviewLights'>,
+  map: ArxMap,
+): void {
+  const { scriptPreviewMark, scriptPreviewLights } = handles
+  const preview = scriptPreview.value
+
+  if (scriptPreviewMark !== undefined) {
+    scriptPreviewMark.setVisible(isScriptPreviewOn.value)
+    scriptPreviewMark.setPolygons(preview.polygons, arxVector3toVector3(map.scenePosition))
+  }
+
+  if (scriptPreviewLights !== undefined) {
+    scriptPreviewLights.group.visible = isLightsVisible.value
+    scriptPreviewLights.update(map.lights, new Set(preview.lights))
+  }
 }
 
 /**
@@ -209,6 +252,19 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
 
   const selection = createPolygonSelectionOverlay(view.scene, arxVector3toVector3(map.scenePosition), view.renderer)
 
+  // the mark of the lines of the caret of the `.rooms` editor: the faces of the source in the lilac of the format, and the
+  // ring of the light of a `with light` line (2026-12-08, the owner; TODO 426)
+  const scriptPreviewMark = createScriptPreviewOverlay()
+
+  for (const mesh of scriptPreviewMark.meshes) {
+    view.scene.add(mesh)
+  }
+
+  const scriptPreviewLights = createLightSelectionOverlay(PREVIEW_RING_FILL)
+
+  view.scene.add(scriptPreviewLights.group)
+  updateScriptPreviewOf({ scriptPreviewMark, scriptPreviewLights }, map)
+
   dragSelection.updateHighlight()
   loop.requestRender()
 
@@ -269,6 +325,8 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
     portalLines,
     rooms,
     roomTint,
+    scriptPreviewLights,
+    scriptPreviewMark,
     selection,
     shown,
     wireframe,
@@ -375,6 +433,19 @@ export function detachLevel(handles: LevelHandles, view: ViewScene<PerspectiveCa
   handles.zones?.dispose()
   handles.fogs?.dispose()
   handles.selection?.dispose()
+
+  if (handles.scriptPreviewMark !== undefined) {
+    for (const mesh of handles.scriptPreviewMark.meshes) {
+      view?.scene.remove(mesh)
+    }
+
+    handles.scriptPreviewMark.dispose()
+  }
+
+  if (handles.scriptPreviewLights !== undefined) {
+    view?.scene.remove(handles.scriptPreviewLights.group)
+    handles.scriptPreviewLights.dispose()
+  }
 
   // the crosshair store is not cleared here: the dock is rebuilt when the stored layout arrives, and the old
   // view unmounts after the new one has already picked a face — a write of `undefined` here would hide that

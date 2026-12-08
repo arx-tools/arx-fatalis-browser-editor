@@ -21,6 +21,7 @@ import { addPreviewLights, type LevelWireframe } from '../shared/levelScene.ts'
 import type { NormalsOverlay } from '../shared/normalsOverlay.ts'
 import type { LightMarkerTextures } from '../shared/lightMarkers.ts'
 import type { LightSelectionOverlay } from '../shared/lightSelectionOverlay.ts'
+import type { ScriptPreviewOverlay } from '../shared/scriptPreviewOverlay.ts'
 import type { LightRadiusSpheres } from '../shared/lightRadiusSpheres.ts'
 import type { PortalOverlay } from '../shared/portalOverlay.ts'
 import type { ZoneOverlay } from '../shared/zoneOverlay.ts'
@@ -99,6 +100,8 @@ let rooms: RoomOverlay | undefined
 let roomTint: RoomTint | undefined
 let lightMarkers: Group | undefined
 let lightSelection: LightSelectionOverlay | undefined
+let scriptPreviewMark: ScriptPreviewOverlay | undefined
+let scriptPreviewLights: LightSelectionOverlay | undefined
 
 /**
  * The debug spheres of the falloff of the edited light.
@@ -384,6 +387,12 @@ const watchHost: ViewWatchesHost = {
   },
   lightSelection: () => {
     return lightSelection
+  },
+  scriptPreviewMark: () => {
+    return scriptPreviewMark
+  },
+  scriptPreviewLights: () => {
+    return scriptPreviewLights
   },
   lightTextures: () => {
     return lightTextures
@@ -915,6 +924,8 @@ function showMap(map: ArxMap): void {
   lightTextures = handles.lightTextures
   lightMarkers = handles.lightMarkers
   lightSelection = handles.lightSelection
+  scriptPreviewMark = handles.scriptPreviewMark
+  scriptPreviewLights = handles.scriptPreviewLights
   lightRadiusSpheres = handles.lightRadiusSpheres
   selection = handles.selection
   controls = handles.controls
@@ -941,6 +952,8 @@ function hideMap(): void {
       lightTextures,
       normals,
       portalLines,
+      scriptPreviewLights,
+      scriptPreviewMark,
       zones,
       fogs,
       rooms,
@@ -961,6 +974,8 @@ function hideMap(): void {
   lightTextures = undefined
   lightMarkers = undefined
   lightSelection = undefined
+  scriptPreviewMark = undefined
+  scriptPreviewLights = undefined
   lightRadiusSpheres = undefined
   selection = undefined
   controls = undefined

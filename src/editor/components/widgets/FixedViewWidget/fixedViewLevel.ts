@@ -14,6 +14,8 @@ import { createRoomOverlay, positionSnapshotOf, roomsNeedRepaint, type RoomOverl
 import { createRoomTint, type RoomTint } from '../shared/roomTint.ts'
 import { createZoneOverlay, type ZoneOverlay } from '../shared/zoneOverlay.ts'
 import { createPolygonSelectionOverlay, type PolygonSelectionOverlay } from '../View3DWidget/polygonSelection.ts'
+import { createScriptPreviewOverlay, type ScriptPreviewOverlay } from '../shared/scriptPreviewOverlay.ts'
+import { isScriptPreviewOn, scriptPreview } from '../../../modules/roomsDsl/scriptPreview.ts'
 import type { CameraBounds } from '../shared/cameraBounds.ts'
 
 /**
@@ -250,6 +252,14 @@ export type FixedViewLevel = {
    */
   readonly setSelection: (polygons: readonly ArxPolygon[], inGroup: (polygon: ArxPolygon) => boolean) => void
   /**
+   * Reads the mark of the lines of the caret of the `.rooms` editor into the view.
+   *
+   * @remarks
+   * The faces of the lines of the caret are the ones of the source, so the view builds the mark from the store of the
+   * editor and not from its own polygons (TODO 426).
+   */
+  readonly setScriptPreview: () => void
+  /**
    * Colors the room map again after an edit, when its buffers are stale.
    */
   readonly repaintRooms: () => void
@@ -275,6 +285,7 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
   let portalLines: PortalOverlay | undefined
   let zones: ZoneOverlay | undefined
   let selection: PolygonSelectionOverlay | undefined
+  let previewMark: ScriptPreviewOverlay | undefined
   let lightMarks: LightMark[] = []
   let entityMarks: EntityMark[] = []
   let fogMarks: FogMark[] = []
@@ -417,6 +428,13 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
     // the fill of the selection, in the space of the same meshes
     selection = createPolygonSelectionOverlay(options.scene, arxVector3toVector3(next.scenePosition))
 
+    // the mark of the lines of the caret of the `.rooms` editor, in the space of the same meshes (TODO 426)
+    previewMark = createScriptPreviewOverlay()
+
+    for (const mesh of previewMark.meshes) {
+      options.scene.add(mesh)
+    }
+
     scenePosition = next.scenePosition
     player = next.player.position
     bounds = gameBoundsOf(next.meshes, next.scenePosition)
@@ -459,6 +477,16 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
     zones = undefined
     selection?.dispose()
     selection = undefined
+
+    if (previewMark !== undefined) {
+      for (const mesh of previewMark.meshes) {
+        options.scene.remove(mesh)
+      }
+
+      previewMark.dispose()
+      previewMark = undefined
+    }
+
     lightMarks = []
     entityMarks = []
     fogMarks = []
@@ -518,6 +546,14 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
     },
     setSelection: (polygons: readonly ArxPolygon[], inGroup: (polygon: ArxPolygon) => boolean): void => {
       selection?.setHighlight(polygons, undefined, inGroup)
+    },
+    setScriptPreview: (): void => {
+      if (previewMark === undefined || scenePosition === undefined) {
+        return
+      }
+
+      previewMark.setVisible(isScriptPreviewOn.value)
+      previewMark.setPolygons(scriptPreview.value.polygons, arxVector3toVector3(scenePosition))
     },
     repaintRooms,
     dispose: (): void => {

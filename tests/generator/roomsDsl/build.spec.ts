@@ -599,6 +599,217 @@ room remove 100 300 100 default y-
       levelOf(source)
     }, /room remove at line 8 can not cut the room/u)
   })
+
+  void it('cuts every room the box of the cut passes through, so the island spans them', (t: TestContext) => {
+    const level = levelOf(`define door {
+  floor custom door.jpg
+  ceiling custom door.jpg
+  wall custom door.jpg
+}
+
+room add 1000 400 700 default
+with light 70%
+
+cursor move 0 -10 0
+room add 30 280 470 default x++
+cursor save k
+
+cursor move 0 10 0
+room add 290 300 500 default x++
+with light
+
+cursor restore k
+cursor move 0 -100 0
+room remove 100 100 100 door
+`)
+    const doorId = containerIdOf(level, 'door.jpg')
+    const door = level.polygons.filter((polygon) => {
+      return polygon.textureContainerId === doorId
+    })
+    const xs = door.flatMap((polygon) => {
+      return polygon.vertices.map((vertex) => {
+        return vertex.x
+      })
+    })
+
+    // the cut is placed against the narrow room of thirty, and it goes through the red and the blue one on its sides:
+    // the island is a hundred long, and each of the three rooms has a piece of it (2026-12-08, the owner)
+    t.assert.strictEqual(Math.round(Math.min(...xs)), 465)
+    t.assert.strictEqual(Math.round(Math.max(...xs)), 565)
+    t.assert.deepStrictEqual(
+      [
+        ...new Set(
+          door.map((polygon) => {
+            return polygon.room
+          }),
+        ),
+      ].toSorted((one, other) => {
+        return one - other
+      }),
+      [1, 2, 3],
+    )
+    // the cut stops inside the rooms, so its top and its bottom are faces of the level: the six sides of the island
+    t.assert.strictEqual(
+      Math.round(
+        door.reduce((sum, polygon) => {
+          return sum + polygon.area
+        }, 0),
+      ),
+      60_000,
+    )
+    // the island keeps no face of its own on the planes the rooms meet on: the three rooms are one solid, and the cut
+    // is one plug in it, not a separate one per room
+    t.assert.strictEqual(
+      door.filter((polygon) => {
+        const xs = new Set(
+          polygon.vertices.map((vertex) => {
+            return Math.round(vertex.x * 1000)
+          }),
+        )
+
+        return xs.size === 1 && (xs.has(500_000) || xs.has(530_000))
+      }).length,
+      0,
+    )
+  })
+
+  void it('cuts a door through the wall of two rooms that touch', (t: TestContext) => {
+    const level = levelOf(`define door {
+  floor custom door.jpg
+  ceiling custom door.jpg
+  wall custom door.jpg
+}
+
+room add 700 400 700 default
+
+room add 700 400 700 default x++
+cursor move -350 0 0
+room remove 200 400 200 door y-
+`)
+    const doorId = containerIdOf(level, 'door.jpg')
+    const door = level.polygons.filter((polygon) => {
+      return polygon.textureContainerId === doorId
+    })
+
+    // the cut reaches the floor and the ceiling of the two rooms: its top and bottom are not faces of the level, and the
+    // four walls of the box are (the wall they share is open in the two rooms)
+    t.assert.strictEqual(
+      Math.round(
+        door.reduce((sum, polygon) => {
+          return sum + polygon.area
+        }, 0),
+      ),
+      320_000,
+    )
+    t.assert.deepStrictEqual(
+      [
+        ...new Set(
+          door.map((polygon) => {
+            return polygon.room
+          }),
+        ),
+      ].toSorted((one, other) => {
+        return one - other
+      }),
+      [1, 2],
+    )
+  })
+
+  void it('leaves a room that is a plane alone when the cut passes through it', (t: TestContext) => {
+    const level = levelOf(`define plane {
+  ceiling off
+  wall off
+  floor custom a.jpg
+}
+
+define door {
+  floor custom door.jpg
+  ceiling custom door.jpg
+  wall custom door.jpg
+}
+
+room add 700 400 700 plane
+room add 700 400 700 default x++
+cursor move -350 0 0
+room remove 200 400 200 door y-
+`)
+    const doorId = containerIdOf(level, 'door.jpg')
+    const door = level.polygons.filter((polygon) => {
+      return polygon.textureContainerId === doorId
+    })
+
+    // an open room can not be a solid of the CSG: the cut leaves it as it is and cuts the room the source names, so the
+    // island of the box is the half that stands in the second room
+    t.assert.ok(
+      level.polygons.some((polygon) => {
+        return polygon.room === 1
+      }),
+    )
+    t.assert.ok(door.length > 0)
+    t.assert.ok(
+      door.every((polygon) => {
+        return polygon.room === 2
+      }),
+    )
+  })
+})
+
+void describe('the elements of the lines', () => {
+  void it('reads the box of every line of the source that made one', (t: TestContext) => {
+    const level = levelOf(`define door {
+  floor custom door.jpg
+  ceiling custom door.jpg
+  wall custom door.jpg
+}
+
+room add 1000 400 700 default
+with light 70%
+
+cursor move 0 -100 0
+room remove 100 100 100 door
+`)
+
+    // the source has three lines that made a level element: the box of the room, the light of the room, and the box of
+    // the cut (TODO 426)
+    t.assert.deepStrictEqual(
+      level.elements.map((element) => {
+        return { line: element.line, type: element.type }
+      }),
+      [
+        { line: 7, type: 'room' },
+        { line: 8, type: 'light' },
+        { line: 11, type: 'cut' },
+      ],
+    )
+
+    const [room] = level.elements
+
+    t.assert.strictEqual(room?.type, 'room')
+
+    if (room?.type !== 'room') {
+      return
+    }
+
+    // the box of the room is whole in the mark: the faces the cut took out of the level are in it, so the area of the
+    // six sides is the one of the source and not the one of the level
+    const front = 1000 * 400
+    const top = 1000 * 700
+    const side = 400 * 700
+
+    t.assert.strictEqual(
+      Math.round(
+        room.polygons.reduce((sum, polygon) => {
+          return sum + polygon.area
+        }, 0),
+      ),
+      2 * (front + top + side),
+    )
+    t.assert.ok(
+      room.polygons.every((polygon) => {
+        return polygon.room === room.room
+      }),
+    )
+  })
 })
 
 void describe('the palette of the union', () => {

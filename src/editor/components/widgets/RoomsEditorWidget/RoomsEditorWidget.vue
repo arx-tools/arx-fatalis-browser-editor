@@ -1,14 +1,23 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
+import { Eye } from 'lucide-vue-next'
 import TextareaCodeEditor from '../../codeEditor/TextareaCodeEditor.vue'
 import CodeEditorFooter from '../../codeEditor/CodeEditorFooter.vue'
+import ToggleButton from '../../ToggleButton.vue'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { currentMapId, roomsSourceOfMap } from '../../../modules/level/source/maps.ts'
 import { DIAGNOSTIC_LANE_WIDTH, type CodeDiagnostic } from '../../../modules/editorText/diagnostics.ts'
 import { isRoomsWhitespaceVisible } from '../../../modules/roomsDsl/editorPrefs.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { highlightRooms } from '../../../modules/roomsDsl/highlight.ts'
+import {
+  clearScriptPreview,
+  isScriptPreviewOn,
+  scriptPreview,
+  setScriptPreview,
+} from '../../../modules/roomsDsl/scriptPreview.ts'
 import { rebuildLevelFromRooms, roomsSourceDiagnostics } from '../../../modules/roomsDsl/liveRooms.ts'
+import type { RoomsLineElement } from '../../../../generator/roomsDsl/build.ts'
 import { runMetadataStep } from '../../../modules/history/history.ts'
 import { createRoomsSourceRecord } from '../../../modules/history/records/roomsSource.ts'
 import {
@@ -210,6 +219,88 @@ watch(
 )
 
 /**
+ * The level element of every line of the last level the source built: the box of a `room add`, the box of a `room
+ * remove` and the light of a `with light`.
+ */
+const elements = ref<readonly RoomsLineElement[]>([])
+
+/**
+ * The lines of the source the caret and the selection touch, from one.
+ */
+const caretLines = ref<readonly number[]>([])
+
+/**
+ * Follows the lines the author stands on.
+ *
+ * @param lines The lines the caret and the selection touch, from one.
+ */
+function onLines(lines: readonly number[]): void {
+  caretLines.value = lines
+}
+
+/**
+ * Switches the mark of the lines of the caret.
+ *
+ * @param value Whether the views show the element of the line.
+ */
+function toggleScriptPreview(value: boolean): void {
+  isScriptPreviewOn.value = value
+}
+
+/**
+ * Puts the level element of the lines of the caret on the views, or takes the mark off them.
+ *
+ * @remarks
+ * The switch is the eye of the corner of the field: with it on, the faces the lines of the caret made are drawn in a
+ * pastel lilac in the walkable view and in the fixed ones, and the light of a `with light` line gets a ring of the same
+ * color (2026-12-08, the owner: the mark of the line under the caret, the deleted faces included). The faces are the
+ * ones of the source and not of the level, so a box a cut or the union took parts of is whole in the mark.
+ */
+function updateScriptPreview(): void {
+  if (!isScriptPreviewOn.value) {
+    clearScriptPreview()
+
+    return
+  }
+
+  const lines = new Set(caretLines.value)
+  const polygons = []
+  const lights = []
+
+  for (const element of elements.value) {
+    if (!lines.has(element.line)) {
+      continue
+    }
+
+    if (element.type === 'light') {
+      lights.push(element.light)
+
+      continue
+    }
+
+    for (const polygon of element.polygons) {
+      polygons.push(polygon)
+    }
+  }
+
+  setScriptPreview({ polygons, lights })
+}
+
+watch([isScriptPreviewOn, caretLines, elements], updateScriptPreview)
+
+/**
+ * The number of the faces the mark of the lines of the caret holds.
+ *
+ * @remarks
+ * The views draw the mark in their own scene, which a test can not read: the widget says the count of the faces it gave
+ * them, so a test of the editor reads that the mark of a line arrived (the attribute the widgets of the walkable view
+ * give about their models, 2026-11-30).
+ */
+const previewFaceCount = computed(() => {
+  return scriptPreview.value.polygons.length
+})
+
+/**
  * The problems of the last rebuild: the words of the source they point at are underlined, and the gutter marks their
  * lines (2026-12-06, the owner: the inline diagnostics of the `.rooms` editor).
  */
@@ -343,6 +434,7 @@ function applySource(): void {
 
       if (result.ok) {
         roomLines.value = result.roomLines
+        elements.value = result.elements
         diagnostics.value = result.diagnostics
 
         if (!fromHistory && source !== lastAppliedSource) {
@@ -415,6 +507,7 @@ function followLevel(): void {
   rebuildError.value = ''
   diagnostics.value = []
   roomsSourceDiagnostics.value = []
+  elements.value = []
   historySource = undefined
 
   const level = fingerprint.value
@@ -459,6 +552,7 @@ function onText(value: string): void {
 
 onBeforeUnmount(() => {
   writer?.stop()
+  clearScriptPreview()
 
   if (rebuildTimer !== undefined) {
     clearTimeout(rebuildTimer)
@@ -467,7 +561,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="RoomsEditorWidget">
+  <div class="RoomsEditorWidget" :data-preview-faces="previewFaceCount">
     <TextareaCodeEditor
       ref="core"
       :key="fingerprint"
@@ -480,8 +574,21 @@ onBeforeUnmount(() => {
       :disabled="!isReady"
       :placeholder="PLACEHOLDER"
       field-label=".rooms source"
+      comment-prefix="#"
       @update:text="onText"
+      @update:lines="onLines"
     />
+    <!-- the switch of the mark of the line of the caret: a reading aid of the source, off by default, in the corner of
+    the field, the way the magnet of the walkable view sits in the corner of the canvas (2026-12-08, the owner) -->
+    <ToggleButton
+      class="preview-toggle"
+      label="Visualize script at cursor"
+      :pressed="isScriptPreviewOn"
+      :disabled="!isReady"
+      @update:pressed="toggleScriptPreview"
+    >
+      <Eye :size="15" aria-hidden="true" />
+    </ToggleButton>
     <CodeEditorFooter
       :diagnostics="diagnostics"
       :error="rebuildError"
@@ -511,10 +618,19 @@ onBeforeUnmount(() => {
   --code-gutter-background: #{$surface-app};
   --code-gutter-border: 1px solid #{$border-dark};
   --code-marks-color: #{$syntax-guide};
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
   background: $surface-widget;
+
+  // the eye of the mark: a small switch over the corner of the field, so the pointer finds it without a row of its own
+  .preview-toggle {
+    position: absolute;
+    top: 8px;
+    right: 12px;
+    z-index: 1;
+  }
 }
 </style>

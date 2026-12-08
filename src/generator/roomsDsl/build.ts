@@ -10,6 +10,7 @@ import {
 } from 'arx-convert/types'
 import { isQuad } from 'arx-convert/utils'
 import { CsgError, csgOf } from '../csg/csg.ts'
+import { isClosedVolume } from '../csg/volume.ts'
 import {
   DEFAULT_ROOMS_TEXTURE,
   ROOMS_FACES,
@@ -77,6 +78,48 @@ export type RoomsLevelOptions = {
 }
 
 /**
+ * What one line of a source put into the level.
+ *
+ * @remarks
+ * The editor shows the level element of the line under the caret (TODO 426): a line of a source is a box, a cut or a
+ * light, and the faces of it are the ones the line **made**, before the cuts and the union took the ones they took. A
+ * `room add` followed by a `room remove` is the box of the `room add` and the box of the cut, the two of them, so the
+ * author reads what each line does.
+ */
+export type RoomsLineElement =
+  | {
+      /**
+       * The line of the source, from one.
+       */
+      readonly line: number
+      readonly type: 'room'
+      /**
+       * The room the box went into.
+       */
+      readonly room: number
+      /**
+       * The faces of the box, before any cut or union.
+       */
+      readonly polygons: readonly ArxPolygon[]
+    }
+  | {
+      readonly line: number
+      readonly type: 'cut'
+      /**
+       * The faces of the box the cut took out.
+       */
+      readonly polygons: readonly ArxPolygon[]
+    }
+  | {
+      readonly line: number
+      readonly type: 'light'
+      /**
+       * The index of the light in {@link RoomsLevel.lights}.
+       */
+      readonly light: number
+    }
+
+/**
  * The polygons, the lights and the textures of a level built from a `.rooms` document.
  */
 export type RoomsLevel = {
@@ -84,6 +127,10 @@ export type RoomsLevel = {
   readonly lights: readonly ArxLight[]
   readonly textureContainers: readonly ArxTextureContainer[]
   readonly portals: readonly ArxPortal[]
+  /**
+   * The level element of every line of the source that made one, in the order of the source.
+   */
+  readonly elements: readonly RoomsLineElement[]
 }
 
 /**
@@ -112,6 +159,16 @@ const DEFAULT_TILE_SIZE = 100
  * The FTS rooms of a level are numbered from 1, and the 0 stays empty: a source of one room goes into room 1.
  */
 const FIRST_ROOM = 1
+
+/**
+ * How close two sides of two boxes have to be to count as the same place, in game units.
+ *
+ * @remarks
+ * The cut of a `room remove` is placed against the room it names, and the rooms it passes through are read from their
+ * boxes: a box that only touches the cut (a side on the same plane) is not cut, because a subtraction of a box that does
+ * not share a volume leaves the room as it was. The tolerance is the one the union of the rooms uses.
+ */
+const CUT_EPSILON = 1e-3
 
 /**
  * The color of the light a room gets with a plain `with light`, as the channels of the game.
@@ -840,6 +897,27 @@ function polygonsOfRoom(
 }
 
 /**
+ * Tells whether the box of a cut shares a volume with the box of a room.
+ *
+ * @remarks
+ * A room that only touches the cut with a side (or with the whole of one of its faces) is not cut: the subtraction of a
+ * box from a room whose box does not overlap it leaves the room as it was, and the face the two share is still the one
+ * of the room. The overlap is read from the boxes, which is what the cut of a source is placed on.
+ *
+ * @param cut The box of the cut.
+ * @param room The box of the room.
+ *
+ * @returns True when the two boxes share a volume.
+ */
+function sharesVolumeOf(cut: RoomsBounds, room: RoomsBounds): boolean {
+  const x = Math.min(cut.x1, room.x1) - Math.max(cut.x0, room.x0)
+  const y = Math.min(cut.yFloor, room.yFloor) - Math.max(cut.yCeil, room.yCeil)
+  const z = Math.min(cut.z1, room.z1) - Math.max(cut.z0, room.z0)
+
+  return x > CUT_EPSILON && y > CUT_EPSILON && z > CUT_EPSILON
+}
+
+/**
  * Cuts a room with the box of a `room remove`.
  *
  * @remarks
@@ -848,6 +926,11 @@ function polygonsOfRoom(
  * `operandKeep` of the CSG). The four side walls of the cut stay, with the textures of the cut definition, and they
  * belong to the room they cut (the owner's decision, 2026-12-07). The room of a cut has to be a closed volume: the
  * library needs a solid, and a room with a face missing gives no cut.
+ *
+ * A cut goes through **every** room its box passes, not only the one the source names, so the plug (the island) it leaves
+ * lies across them: subtracting the same box from the rooms is the same as subtracting it from their union, and the
+ * rooms of a level are one union (2026-12-08, the owner: the island of the narrow green room as a door frame toward the
+ * red and the blue one, a hundred units long instead of the thirty of the room).
  *
  * @param target The room to cut: its faces and the box it was built from.
  * @param cut The faces of the box to cut out.
@@ -883,6 +966,162 @@ function cutRoomOf(target: RoomsSolid, cut: readonly ArxPolygon[], line: number)
 
     throw new CsgError(`The room remove at line ${line} can not cut the room: ${error.message}`, { cause: error })
   }
+}
+
+/**
+ * The cut of a `room remove`: the box it takes out, and the rooms it goes through.
+ */
+type RoomsCut = {
+  /**
+   * The rooms of the level so far, in the order of the source.
+   */
+  readonly solids: RoomsSolid[]
+  /**
+   * The box of the cut.
+   */
+  readonly bounds: RoomsBounds
+  /**
+   * The definition of the faces of the cut.
+   */
+  readonly definition: RoomsDefinition
+  /**
+   * The room the source names: the one the cut is placed against, and the one it has to cut.
+   */
+  readonly targetIndex: number
+  /**
+   * The line of the `room remove`, for the message of a failure.
+   */
+  readonly line: number
+  /**
+   * How the faces of the cut are cut, and the texture containers of the level.
+   */
+  readonly shape: Pick<RoomsRoomShape, 'tileSize' | 'tiledUvs' | 'containers'>
+}
+
+/**
+ * Cuts the box of a `room remove` out of every room it goes through.
+ *
+ * @remarks
+ * The rooms of a source are the air of the level, and the plug a cut leaves is the piece the air lost: a cut that goes
+ * through the wall of a narrow room and into the two rooms on its sides leaves one plug across the three, the length of
+ * the box and not of the wall. Subtracting the same box from each room is the same as subtracting it from their union,
+ * which is what the level is (2026-12-08, the owner: the island of the green room as a door frame).
+ *
+ * The CSG needs a solid to cut: a room the source did not name is cut only when its faces close a volume, so a plane
+ * the cut passes through stays as it is, while the room the source names has to be cuttable (the error of the CSG says
+ * which line failed).
+ *
+ * @param cut The box of the cut, its definition and the rooms it can go through.
+ *
+ * @returns The faces of the box, with the room of the room the source named, or `undefined` when the cut did not run.
+ *
+ * @throws When the room the source names is not a closed volume.
+ */
+function cutRoomsOf(cut: RoomsCut): readonly ArxPolygon[] | undefined {
+  const { solids, bounds, definition, targetIndex, line, shape } = cut
+  let facesOfTarget: readonly ArxPolygon[] | undefined
+
+  for (const [at, solid] of solids.entries()) {
+    const named = at === targetIndex
+    const [first] = solid.polygons
+
+    if (!named && !sharesVolumeOf(bounds, solid.bounds)) {
+      continue
+    }
+
+    if (!named && !isClosedVolume(solid.polygons)) {
+      continue
+    }
+
+    if (first === undefined) {
+      continue
+    }
+
+    // the faces of the cut belong to the room they cut, so a plug across three rooms has a piece in each of them
+    // (2026-12-07, the owner)
+    const polygons = polygonsOfRoom(bounds, definition, first.room, { ...shape, fillMissing: true })
+
+    if (named) {
+      facesOfTarget = polygons
+    }
+
+    solids[at] = { polygons: cutRoomOf(solid, polygons, line), bounds: solid.bounds }
+  }
+
+  return facesOfTarget
+}
+
+/**
+ * What a `room remove` of a source works with.
+ */
+type RoomsRemove = {
+  /**
+   * The operation of the source, with its sizes and its alignments.
+   */
+  readonly operation: RoomsOperation & { readonly type: 'room-remove' }
+  /**
+   * The definition the source names, or `undefined` when it does not have it.
+   */
+  readonly definition: RoomsDefinition | undefined
+  /**
+   * The rooms of the level so far, in the order of the source.
+   */
+  readonly solids: RoomsSolid[]
+  /**
+   * The place of the cut, after the alignments moved the cursor.
+   */
+  readonly position: ArxVector3
+  /**
+   * The place the `0/0/0` of the source stands at in the level.
+   */
+  readonly origin: ArxVector3
+  /**
+   * The room the source names, and the room of its faces.
+   */
+  readonly lastRoom: number | undefined
+  readonly lastSolidIndex: number | undefined
+  /**
+   * How the faces of the cut are cut, and the texture containers of the level.
+   */
+  readonly shape: Pick<RoomsRoomShape, 'tileSize' | 'tiledUvs' | 'containers'>
+}
+
+/**
+ * Cuts the box of a `room remove` out of the level, and reads the element the line made.
+ *
+ * @param remove The operation, the level so far and the place of the cut.
+ *
+ * @returns The element of the line: the faces of the box it took out, or `undefined` when the cut did not run.
+ *
+ * @throws When the room the source names is not a closed volume.
+ */
+function removeElementOf(remove: RoomsRemove): RoomsLineElement | undefined {
+  const { operation, definition, solids, position, origin, lastRoom, lastSolidIndex, shape } = remove
+
+  if (definition === undefined || lastRoom === undefined || lastSolidIndex === undefined) {
+    return undefined
+  }
+
+  const target = solids[lastSolidIndex]
+
+  if (target === undefined) {
+    return undefined
+  }
+
+  const polygons = cutRoomsOf({
+    solids,
+    bounds: boundsOf(position, operation.size, origin),
+    definition,
+    targetIndex: lastSolidIndex,
+    line: operation.line,
+    shape,
+  })
+
+  if (polygons === undefined) {
+    return undefined
+  }
+
+  return { line: operation.line, type: 'cut', polygons }
 }
 
 /**
@@ -933,10 +1172,12 @@ function numberTheCornersOf(polygons: readonly ArxPolygon[]): void {
  *
  * The rooms are joined: a shared wall of two rooms that only touch is taken out by the naive union (both faces of the
  * same rectangle go), and two rooms that overlap are a real CSG union, so the wall between them and the floor under the
- * overlap do not stay (TODO 206). A `room remove` cuts a box out of the room before it: the cut is a CSG subtraction,
- * and the four side walls of the box join the faces of the room (the top and the bottom of the box are the floor and the
- * ceiling of the room, and they are left out). The document has to be valid (the parser resolves the definitions), and a
- * room of it that names a definition the document does not have is left out.
+ * overlap do not stay (TODO 206). A `room remove` cuts a box out of the rooms the box passes through: the cut is a CSG
+ * subtraction, and the four side walls of the box join the faces of the room they cut (the top and the bottom of the box
+ * are the floor and the ceiling of the room, and they are left out). The box is placed against the room the source names
+ * (the last one, or the one a `cursor restore` brought back), and every room whose box it overlaps loses the same piece,
+ * so a cut through a wall is one plug across the rooms and not a separate one in each. The document has to be valid (the
+ * parser resolves the definitions), and a room of it that names a definition the document does not have is left out.
  *
  * @param document The document to build.
  * @param options Where the level stands, and how its faces are cut.
@@ -957,6 +1198,7 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
     previousSize: { x: 0, y: 0, z: 0 },
   }
   const saves = new Map<string, RoomsCursorSave>()
+  const elements: RoomsLineElement[] = []
   let placed: RoomsPlacedRoom | undefined
   // the room the next `room remove` cuts, and the room number its faces take: the cut does not step the number, and a
   // chain of cuts cuts the same room (2026-12-07, the owner)
@@ -967,6 +1209,7 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
     if (operation.type === 'light') {
       if (placed !== undefined) {
         lights.push(lightOf(placed, operation.brightness))
+        elements.push({ line: operation.line, type: 'light', light: lights.length - 1 })
       }
 
       continue
@@ -1002,29 +1245,19 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
       alignCursor(cursor, size, operation.alignments)
 
       const position = { ...cursor.position }
+      const cut = removeElementOf({
+        operation,
+        definition,
+        solids,
+        position,
+        origin,
+        lastRoom,
+        lastSolidIndex,
+        shape: { tileSize, tiledUvs, containers },
+      })
 
-      if (definition !== undefined && lastRoom !== undefined) {
-        const bounds = boundsOf(position, size, origin)
-        // the cut is a closed brush, so the faces the definition leaves out are the missing texture: the top and the
-        // bottom of it are dropped by the CSG, and the side walls are the ones the author sees
-        const cut = polygonsOfRoom(bounds, definition, lastRoom, {
-          tileSize,
-          tiledUvs,
-          containers,
-          fillMissing: true,
-        })
-        let target: RoomsSolid | undefined
-
-        if (lastSolidIndex !== undefined) {
-          target = solids.at(lastSolidIndex)
-        }
-
-        if (target !== undefined && lastSolidIndex !== undefined) {
-          solids[lastSolidIndex] = {
-            polygons: cutRoomOf(target, cut, operation.line),
-            bounds: target.bounds,
-          }
-        }
+      if (cut !== undefined) {
+        elements.push(cut)
       }
 
       cursor.previousSize = size
@@ -1049,6 +1282,7 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
     const roomPolygons = polygonsOfRoom(bounds, definition, room, { tileSize, tiledUvs, containers })
 
     if (roomPolygons.length > 0) {
+      elements.push({ line: operation.line, type: 'room', room, polygons: roomPolygons })
       solids.push({ polygons: roomPolygons, bounds })
       lastSolidIndex = solids.length - 1
     } else {
@@ -1073,5 +1307,6 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
       return { id, filename }
     }),
     portals: portalsOfRooms(solids),
+    elements,
   }
 }

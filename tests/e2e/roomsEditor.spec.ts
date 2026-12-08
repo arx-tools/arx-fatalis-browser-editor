@@ -487,6 +487,117 @@ with light
   await expect(page.locator('[data-widget-kind="rooms-editor"] footer')).not.toContainText('error')
 })
 
+test('cuts the box of a room remove through every room it passes', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto('/?map=blank-flat')
+
+  await waitForLevel(page)
+
+  const field = sourceField(page)
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+  // a narrow room between two wider ones, and a cut placed against the narrow one: the box goes through all three, so
+  // the plug it leaves is a hundred units long, and not the thirty of the narrow room (2026-12-08, the owner)
+  await field.fill(`room add 1000 400 700 default
+with light 70%
+
+cursor move 0 -10 0
+room add 30 280 470 default x++
+cursor save k
+
+cursor move 0 10 0
+room add 290 300 500 default x++
+with light
+
+cursor restore k
+cursor move 0 -100 0
+room remove 100 100 100 default
+`)
+
+  await expect
+    .poll(
+      async () => {
+        return await statOf(page, 'Total faces')
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(632)
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Lights')
+    })
+    .toBe(2)
+
+  await expect(page.locator('[data-widget-kind="rooms-editor"] footer')).not.toContainText('error')
+})
+
+test('moves the lines of the caret, and toggles the comment of the lines', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto('/?map=blank-flat')
+
+  await waitForLevel(page)
+
+  const field = sourceField(page)
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await field.fill('room add 100 100 100 default\nroom add 200 100 100 default\n')
+  await field.click()
+  await page.keyboard.press('Control+Home')
+
+  // `Alt` and the arrow down takes the first line under the second one, and the caret goes with it
+  await page.keyboard.press('Alt+ArrowDown')
+  await expect(field).toHaveValue('room add 200 100 100 default\nroom add 100 100 100 default\n')
+
+  // `Ctrl` and the slash of the layout comments the line of the caret, and the same chord takes it off
+  await page.keyboard.press('Control+Home')
+  await page.keyboard.press('Control+/')
+  await expect(field).toHaveValue('# room add 200 100 100 default\nroom add 100 100 100 default\n')
+
+  await page.keyboard.press('Control+/')
+  await expect(field).toHaveValue('room add 200 100 100 default\nroom add 100 100 100 default\n')
+})
+
+test('marks the level element of the line of the caret, with the switch of the eye', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto('/?map=blank-flat')
+
+  await waitForLevel(page)
+
+  const field = sourceField(page)
+  const widget = page.locator('[data-widget-kind="rooms-editor"] .RoomsEditorWidget')
+  const toggle = page.locator('[data-widget-kind="rooms-editor"] button[aria-label="Visualize script at cursor"]')
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await field.fill('room add 100 100 100 default\nroom add 200 100 100 default\n')
+
+  // the switch of the mark is off by default, and nothing is marked while it is
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  await field.click()
+  await page.keyboard.press('Control+Home')
+  await expect(widget).toHaveAttribute('data-preview-faces', '0')
+
+  // the eye marks the six sides of the box of the first line
+  await toggle.click()
+  await expect(widget).toHaveAttribute('data-preview-faces', '6')
+
+  // the second line is a wider box: four faces of two squares and two of one
+  await field.click()
+  await page.keyboard.press('Control+Home')
+  await page.keyboard.press('ArrowDown')
+  await expect(widget).toHaveAttribute('data-preview-faces', '10')
+
+  // and the switch takes the mark off
+  await toggle.click()
+  await expect(widget).toHaveAttribute('data-preview-faces', '0')
+})
+
 test('the .rooms source is a step of the global history, and the level follows the undo', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 900 })
 

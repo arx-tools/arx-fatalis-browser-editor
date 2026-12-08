@@ -7,6 +7,7 @@ import {
   type CodeDiagnostic,
 } from '../../modules/editorText/diagnostics.ts'
 import { indentChangeOf, INDENT_SIZE } from '../../modules/editorText/indent.ts'
+import { commentToggleOf, moveLinesOf, type LineBlockEdit } from '../../modules/editorText/lineEdits.ts'
 import { lineCountOf, lineIndicesOfRange, offsetLinesOf } from '../../modules/editorText/lines.ts'
 import { guideSpansOf, type GuideSpan, type TextMetrics } from '../../modules/editorText/guides.ts'
 import { marksTextOf, whitespaceLinesOf } from '../../modules/editorText/marks.ts'
@@ -91,6 +92,15 @@ const props = withDefaults(
      * The problems of the source: the words of them are underlined, and the gutter marks their lines.
      */
     readonly diagnostics?: readonly CodeDiagnostic[]
+    /**
+     * The prefix of a line comment of the language of the host, when it has one.
+     *
+     * @remarks
+     * The core knows the editing of the lines (`Alt` and the arrow keys, `Ctrl` and the slash of the layout), and the
+     * comment of a line is the language's: `#` in a `.rooms` source, `//` in a script. A host that gives no prefix has no
+     * comment toggle, and the other hotkeys work as they are.
+     */
+    readonly commentPrefix?: string
   }>(),
   {
     lineCount: undefined,
@@ -101,11 +111,21 @@ const props = withDefaults(
     disabled: false,
     readOnly: false,
     placeholder: undefined,
+    commentPrefix: undefined,
   },
 )
 
 const emit = defineEmits<{
   'update:text': [text: string]
+  /**
+   * The lines the caret and the selection touch, from one.
+   *
+   * @remarks
+   * A host that shows something of the line of the caret (the `.rooms` editor marks the element a line made, TODO 426)
+   * follows the lines the author stands on: the field is the one that knows them, so it says them on every change of the
+   * selection.
+   */
+  'update:lines': [lines: readonly number[]]
 }>()
 
 /**
@@ -305,24 +325,6 @@ function onPointerLeave(event: MouseEvent): void {
 }
 
 /**
- * Reads the selection of the field.
- *
- * @remarks
- * The numbers of the lines of the cursor and of the selection are stronger, and the line of the cursor gets the faint
- * lines at its top and bottom: both read the selection of the field, at every change of it.
- */
-function readSelection(): void {
-  const element = field.value
-
-  if (element === null) {
-    return
-  }
-
-  selectionStart.value = element.selectionStart
-  selectionEnd.value = element.selectionEnd
-}
-
-/**
  * The lines the cursor and the selection touch, from zero.
  */
 const activeLineIndices = computed(() => {
@@ -337,6 +339,26 @@ const activeLines = computed(() => {
     return index + 1
   })
 })
+
+/**
+ * Reads the selection of the field.
+ *
+ * @remarks
+ * The numbers of the lines of the cursor and of the selection are stronger, and the line of the cursor gets the faint
+ * lines at its top and bottom: both read the selection of the field, at every change of it. The host is told the lines
+ * the author stands on, the way it is told the text (TODO 426).
+ */
+function readSelection(): void {
+  const element = field.value
+
+  if (element === null) {
+    return
+  }
+
+  selectionStart.value = element.selectionStart
+  selectionEnd.value = element.selectionEnd
+  emit('update:lines', activeLines.value)
+}
 
 /**
  * The line of the cursor: the line a selection ends at, or the line of the caret.
@@ -584,20 +606,16 @@ function measure(): void {
 }
 
 /**
- * Keeps Tab in the field: a selection indents the lines it touches, a caret takes an indentation level.
+ * Indents or outdents the lines of the selection, or puts an indentation at the caret.
  *
  * @remarks
  * The edits run from the last line to the first, so the offsets of the lines above stay the ones of the source. Every
  * edit is an insertion over the selected range, so the browser keeps its own undo, and the field reports the new text to
  * the host.
  *
- * @param event The key press of the field.
+ * @param event The key press of a Tab.
  */
-function onKeyDown(event: KeyboardEvent): void {
-  if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) {
-    return
-  }
-
+function indentLinesOf(event: KeyboardEvent): void {
   event.preventDefault()
 
   const target = event.target as HTMLTextAreaElement
@@ -626,6 +644,107 @@ function onKeyDown(event: KeyboardEvent): void {
   }
 
   target.setSelectionRange(change.selection.start, change.selection.end)
+}
+
+/**
+ * Reads the change of the lines a keystroke asks for, when it asks for one.
+ *
+ * @remarks
+ * The two hotkeys are the ones of the editors: `Alt` and the arrow keys move the lines of the selection over the line
+ * beside them, and `Ctrl` with the slash of the layout comments them out (2026-12-08, the owner). The slash is the
+ * character the layout gives under `Ctrl`, so the binding is the same chord on every keyboard. A host without a comment
+ * prefix has no toggle.
+ *
+ * @param event The key press of the field.
+ *
+ * @returns The change, or `undefined` when the keystroke is not one of the two hotkeys.
+ */
+function blockEditOf(event: KeyboardEvent): LineBlockEdit | undefined {
+  const element = field.value
+
+  if (element === null) {
+    return undefined
+  }
+
+  const { selectionStart: start, selectionEnd: end } = element
+
+  if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    if (event.key === 'ArrowUp') {
+      return moveLinesOf(element.value, start, end, 'up')
+    }
+
+    if (event.key === 'ArrowDown') {
+      return moveLinesOf(element.value, start, end, 'down')
+    }
+  }
+
+  if (props.commentPrefix === undefined || !event.ctrlKey || event.altKey || event.metaKey) {
+    return undefined
+  }
+
+  if (event.key !== '/') {
+    return undefined
+  }
+
+  return commentToggleOf(element.value, start, end, props.commentPrefix)
+}
+
+/**
+ * Puts a change of the lines on the field, as one insert, so the browser undoes it in one step.
+ *
+ * @remarks
+ * The field replaces one range of itself with one text: the change is a single step of the native undo of the field, and
+ * the scroll stays where the author had it. The selection the change gives back is the one of the author, over the lines
+ * they moved or commented.
+ *
+ * @param change The change to put on the field.
+ */
+function applyLineEdit(change: LineBlockEdit): void {
+  const element = field.value
+
+  if (element === null) {
+    return
+  }
+
+  const { scrollTop: top } = element
+
+  element.setSelectionRange(change.edit.start, change.edit.end)
+
+  if (change.edit.text === '') {
+    document.execCommand('delete')
+  } else {
+    document.execCommand('insertText', false, change.edit.text)
+  }
+
+  element.setSelectionRange(change.selection.start, change.selection.end)
+  readSelection()
+  element.scrollTop = top
+}
+
+/**
+ * Keeps the keys of the editing of a source in the field.
+ *
+ * @remarks
+ * The field is a `textarea`, and the browser would use some of these keys for itself: the Tab would leave the field, the
+ * arrows with `Alt` would move by words, and the slash with `Ctrl` would open the quick find of the browser. The core
+ * takes the three that belong to the editing of the lines: the Tab indents, the arrows move the lines of the selection,
+ * and the slash comments them (2026-12-08, the owner).
+ *
+ * @param event The key press of the field.
+ */
+function onKeyDown(event: KeyboardEvent): void {
+  if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+    indentLinesOf(event)
+
+    return
+  }
+
+  const block = blockEditOf(event)
+
+  if (block !== undefined) {
+    event.preventDefault()
+    applyLineEdit(block)
+  }
 }
 
 /**

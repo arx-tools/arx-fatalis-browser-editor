@@ -1,6 +1,6 @@
 import { shallowRef } from 'vue'
 import type { ArxMap } from '../../../generator/ArxMap.ts'
-import { buildRoomsLevel, type RoomsLevel } from '../../../generator/roomsDsl/build.ts'
+import { buildRoomsLevel, type RoomsLevel, type RoomsLineElement } from '../../../generator/roomsDsl/build.ts'
 import { parseRooms } from '../../../generator/roomsDsl/parse.ts'
 import type { RoomsDiagnostic } from '../../../generator/roomsDsl/types.ts'
 import { history } from '../history/history.ts'
@@ -50,6 +50,11 @@ export type RoomsRebuild =
        * face or a room is picked (2026-12-06, the owner).
        */
       readonly roomLines: readonly number[]
+      /**
+       * The level element of every line of the source that made one: the box of a `room add`, the box of a `room
+       * remove` and the light of a `with light` (TODO 426, the mark of the lines of the caret).
+       */
+      readonly elements: readonly RoomsLineElement[]
       /**
        * The problems of the source the level was built from: empty for a clean source, and the mistakes the valid parts
        * were built around otherwise (2026-12-07, the owner).
@@ -203,6 +208,7 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
     ok: true,
     faceCount: level.polygons.length,
     roomLines,
+    elements: level.elements,
     diagnostics: parsed.diagnostics,
     partial: parsed.diagnostics.length > 0,
   }

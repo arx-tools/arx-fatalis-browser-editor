@@ -77,6 +77,17 @@ function isSolidOf(room: RoomsSolid): boolean {
 }
 
 /**
+ * Tells whether a room of a group is a volume the CSG can work with.
+ *
+ * @param room The room to read, or the hole a group of a missing solid leaves.
+ *
+ * @returns True when the room is a closed volume with a volume.
+ */
+function hasSolid(room: RoomsSolid | undefined): room is RoomsSolid {
+  return room !== undefined && isSolidOf(room)
+}
+
+/**
  * How close two numbers have to be to count as the same place, in game units.
  */
 const EPSILON = 1e-3
@@ -163,7 +174,7 @@ function joins(one: RoomsSolidBounds, other: RoomsSolidBounds): boolean {
  *
  * @returns The indices of the rooms, grouped, in the order of their first member.
  */
-function groupsOf(solids: readonly RoomsSolid[]): number[][] {
+export function groupsOf(solids: readonly RoomsSolid[]): number[][] {
   const parents = solids.map((_solid, at) => {
     return at
   })
@@ -264,57 +275,81 @@ function pushRoomsOf(
  *
  * @throws When the CSG fails with an error that is not a {@link CsgError}.
  */
+/**
+ * Joins the rooms of one group of the union.
+ *
+ * @remarks
+ * The rooms of the group the CSG can work with go through it (a room of a zero size, a phantom of the old format, is no
+ * volume and keeps its faces), and the faces the brushes are closed with are dropped from the result: they are the
+ * missing texture of a definition, a volume for the CSG and not a surface of the level.
+ *
+ * @param rooms The rooms of the group, in the order of the source.
+ * @param options How the CSG makes its quads.
+ *
+ * @returns The faces of the group, before the naive union of the level.
+ *
+ * @throws When the CSG fails with an error that is not a {@link CsgError}.
+ */
+export function unionGroupOf(rooms: ReadonlyArray<RoomsSolid | undefined>, options: CsgOptions = {}): ArxPolygon[] {
+  const polygons: ArxPolygon[] = []
+  const closed = rooms.filter(hasSolid)
+  const joined = new Set(closed)
+
+  if (closed.length > 1) {
+    // the faces the brushes are closed with are not surfaces of the level: the union drops them from its result
+    const filled = new Set<ArxPolygon>()
+
+    for (const room of closed) {
+      for (const polygon of room.solid.filled) {
+        filled.add(polygon)
+      }
+    }
+
+    try {
+      for (const polygon of unionOf(
+        closed.map((room) => {
+          return room.solid.polygons
+        }),
+        {
+          ...options,
+          keepOf: (polygon) => {
+            return !filled.has(polygon)
+          },
+        },
+      )) {
+        polygons.push(polygon)
+      }
+
+      pushRoomsOf(polygons, rooms, joined)
+
+      return polygons
+    } catch (error) {
+      if (!(error instanceof CsgError)) {
+        throw error
+      }
+    }
+  }
+
+  // the rooms the CSG does not join keep the faces the level shows of them
+  const faces: ArxPolygon[] = []
+
+  pushRoomsOf(faces, rooms)
+
+  return faces
+}
+
 export function uniteRoomsOf(solids: readonly RoomsSolid[], options: CsgOptions = {}): ArxPolygon[] {
   const polygons: ArxPolygon[] = []
 
   for (const group of groupsOf(solids)) {
-    const rooms = group.map((at) => {
-      return solids[at]
-    })
-    // the rooms of the group the CSG can work with: a room of a zero size (a phantom) is no volume, and it joins the
-    // level as it is
-    const closed = rooms.filter((room) => {
-      return room !== undefined && isSolidOf(room)
-    })
-    const joined = new Set(closed)
-
-    if (closed.length > 1) {
-      // the faces the brushes are closed with are not surfaces of the level: the union drops them from its result
-      const filled = new Set<ArxPolygon>()
-
-      for (const room of closed) {
-        for (const polygon of room.solid.filled) {
-          filled.add(polygon)
-        }
-      }
-
-      try {
-        for (const polygon of unionOf(
-          closed.map((room) => {
-            return room.solid.polygons
-          }),
-          {
-            ...options,
-            keepOf: (polygon) => {
-              return !filled.has(polygon)
-            },
-          },
-        )) {
-          polygons.push(polygon)
-        }
-
-        pushRoomsOf(polygons, rooms, joined)
-
-        continue
-      } catch (error) {
-        if (!(error instanceof CsgError)) {
-          throw error
-        }
-      }
+    for (const polygon of unionGroupOf(
+      group.map((at) => {
+        return solids[at]
+      }),
+      options,
+    )) {
+      polygons.push(polygon)
     }
-
-    // the rooms the CSG does not join keep the faces the level shows of them
-    pushRoomsOf(polygons, rooms)
   }
 
   return uniteCoincidentFacesOf(polygons)

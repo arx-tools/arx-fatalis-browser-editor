@@ -1,11 +1,12 @@
 import { shallowRef } from 'vue'
+import type { ArxPolygon } from 'arx-convert/types'
 import type { ArxMap } from '../../../generator/ArxMap.ts'
 import { buildRoomsLevel, type RoomsLevel, type RoomsLineElement } from '../../../generator/roomsDsl/build.ts'
 import { parseRooms } from '../../../generator/roomsDsl/parse.ts'
 import { documentSignatureOf } from '../../../generator/roomsDsl/signature.ts'
 import type { RoomsDiagnostic } from '../../../generator/roomsDsl/types.ts'
 import { history } from '../history/history.ts'
-import { bumpLevelRevision } from '../level/edit/editing.ts'
+import { bumpLevelRevision, levelRevision } from '../level/edit/editing.ts'
 import { bakeLighting } from '../level/edit/lighting.ts'
 import { bumpLightingCacheVersion } from '../level/edit/lightingCache.ts'
 import { touchLights } from '../level/edit/lightEditing.ts'
@@ -141,6 +142,16 @@ type RoomsBuild = {
   readonly signature: string
   readonly roomLines: readonly number[]
   readonly elements: readonly RoomsLineElement[]
+  /**
+   * The faces of the union of every group of the source, by the key of its rooms: a build after an edit gives them back,
+   * and the groups the edit does not reach keep their faces instead of the CSG (TODO 431).
+   */
+  readonly groups: ReadonlyMap<string, readonly ArxPolygon[]>
+  /**
+   * The revision of the level the build left: a step of the editor that moved the faces of the level after it makes the
+   * groups stale, because the polygons of the map are the ones the groups keep (2026-12-08).
+   */
+  readonly revision: number
 }
 
 /**
@@ -196,8 +207,22 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
 
   let level: RoomsLevel
 
+  // the groups of the level of this map: a source with an edit in one of them keeps the faces of the rest (TODO 431). A
+  // level the editor changed after the build (a dragged face) is not the source any more, and its faces are not the ones
+  // the groups of the build keep
+  let groups: ReadonlyMap<string, readonly ArxPolygon[]> | undefined
+
+  if (lastBuild?.map === map && lastBuild.revision === levelRevision.value) {
+    groups = lastBuild.groups
+  }
+
   try {
-    level = buildRoomsLevel(parsed.document, { origin: map.scenePosition, tileSize: TILE_SIZE, tiledUvs: 'continuous' })
+    level = buildRoomsLevel(parsed.document, {
+      origin: map.scenePosition,
+      tileSize: TILE_SIZE,
+      tiledUvs: 'continuous',
+      groups,
+    })
   } catch (error) {
     return { ok: false, message: messageOf(error), diagnostics: parsed.diagnostics }
   }
@@ -250,7 +275,14 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
       return operation.line
     })
 
-  lastBuild = { map, signature, roomLines, elements: level.elements }
+  lastBuild = {
+    map,
+    signature,
+    roomLines,
+    elements: level.elements,
+    groups: level.groups,
+    revision: levelRevision.value,
+  }
 
   return {
     ok: true,

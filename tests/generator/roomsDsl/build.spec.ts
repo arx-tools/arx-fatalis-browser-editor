@@ -807,6 +807,144 @@ room add 300 400 300 plane x++ y-
   })
 })
 
+void describe('the groups of the union of a build after an edit', () => {
+  /**
+   * Two pairs of rooms, the pairs far from each other: two groups of the union.
+   *
+   * @remarks
+   * The last room is 350 wide, so an edit of it is a room of its own in the source: the edit that a partial build keeps the
+   * groups before it for is the one at the end of the source (a size the author changes, a room the author adds), and the
+   * cursor of the format carries an edit to every room after it.
+   */
+  const TWO_GROUPS = `room add 500 400 500 default
+cursor move 0 0 7
+room add 300 300 300 default x++
+cursor move 0 0 2000
+room add 500 400 500 default
+cursor move 0 0 7
+room add 350 300 300 default x++
+`
+
+  /**
+   * Builds a source with the groups of a build before it.
+   *
+   * @param source The source to build.
+   * @param previous The level the build before it made.
+   * @param tileSize The side of a square of a face.
+   *
+   * @returns The level.
+   */
+  function continuedOf(source: string, previous: RoomsLevel, tileSize = 100): RoomsLevel {
+    return buildRoomsLevel(parseRooms(source).document, {
+      origin: { x: 0, y: 0, z: 0 },
+      tileSize,
+      groups: previous.groups,
+    })
+  }
+
+  void it('keeps the faces of the group the edit does not reach, and builds the same level', (t: TestContext) => {
+    const first = levelOf(TWO_GROUPS)
+    const edited = TWO_GROUPS.replace('room add 350 300 300 default x++', 'room add 450 300 300 default x++')
+    const continued = continuedOf(edited, first)
+    const full = levelOf(edited)
+
+    // the edit is the last room: the pair before it keeps the faces of the build before it, and the level is the one a
+    // build from nothing makes
+    t.assert.deepStrictEqual(continued.polygons, full.polygons)
+    t.assert.deepStrictEqual(continued.elements, full.elements)
+    const kept = continued.groups.values().some((faces) => {
+      return first.groups.values().toArray().includes(faces)
+    })
+
+    t.assert.strictEqual(kept, true)
+  })
+
+  void it('builds a source again at another tile size, whatever the groups of the build before', (t: TestContext) => {
+    const first = levelOf(TWO_GROUPS)
+    const finer = continuedOf(TWO_GROUPS, first, 50)
+
+    // the faces of a room are cut by the tile size: the key of the room carries it, so none of the old groups is kept
+    t.assert.deepStrictEqual(finer.polygons, levelOf(TWO_GROUPS, { tileSize: 50 }).polygons)
+  })
+
+  void it('keeps the faces of a group the cut does not reach, and builds the same level', (t: TestContext) => {
+    const source = `define door {
+  floor custom door.jpg
+  ceiling custom door.jpg
+  wall custom door.jpg
+}
+
+room add 700 400 700 default
+cursor move 0 100 0
+room remove 100 200 100 door
+cursor move 0 0 2000
+room add 500 400 500 default
+cursor move 0 0 7
+room add 300 300 300 default x++
+`
+    const first = levelOf(source)
+    const edited = source.replace('room add 300 300 300 default x++', 'room add 400 300 300 default x++')
+    const continued = continuedOf(edited, first)
+
+    // the key of a room of the cut carries the cut: the group of the cut is not the one the edit changes, so it keeps
+    // the faces of the build before it, and the level is the one a build from nothing makes
+    t.assert.deepStrictEqual(continued.polygons, levelOf(edited).polygons)
+    t.assert.strictEqual(
+      continued.groups.values().some((faces) => {
+        return first.groups.values().toArray().includes(faces)
+      }),
+      true,
+    )
+  })
+
+  void it('builds the group of a cut again when the cut itself changes', (t: TestContext) => {
+    const source = `define door {
+  floor custom door.jpg
+  ceiling custom door.jpg
+  wall custom door.jpg
+}
+
+room add 700 400 700 default
+cursor move 0 100 0
+room remove 100 200 100 door
+cursor move 0 0 2000
+room add 500 400 500 default
+cursor move 0 0 7
+room add 300 300 300 default x++
+`
+    const first = levelOf(source)
+    const edited = source.replace('room remove 100 200 100 door', 'room remove 150 200 100 door')
+    const continued = continuedOf(edited, first)
+
+    t.assert.deepStrictEqual(continued.polygons, levelOf(edited).polygons)
+  })
+})
+
+void describe('the union of many rooms', () => {
+  void it('joins a row of rooms in pairs, and keeps the volume of the whole row', (t: TestContext) => {
+    // six rooms in a row, each one a little off the one before it: every pair meets over a part of a wall, so the whole
+    // row is one group of the CSG, and the union joins it in rounds of pairs (2026-12-08)
+    const level = levelOf(`room add 300 300 500 default
+cursor move 0 0 7
+room add 300 300 500 default x++
+cursor move 0 0 7
+room add 300 300 500 default x++
+cursor move 0 0 7
+room add 300 300 500 default x++
+cursor move 0 0 7
+room add 300 300 500 default x++
+cursor move 0 0 7
+room add 300 300 500 default x++
+`)
+
+    // the rooms only touch, so the volume is the sum of the six
+    t.assert.strictEqual(Math.round(signedVolumeOf(level.polygons)), -6 * (300 * 300 * 500))
+    // a wall of a room of the row goes where its two neighbours meet it
+    t.assert.strictEqual(level.portals.length, 5)
+    t.assert.ok(level.polygons.length > 0)
+  })
+})
+
 void describe('the open room as a closed brush of the CSG', () => {
   /**
    * The source of two rooms that only touch over a part of a wall, and an open room on the far side of the second one.

@@ -1,4 +1,4 @@
-import type { RoomsDocument, RoomsOperation, RoomsTexture } from './types.ts'
+import type { RoomsDefinition, RoomsDocument, RoomsOperation, RoomsTexture } from './types.ts'
 
 /**
  * The signature of a texture of a definition: everything of it the geometry keeps.
@@ -46,6 +46,28 @@ function operationSignatureOf(operation: RoomsOperation): string {
 }
 
 /**
+ * Reads the signature of a definition: the textures of its faces, and nothing of its name.
+ *
+ * @remarks
+ * The geometry of a room comes from the faces of its definition: the name of the definition is what the source writes,
+ * and two definitions with the same faces build the same room.
+ *
+ * @param definition The definition to read.
+ *
+ * @returns The faces of the definition, as one text.
+ */
+export function definitionSignatureOf(definition: RoomsDefinition): string {
+  return [...definition.faces]
+    .toSorted(([one], [other]) => {
+      return one.localeCompare(other)
+    })
+    .map(([face, texture]) => {
+      return `${face}=${textureSignatureOf(texture)}`
+    })
+    .join(' ')
+}
+
+/**
  * Reads the signature of a document: one text for the sources that build the same level.
  *
  * @remarks
@@ -62,15 +84,7 @@ export function documentSignatureOf(document: RoomsDocument): string {
   const parts: string[] = [`tile:${document.tileSize ?? ''}`]
 
   for (const [name, definition] of document.definitions) {
-    const faces = [...definition.faces]
-      .toSorted(([one], [other]) => {
-        return one.localeCompare(other)
-      })
-      .map(([face, texture]) => {
-        return `${face}=${textureSignatureOf(texture)}`
-      })
-
-    parts.push(`define ${name} { ${faces.join(' ')} }`)
+    parts.push(`define ${name} { ${definitionSignatureOf(definition)} }`)
   }
 
   for (const operation of document.operations) {

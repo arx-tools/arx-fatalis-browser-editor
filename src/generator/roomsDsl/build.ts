@@ -23,7 +23,9 @@ import {
   type RoomsTexture,
 } from './types.ts'
 import { portalsOfRooms } from './roomPortals.ts'
-import { type RoomsSolid, uniteRoomsOf } from './roomUnion.ts'
+import { groupsOf, unionGroupOf, type RoomsSolid } from './roomUnion.ts'
+import { uniteCoincidentFacesOf } from './union.ts'
+import { definitionSignatureOf } from './signature.ts'
 
 /**
  * The options of a level built from a `.rooms` document.
@@ -75,6 +77,14 @@ export type RoomsLevelOptions = {
    * @default 'continuous'
    */
   readonly tiledUvs?: 'continuous' | 'per-square'
+  /**
+   * The groups of the union of the level before the edit, when the build can keep the ones the edit does not reach.
+   *
+   * @remarks
+   * The map is the one a build of the same source (and the same options) gave, and a `room remove` in the source leaves
+   * it out: the cut changes the brush of the rooms it goes through, and their keys do not say it.
+   */
+  readonly groups?: ReadonlyMap<string, readonly ArxPolygon[]>
 }
 
 /**
@@ -131,6 +141,16 @@ export type RoomsLevel = {
    * The level element of every line of the source that made one, in the order of the source.
    */
   readonly elements: readonly RoomsLineElement[]
+  /**
+   * The faces of the union of every group of the source, by the key of its rooms.
+   *
+   * @remarks
+   * A build of a source after an edit takes this map: a group whose rooms have the same keys is the same faces, so it
+   * keeps them instead of the CSG, and the build of a large level after a change of one room is the build of that room
+   * (TODO 431, 2026-12-08). A source with a `room remove` takes no map: a cut changes the brush of a room in a way the
+   * key of the room does not tell.
+   */
+  readonly groups: ReadonlyMap<string, readonly ArxPolygon[]>
 }
 
 /**
@@ -917,6 +937,33 @@ function boxFacesOf(
 }
 
 /**
+ * Reads the key of a room of a source: the parts the faces of the room and its brush are built from.
+ *
+ * @remarks
+ * The brush of a room is the box of its placement closed with the faces of its definition: two rooms with the same key
+ * build the same faces, and a group of the union with the same keys has the same faces. The key is what a build after an
+ * edit compares, so a group of the source that an edit does not reach keeps the faces of the build before it instead of
+ * the CSG (TODO 431, 2026-12-08).
+ *
+ * @param bounds The six sides of the box of the room.
+ * @param room The number the faces of the room carry.
+ * @param definition The definition of its faces, whose textures are what the faces are built with.
+ * @param shape How the faces of the room are cut, which is the same for every room of the build.
+ *
+ * @returns The bounds, the number, the definition and the cut of the room as one text.
+ */
+function roomKeyOf(
+  bounds: RoomsBounds,
+  room: number,
+  definition: RoomsDefinition,
+  shape: Pick<RoomsRoomShape, 'tileSize' | 'tiledUvs'>,
+): string {
+  const sides = [bounds.x0, bounds.x1, bounds.yFloor, bounds.yCeil, bounds.z0, bounds.z1, room]
+
+  return `${sides.join(',')};${shape.tileSize};${shape.tiledUvs};${definitionSignatureOf(definition)}`
+}
+
+/**
  * Tells whether the box of a cut shares a volume with the box of a room.
  *
  * @remarks
@@ -989,6 +1036,56 @@ function cutRoomOf(target: RoomsSolid, cut: readonly ArxPolygon[], line: number)
 }
 
 /**
+ * Joins the rooms of a source into the level, and keeps the faces of every group of the union.
+ *
+ * @remarks
+ * The groups are the components of the rooms that meet, and the key of one is the keys of its rooms in their order: a
+ * group with the same key has the same faces, so it takes the ones of `previous` instead of the CSG of the build before
+ * it. A source with a `room remove` takes no previous faces: the cut changes the brush of a room, and the key of the
+ * room does not say it (TODO 431, 2026-12-08).
+ *
+ * @param solids The rooms of the source, in the order of the source.
+ * @param keys The key of every room, in the same order.
+ * @param previous The faces of the groups of the build before the edit, when the build can keep some of them.
+ *
+ * @returns The faces of the level, and the faces of its groups.
+ *
+ * @throws When the CSG fails with an error that is not a `CsgError`.
+ */
+function uniteGroupsOf(
+  solids: readonly RoomsSolid[],
+  keys: readonly string[],
+  previous?: ReadonlyMap<string, readonly ArxPolygon[]>,
+): { readonly polygons: ArxPolygon[]; readonly groups: Map<string, readonly ArxPolygon[]> } {
+  const polygons: ArxPolygon[] = []
+  const groups = new Map<string, readonly ArxPolygon[]>()
+
+  for (const group of groupsOf(solids)) {
+    const key = group
+      .map((at) => {
+        return keys[at] ?? ''
+      })
+      .join('|')
+    const joined =
+      previous?.get(key) ??
+      unionGroupOf(
+        group.map((at) => {
+          return solids[at]
+        }),
+        { quadMerge: 'axis-aligned' },
+      )
+
+    groups.set(key, joined)
+
+    for (const polygon of joined) {
+      polygons.push(polygon)
+    }
+  }
+
+  return { polygons: uniteCoincidentFacesOf(polygons), groups }
+}
+
+/**
  * The cut of a `room remove`: the box it takes out, and the rooms it goes through.
  */
 type RoomsCut = {
@@ -1016,6 +1113,11 @@ type RoomsCut = {
    * How the faces of the cut are cut, and the texture containers of the level.
    */
   readonly shape: Pick<RoomsRoomShape, 'tileSize' | 'tiledUvs' | 'containers'>
+  /**
+   * The key of every room of the level so far, in the same order: the cut adds its own to the rooms it changes, so the
+   * groups of the union after it know the brush of a room is not the box of its placement any more.
+   */
+  readonly keys: string[]
 }
 
 /**
@@ -1038,7 +1140,8 @@ type RoomsCut = {
  * @throws When the room the source names is not a closed volume.
  */
 function cutRoomsOf(cut: RoomsCut): readonly ArxPolygon[] | undefined {
-  const { solids, bounds, definition, targetIndex, line, shape } = cut
+  const { solids, bounds, definition, targetIndex, line, shape, keys } = cut
+  const key = `cut:${line},${bounds.x0},${bounds.x1},${bounds.yFloor},${bounds.yCeil},${bounds.z0},${bounds.z1},${definitionSignatureOf(definition)}`
   let facesOfTarget: readonly ArxPolygon[] | undefined
 
   for (const [at, solid] of solids.entries()) {
@@ -1070,6 +1173,7 @@ function cutRoomsOf(cut: RoomsCut): readonly ArxPolygon[] | undefined {
     const cut = cutRoomOf(solid, polygons, line)
 
     solids[at] = { polygons: cut, bounds: solid.bounds, solid: { polygons: cut, filled: new Set() } }
+    keys[at] = `${keys[at] ?? ''};${key}`
   }
 
   return facesOfTarget
@@ -1108,6 +1212,11 @@ type RoomsRemove = {
    * How the faces of the cut are cut, and the texture containers of the level.
    */
   readonly shape: Pick<RoomsRoomShape, 'tileSize' | 'tiledUvs' | 'containers'>
+  /**
+   * The key of every room of the level so far, in the same order: the cut adds its own to the rooms it changes, so the
+   * groups of the union after it know the brush of a room is not the box of its placement any more.
+   */
+  readonly keys: string[]
 }
 
 /**
@@ -1139,6 +1248,7 @@ function removeElementOf(remove: RoomsRemove): RoomsLineElement | undefined {
     targetIndex: lastSolidIndex,
     line: operation.line,
     shape,
+    keys: remove.keys,
   })
 
   if (polygons === undefined) {
@@ -1215,6 +1325,7 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
   // every `room add` is a room of its own: the source places the boxes, and the FTS rooms follow the order of the source
   let roomNumber = options.firstRoom ?? FIRST_ROOM
   const solids: RoomsSolid[] = []
+  const keys: string[] = []
   const lights: ArxLight[] = []
   const containers = new Map<string, number>()
   const cursor: RoomsCursor = {
@@ -1278,6 +1389,7 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
         lastRoom,
         lastSolidIndex,
         shape: { tileSize, tiledUvs, containers },
+        keys,
       })
 
       if (cut !== undefined) {
@@ -1322,6 +1434,7 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
     if (roomPolygons.length > 0) {
       elements.push({ line: operation.line, type: 'room', room, polygons: roomPolygons })
       solids.push({ polygons: roomPolygons, bounds, solid: { polygons: faces.polygons, filled: faces.filled } })
+      keys.push(roomKeyOf(bounds, room, definition, { tileSize, tiledUvs }))
       lastSolidIndex = solids.length - 1
     } else {
       lastSolidIndex = undefined
@@ -1334,17 +1447,18 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
 
   // the rooms that only touch keep the naive union (the two faces of a shared wall go), and the ones that overlap go
   // through the CSG, so the wall between them and the floor under the overlap do not stay (2026-12-07, TODO 206)
-  const united = uniteRoomsOf(solids, { quadMerge: 'axis-aligned' })
+  const united = uniteGroupsOf(solids, keys, options.groups)
 
-  numberTheCornersOf(united)
+  numberTheCornersOf(united.polygons)
 
   return {
-    polygons: united,
+    polygons: united.polygons,
     lights,
     textureContainers: [...containers].map(([filename, id]) => {
       return { id, filename }
     }),
     portals: portalsOfRooms(solids),
     elements,
+    groups: united.groups,
   }
 }

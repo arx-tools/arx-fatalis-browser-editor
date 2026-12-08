@@ -212,6 +212,33 @@ room add 500 500 500 plane
   })
 })
 
+void describe('the portals of the rebuild', () => {
+  void it('writes the portals of the source into the level', async (t: TestContext) => {
+    const map = mapOf()
+    const source = `define plane {
+  ceiling off
+  wall off
+  floor custom jorge-[stone].jpg
+}
+
+room add 500 500 500 plane
+room add 500 500 500 plane x++
+`
+    const result = await rebuildLevelFromRooms(map, source)
+
+    t.assert.strictEqual(result.ok, true)
+    t.assert.strictEqual(map.fts.portals.length, 1)
+    t.assert.deepStrictEqual(
+      [map.fts.portals[0]?.room1, map.fts.portals[0]?.room2].toSorted((one, other) => {
+        return (one ?? 0) - (other ?? 0)
+      }),
+      [1, 2],
+    )
+    t.assert.deepStrictEqual(map.fts.rooms[1]?.portals, [0])
+    t.assert.deepStrictEqual(map.fts.rooms[2]?.portals, [0])
+  })
+})
+
 void describe('the pragma of the tile size', () => {
   void it('builds with the tile size of the source over the one of the editor', async (t: TestContext) => {
     const map = mapOf()

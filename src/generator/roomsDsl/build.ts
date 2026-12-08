@@ -3,6 +3,7 @@ import {
   ArxPolygonFlags,
   type ArxLight,
   type ArxPolygon,
+  type ArxPortal,
   type ArxTextureContainer,
   type ArxVector3,
   type ArxVertex,
@@ -20,6 +21,7 @@ import {
   type RoomsSize,
   type RoomsTexture,
 } from './types.ts'
+import { portalsOfRooms } from './roomPortals.ts'
 import { type RoomsSolid, uniteRoomsOf } from './roomUnion.ts'
 
 /**
@@ -81,6 +83,7 @@ export type RoomsLevel = {
   readonly polygons: readonly ArxPolygon[]
   readonly lights: readonly ArxLight[]
   readonly textureContainers: readonly ArxTextureContainer[]
+  readonly portals: readonly ArxPortal[]
 }
 
 /**
@@ -158,11 +161,28 @@ type RoomsPlacedRoom = {
 }
 
 /**
- * The state a `cursor save` keeps: the cursor, and the room the light of a `with light` hangs in.
+ * The state a `cursor save` keeps: the cursor, the room the light of a `with light` hangs in, and the room the
+ * operations work on.
+ *
+ * @remarks
+ * The room of the operations is the one a `room remove` cuts and a `room add` is placed against. A save keeps it, so a
+ * `cursor restore` can go back to the room of the save and cut or extend that one, and not the last room of the source
+ * (2026-12-08, the owner: the room behind a CSG opening).
  */
 type RoomsCursorSave = {
   readonly cursor: RoomsCursor
   readonly placed: RoomsPlacedRoom | undefined
+  readonly lastSolidIndex: number | undefined
+  readonly lastRoom: number | undefined
+}
+
+/**
+ * The state the operations work on after a `cursor` operation.
+ */
+type RoomsCursorState = {
+  readonly placed: RoomsPlacedRoom | undefined
+  readonly lastSolidIndex: number | undefined
+  readonly lastRoom: number | undefined
 }
 
 /**
@@ -507,16 +527,18 @@ function copySizeOf(size: RoomsSize): RoomsSize {
  * @param operation The operation to apply.
  * @param cursor The cursor to move or to keep.
  * @param saves The kept states, by the name of the source.
- * @param placed The room a light would hang in.
+ * @param state The state the operations work on: the room of the light, and the room of the next operation.
  *
- * @returns The room a light hangs in after the operation.
+ * @returns The state the operations work on after the save or the restore.
  */
 function applyCursorOf(
   operation: RoomsOperation & { readonly type: 'cursor' },
   cursor: RoomsCursor,
   saves: Map<string, RoomsCursorSave>,
-  placed: RoomsPlacedRoom | undefined,
-): RoomsPlacedRoom | undefined {
+  state: RoomsCursorState,
+): RoomsCursorState {
+  const { placed, lastSolidIndex, lastRoom } = state
+
   if (operation.action === 'save') {
     let savedPlaced: RoomsPlacedRoom | undefined
 
@@ -527,25 +549,31 @@ function applyCursorOf(
     saves.set(operation.name, {
       cursor: { position: copyPositionOf(cursor.position), previousSize: copySizeOf(cursor.previousSize) },
       placed: savedPlaced,
+      lastSolidIndex,
+      lastRoom,
     })
 
-    return placed
+    return { placed, lastSolidIndex, lastRoom }
   }
 
   const save = saves.get(operation.name)
 
   if (save === undefined) {
-    return placed
+    return { placed, lastSolidIndex, lastRoom }
   }
 
   cursor.position = copyPositionOf(save.cursor.position)
   cursor.previousSize = copySizeOf(save.cursor.previousSize)
 
   if (save.placed === undefined) {
-    return undefined
+    return { placed: undefined, lastSolidIndex: save.lastSolidIndex, lastRoom: save.lastRoom }
   }
 
-  return { size: copySizeOf(save.placed.size), position: copyPositionOf(save.placed.position) }
+  return {
+    placed: { size: copySizeOf(save.placed.size), position: copyPositionOf(save.placed.position) },
+    lastSolidIndex: save.lastSolidIndex,
+    lastRoom: save.lastRoom,
+  }
 }
 
 /**
@@ -821,7 +849,7 @@ function polygonsOfRoom(
  * belong to the room they cut (the owner's decision, 2026-12-07). The room of a cut has to be a closed volume: the
  * library needs a solid, and a room with a face missing gives no cut.
  *
- * @param target The faces of the room to cut.
+ * @param target The room to cut: its faces and the box it was built from.
  * @param cut The faces of the box to cut out.
  * @param line The line of the `room remove`, for the message of a failure.
  *
@@ -829,11 +857,22 @@ function polygonsOfRoom(
  *
  * @throws When the room is not a closed volume.
  */
-function cutRoomOf(target: readonly ArxPolygon[], cut: readonly ArxPolygon[], line: number): ArxPolygon[] {
+function cutRoomOf(target: RoomsSolid, cut: readonly ArxPolygon[], line: number): ArxPolygon[] {
+  const { bounds } = target
+
   try {
-    return csgOf(target, cut, 'subtract', {
+    return csgOf(target.polygons, cut, 'subtract', {
       operandKeep: (polygon) => {
-        return polygon.norm.y === 0
+        // a side wall of the cut is a face of the room wherever the cut is; a top or a bottom is a face only when the
+        // cut stops inside the room: at the floor or the ceiling it is the surface of the room itself, and the copy of
+        // the cut is not needed (2026-12-08, the owner: the top of a cube that does not reach the ceiling)
+        if (polygon.norm.y === 0) {
+          return true
+        }
+
+        const y = polygon.vertices[0]?.y ?? 0
+
+        return Math.abs(y - bounds.yFloor) > 1e-3 && Math.abs(y - bounds.yCeil) > 1e-3
       },
       quadMerge: 'axis-aligned',
     })
@@ -934,7 +973,11 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
     }
 
     if (operation.type === 'cursor') {
-      placed = applyCursorOf(operation, cursor, saves, placed)
+      const state = applyCursorOf(operation, cursor, saves, { placed, lastSolidIndex, lastRoom })
+
+      placed = state.placed
+      lastSolidIndex = state.lastSolidIndex
+      lastRoom = state.lastRoom
 
       continue
     }
@@ -978,7 +1021,7 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
 
         if (target !== undefined && lastSolidIndex !== undefined) {
           solids[lastSolidIndex] = {
-            polygons: cutRoomOf(target.polygons, cut, operation.line),
+            polygons: cutRoomOf(target, cut, operation.line),
             bounds: target.bounds,
           }
         }
@@ -1029,5 +1072,6 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
     textureContainers: [...containers].map(([filename, id]) => {
       return { id, filename }
     }),
+    portals: portalsOfRooms(solids),
   }
 }

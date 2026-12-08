@@ -48,28 +48,78 @@ export type RoomsSolid = {
 }
 
 /**
- * Tells whether the boxes of two rooms share a volume.
+ * How close two numbers have to be to count as the same place, in game units.
+ */
+const EPSILON = 1e-3
+
+/**
+ * Tells whether two rooms of a source are worth a CSG operation.
  *
  * @remarks
- * The rooms of a source are boxes, and two of them are worth a CSG operation when they **share a volume**: a pair that
- * only touches at a wall or an edge has no volume to cut, and the naive union already opens the shared wall of those
- * (both faces of the same rectangle go). A zero side of a room gives no volume either, so a plane never goes into the
- * operation.
+ * The rooms of a source are boxes, and two of them are joined when they **share a volume** or when their faces **touch
+ * over a part** of one of them. A volume overlap is the case the CSG was written for (the `cursor move -50` of the
+ * sample). A **partial** face touch (two rooms placed side by side with an offset that is not a tile) leaves the two
+ * walls of the shared face in the level: the naive union only takes out the fully coincident faces, and the two walls
+ * are not the same rectangle; the CSG union of the two closed boxes cuts the opening (2026-12-08, the owner: the two
+ * rooms of `cursor move 0 0 7` and `x++`). A **full** face touch (the two faces are the same rectangle) is the naive
+ * union's case: the source tiles of the two sides coincide, and both faces go; the CSG would split the grid of the
+ * touched face for nothing, so the pair stays out of the group.
+ *
+ * An edge, a corner or a gap is not a joining: the naive union has nothing to take out there, and the CSG of two boxes
+ * that only meet at an edge is not a solid. A room with a zero side (a plane) gives no face either.
  *
  * @param one The box of a room.
  * @param other The box of another room.
  *
- * @returns True when the two boxes overlap with a volume.
+ * @returns True when the two boxes share a volume, or touch over a part of a face.
  */
-function overlaps(one: RoomsSolidBounds, other: RoomsSolidBounds): boolean {
-  return (
-    one.x0 < other.x1 &&
-    other.x0 < one.x1 &&
-    one.yCeil < other.yFloor &&
-    other.yCeil < one.yFloor &&
-    one.z0 < other.z1 &&
-    other.z0 < one.z1
-  )
+function joins(one: RoomsSolidBounds, other: RoomsSolidBounds): boolean {
+  const x = Math.min(one.x1, other.x1) - Math.max(one.x0, other.x0)
+  const y = Math.min(one.yFloor, other.yFloor) - Math.max(one.yCeil, other.yCeil)
+  const z = Math.min(one.z1, other.z1) - Math.max(one.z0, other.z0)
+  const lengths = [x, y, z]
+  const positive = lengths.filter((length) => {
+    return length > EPSILON
+  }).length
+
+  if (positive === 3) {
+    return true
+  }
+
+  if (positive !== 2) {
+    return false
+  }
+
+  if (
+    lengths.some((length) => {
+      return length < -EPSILON
+    })
+  ) {
+    return false
+  }
+
+  // a face touch: the plane is the **zero** length, and the shared rectangle is the two positive ones; the face of a
+  // room on that side is the two extents of the room. A shared rectangle that covers both faces is the naive union's; a
+  // smaller one is the CSG's
+  let shared: number
+  let firstFace: number
+  let secondFace: number
+
+  if (Math.abs(x) <= EPSILON) {
+    shared = y * z
+    firstFace = (one.yFloor - one.yCeil) * (one.z1 - one.z0)
+    secondFace = (other.yFloor - other.yCeil) * (other.z1 - other.z0)
+  } else if (Math.abs(y) <= EPSILON) {
+    shared = x * z
+    firstFace = (one.x1 - one.x0) * (one.z1 - one.z0)
+    secondFace = (other.x1 - other.x0) * (other.z1 - other.z0)
+  } else {
+    shared = x * y
+    firstFace = (one.x1 - one.x0) * (one.yFloor - one.yCeil)
+    secondFace = (other.x1 - other.x0) * (other.yFloor - other.yCeil)
+  }
+
+  return shared < firstFace - EPSILON || shared < secondFace - EPSILON
 }
 
 /**
@@ -117,7 +167,7 @@ function groupsOf(solids: readonly RoomsSolid[]): number[][] {
     for (let other = at + 1; other < solids.length; other = other + 1) {
       const second = solids[other]
 
-      if (second === undefined || !overlaps(one.bounds, second.bounds)) {
+      if (second === undefined || !joins(one.bounds, second.bounds)) {
         continue
       }
 

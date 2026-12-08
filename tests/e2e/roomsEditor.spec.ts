@@ -593,32 +593,48 @@ test('every room of the source is a room of its own in the room inspector', asyn
   await expect(rows.nth(1)).toContainText('room 2')
   await expect(rows.nth(1)).toContainText('9 faces')
 
-  // the picked room reveals the line of its source: the second room add stands on the last line of the source
+  // the picked room reveals the line of its source: the faint line of the caret goes to the second room add (the
+  // eighth line), the field keeps its own selection, and the keyboard stays out of the editor (a locked pointer of
+  // the 3D view keeps the keys of the scene)
   await rows.nth(1).click()
 
-  const secondRoomStart = TWO_ROOM_SOURCE.split('\n')
-    .slice(0, 7)
-    .reduce((sum, line) => {
-      return sum + line.length + 1
-    }, 0)
+  const revealed = await page.evaluate(() => {
+    const widget = globalThis.document.querySelector('[data-widget-kind="rooms-editor"]')
+    const line = widget?.querySelector('.caret-line')
+    const numbers = widget?.querySelector('.numbers')
+    const fieldElement = widget?.querySelector('textarea')
 
-  await expect
-    .poll(async () => {
-      return await page.evaluate(() => {
-        const textarea = globalThis.document.querySelector<HTMLTextAreaElement>(
-          '[data-widget-kind="rooms-editor"] textarea',
-        )
+    if (
+      line === null ||
+      line === undefined ||
+      numbers === null ||
+      numbers === undefined ||
+      fieldElement === null ||
+      fieldElement === undefined
+    ) {
+      return undefined
+    }
 
-        if (textarea === null) {
-          return -1
-        }
+    const lineHeight = Number.parseFloat(globalThis.getComputedStyle(fieldElement).lineHeight)
+    const seventhLine = 7 * lineHeight
 
-        return textarea.selectionStart
-      })
-    })
-    .toBe(secondRoomStart)
+    return {
+      top: line.getBoundingClientRect().top,
+      expectedTop: numbers.getBoundingClientRect().top + seventhLine,
+    }
+  })
 
-  await expect(page.locator('[data-widget-kind="rooms-editor"] .caret-line')).toHaveCount(1)
+  expect(revealed).toBeDefined()
+  expect(Math.abs((revealed?.top ?? 0) - (revealed?.expectedTop ?? 10_000))).toBeLessThanOrEqual(1)
+  expect(
+    await page.evaluate(() => {
+      const textarea = globalThis.document.querySelector<HTMLTextAreaElement>(
+        '[data-widget-kind="rooms-editor"] textarea',
+      )
+
+      return textarea !== null && globalThis.document.activeElement === textarea
+    }),
+  ).toBe(false)
 })
 
 test('the shared wall of two rooms is taken out of the level', async ({ page }) => {
@@ -659,6 +675,13 @@ room add 300 400 300 box x++
       { timeout: 10_000 },
     )
     .toBe(432)
+
+  // the shared face is the opening of the two rooms: one portal joins them
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Portals')
+    })
+    .toBe(1)
 
   const rows = page.locator('[data-widget-kind="room-inspector"] li.room')
 

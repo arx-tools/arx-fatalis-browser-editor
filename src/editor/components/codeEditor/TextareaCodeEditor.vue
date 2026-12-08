@@ -482,8 +482,10 @@ function readScroll(): void {
  *
  * @param line The line to reveal, from one.
  * @param column The column of the line to put the caret on, from one; the end of the line when it is past it.
+ * @param focus True to take the keyboard (the jump of a problem); false to only move the caret line and the scroll,
+ * and let the field go (the face of the level, which must not keep the keys out of the 3D view).
  */
-function revealPosition(line: number, column = 1): void {
+function revealPosition(line: number, column = 1, focus = true): void {
   const element = field.value
   const measured = metrics.value
 
@@ -501,20 +503,34 @@ function revealPosition(line: number, column = 1): void {
   const visible = element.clientHeight - measured.lineHeight
   const half = visible / 2
 
-  element.focus()
-  element.setSelectionRange(offset, offset)
+  if (focus) {
+    element.focus()
+    element.setSelectionRange(offset, offset)
+    readSelection()
+  } else {
+    // the face of the level moves the faint line of the caret and the scroll, but the field lets the keyboard go: the
+    // field's own selection stays where the author left it, and the click of the next edit decides it (2026-12-08)
+    element.blur()
+    selectionStart.value = offset
+    selectionEnd.value = offset
+  }
+
   element.scrollTop = Math.max(0, lineTop - half)
-  readSelection()
   readScroll()
 }
 
 /**
- * Puts the caret on the start of a line of the source.
+ * Puts the caret line on the start of a line of the source, without taking the keyboard.
+ *
+ * @remarks
+ * The picked face of the level reveals the line of its room: the faint line of the caret and the scroll follow, but the
+ * editor lets the keyboard go (a field that had the focus loses it). A pointer locked in the 3D view keeps the keys of
+ * the scene, and the author does not type into the source by a click of the level (2026-12-08, the owner).
  *
  * @param line The line to reveal, from one.
  */
 function revealLine(line: number): void {
-  revealPosition(line)
+  revealPosition(line, 1, false)
 }
 
 defineExpose({ revealLine, revealPosition })

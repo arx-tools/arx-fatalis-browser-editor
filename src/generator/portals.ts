@@ -358,23 +358,29 @@ function segmentsOf(edges: readonly BoundaryEdge[], polygons: readonly ArxPolygo
 }
 
 /**
- * Builds the portal of one run of the boundary.
+ * Builds a portal from the four corners of a quad.
  *
- * @param run The run to turn into a quad.
- * @param height The height of the quad above the run.
+ * @remarks
+ * The corners are in the order the game stores them: the two ends of the bottom edge, then the two of the top edge in
+ * the same order (`from, to, top from, top to`). The perimeter the game walks is `0-1-3-2`, so the normal is the cross
+ * of the bottom edge and the edge to the top, and `room1` is the room the normal faces: the caller passes the center of
+ * one of the two rooms, and the side of the normal decides which of the two is `room1`. The radius of the first vertex
+ * is the average of the largest and the smallest corner distance from the center, the way the game's own bake writes it.
  *
- * @returns The portal, or `undefined` for a run without a length.
+ * @param corners The four corners of the quad, in the stored order.
+ * @param roomA One room of the portal.
+ * @param roomB The other room of the portal.
+ * @param centerA A point of `roomA` (its center), to tell which side of the normal the room is on.
+ *
+ * @returns The portal record.
  */
-function portalOfRun(run: BoundaryRun, height: number): ArxPortal | undefined {
-  if (run.endAt - run.startAt <= EPSILON) {
-    return undefined
-  }
-
-  const bottomFrom = run.start
-  const bottomTo = run.end
-  const topFrom = { x: bottomFrom.x, y: bottomFrom.y - height, z: bottomFrom.z }
-  const topTo = { x: bottomTo.x, y: bottomTo.y - height, z: bottomTo.z }
-  const corners = [bottomFrom, bottomTo, topTo, topFrom]
+export function portalOfQuad(
+  corners: readonly [ArxVector3, ArxVector3, ArxVector3, ArxVector3],
+  roomA: number,
+  roomB: number,
+  centerA: ArxVector3,
+): ArxPortal {
+  const [bottomFrom, bottomTo, topFrom, topTo] = corners
   const normal = new Vector3()
     .crossVectors(
       new Vector3(bottomTo.x - bottomFrom.x, bottomTo.y - bottomFrom.y, bottomTo.z - bottomFrom.z),
@@ -386,14 +392,13 @@ function portalOfRun(run: BoundaryRun, height: number): ArxPortal | undefined {
     y: (bottomFrom.y + bottomTo.y + topTo.y + topFrom.y) / corners.length,
     z: (bottomFrom.z + bottomTo.z + topTo.z + topFrom.z) / corners.length,
   }
-  const lowCenter = run.lowCenter.clone().divideScalar(run.lowCount)
-  const lowSide = normal.dot(lowCenter.clone().sub(new Vector3(center.x, center.y, center.z)))
-  let room1 = run.roomLow
-  let room2 = run.roomHigh
+  const side = normal.dot(new Vector3(centerA.x - center.x, centerA.y - center.y, centerA.z - center.z))
+  let room1 = roomA
+  let room2 = roomB
 
-  if (lowSide < 0) {
-    room1 = run.roomHigh
-    room2 = run.roomLow
+  if (side < 0) {
+    room1 = roomB
+    room2 = roomA
   }
 
   let min = { x: corners[0].x, y: corners[0].y, z: corners[0].z }
@@ -412,10 +417,7 @@ function portalOfRun(run: BoundaryRun, height: number): ArxPortal | undefined {
   }
 
   const radius = (minimum + maximum) / 2
-  // the game stores the corners in the "Z" order, and the perimeter is 0-1-3-2: the array is the four corners with the
-  // two on the top swapped, so the perimeter walks the rectangle and not its diagonals
-  const stored = [bottomFrom, bottomTo, topFrom, topTo]
-  const vertices = stored.map((corner, index) => {
+  const vertices = corners.map((corner, index) => {
     let rhw = 0
 
     if (index === 0) {
@@ -438,6 +440,28 @@ function portalOfRun(run: BoundaryRun, height: number): ArxPortal | undefined {
     room2,
     usePortal: 0,
   }
+}
+
+/**
+ * Builds the portal of one run of the boundary.
+ *
+ * @param run The run to turn into a quad.
+ * @param height The height of the quad above the run.
+ *
+ * @returns The portal, or `undefined` for a run without a length.
+ */
+function portalOfRun(run: BoundaryRun, height: number): ArxPortal | undefined {
+  if (run.endAt - run.startAt <= EPSILON) {
+    return undefined
+  }
+
+  const bottomFrom = run.start
+  const bottomTo = run.end
+  const topFrom = { x: bottomFrom.x, y: bottomFrom.y - height, z: bottomFrom.z }
+  const topTo = { x: bottomTo.x, y: bottomTo.y - height, z: bottomTo.z }
+  const lowCenter = run.lowCenter.clone().divideScalar(run.lowCount)
+
+  return portalOfQuad([bottomFrom, bottomTo, topFrom, topTo], run.roomLow, run.roomHigh, lowCenter)
 }
 
 /**

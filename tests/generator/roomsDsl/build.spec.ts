@@ -284,6 +284,197 @@ function containerIdOf(level: RoomsLevel, filename: string): number | undefined 
   })?.id
 }
 
+void describe('the union of two rooms that touch over a part of a wall', () => {
+  void it('takes the shared wall out, even when the two faces are not the same rectangle', (t: TestContext) => {
+    const level = levelOf(`# pragma tile-size 50
+
+room add 1000 400 700 default
+with light 70%
+
+cursor save main-hall
+cursor restore main-hall
+cursor move 0 0 7
+room add 300 300 500 default x++
+with light
+`)
+    const sharedWall = level.polygons.filter((polygon) => {
+      const xs = polygon.vertices.map((vertex) => {
+        return vertex.x
+      })
+      const ys = polygon.vertices.map((vertex) => {
+        return vertex.y
+      })
+      const zs = polygon.vertices.map((vertex) => {
+        return vertex.z
+      })
+
+      return (
+        xs.every((x) => {
+          return Math.abs(x - 500) < 1e-3
+        }) &&
+        ys.every((y) => {
+          return y >= -300 - 1e-3 && y <= 1e-3
+        }) &&
+        zs.every((z) => {
+          return z >= -243 - 1e-3 && z <= 257 + 1e-3
+        })
+      )
+    })
+
+    // the second room's west wall and the part of the first's east wall inside it are out; the rest of the first's
+    // wall (above the second's ceiling, and outside its z range) stays
+    t.assert.strictEqual(sharedWall.length, 0)
+    // the two boxes touch, so the volume is the sum of the two: 1000 * 400 * 700 + 300 * 300 * 500
+    t.assert.strictEqual(isClosedVolume(level.polygons), true)
+    t.assert.strictEqual(Math.round(signedVolumeOf(level.polygons)), -325_000_000)
+    t.assert.deepStrictEqual(
+      [
+        ...new Set(
+          level.polygons.map((polygon) => {
+            return polygon.room
+          }),
+        ),
+      ].toSorted((one, other) => {
+        return one - other
+      }),
+      [1, 2],
+    )
+  })
+})
+
+void describe('the room of a cursor save', () => {
+  void it('cuts the saved room after a restore, not the last one', (t: TestContext) => {
+    const level = levelOf(`room add 1000 400 700 default
+with light 70%
+
+cursor move 0 -10 0
+cursor save küszöb
+room add 30 280 470 default x++
+
+cursor move 0 10 0
+room add 290 300 500 default x++
+with light
+
+cursor restore küszöb
+room remove 100 100 100 default x+
+`)
+    const redWall = level.polygons.filter((polygon) => {
+      if (polygon.room !== 1) {
+        return false
+      }
+
+      if (
+        polygon.vertices.some((vertex) => {
+          return Math.abs(vertex.x - 500) >= 1e-3
+        })
+      ) {
+        return false
+      }
+
+      const count = polygon.vertices.length
+      const z =
+        polygon.vertices.reduce((sum, vertex) => {
+          return sum + vertex.z
+        }, 0) / count
+      const y =
+        polygon.vertices.reduce((sum, vertex) => {
+          return sum + vertex.y
+        }, 0) / count
+
+      return z >= -50 && z <= 50 && y >= -110 && y <= -10
+    })
+
+    // the restore brings the red room back as the room of the operations: the cut carves its east wall (the wall of
+    // the red room at the place of the cut goes, and the inner face of the cut at x = 400 stays), and the blue room
+    // (the last one) keeps its faces
+    t.assert.strictEqual(redWall.length, 0)
+    t.assert.ok(
+      level.polygons.some((polygon) => {
+        return (
+          polygon.room === 1 &&
+          polygon.vertices.every((vertex) => {
+            return Math.abs(vertex.x - 400) < 1e-3
+          })
+        )
+      }),
+    )
+    t.assert.ok(
+      level.polygons.some((polygon) => {
+        return polygon.room === 3
+      }),
+    )
+  })
+})
+
+void describe('the portals of the touching rooms', () => {
+  void it('joins two rooms that touch over a wall with the full opening', (t: TestContext) => {
+    const level = levelOf(`room add 1000 400 700 default
+
+cursor move 0 0 7
+room add 300 300 500 default x++
+`)
+    const [portal] = level.portals
+
+    // the shared face is at x = 500: the opening is the smaller room, 300 high and 500 long
+    t.assert.strictEqual(level.portals.length, 1)
+    t.assert.deepStrictEqual(
+      portal?.polygon.vertices.map((vertex) => {
+        return vertex.position
+      }),
+      [
+        { x: 500, y: 0, z: -243 },
+        { x: 500, y: 0, z: 257 },
+        { x: 500, y: -300, z: -243 },
+        { x: 500, y: -300, z: 257 },
+      ],
+    )
+    t.assert.deepStrictEqual(
+      [portal?.room1, portal?.room2].toSorted((one, other) => {
+        return (one ?? 0) - (other ?? 0)
+      }),
+      [1, 2],
+    )
+  })
+
+  void it('gives a flat meeting three metres', (t: TestContext) => {
+    const level = levelOf(`define plane {
+  ceiling off
+  wall off
+  floor custom jorge-[stone].jpg
+}
+
+room add 500 500 500 plane
+room add 500 500 500 plane x++
+`)
+    const [portal] = level.portals
+
+    // no wall on either side: the portal is three metres from the floor, not the height of the box
+    t.assert.strictEqual(level.portals.length, 1)
+    t.assert.deepStrictEqual(
+      portal?.polygon.vertices.map((vertex) => {
+        return vertex.position
+      }),
+      [
+        { x: 250, y: 0, z: -250 },
+        { x: 250, y: 0, z: 250 },
+        { x: 250, y: -300, z: -250 },
+        { x: 250, y: -300, z: 250 },
+      ],
+    )
+  })
+
+  void it('keeps no portal between rooms that only overlap', (t: TestContext) => {
+    const level = levelOf(`room add 500 400 700 default
+
+cursor move -50 0 0
+room add 300 300 500 default x++
+`)
+
+    // the overlapping rooms get their portal from the CSG surface in the later round
+    t.assert.strictEqual(level.portals.length, 0)
+  })
+})
+
 void describe('the grid of the union', () => {
   void it('keeps the grid of the rooms: no diamond quad of two tiles', (t: TestContext) => {
     const level = levelOf(`pragma tile-size 50
@@ -347,6 +538,29 @@ with light
     // the floor and the ceiling of the room lose the footprint of the cut: 700 * 700 - 100 * 100
     t.assert.strictEqual(Math.round(floorArea), 480_000)
     t.assert.strictEqual(Math.round(ceilingArea), 480_000)
+  })
+
+  void it('keeps the top of a cut that stops inside the room', (t: TestContext) => {
+    const level = levelOf(`room add 1000 400 700 default
+with light 70%
+
+cursor move 350 0 -200
+
+room remove 100 100 100 default
+with light
+`)
+    const tops = level.polygons.filter((polygon) => {
+      return (
+        polygon.norm.y !== 0 &&
+        polygon.vertices.every((vertex) => {
+          return Math.abs(vertex.y + 100) < 1e-3
+        })
+      )
+    })
+
+    // the cut is a hundred high in a room of four hundred: its top is a face of the room; the bottom is the floor,
+    // and a top or a bottom at the floor or the ceiling is not a face of the cut (2026-12-08, the owner)
+    t.assert.ok(tops.length > 0)
   })
 
   void it('gives the faces of the cut the room they cut', (t: TestContext) => {

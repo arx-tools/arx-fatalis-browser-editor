@@ -166,6 +166,10 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
   // containers of the file have to follow them, or a face draws with the texture of another name
   map.replaceTextureContainers(level.textureContainers)
 
+  // the portals of the source are the portals of the level: the rooms are the ones of the faces, and the game walks
+  // the rooms through them (2026-12-08, the owner: one room per room add, the portal of the shared face)
+  map.setPortals(level.portals)
+
   // the two attributes the paint owns follow the new triangles: the colors of the vertices (the light of the level) and
   // the groups of the materials (the faces of one texture in one run). The textures themselves are the same files, so
   // the paint is not read again.

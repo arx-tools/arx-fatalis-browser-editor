@@ -641,3 +641,54 @@ test('the footer of a panel counts the lines, and switches the whitespace', asyn
   // the marks of the whitespace leave the field of the panel too
   await expect(dialog.locator('[data-script="main"] .cm-highlightSpace')).toHaveCount(0)
 })
+
+test('the script of a panel folds its block, and the numbering jumps', async ({ page }) => {
+  const { dialog } = await openTheScripts(page)
+
+  const panel = dialog.locator('[data-script="main"]')
+  const open = panel.locator('.fold-control-open')
+
+  // the script has one block on the lines the window shows: the `ON INIT` of the fixture
+  await expect(open).toHaveCount(1)
+  await expect(open).toHaveCSS('opacity', '0')
+
+  await panel.locator('.cm-foldGutter').hover()
+
+  await expect(open).toHaveCSS('opacity', '1')
+
+  await open.click()
+
+  const placeholder = panel.locator('.cm-foldPlaceholder')
+
+  await expect(placeholder).toHaveText('...')
+
+  // the lines between the braces go, the line of the closing one stays, and the numbering jumps from the opening line
+  const openingLine = panel.locator('.cm-content .cm-line').nth(6)
+
+  await expect(openingLine).toContainText('ON INIT {')
+  await expect(openingLine).toContainText('...')
+
+  const numbers = await panel.evaluate((node) => {
+    return [...node.querySelectorAll(':scope .cm-lineNumbers .cm-gutterElement')]
+      .filter((element) => {
+        return globalThis.getComputedStyle(element).visibility !== 'hidden'
+      })
+      .map((element) => {
+        return (element.textContent ?? '').trim()
+      })
+  })
+
+  expect(numbers.slice(0, 7)).toStrictEqual(['1', '2', '3', '4', '5', '6', '7'])
+  expect(Number(numbers[7])).toBeGreaterThan(8)
+
+  // the closed caret is there without the pointer, and it opens the block again
+  await page.mouse.move(0, 0)
+
+  const closed = panel.locator('.cm-foldGutter .fold-control-closed:visible')
+
+  await expect(closed).toHaveCount(1)
+
+  await closed.click()
+
+  await expect(placeholder).toHaveCount(0)
+})

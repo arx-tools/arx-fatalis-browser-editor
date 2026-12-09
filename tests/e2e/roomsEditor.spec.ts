@@ -53,6 +53,25 @@ with light
 `
 
 /**
+ * Reads the numbers of the lines the gutter of the `.rooms` editor shows.
+ *
+ * @param panel The widget of the source.
+ *
+ * @returns The numbers of the rows the field draws, in the order of the lines.
+ */
+async function visibleNumbersOf(panel: Locator): Promise<string[]> {
+  return await panel.evaluate((node) => {
+    return [...node.querySelectorAll(':scope .cm-lineNumbers .cm-gutterElement')]
+      .filter((element) => {
+        return globalThis.getComputedStyle(element).visibility !== 'hidden'
+      })
+      .map((element) => {
+        return (element.textContent ?? '').trim()
+      })
+  })
+}
+
+/**
  * The source of many rooms, one beside the other.
  *
  * @remarks
@@ -1722,4 +1741,179 @@ room add 0 0 300 default x+ y+ z+
   await expect(dialog.locator('footer')).toContainText('lines,')
   await expect(dialog.locator('.segment-error')).toHaveCount(0)
   await expect(dialog.locator('.diagnostic-dot')).toHaveCount(0)
+})
+
+test('the field folds the block of a source, and the numbering jumps', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+
+  await waitForRoomsEditor(page)
+
+  await setSourceOf(
+    field,
+    `pragma tile-size 100
+
+define room {
+  floor arx aliciaroom_mur02.jpg
+  wall off
+}
+
+room add 500 500 500 room
+`,
+  )
+
+  const panel = page.locator('[data-widget-kind="rooms-editor"]')
+  const open = panel.locator('.fold-control-open')
+
+  expect(await visibleNumbersOf(panel)).toStrictEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9'])
+
+  // the caret of the fold is hidden until the pointer is over the gutter of the source
+  await expect(open).toHaveCount(1)
+  await expect(open).toHaveCSS('opacity', '0')
+
+  await panel.locator('.cm-foldGutter').hover()
+
+  await expect(open).toHaveCSS('opacity', '1')
+
+  // the click closes the block: the lines between the braces go, the closing line stays, and the numbering jumps
+  await open.click()
+
+  const placeholder = panel.locator('.cm-foldPlaceholder')
+
+  await expect(placeholder).toHaveText('...')
+  await expect
+    .poll(async () => {
+      return await visibleNumbersOf(panel)
+    })
+    .toStrictEqual(['1', '2', '3', '6', '7', '8', '9'])
+
+  // the placeholder stands at the end of the line that opens the block
+  const openingLine = panel.locator('.cm-content .cm-line').nth(2)
+
+  await expect(openingLine).toContainText('define room {')
+  await expect(openingLine).toContainText('...')
+
+  // the closed caret is there without the pointer, and a click opens the block again
+  await page.mouse.move(0, 0)
+
+  const closed = panel.locator('.cm-foldGutter .fold-control-closed:visible')
+
+  await expect(closed).toHaveCount(1)
+  await expect(closed).toHaveAttribute('title', 'Click to expand the range.')
+
+  await closed.click()
+
+  await expect(placeholder).toHaveCount(0)
+  await expect
+    .poll(async () => {
+      return await visibleNumbersOf(panel)
+    })
+    .toStrictEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9'])
+})
+
+test('a fold is not a step of the undo of the text', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+
+  await waitForRoomsEditor(page)
+
+  await setSourceOf(
+    field,
+    `define room {
+  floor arx aliciaroom_mur02.jpg
+  wall off
+}
+
+room add 500 500 500 room
+`,
+  )
+
+  const panel = page.locator('[data-widget-kind="rooms-editor"]')
+  const original = await sourceOf(field)
+
+  // the history of the field joins the changes of half a second into one step, and the text of the test is a step of
+  // its own: the typing below is the step the undo has to take back
+  await page.waitForTimeout(600)
+
+  // a typed character is a step of the undo of the text
+  await page.keyboard.type('X')
+
+  await expect
+    .poll(async () => {
+      return (await sourceOf(field)) !== original
+    })
+    .toBe(true)
+
+  // the fold is not a step of the history: the click on the caret of the block leaves the text alone
+  await panel.locator('.cm-foldGutter').hover()
+  await panel.locator('.fold-control-open').click()
+
+  await expect(panel.locator('.cm-foldPlaceholder')).toHaveText('...')
+
+  await field.focus()
+  await page.keyboard.press('Control+z')
+
+  // the undo takes the typed character back, and the fold stays
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(original)
+  await expect(panel.locator('.cm-foldPlaceholder')).toHaveText('...')
+})
+
+test('the folds of a source come back after a reload and a layout switch', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+
+  await waitForRoomsEditor(page)
+
+  await setSourceOf(
+    field,
+    `define room {
+  floor arx aliciaroom_mur02.jpg
+  wall off
+}
+
+room add 500 500 500 room
+`,
+  )
+
+  // the draft of the source waits a quiet window before it is written
+  await page.waitForTimeout(800)
+
+  const panel = page.locator('[data-widget-kind="rooms-editor"]')
+
+  await panel.locator('.cm-foldGutter').hover()
+  await panel.locator('.fold-control-open').click()
+
+  await expect(panel.locator('.cm-foldPlaceholder')).toHaveText('...')
+
+  // a reload: the draft and the folds come back with the level
+  await page.reload()
+  await waitForRoomsEditor(page)
+
+  await expect(page.locator('[data-widget-kind="rooms-editor"] .cm-foldPlaceholder')).toHaveText('...')
+
+  // a layout switch: the widget goes with the preset and comes back with the source, and the folds stay
+  await page.keyboard.press('F1')
+
+  await expect(page.locator('[data-widget-kind="rooms-editor"]')).toHaveCount(0)
+
+  await page.keyboard.press('F7')
+  await waitForRoomsEditor(page)
+
+  await expect(page.locator('[data-widget-kind="rooms-editor"] .cm-foldPlaceholder')).toHaveText('...')
 })

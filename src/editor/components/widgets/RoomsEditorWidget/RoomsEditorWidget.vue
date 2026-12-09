@@ -27,6 +27,8 @@ import {
   readRoomsDraft,
   type RoomsDraftWriter,
 } from '../../../modules/roomsDsl/roomsDraft.ts'
+import { readRoomsFolds, writeRoomsFolds } from '../../../modules/roomsDsl/foldStorage.ts'
+import type { FoldMark } from '../../../modules/editorText/foldBlocks.ts'
 
 /**
  * The sample of the placeholder: the shortest `.rooms` file that builds a lit room.
@@ -54,6 +56,11 @@ with light`
 const levelSource = computed(() => {
   return roomsSourceOfMap(currentMapId.value) ?? ''
 })
+
+/**
+ * The folds of the source the author left collapsed, as the marks the field reads on its mount.
+ */
+const folds = ref<readonly FoldMark[]>([])
 
 /**
  * The fingerprint of the level the widget writes its draft for.
@@ -551,10 +558,13 @@ function followLevel(): void {
 
   if (level === undefined) {
     text.value = ''
+    folds.value = []
     lastAppliedSource = ''
 
     return
   }
+
+  folds.value = readRoomsFolds(level)
 
   const draft = readRoomsDraft(level)
 
@@ -575,6 +585,21 @@ function followLevel(): void {
 }
 
 watch([fingerprint, levelSource], followLevel, { immediate: true })
+
+/**
+ * Takes the folds of the field into the storage of the level.
+ *
+ * @param value The marks of the folds of the field.
+ */
+function onFolds(value: readonly FoldMark[]): void {
+  const level = fingerprint.value
+
+  if (level === undefined) {
+    return
+  }
+
+  writeRoomsFolds(level, value)
+}
 
 /**
  * Takes a change of the field into the text, and into the storage after the quiet window.
@@ -606,6 +631,7 @@ onBeforeUnmount(() => {
       language="rooms"
       :text="text"
       :segments="segments"
+      :folds="folds"
       :line-count="lineCount"
       :gutter-width="gutterWidth"
       :diagnostics="diagnostics"
@@ -616,6 +642,7 @@ onBeforeUnmount(() => {
       comment-prefix="#"
       @update:text="onText"
       @update:lines="onLines"
+      @update:folds="onFolds"
     />
     <!-- the switch of the mark of the line of the caret: a reading aid of the source, off by default, in the corner of
     the field, the way the magnet of the walkable view sits in the corner of the canvas (2026-12-08, the owner) -->

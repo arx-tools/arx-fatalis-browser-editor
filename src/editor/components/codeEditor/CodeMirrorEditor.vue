@@ -28,9 +28,22 @@ import {
   type ViewUpdate,
 } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
-import { codeFolding, foldGutter, foldKeymap, foldService, indentUnit } from '@codemirror/language'
+import {
+  codeFolding,
+  foldEffect,
+  foldGutter,
+  foldKeymap,
+  foldService,
+  foldedRanges,
+  indentUnit,
+} from '@codemirror/language'
 import { diagnosticRangesOf, type CodeDiagnostic, type DiagnosticRange } from '../../modules/editorText/diagnostics.ts'
-import { aslFoldBlocksOf, roomsFoldBlocksOf, type FoldBlock } from '../../modules/editorText/foldBlocks.ts'
+import {
+  aslFoldBlocksOf,
+  roomsFoldBlocksOf,
+  type FoldBlock,
+  type FoldMark,
+} from '../../modules/editorText/foldBlocks.ts'
 import { INDENT_SIZE, indentChangeOf, type IndentDirection } from '../../modules/editorText/indent.ts'
 import { commentToggleOf, moveLinesOf, type LineBlockEdit } from '../../modules/editorText/lineEdits.ts'
 import { lineIndicesOfRange } from '../../modules/editorText/lines.ts'
@@ -102,6 +115,14 @@ const props = withDefaults(
      * The prefix of a line comment of the language of the host, when it has one.
      */
     readonly commentPrefix?: string
+    /**
+     * The folds the host wants the field to open with: the marks of the blocks the author left collapsed.
+     *
+     * @remarks
+     * The field reads them once, when it is built: a host that keeps the folds of a source hands them back on the next
+     * mount (a layout switch, a reload), and the field finds the block of every mark in the text it opens with.
+     */
+    readonly folds?: readonly FoldMark[]
   }>(),
   {
     language: 'rooms',
@@ -124,6 +145,10 @@ const emit = defineEmits<{
    * The lines the caret and the selection touch, from one.
    */
   'update:lines': [lines: readonly number[]]
+  /**
+   * The marks of the folds of the field, when the author closes or opens a block.
+   */
+  'update:folds': [folds: readonly FoldMark[]]
 }>()
 
 /**
@@ -408,6 +433,111 @@ const foldBlocksService = foldService.of((state, lineStart, lineEnd) => {
 
   return { from, to }
 })
+
+/**
+ * The marks of the folds the field has collapsed: the line of the opening brace of each, and the text of the line.
+ *
+ * @param state The state of the editor.
+ *
+ * @returns The marks, in the order of the source.
+ */
+function foldMarksOf(state: EditorState): readonly FoldMark[] {
+  const marks: FoldMark[] = []
+
+  foldedRanges(state).between(0, state.doc.length, (from) => {
+    const line = state.doc.lineAt(from)
+
+    marks.push({ line: line.number, text: line.text })
+  })
+
+  return marks
+}
+
+/**
+ * The signature of the marks of the folds: the text of the opening line of each, in the order of the source.
+ *
+ * @remarks
+ * The line numbers move with the text written above a block, so the signature leaves them out: typing above a collapsed
+ * block is not a change of the folds, and the host is not told about it.
+ *
+ * @param marks The text of the opening line of each fold, in the order of the source.
+ *
+ * @returns The signature of the marks.
+ */
+function foldsSignatureOf(marks: readonly FoldMark[]): string {
+  return marks
+    .map((mark) => {
+      return mark.text
+    })
+    .join('\u{0}')
+}
+
+/**
+ * Finds the block a mark of a fold is about.
+ *
+ * @param state The state to read.
+ * @param mark The mark to find.
+ * @param used The opening offsets of the blocks the marks before it found.
+ *
+ * @returns The block, or nothing when the text has no such block any more.
+ */
+function blockOfFoldMark(state: EditorState, mark: FoldMark, used: ReadonlySet<number>): FoldBlock | undefined {
+  const blocks = state
+    .field(foldBlocks)
+    .filter((block) => {
+      return !used.has(block.openOffset) && state.doc.lineAt(block.openOffset).text === mark.text
+    })
+    .toSorted((one, other) => {
+      const oneLine = state.doc.lineAt(one.openOffset).number
+      const otherLine = state.doc.lineAt(other.openOffset).number
+
+      return Math.abs(oneLine - mark.line) - Math.abs(otherLine - mark.line)
+    })
+
+  return blocks[0]
+}
+
+/**
+ * Opens the field with the folds the host kept.
+ *
+ * @remarks
+ * The field reads the marks once, on the mount, and finds the block of each by the text of its opening line: a text the
+ * author changed since drops the fold, a text that is unchanged brings it back.
+ */
+function applyFoldsOfHost(): void {
+  const editor = view.value
+  const marks = props.folds
+
+  if (editor === undefined || marks === undefined || marks.length === 0) {
+    return
+  }
+
+  const used = new Set<number>()
+  const effects: Array<ReturnType<typeof foldEffect.of>> = []
+
+  for (const mark of marks) {
+    const block = blockOfFoldMark(editor.state, mark, used)
+
+    if (block === undefined) {
+      continue
+    }
+
+    used.add(block.openOffset)
+
+    const from = block.openOffset + 1
+    const to = editor.state.doc.lineAt(block.closeOffset).from - 1
+
+    if (from >= to) {
+      continue
+    }
+
+    effects.push(foldEffect.of({ from, to }))
+  }
+
+  if (effects.length > 0) {
+    editor.dispatch({ effects })
+  }
+}
 
 /**
  * The control of the fold of a line: the caret of the gutter, which the pointer of the gutter shows.
@@ -752,7 +882,17 @@ function linesOfSelection(state: EditorState): readonly number[] {
 }
 
 /**
- * Says the text and the lines of the editor to its host, when the author changes them.
+ * The signature of the folds the host has seen, so a keystroke above a block does not send them again.
+ */
+let lastFoldSignature: string | undefined
+
+/**
+ * Whether the field is opening the folds of the host: the marks it would send back are the ones it got.
+ */
+let applyingFolds = false
+
+/**
+ * Says the text, the lines and the folds of the editor to its host, when the author changes them.
  */
 const updateListener = EditorView.updateListener.of((update) => {
   const fromTheHost = update.transactions.some((transaction) => {
@@ -765,6 +905,14 @@ const updateListener = EditorView.updateListener.of((update) => {
 
   if (update.docChanged || update.selectionSet) {
     emit('update:lines', linesOfSelection(update.state))
+  }
+
+  const folds = foldMarksOf(update.state)
+  const signature = foldsSignatureOf(folds)
+
+  if (!applyingFolds && signature !== lastFoldSignature) {
+    lastFoldSignature = signature
+    emit('update:folds', folds)
   }
 })
 
@@ -923,6 +1071,13 @@ onMounted(() => {
   // the place the e2e reads the text and the caret of the field through, the way a test of a field reads its value: the
   // document of the editor is a code mirror state, and a test has no handle on it (TODO 443)
   ;(editor.contentDOM as HTMLElement & { __arxEditorView?: EditorView }).__arxEditorView = editor
+
+  // the folds of the host come after the state is on the screen, so the blocks are read from the text the field opened
+  applyingFolds = true
+  applyFoldsOfHost()
+  applyingFolds = false
+  lastFoldSignature = foldsSignatureOf(foldMarksOf(editor.state))
+
   emit('update:lines', linesOfSelection(editor.state))
 })
 

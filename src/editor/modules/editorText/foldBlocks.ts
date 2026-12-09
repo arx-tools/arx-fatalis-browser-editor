@@ -145,3 +145,22 @@ export function aslFoldBlocksOf(source: string): FoldBlock[] {
 
   return foldBlocksOf(braces, source.length)
 }
+
+/**
+ * The mark of a fold the author left open: the line of the opening brace, and the text of that line.
+ *
+ * @remarks
+ * A host stores the marks, so the folds of a source come back after the layout is rearranged or the page is reloaded.
+ * The text of the line is what a later open compares: the line number moves with the text written above the block, the
+ * text of the opening line stays.
+ */
+export type FoldMark = {
+  /**
+   * The line of the opening brace, from one.
+   */
+  readonly line: number
+  /**
+   * The text of the line of the opening brace.
+   */
+  readonly text: string
+}

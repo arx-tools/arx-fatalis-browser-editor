@@ -17,6 +17,7 @@ import { startParticles } from './modules/particles/controller.ts'
 import { startLightFlares } from './modules/lightFlares/controller.ts'
 import { startLevelEditing } from './modules/level/edit/editing.ts'
 import { startPortalGeneration } from './modules/rooms/portalSync.ts'
+import { startRoomsDraft } from './modules/roomsDsl/liveDraft.ts'
 import { startSelection } from './modules/selection/selectionStore.ts'
 import { startClipboard } from './modules/selection/clipboard.ts'
 import { startDeleteSelection } from './modules/selection/deleteSelection.ts'
@@ -98,6 +99,7 @@ onMounted(async () => {
   startLevelDisplay()
   startEditModes()
   startHelpPopup()
+  startRoomsDraft()
 
   const url = getUrlAdapter(undefined)
   const zipUrl = zipUrlFromUrl(url)

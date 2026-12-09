@@ -920,6 +920,39 @@ test('opens the editor with the mark of the line of the caret already on', async
   expect(errors).toStrictEqual([])
 })
 
+test('builds the level of the .rooms draft in a layout without the rooms editor', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto('/?map=blank-flat')
+
+  await waitForLevel(page)
+
+  const field = sourceField(page)
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await field.fill(SMALL_SOURCE)
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(25)
+  // the draft of the level is written after the quiet window of the writer
+  await page.waitForTimeout(1500)
+
+  // the rooms layout has the statistics and no rooms editor: the level of the draft comes back without the widget
+  await page.locator('header button[aria-label="Presets"]').click()
+  await page.locator('.preset-menu .preset-row', { hasText: /^Rooms/ }).click()
+  await page.waitForTimeout(500)
+  await page.reload()
+  await waitForLevel(page)
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(25)
+})
+
 test('a newline at the end of the source is not a rebuild of the level', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 900 })
 

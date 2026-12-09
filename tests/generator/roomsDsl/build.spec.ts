@@ -463,15 +463,34 @@ room add 500 500 500 plane x++
     )
   })
 
-  void it('keeps no portal between rooms that only overlap', (t: TestContext) => {
+  void it('puts the portal of rooms that share a volume in the middle of the overlap', (t: TestContext) => {
     const level = levelOf(`room add 500 400 700 default
 
 cursor move -50 0 0
 room add 300 300 500 default x++
 `)
+    const [portal] = level.portals
 
-    // the overlapping rooms get their portal from the CSG surface in the later round
-    t.assert.strictEqual(level.portals.length, 0)
+    // the two boxes are one space: the portal is at the middle of the overlap of the thinnest axis (x, 200..250), and
+    // the quad is the cross-section of the overlap there
+    t.assert.strictEqual(level.portals.length, 1)
+    t.assert.deepStrictEqual(
+      portal?.polygon.vertices.map((vertex) => {
+        return vertex.position
+      }),
+      [
+        { x: 225, y: 0, z: -250 },
+        { x: 225, y: 0, z: 250 },
+        { x: 225, y: -300, z: -250 },
+        { x: 225, y: -300, z: 250 },
+      ],
+    )
+    t.assert.deepStrictEqual(
+      [portal?.room1, portal?.room2].toSorted((one, other) => {
+        return (one ?? 0) - (other ?? 0)
+      }),
+      [1, 2],
+    )
   })
 })
 

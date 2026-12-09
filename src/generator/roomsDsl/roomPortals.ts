@@ -68,14 +68,89 @@ function hasFaceAt(solid: RoomsSolid, axis: 'x' | 'y' | 'z', value: number): boo
 }
 
 /**
+ * Builds the portal of two rooms that overlap with a volume, if they do.
+ *
+ * @remarks
+ * Two boxes that share a volume meet nowhere: the union takes the faces inside each other out, and the air of the two is
+ * one space. The portal is a plane of that space where the room of the walker changes: the middle of the overlap on
+ * the axis it is thinnest, the way the two rooms go into each other, with the quad of the overlap there (2026-12-08,
+ * the owner's decision: a symmetric plane, no room preferred).
+ *
+ * @param one A room of the source.
+ * @param other Another room of the source.
+ *
+ * @returns The portal, or `undefined` when the two rooms share no volume.
+ */
+function portalOfOverlap(one: RoomsSolid, other: RoomsSolid): ArxPortal | undefined {
+  const bounds = {
+    x0: Math.max(one.bounds.x0, other.bounds.x0),
+    x1: Math.min(one.bounds.x1, other.bounds.x1),
+    yFloor: Math.max(one.bounds.yFloor, other.bounds.yFloor),
+    // the ceiling of a room is below its floor on the y axis of the game: the overlap takes the higher of the two
+    yCeil: Math.max(one.bounds.yCeil, other.bounds.yCeil),
+    z0: Math.max(one.bounds.z0, other.bounds.z0),
+    z1: Math.min(one.bounds.z1, other.bounds.z1),
+  }
+  // the floor of a room is above its ceiling on the y axis of the game
+  const sizes = { x: bounds.x1 - bounds.x0, y: bounds.yFloor - bounds.yCeil, z: bounds.z1 - bounds.z0 }
+
+  if (sizes.x <= EPSILON || sizes.y <= EPSILON || sizes.z <= EPSILON) {
+    return undefined
+  }
+
+  let thin: 'x' | 'y' | 'z' = 'x'
+
+  if (sizes.y < sizes[thin]) {
+    thin = 'y'
+  }
+
+  if (sizes.z < sizes[thin]) {
+    thin = 'z'
+  }
+
+  let corners: [ArxVector3, ArxVector3, ArxVector3, ArxVector3]
+
+  if (thin === 'x') {
+    const planeX = (bounds.x0 + bounds.x1) / 2
+
+    corners = [
+      { x: planeX, y: bounds.yFloor, z: bounds.z0 },
+      { x: planeX, y: bounds.yFloor, z: bounds.z1 },
+      { x: planeX, y: bounds.yCeil, z: bounds.z0 },
+      { x: planeX, y: bounds.yCeil, z: bounds.z1 },
+    ]
+  } else if (thin === 'y') {
+    const planeY = (bounds.yFloor + bounds.yCeil) / 2
+
+    corners = [
+      { x: bounds.x0, y: planeY, z: bounds.z0 },
+      { x: bounds.x1, y: planeY, z: bounds.z0 },
+      { x: bounds.x0, y: planeY, z: bounds.z1 },
+      { x: bounds.x1, y: planeY, z: bounds.z1 },
+    ]
+  } else {
+    const planeZ = (bounds.z0 + bounds.z1) / 2
+
+    corners = [
+      { x: bounds.x0, y: bounds.yFloor, z: planeZ },
+      { x: bounds.x1, y: bounds.yFloor, z: planeZ },
+      { x: bounds.x0, y: bounds.yCeil, z: planeZ },
+      { x: bounds.x1, y: bounds.yCeil, z: planeZ },
+    ]
+  }
+
+  return portalOfQuad(corners, roomOf(one), roomOf(other), centerOf(one.bounds))
+}
+
+/**
  * Builds the portal of two rooms that touch over a face, if they do.
  *
  * @remarks
  * This is the touching case of the portal generation: two boxes side by side share a face, the union takes the shared
  * wall out, and the portal is the rectangle of that face. The height is the opening: the full overlap of the two
  * rooms' heights when the shared face has a wall (a wall of either room), and {@link FLAT_PORTAL_HEIGHT} when neither
- * room has a wall there (a flat meeting of two floors). The rooms that only overlap with a volume are not this round:
- * their portal comes from the CSG surface later (2026-12-08, the owner's decision).
+ * room has a wall there (a flat meeting of two floors). The rooms that share a volume have no face to share:
+ * {@link portalOfOverlap} builds their portal inside the space the two make.
  *
  * @param one A room of the source.
  * @param other Another room of the source.
@@ -90,6 +165,11 @@ function portalOf(one: RoomsSolid, other: RoomsSolid): ArxPortal | undefined {
   const touching = lengths.filter((length) => {
     return Math.abs(length) <= EPSILON
   }).length
+
+  if (touching === 0) {
+    // the boxes share a volume: the air of the two is one space, and the portal is a plane inside it
+    return portalOfOverlap(one, other)
+  }
 
   if (touching !== 1) {
     return undefined
@@ -184,13 +264,12 @@ function portalOf(one: RoomsSolid, other: RoomsSolid): ArxPortal | undefined {
  * Builds the portals of the rooms of a `.rooms` source that touch over a face.
  *
  * @remarks
- * Every pair of rooms is read, and a pair that touches over a face gets one portal. The rooms that only overlap with a
- * volume keep no portal in this round: their opening is the surface of the CSG union, which the later round reads
- * (2026-12-08, the owner's decision). The portals join the room numbers of the faces, one room per `room add`.
+ * Every pair of rooms is read, and a pair that touches over a face, or shares a volume, gets one portal. The portals
+ * join the room numbers of the faces, one room per `room add`.
  *
  * @param solids The rooms of the source, with the box of each.
  *
- * @returns The portals of the touching rooms.
+ * @returns The portals of the rooms that meet.
  */
 export function portalsOfRooms(solids: readonly RoomsSolid[]): ArxPortal[] {
   const portals: ArxPortal[] = []

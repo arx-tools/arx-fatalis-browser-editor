@@ -142,6 +142,15 @@ export type RoomsLevel = {
    */
   readonly elements: readonly RoomsLineElement[]
   /**
+   * The names of the textures the source takes from the game (`arx` in a `define` block).
+   *
+   * @remarks
+   * The game finds those in its own data directory, and the export leaves them to it: a level whose data directory the
+   * editor has not read still knows that they are not files the author has to give (2026-12-09, the owner: the
+   * placeholder stood for the textures of the game too).
+   */
+  readonly arxTextures: ReadonlySet<string>
+  /**
    * The faces of the union of every group of the source, by the key of its rooms.
    *
    * @remarks
@@ -1451,6 +1460,17 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
 
   numberTheCornersOf(united.polygons)
 
+  // the textures the game has: the export leaves them to the data directory, whatever the editor could read of it
+  const arxTextures = new Set<string>()
+
+  for (const definition of document.definitions.values()) {
+    for (const texture of definition.faces.values()) {
+      if (texture.source === 'arx') {
+        arxTextures.add(texture.filename)
+      }
+    }
+  }
+
   return {
     polygons: united.polygons,
     lights,
@@ -1460,5 +1480,6 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
     portals: portalsOfRooms(solids),
     elements,
     groups: united.groups,
+    arxTextures,
   }
 }

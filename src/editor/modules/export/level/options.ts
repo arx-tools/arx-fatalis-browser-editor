@@ -141,6 +141,15 @@ export type ExportOptions = ExportLights & {
    */
   readonly textures?: readonly ExportTexture[]
   /**
+   * The names the level shows with the placeholder of the generator, because no source of the editor has their file.
+   *
+   * @remarks
+   * The dialog reads them with `exportTexturesFor` (the `missing` list), and the level takes the name of
+   * `jorge-[stone].jpg` for their containers: the game draws the placeholder instead of an untextured face, and the report
+   * of the export names the textures the author has to give (2026-12-09, the owner).
+   */
+  readonly placeholderNames?: ReadonlySet<string>
+  /**
    * Reads the file of a texture the split of the batches copied.
    *
    * @remarks

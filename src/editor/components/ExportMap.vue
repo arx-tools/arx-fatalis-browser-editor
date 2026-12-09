@@ -16,6 +16,7 @@ import { entitiesWithoutFloorOf, strandedTextOf } from '../../generator/meshes.t
 import { currentMapId, currentMapManifest, poseOfMap } from '../modules/level/source/maps.ts'
 import { exportTexturesFor } from '../modules/export/exportTextures.ts'
 import { bytesOf, entryOfName, levelTextureSources } from '../modules/textures/textureCatalog.ts'
+import { normaliseTextureOf } from '../modules/export/normaliseTexture.ts'
 import { roomProblemsOf } from '../modules/rooms/roomProblems.ts'
 import { roomsSourceDiagnostics } from '../modules/roomsDsl/liveRooms.ts'
 import Modal from './Modal.vue'
@@ -409,7 +410,15 @@ async function exportIt(): Promise<void> {
   try {
     // the textures the game does not have: the pictures of the level's zip and the placeholder of the generator. They
     // are read here, where the page can fetch an asset of the build, and the archive only writes the bytes
-    const textures = await exportTexturesFor(current, levelTextureSources())
+    const textures = await exportTexturesFor(current, levelTextureSources(), undefined, {
+      // the catalog knows the textures of the zip, of the generator and of the data directory, and the source of the
+      // level marks the ones the game has (`arx`): a name neither of them knows is a file nobody has, and the level
+      // shows the placeholder for it
+      isKnown: (name) => {
+        return current.arxTextureNames.has(name) || entryOfName(name) !== undefined
+      },
+      normalise: normaliseTextureOf,
+    })
 
     const { name, data, clipped, dropped, floor, copies, uncopied } = await exportLevelZip(
       current,
@@ -436,6 +445,9 @@ async function exportIt(): Promise<void> {
         groups: faceGroupsJsonOf(),
         history,
         textures: textures.textures,
+        // the names no source of the editor has: their containers take the placeholder of the generator, so the game
+        // draws that instead of a hole (2026-12-09, the owner)
+        placeholderNames: new Set(textures.missing),
         // a level too big for the game gets a copy of its texture (TODO 104): the bytes come from here, where the
         // catalog can reach the zip of the level, the assets of the generator and the data directory
         readTextureFile: readTextureFileOf,
@@ -445,6 +457,12 @@ async function exportIt(): Promise<void> {
     notices.value = []
 
     const truncated = truncatedTextOf(clipped, dropped)
+
+    if (textures.missing.length > 0) {
+      notices.value.push(
+        `The level names textures no source has, and shows the placeholder for them: ${textures.missing.join(', ')}.`,
+      )
+    }
 
     if (truncated !== '') {
       notices.value.push(truncated)

@@ -7,6 +7,7 @@ import { roomsLayout } from '../../src/editor/modules/layout/layoutPresets.ts'
 import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
 import { testLayout } from '../support/layouts.ts'
 import { unpackArxFile } from '../../src/generator/files.ts'
+import { LEVEL_FIXTURE_DIR } from './support/levelFixture.ts'
 import {
   E2E_LEVEL,
   editorUrl,
@@ -16,6 +17,7 @@ import {
   renameKinds,
   seedLayout,
   seedLightingProfile,
+  statOf,
   waitForLevel,
   waitForUrlPose,
   writePose,
@@ -507,6 +509,59 @@ test('the faces that stand past the map are cut down to it at the export', async
   expect(outside).toHaveLength(0)
 })
 
+test('the archive stands the placeholder for a custom texture and leaves the arx one to the game', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 850 })
+
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  // the data directory of the run: a name the editor does not find there is a file nobody has, and not a texture of the
+  // game the editor can not read without the folder
+  await page.goto(`/?map=blank-flat&dataDir=${encodeURIComponent(LEVEL_FIXTURE_DIR)}`)
+  await waitForLevel(page)
+
+  const field = page.locator('[data-widget-kind="rooms-editor"] textarea')
+
+  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await field.fill(`define room {
+  floor arx aliciaroom_mur02.jpg
+  wall custom textures nowhere-to-be-found.jpg
+  ceiling custom textures nowhere-to-be-found.jpg
+}
+
+room add 500 400 500 room
+`)
+  // the six faces of the room, in the squares of the tile size: 25 floor and ceiling of 5x5, and 20 of 5x4 on its sides
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(130)
+
+  await page.locator('header button[aria-label="Export the level as a zip"]').click()
+
+  const dialog = page.locator('[role="dialog"][aria-label="Export Map"]')
+
+  await expect(dialog).toBeVisible()
+
+  const [download] = await Promise.all([page.waitForEvent('download'), dialog.locator('.export').click()])
+  const archive = await JSZip.loadAsync(await readFile((await download.path()) ?? ''))
+
+  // the dialog names the texture no source of the editor has, and the archive draws it with the placeholder
+  await expect(dialog.locator('.notices')).toContainText('nowhere-to-be-found.jpg')
+
+  const index = await dialog.locator('#export-level-index').inputValue()
+  const bytes = await archive.file(`game/graph/levels/level${index}/fast.fts`)?.async('arraybuffer')
+  const scene = FTS.load(unpackArxFile(bytes ?? new ArrayBuffer(0), 'fts'))
+
+  // the texture the source marks `arx` is a file of the game, and the placeholder stands for the custom one only
+  expect(
+    scene.textureContainers.map((container) => {
+      return container.filename
+    }),
+  ).toEqual(['aliciaroom_mur02.jpg', 'jorge-[stone].jpg'])
+  expect(archive.file('graph/obj3d/textures/jorge-[stone].jpg')).not.toBeNull()
+  expect(archive.file('graph/obj3d/textures/aliciaroom_mur02.jpg')).toBeNull()
+})
+
 test('the export says which entities have no floor under them', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 850 })
 
@@ -533,9 +588,11 @@ test('the export says which entities have no floor under them', async ({ page })
 
   await Promise.all([page.waitForEvent('download'), dialog.locator('.export').click()])
 
-  // the report of the export adds its own lines beside the one of the level, and does not write it twice
-  await expect(dialog.locator('.notice')).toHaveCount(1)
+  // the report of the export adds its own lines beside the one of the level, and does not write it twice: the fixture
+  // data dir of the suite has no textures, so every name of the level takes the placeholder, and the dialog says it
+  await expect(dialog.locator('.notice')).toHaveCount(2)
   await expect(dialog.locator('.notices')).toContainText(stranded)
+  await expect(dialog.locator('.notices')).toContainText('The level names textures no source has')
 })
 
 test('the export warns about the valid parts of a .rooms source with problems', async ({ page }) => {

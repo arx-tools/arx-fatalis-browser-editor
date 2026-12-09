@@ -241,6 +241,7 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
   // a texture the level did not name before is a container of the source: the faces carry the ids of the source, so the
   // containers of the file have to follow them, or a face draws with the texture of another name
   map.replaceTextureContainers(level.textureContainers)
+  map.arxTextureNames = new Set(level.arxTextures)
 
   // the portals of the source are the portals of the level: the rooms are the ones of the faces, and the game walks
   // the rooms through them (2026-12-08, the owner: one room per room add, the portal of the shared face)

@@ -6,15 +6,36 @@ import { uniteCoincidentFacesOf } from '../../../src/generator/roomsDsl/union.ts
  * A quad of the test: four corners, in the order the builder gives them.
  *
  * @param corners The corners, as `x y z`.
+ * @param room The room the face belongs to.
  *
  * @returns The face, with the fields the union reads.
+ *
+ * @throws When the corners are fewer than the three a normal needs.
  */
-function quadOf(corners: ReadonlyArray<readonly [number, number, number]>): ArxPolygon {
+function quadOf(corners: ReadonlyArray<readonly [number, number, number]>, room = 0): ArxPolygon {
   const vertices = corners.map(([x, y, z]) => {
     return { x, y, z, u: 0, v: 0, llfColorIdx: 0 }
   })
+  const [first, second, third] = vertices
 
-  return { vertices } as unknown as ArxPolygon
+  if (first === undefined || second === undefined || third === undefined) {
+    throw new Error('a quad of the test needs three corners at least')
+  }
+
+  // the normal of the winding, the way the builder gives it: the cross of the two edges from the first corner
+  const u = { x: second.x - first.x, y: second.y - first.y, z: second.z - first.z }
+  const v = { x: third.x - first.x, y: third.y - first.y, z: third.z - first.z }
+  const cross = {
+    x: { from: u.y * v.z, to: u.z * v.y },
+    y: { from: u.z * v.x, to: u.x * v.z },
+    z: { from: u.x * v.y, to: u.y * v.x },
+  }
+
+  return {
+    vertices,
+    room,
+    norm: { x: cross.x.from - cross.x.to, y: cross.y.from - cross.y.to, z: cross.z.from - cross.z.to },
+  } as unknown as ArxPolygon
 }
 
 /**
@@ -60,6 +81,66 @@ void describe('uniteCoincidentFacesOf', () => {
     const kept = uniteCoincidentFacesOf([one, other, floor])
 
     t.assert.deepStrictEqual(kept, [floor])
+  })
+
+  void it('takes the faces of a shared wall out when the two sides are made of other pieces', (t: TestContext) => {
+    // the room 1's wall was drawn again by the CSG: two pieces of 50 wide, and the room 2's is one piece of 100
+    const pieceOfOne = quadOf(
+      [
+        [0, 0, 0],
+        [0, 0, 50],
+        [0, 100, 0],
+        [0, 100, 50],
+      ],
+      1,
+    )
+    const pieceOfOneAgain = quadOf(
+      [
+        [0, 0, 50],
+        [0, 0, 100],
+        [0, 100, 50],
+        [0, 100, 100],
+      ],
+      1,
+    )
+    const otherOfTwo = quadOf(
+      [
+        [0, 0, 0],
+        [0, 100, 0],
+        [0, 0, 100],
+        [0, 100, 100],
+      ],
+      2,
+    )
+    const kept = uniteCoincidentFacesOf([pieceOfOne, pieceOfOneAgain, otherOfTwo])
+
+    // the outline of the two faces is the same, so the wall is the hole between the rooms whatever the pieces are
+    t.assert.deepStrictEqual(kept, [])
+  })
+
+  void it('keeps a wall whose face covers only a part of another', (t: TestContext) => {
+    const big = quadOf(
+      [
+        [0, 0, 0],
+        [0, 0, 100],
+        [0, 100, 0],
+        [0, 100, 100],
+      ],
+      1,
+    )
+    const small = quadOf(
+      [
+        [0, 0, 0],
+        [0, 0, 50],
+        [0, 50, 0],
+        [0, 50, 50],
+      ],
+      2,
+    )
+    const kept = uniteCoincidentFacesOf([big, small])
+
+    // the outlines differ, and a wall that only overlaps a part of another is the CSG's work
+    t.assert.deepStrictEqual(kept, [big, small])
   })
 
   void it('keeps a face without a twin', (t: TestContext) => {

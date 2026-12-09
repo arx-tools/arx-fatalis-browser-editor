@@ -939,6 +939,57 @@ room add 300 300 300 default x++
   })
 })
 
+void describe('the textures the source takes from the game', () => {
+  void it('names the arx textures of the definitions, and leaves the custom ones out', (t: TestContext) => {
+    const level = levelOf(`define room {
+  floor arx aliciaroom_mur02.jpg
+  wall custom textures backrooms-[stone]-wall.jpg
+  ceiling arx [stone]-office-ceiling-tile.jpg
+}
+
+room add 500 400 500 room
+`)
+
+    // the export leaves these to the data directory of the game, whatever the editor could read of it
+    t.assert.deepStrictEqual([...level.arxTextures].toSorted(), [
+      '[stone]-office-ceiling-tile.jpg',
+      'aliciaroom_mur02.jpg',
+    ])
+  })
+})
+
+void describe('the union of rooms the CSG drew again', () => {
+  /**
+   * The source of three rooms: two that meet over a whole face, and a third that only overlaps a part of the first.
+   *
+   * @remarks
+   * The third room takes the first one into the CSG, which draws its faces again: the shared wall of the first two used
+   * to have two tilings, and the naive union found no twins (2026-12-09, the owner: the pantry of the lalees at the
+   * default tile size of the source).
+   */
+  const CSG_SOURCE = `room add 600 350 350 default
+cursor move 0 0 200
+room add 600 350 50 default
+cursor move -325 0 0
+room add 50 250 200 default
+`
+
+  void it('takes the shared wall out, whatever the pieces the two sides are made of', (t: TestContext) => {
+    const level = levelOf(CSG_SOURCE)
+
+    // the rooms 1 and 2 meet on the plane of z = 175, and the wall there is the hole the two make
+    const onShared = level.polygons.filter((polygon) => {
+      return polygon.vertices.every((vertex) => {
+        return Math.abs(vertex.z - 175) < 1e-3
+      })
+    })
+
+    t.assert.strictEqual(onShared.length, 0)
+    // the three rooms meet: the two over a whole face, and the third one over a part of the west wall of the first
+    t.assert.strictEqual(level.portals.length, 3)
+  })
+})
+
 void describe('the union of many rooms', () => {
   void it('joins a row of rooms in pairs, and keeps the volume of the whole row', (t: TestContext) => {
     // six rooms in a row, each one a little off the one before it: every pair meets over a part of a wall, so the whole

@@ -27,7 +27,7 @@ import { buildExportFts, cellOrderedPolygonsOf } from './level/fts.ts'
 import { buildExportLlf, freshPaletteInChunksOf, freshPaletteOf } from './level/llf.ts'
 import { buildExportManifest, editorBuildOf, namesOfExport, renumberedRoomNamesOf } from './level/manifest.ts'
 import type { ExportOptions, TextureCopyReader } from './level/options.ts'
-import { TEXTURE_FOLDER, type ExportTexture } from './exportTextures.ts'
+import { PLACEHOLDER_TEXTURE, TEXTURE_FOLDER, type ExportTexture } from './exportTextures.ts'
 import { splitTextureBatchesOf, textureStemOf, type TextureCopy } from './textureBatches.ts'
 
 /**
@@ -247,9 +247,18 @@ export function prepareExportOf(map: ArxMap, options: ExportOptions = {}): Prepa
 
     return { ...polygon, textureContainerId: containerId }
   })
+  // a texture no source of the editor has is the placeholder of the generator: the game draws it instead of the hole of
+  // an untextured face, and the report of the export says which names it stands for (2026-12-09, the owner)
+  const containers = [...split.containers].map((container) => {
+    if (options.placeholderNames?.has(container.filename) !== true) {
+      return container
+    }
+
+    return { ...container, filename: PLACEHOLDER_TEXTURE }
+  })
 
   return {
-    fts: { ...map.fts, textureContainers: [...split.containers] },
+    fts: { ...map.fts, textureContainers: containers },
     polygons,
     copies: split.copies,
     clipped: exported.clipped,

@@ -1197,6 +1197,25 @@ void describe('the texture batches of a level that is too big', () => {
     assert.deepEqual(prepared.fts.textureContainers, flatMap().fts.textureContainers)
   })
 
+  void it('gives a container of a name no source has the placeholder', () => {
+    // the copy of the crowded level is a container of its own: the export of a level whose zip has no file for it
+    const map = crowdedMapOf(12_000)
+    const prepared = prepareExportOf(map, { placeholderNames: new Set(['jorge-[stone]~2.jpg']) })
+    const before = prepareExportOf(map)
+
+    // the level draws with the placeholder of the generator, and the faces keep the container the split gave them
+    assert.equal(prepared.fts.textureContainers.at(-1)?.filename, 'jorge-[stone].jpg')
+    assert.equal(before.fts.textureContainers.at(-1)?.filename, 'jorge-[stone]~2.jpg')
+    assert.deepEqual(
+      prepared.polygons.map((polygon) => {
+        return polygon.textureContainerId
+      }),
+      before.polygons.map((polygon) => {
+        return polygon.textureContainerId
+      }),
+    )
+  })
+
   void it('gives the faces over the limit a copy of the texture', () => {
     const map = crowdedMapOf(12_000)
     const prepared = prepareExportOf(map)

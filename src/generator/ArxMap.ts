@@ -239,6 +239,16 @@ export class ArxMap {
    * headers) is the one of this object, and the export writes it with the polygons of the editor.
    */
   readonly fts: ArxFTS
+
+  /**
+   * The names of the textures the level takes from the game, when its source says so.
+   *
+   * @remarks
+   * A `.rooms` source marks a texture of a `define` block `arx` or `custom`: the first is a file of the game's data
+   * directory, and the second one the author has to give. The export leaves the first to the game even when the editor has
+   * not read the data directory, and this is where the build of the source puts them (2026-12-09, the owner).
+   */
+  arxTextureNames: ReadonlySet<string> = new Set()
   /**
    * The packed files the level was built from, as they were handed over.
    *

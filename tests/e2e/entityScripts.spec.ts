@@ -1,6 +1,21 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
-import { editorUrlForLevel, seedLayout } from './support/editor.ts'
+import { lineCountOf } from '../../src/editor/modules/editorText/lines.ts'
+import { editorUrlForLevel, seedLayout, sourceOf } from './support/editor.ts'
+
+/**
+ * The editor of the code mirror, as a test reads it through the seam of the component.
+ */
+type CodeMirrorField = HTMLElement & {
+  __arxEditorView?: {
+    state: {
+      doc: { toString: () => string; length: number; lines: number }
+      selection: { main: { head: number } }
+    }
+    dispatch: (spec: unknown) => void
+    focus: () => void
+  }
+}
 
 /**
  * The layout of the script work: the entity list (the row opens the dialog) beside the view of the level.
@@ -78,8 +93,8 @@ async function openTheScripts(page: Page): Promise<ScriptRig> {
   await row.locator('.scripts').click()
 
   const dialog = page.locator('[role="dialog"]')
-  const main = dialog.locator('[data-script="main"] textarea')
-  const instance = dialog.locator('[data-script="instance"] textarea')
+  const main = dialog.locator('[data-script="main"] .cm-content')
+  const instance = dialog.locator('[data-script="instance"] .cm-content')
 
   await expect(dialog).toBeVisible()
   await expect(dialog).toHaveAttribute('aria-label', /^Scripts of /u)
@@ -97,7 +112,7 @@ async function openTheScripts(page: Page): Promise<ScriptRig> {
  * @returns The text the field holds.
  */
 async function textOf(panel: Locator): Promise<string> {
-  return await panel.inputValue()
+  return await sourceOf(panel)
 }
 
 /**
@@ -109,13 +124,33 @@ async function textOf(panel: Locator): Promise<string> {
  * @returns The number of the rows of the numbers of the lines.
  */
 async function numberedLinesOf(dialog: Locator, panel: 'main' | 'instance'): Promise<number> {
-  const text = (await dialog.locator(`[data-script="${panel}"] .gutter .numbers`).textContent()) ?? ''
+  const text = await sourceOf(dialog.locator(`[data-script="${panel}"] .cm-content`))
 
-  if (text === '') {
-    return 0
-  }
+  return lineCountOf(text)
+}
 
-  return text.split('\n').length
+/**
+ * Puts the selection of a panel on a range of its text, and gives the field the focus.
+ *
+ * @param panel The field of the panel.
+ * @param start The offset the selection starts at.
+ * @param end The offset it ends at; the same as `start` for a caret.
+ */
+async function putCaretOf(panel: Locator, start: number, end = start): Promise<void> {
+  await panel.focus()
+  await panel.evaluate(
+    (node, offsets) => {
+      const editor = (node as CodeMirrorField).__arxEditorView
+
+      if (editor === undefined) {
+        return
+      }
+
+      editor.dispatch({ selection: { anchor: offsets.start, head: offsets.end } })
+      editor.focus()
+    },
+    { start, end },
+  )
 }
 
 /**
@@ -127,12 +162,11 @@ async function numberedLinesOf(dialog: Locator, panel: 'main' | 'instance'): Pro
  * @param panel The field of the panel.
  */
 async function putCaretAtEndOf(panel: Locator): Promise<void> {
-  await panel.evaluate((node) => {
-    const field = node as HTMLTextAreaElement
-
-    field.focus()
-    field.setSelectionRange(field.value.length, field.value.length)
+  const length = await panel.evaluate((node) => {
+    return (node as CodeMirrorField).__arxEditorView?.state.doc.length ?? 0
   })
+
+  await putCaretOf(panel, length)
 }
 
 /**
@@ -143,15 +177,7 @@ async function putCaretAtEndOf(panel: Locator): Promise<void> {
  * @param end The offset it ends at.
  */
 async function selectTextOf(panel: Locator, start: number, end: number): Promise<void> {
-  await panel.evaluate(
-    (node, offsets) => {
-      const field = node as HTMLTextAreaElement
-
-      field.focus()
-      field.setSelectionRange(offsets.start, offsets.end)
-    },
-    { start, end },
-  )
+  await putCaretOf(panel, start, end)
 }
 
 /**
@@ -196,10 +222,16 @@ test('the panel of a script edits with the colors of the language and the undo o
       return await numberedLinesOf(dialog, 'main')
     })
     .toBe(MAIN_SCRIPT_LINES)
-  await expect(main).toHaveValue(/TRAMPLE_ATTACK/u)
+  await expect
+    .poll(async () => {
+      const text = await textOf(main)
 
-  // the colors of the language are the pieces of the text under the field: the field keeps its own value and the
-  // browser its own undo (2026-12-06, the owner: the one editor of the two)
+      return text.includes('TRAMPLE_ATTACK')
+    })
+    .toBe(true)
+
+  // the colors of the language are the marks of the pieces of the source: the field keeps its own text and the browser
+  // its own undo (2026-12-06, the owner: the one editor of the two)
   await expect(dialog.locator('[data-script="main"] .segment-asl-command').first()).toBeVisible()
   await expect(dialog.locator('[data-script="main"] .segment-asl-comment').first()).toBeVisible()
   await expect(dialog.locator('[data-script="main"] .segment-asl-variable').first()).toBeVisible()
@@ -208,14 +240,14 @@ test('the panel of a script edits with the colors of the language and the undo o
   // the aids of the reading (2026-12-04, the owner): a dot for every space, an arrow for every tab, and a line at every
   // tab stop below the indentation of a line. The file of the fixture has both spaces and tabs, and the language reads
   // a tab as two columns (the tab size of the extension of the language)
-  const marks = dialog.locator('[data-script="main"] .marks')
-  const marksBefore = (await marks.textContent()) ?? ''
+  const spaces = dialog.locator('[data-script="main"] .cm-highlightSpace')
+  const tabs = dialog.locator('[data-script="main"] .cm-highlightTab')
 
-  expect(marksBefore).toContain('·')
-  expect(marksBefore).toContain('→')
+  await expect(spaces.first()).toBeVisible()
+  await expect(tabs.first()).toBeVisible()
   await expect
     .poll(async () => {
-      return await dialog.locator('[data-script="main"] .guides .guide').count()
+      return await dialog.locator('[data-script="main"] .cm-line[style*="--guides"]').count()
     })
     .toBeGreaterThan(0)
   expect(
@@ -224,110 +256,103 @@ test('the panel of a script edits with the colors of the language and the undo o
     }),
   ).toBe('2')
 
-  // the field scrolls its text, and the layers follow it: the colors and the marks are read whole, and the guides are
-  // read again for the window the field shows (2026-12-04, the owner: the aids of a script of thousands of lines)
+  // the numbers stand on the rows of the text: the padding of the panel moves the two together
+  const rowTops = await page.evaluate(() => {
+    const script = globalThis.document.querySelector('[data-script="main"]')
+    const firstNumber = [...(script?.querySelectorAll(':scope .cm-lineNumbers .cm-gutterElement') ?? [])].find(
+      (element) => {
+        return globalThis.getComputedStyle(element).visibility !== 'hidden'
+      },
+    )
+    const lines = [...(script?.querySelectorAll(':scope .cm-content .cm-line') ?? [])]
+
+    return {
+      number: firstNumber?.getBoundingClientRect().top ?? Number.NaN,
+      line: lines[0]?.getBoundingClientRect().top ?? Number.NaN,
+    }
+  })
+
+  expect(Math.abs(rowTops.number - rowTops.line)).toBeLessThanOrEqual(1)
+
+  // the field scrolls its text (the code mirror draws the window of the document, not the whole script)
   const scrolls = await page.evaluate(() => {
     const script = globalThis.document.querySelector('[data-script="main"]')
-    const field = script?.querySelector('textarea')
+    const field = script?.querySelector('.cm-scroller')
 
     return { client: field?.clientHeight ?? 0, scroll: field?.scrollHeight ?? 0 }
   })
 
   expect(scrolls.scroll).toBeGreaterThan(scrolls.client)
 
-  // a line far down the script has its guides too (the ones of the window are read again on the scroll)
-  await main.evaluate((node) => {
-    const field = node as HTMLTextAreaElement
+  const scroller = dialog.locator('[data-script="main"] .cm-scroller')
 
-    field.scrollTop = 1000 * 14.85
+  // a line far down the script has its guides too: the field reads the aids of the window again on the scroll
+  await scroller.evaluate((element) => {
+    element.scrollTop = 1000 * 14.85
   })
 
   await expect
     .poll(async () => {
       return await page.evaluate(() => {
         const script = globalThis.document.querySelector('[data-script="main"]')
-        const field = script?.querySelector('textarea')
-        const top = field?.scrollTop ?? 0
-        const height = field?.clientHeight ?? 0
+        const field = script?.querySelector<HTMLElement>('.cm-scroller')
+        const scrollerBox = field?.getBoundingClientRect()
 
-        if (field === undefined || field === null || top === 0) {
+        if (field === null || field === undefined || scrollerBox === undefined || field.scrollTop === 0) {
           return false
         }
 
-        // the guides of the window stand in the coordinates of the whole script, and the scroll moves the layer with it
-        return [...(script?.querySelectorAll('.guide') ?? [])].some((guide) => {
-          const lineTop = Number.parseFloat((guide as HTMLElement).style.top)
+        return [
+          ...(script?.querySelectorAll<HTMLElement>(':scope .cm-content .cm-line[style*="--guides"]') ?? []),
+        ].some((line) => {
+          const rect = line.getBoundingClientRect()
 
-          return lineTop >= top - 40 && lineTop <= top + height
+          return rect.bottom > scrollerBox.top && rect.top < scrollerBox.bottom
         })
       })
     })
     .toBe(true)
 
-  // the boxes of the layers stay on the field, and only their text moves under the scroll: a layer that moved its own
-  // box slipped out of the panel (the text over the header), and a page of scroll took it off the field altogether
-  // (2026-12-06, the owner)
-  const boxes = await page.evaluate(() => {
+  // the numbers and the text stand on the rows of the field after the scroll: the first pair the window shows is on the
+  // same row, and the gutter stays on the left edge of the scroller (it does not slip over the header of the panel)
+  const scrolledRows = await page.evaluate(() => {
     const script = globalThis.document.querySelector('[data-script="main"]')
+    const scroller = script?.querySelector('.cm-scroller')
+    const scrollerBox = scroller?.getBoundingClientRect()
 
-    function boxOf(element: Element | null | undefined): { top: number; bottom: number } | undefined {
-      if (element === null || element === undefined) {
-        return undefined
-      }
-
-      const rect = element.getBoundingClientRect()
-
-      return { top: rect.top, bottom: rect.bottom }
+    function firstVisibleOf(selector: string): { top: number } | undefined {
+      return [...(script?.querySelectorAll(selector) ?? [])]
+        .filter((element) => {
+          return globalThis.getComputedStyle(element).visibility !== 'hidden'
+        })
+        .map((element) => {
+          return element.getBoundingClientRect()
+        })
+        .find((rect) => {
+          return (
+            scrollerBox !== undefined &&
+            scrollerBox !== null &&
+            rect.bottom > scrollerBox.top &&
+            rect.top < scrollerBox.bottom
+          )
+        })
     }
+
+    const numberRect = firstVisibleOf(':scope .cm-lineNumbers .cm-gutterElement')
+    const lineRect = firstVisibleOf(':scope .cm-content .cm-line')
 
     return {
-      field: boxOf(script?.querySelector('.field')),
-      highlight: boxOf(script?.querySelector('.highlight')),
-      marks: boxOf(script?.querySelector('.marks')),
-      scrollTop: (script?.querySelector('textarea') as HTMLTextAreaElement | null)?.scrollTop ?? 0,
+      scrollTop: (scroller as HTMLElement | null | undefined)?.scrollTop ?? 0,
+      numberTop: numberRect?.top ?? Number.NaN,
+      lineTop: lineRect?.top ?? Number.NaN,
+      gutterLeft: script?.querySelector('.cm-gutters')?.getBoundingClientRect().left ?? Number.NaN,
+      scrollerLeft: scrollerBox?.left ?? Number.NaN,
     }
   })
 
-  expect(boxes.scrollTop).toBeGreaterThan(1000)
-  expect(boxes.field).toBeDefined()
-  expect(Math.abs((boxes.highlight?.top ?? 0) - (boxes.field?.top ?? Number.NaN))).toBeLessThanOrEqual(1)
-  expect(Math.abs((boxes.highlight?.bottom ?? 0) - (boxes.field?.bottom ?? Number.NaN))).toBeLessThanOrEqual(1)
-  expect(Math.abs((boxes.marks?.top ?? 0) - (boxes.field?.top ?? Number.NaN))).toBeLessThanOrEqual(1)
-  expect(Math.abs((boxes.marks?.bottom ?? 0) - (boxes.field?.bottom ?? Number.NaN))).toBeLessThanOrEqual(1)
-
-  // the guides of the window stand in the field, not above it: the layer of the guides moved its own box the same way
-  await expect
-    .poll(async () => {
-      return await page.evaluate(() => {
-        const script = globalThis.document.querySelector('[data-script="main"]')
-        const field = script?.querySelector('.field')?.getBoundingClientRect()
-
-        if (field === undefined) {
-          return false
-        }
-
-        return [...(script?.querySelectorAll('.guide') ?? [])].some((guide) => {
-          const rect = guide.getBoundingClientRect()
-
-          return rect.bottom > field.top && rect.top < field.bottom
-        })
-      })
-    })
-    .toBe(true)
-
-  // the layers move with the scroll of the field, so a dot stays under the character it marks
-  await expect
-    .poll(async () => {
-      const scrollTopValue = await main.evaluate((node) => {
-        return (node as HTMLTextAreaElement).scrollTop
-      })
-      const transform = await marks.evaluate((element) => {
-        return (element.firstElementChild as HTMLElement | null)?.style.transform ?? ''
-      })
-
-      return scrollTopValue > 0 && transform.includes(`-${String(scrollTopValue)}px`)
-    })
-    .toBe(true)
+  expect(scrolledRows.scrollTop).toBeGreaterThan(1000)
+  expect(Math.abs(scrolledRows.numberTop - scrolledRows.lineTop)).toBeLessThanOrEqual(1)
+  expect(Math.abs(scrolledRows.gutterLeft - scrolledRows.scrollerLeft)).toBeLessThanOrEqual(1)
 
   // a character typed at the end of the script is an edit: the panel marks it, and it is not in the archive of an
   // export yet
@@ -345,12 +370,6 @@ test('the panel of a script edits with the colors of the language and the undo o
     })
     .toBe(true)
 
-  // the layer of the marks follows the field: the character is a blank in it, and the lines of the marks move with it
-  await expect
-    .poll(async () => {
-      return ((await marks.textContent()) ?? '') !== marksBefore
-    })
-    .toBe(true)
   await expect(dialog.locator('[data-panel="main"] [data-mark="edited"]')).toBeVisible()
 
   // the mark says what it means on the pointer: the code is not the file of the data directory (2026-12-05, the owner)
@@ -446,11 +465,11 @@ test('an edit of a script survives a reload, and the revert of the panel takes i
   await row.locator('.scripts').click()
 
   const reopened = page.locator('[role="dialog"]')
-  const reopenedMain = reopened.locator('[data-script="main"] textarea')
+  const reopenedMain = reopened.locator('[data-script="main"] .cm-content')
 
   await expect
     .poll(async () => {
-      const text = await reopenedMain.inputValue()
+      const text = await sourceOf(reopenedMain)
 
       return text.includes(MARKER)
     })
@@ -462,7 +481,7 @@ test('an edit of a script survives a reload, and the revert of the panel takes i
 
   await expect
     .poll(async () => {
-      const text = await reopenedMain.inputValue()
+      const text = await sourceOf(reopenedMain)
 
       return text.includes(MARKER)
     })
@@ -489,10 +508,14 @@ test('a script the data directory does not have starts empty, and its edit is ke
 
   // the instance script of the fixture is not in the data directory: the panel is empty, and the header says why
   await expect(dialog.locator('[data-panel="instance"] [data-mark="missing"]')).toBeVisible()
-  await expect(dialog.locator('[data-script="instance"] .gutter .numbers')).toHaveText('')
+  await expect
+    .poll(async () => {
+      return await textOf(dialog.locator('[data-script="instance"] .cm-content'))
+    })
+    .toBe('')
 
-  // the field of the panel takes the caret from a click in its box (the field is the whole panel under the numbers)
-  await dialog.locator('[data-script="instance"]').click({ position: { x: 200, y: 200 } })
+  // the field of the panel takes the caret from a click in its box
+  await dialog.locator('[data-script="instance"] .cm-content').click({ position: { x: 200, y: 20 } })
   await page.keyboard.type('  SET #created_by_the_editor 1')
   // a press of Enter keeps the indentation of the line it breaks: the gutter numbers the second line too, and the new
   // line starts with the whitespace of the one before it (2026-12-05, the owner)
@@ -515,12 +538,12 @@ test('a script the data directory does not have starts empty, and its edit is ke
   await row.locator('.scripts').click()
 
   const reopened = page.locator('[role="dialog"]')
-  const reopenedInstance = reopened.locator('[data-script="instance"] textarea')
+  const reopenedInstance = reopened.locator('[data-script="instance"] .cm-content')
 
   // the dialog reads the file and the record: the text of the panel is the signal
   await expect
     .poll(async () => {
-      const text = await reopenedInstance.inputValue()
+      const text = await sourceOf(reopenedInstance)
 
       return text.includes('SET #created_by_the_editor 1')
     })
@@ -616,5 +639,5 @@ test('the footer of a panel counts the lines, and switches the whitespace', asyn
   await expect(whitespace).toHaveAttribute('aria-pressed', 'false')
 
   // the marks of the whitespace leave the field of the panel too
-  await expect(dialog.locator('[data-script="main"] .marks')).toHaveText('')
+  await expect(dialog.locator('[data-script="main"] .cm-highlightSpace')).toHaveCount(0)
 })

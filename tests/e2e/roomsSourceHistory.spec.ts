@@ -2,7 +2,16 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { FLAT_ROOMS_SOURCE } from '../../src/editor/modules/level/blankLevel.ts'
 import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
 import { testLayout } from '../support/layouts.ts'
-import { renameKinds, seedLayout, waitForLevel } from './support/editor.ts'
+import {
+  caretOf,
+  renameKinds,
+  seedLayout,
+  setSourceOf,
+  sourceFieldOf,
+  sourceOf,
+  waitForLevel,
+  waitForRoomsEditor,
+} from './support/editor.ts'
 
 /**
  * The caret of the undo and the redo of a `.rooms` source.
@@ -19,23 +28,10 @@ import { renameKinds, seedLayout, waitForLevel } from './support/editor.ts'
  *
  * @param page The page to read.
  *
- * @returns The textarea of the source.
+ * @returns The element the source is written in.
  */
 function sourceField(page: Page): Locator {
-  return page.locator('[data-widget-kind="rooms-editor"] textarea')
-}
-
-/**
- * Reads the place of the caret in the field of the source.
- *
- * @param field The textarea of the source.
- *
- * @returns The offset of the caret from the start of the text.
- */
-async function caretOf(field: Locator): Promise<number> {
-  return await field.evaluate((element) => {
-    return (element as HTMLTextAreaElement).selectionStart
-  })
+  return sourceFieldOf(page)
 }
 
 test('the undo and the redo of a source put the caret on the place of the change', async ({ page }) => {
@@ -48,7 +44,7 @@ test('the undo and the redo of a source put the caret on the place of the change
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await waitForRoomsEditor(page)
 
   const undo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]')
   const redo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Redo"]')
@@ -60,7 +56,7 @@ test('the undo and the redo of a source put the caret on the place of the change
   // the step is on the history when the rebuild of it is done, and the button of the undo is the sign of it
   await expect(undo).toBeDisabled()
 
-  await field.fill(editedSource)
+  await setSourceOf(field, editedSource)
 
   await expect
     .poll(async () => {
@@ -76,11 +72,19 @@ test('the undo and the redo of a source put the caret on the place of the change
   await page.keyboard.press('Control+Home')
 
   await undo.click()
-  await expect(field).toHaveValue(FLAT_ROOMS_SOURCE)
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(FLAT_ROOMS_SOURCE)
   expect(await caretOf(field)).toBe(editPoint)
 
   // the redo puts the source and the caret of the step again
   await redo.click()
-  await expect(field).toHaveValue(editedSource)
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(editedSource)
   expect(await caretOf(field)).toBe(editedSource.length)
 })

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { Eye } from 'lucide-vue-next'
-import TextareaCodeEditor from '../../codeEditor/TextareaCodeEditor.vue'
+import CodeMirrorEditor from '../../codeEditor/CodeMirrorEditor.vue'
 import CodeEditorFooter from '../../codeEditor/CodeEditorFooter.vue'
 import ToggleButton from '../../ToggleButton.vue'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
@@ -156,7 +156,7 @@ const rebuildError = ref('')
 /**
  * The core of the editor, so a picked face of the level can reveal the line of its room in the source.
  */
-const core = useTemplateRef<InstanceType<typeof TextareaCodeEditor>>('core')
+const core = useTemplateRef<InstanceType<typeof CodeMirrorEditor>>('core')
 
 /**
  * Puts the caret on the place of a problem of the source.
@@ -599,10 +599,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="RoomsEditorWidget" :data-preview-faces="previewFaceCount">
-    <TextareaCodeEditor
+  <div class="RoomsEditorWidget" :data-preview-faces="previewFaceCount" :data-ready="isReady">
+    <CodeMirrorEditor
       ref="core"
       :key="fingerprint"
+      language="rooms"
       :text="text"
       :segments="segments"
       :line-count="lineCount"
@@ -647,10 +648,12 @@ onBeforeUnmount(() => {
 // dock gives it, and the row of the numbers under it keeps its line at the bottom
 .RoomsEditorWidget {
   // the look of the shared editor: the widget is a code field, so the source is set in the size and the padding the owner
-  // asked for (2026-12-05), and the margin keeps the field off the edges of the dock
+  // asked for (2026-12-05). The field fills the widget, and the padding keeps the text off the edges of it: a margin
+  // around the field showed the background of the widget as a border (2026-12-10, the owner)
   --code-font-size: 12px;
   --code-line-height: 1.5;
-  --code-field-margin: 8px 10px;
+  --code-field-margin: 0;
+  --code-padding: 8px 10px 8px 4px;
   --code-gutter-padding: 8px 6px 8px 8px;
   --code-gutter-color: #{$syntax-gutter};
   --code-gutter-background: #{$surface-app};
@@ -663,12 +666,19 @@ onBeforeUnmount(() => {
   min-height: 0;
   background: $surface-widget;
 
-  // the eye of the mark: a small switch over the corner of the field, so the pointer finds it without a row of its own
+  // the eye of the mark: a small switch over the corner of the field, so the pointer finds it without a row of its own.
+  // The switch has a plate of its own: it stands over the text, and the guides of the field showed through the
+  // transparent button (2026-12-10, the owner)
   .preview-toggle {
     position: absolute;
     top: 8px;
     right: 12px;
     z-index: 1;
+    background: $surface-app;
+
+    &:hover {
+      background: $surface-panel;
+    }
   }
 }
 </style>

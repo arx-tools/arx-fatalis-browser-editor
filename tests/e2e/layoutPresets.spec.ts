@@ -519,9 +519,9 @@ test('a text field keeps the function keys of the browser', async ({ page }) => 
   await page.goto(editorUrl())
 
   await waitForLevel(page)
-  const field = page.locator('[data-widget-kind="rooms-editor"] textarea')
+  const field = page.locator('[data-widget-kind="rooms-editor"] .cm-content')
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await expect(field).toHaveAttribute('contenteditable', 'true', { timeout: 90_000 })
   await field.click()
 
   // the preset of the header is the one the layout came from, and the keys leave it there while the field has the focus

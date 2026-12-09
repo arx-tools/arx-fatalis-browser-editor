@@ -192,3 +192,36 @@ body.is-dragging {
   pointer-events: none;
 }
 
+
+// The tooltip of a problem of a source: the code mirror mounts its tooltips into the page body, so the box stands over
+// every widget of the dock. It lives here, not in the scoped style of the field, because the body is outside the
+// component (2026-12-09, the owner: the tooltip hid under the widget above the field).
+// the wrapper of the tooltip of the code mirror has a border and a background of its own, and its selector (a theme
+// class and the class of the box) is one step stronger than a bare `.cm-tooltip`: the page root takes that step back
+body .cm-tooltip.cm-tooltip-hover {
+  border: 0;
+  background: transparent;
+}
+
+body .cm-tooltip.cm-tooltip-hover .cm-tooltip-section {
+  border: 0;
+}
+
+.diagnostic-popup {
+  max-width: 420px;
+  padding: 6px 8px;
+  color: $text;
+  background: $surface-float;
+  border: 1px solid $border-dark;
+  border-radius: 3px;
+  box-shadow: 0 4px 12px rgba($ink, 0.4);
+  font-size: 11px;
+  line-height: 1.4;
+  user-select: text;
+}
+
+.diagnostic-popup-message {
+  margin: 0;
+  white-space: normal;
+  overflow-wrap: break-word;
+}

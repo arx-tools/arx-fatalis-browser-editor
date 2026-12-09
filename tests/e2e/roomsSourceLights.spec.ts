@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { LayoutNode } from '../../src/editor/modules/layout/layoutNode.ts'
 import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
-import { seedLayout, statOf, waitForLevel } from './support/editor.ts'
+import { seedLayout, sourceFieldOf, statOf, waitForLevel, waitForRoomsEditor } from './support/editor.ts'
 
 /**
  * The source and the light of the level on one dock: the `.rooms` editor, the walkable view, and the two widgets of the
@@ -48,9 +48,9 @@ test('the light the author edited keeps its values when the source is built agai
 
   await waitForLevel(page)
 
-  const field = page.locator('[data-widget-kind="rooms-editor"] textarea')
+  const field = sourceFieldOf(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await waitForRoomsEditor(page)
 
   await page.locator('[data-widget-kind="light-inspector"] .light').first().click()
 

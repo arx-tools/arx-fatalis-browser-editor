@@ -38,6 +38,10 @@
   },
   "homepage": "https://github.com/arx-tools/arx-fatalis-browser-editor#readme",
   "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
     "@lumino/widgets": "^2.10.0",
     "arx-convert": "^15.1.0",
     "arx-header-size": "^3.3.0",

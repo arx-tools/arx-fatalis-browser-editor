@@ -2,7 +2,19 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { FLAT_ROOMS_SOURCE } from '../../src/editor/modules/level/blankLevel.ts'
 import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
 import { testLayout } from '../support/layouts.ts'
-import { editorUrl, renameKinds, seedLayout, statOf, waitForLevel } from './support/editor.ts'
+import {
+  caretOf,
+  editorUrl,
+  renameKinds,
+  seedLayout,
+  setCaretOf,
+  setSourceOf,
+  sourceFieldOf,
+  sourceOf,
+  statOf,
+  waitForRoomsEditor,
+  waitForLevel,
+} from './support/editor.ts'
 
 /**
  * The source of a smaller plane: a square of five by five squares of the editor.
@@ -72,7 +84,7 @@ function manyRoomsSourceOf(count: number): string {
  * @returns The locator of the text field.
  */
 function sourceField(page: Page): Locator {
-  return page.locator('[data-widget-kind="rooms-editor"] textarea')
+  return sourceFieldOf(page)
 }
 
 /**
@@ -97,7 +109,7 @@ async function presetName(page: Page): Promise<string> {
  * @param page The page to wait in.
  */
 async function waitForLevelInStore(page: Page): Promise<void> {
-  await expect(sourceField(page)).toBeEnabled({ timeout: 90_000 })
+  await waitForRoomsEditor(page)
 }
 
 test.setTimeout(120_000)
@@ -142,10 +154,14 @@ test('the flat plane opens with the source the editor built it from', async ({ p
   await page.goto('/?map=blank-flat')
 
   await page.keyboard.press('F7')
-  await expect(sourceField(page)).toBeEnabled({ timeout: 90_000 })
+  await waitForRoomsEditor(page)
 
   // a blank level is the editor's own source: the field shows the definition the place came from, not an empty page
-  await expect(sourceField(page)).toHaveValue(FLAT_ROOMS_SOURCE)
+  await expect
+    .poll(async () => {
+      return await sourceOf(sourceField(page))
+    })
+    .toBe(FLAT_ROOMS_SOURCE)
   await expect(page.locator('[data-widget-kind="rooms-editor"] footer')).toHaveText(
     `${FLAT_ROOMS_SOURCE.split('\n').length} lines, ${FLAT_ROOMS_SOURCE.length} characters`,
   )
@@ -159,62 +175,41 @@ test('the field shows the whitespace, and Tab indents the selected lines', async
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await waitForRoomsEditor(page)
 
-  const marks = page.locator('[data-widget-kind="rooms-editor"] .marks')
+  const marks = page.locator('[data-widget-kind="rooms-editor"] .cm-highlightSpace')
 
-  // the marks stand under the source: a dot for every space, an arrow for a tab, the words left blank
+  // the marks stand under the source: a dot for every space, and the words left blank (the code mirror marks the runs
+  // of the whitespace, and the dots come from the CSS of the field)
   await expect
     .poll(async () => {
-      return await marks.evaluate((element) => {
-        return element.textContent ?? ''
-      })
+      return await marks.count()
     })
-    .toContain('··')
-
-  await expect
-    .poll(async () => {
-      return await marks.evaluate((element) => {
-        return element.textContent ?? ''
-      })
-    })
-    .toContain('·   ')
+    .toBeGreaterThan(0)
 
   // the toggle of the footer takes the marks off, and puts them back
   await page.getByRole('button', { name: 'Show whitespace' }).click()
 
-  await expect
-    .poll(async () => {
-      return await marks.evaluate((element) => {
-        return element.textContent ?? ''
-      })
-    })
-    .toBe('')
+  await expect(marks).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Show whitespace' }).click()
 
   await expect
     .poll(async () => {
-      return await marks.evaluate((element) => {
-        return element.textContent ?? ''
-      })
+      return await marks.count()
     })
-    .toContain('··')
+    .toBeGreaterThan(0)
 
   // a selection of two lines: a Tab indents them, a Shift+Tab takes the indentation back
-  await field.fill('room add 100 100 100 plane\nwith light\n')
+  await setSourceOf(field, 'room add 100 100 100 plane\nwith light\n')
   await field.focus()
-  await field.evaluate((element) => {
-    const textarea = element as HTMLTextAreaElement
-
-    textarea.setSelectionRange(0, textarea.value.length)
-  })
+  await page.keyboard.press('Control+A')
 
   await page.keyboard.press('Tab')
 
   await expect
     .poll(async () => {
-      return await field.inputValue()
+      return await sourceOf(field)
     })
     .toBe('  room add 100 100 100 plane\n  with light\n')
 
@@ -222,7 +217,7 @@ test('the field shows the whitespace, and Tab indents the selected lines', async
 
   await expect
     .poll(async () => {
-      return await field.inputValue()
+      return await sourceOf(field)
     })
     .toBe('room add 100 100 100 plane\nwith light\n')
 })
@@ -235,22 +230,45 @@ test('the field numbers its lines, and the numbers scroll with the text', async 
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await waitForRoomsEditor(page)
 
-  const numbers = page.locator('[data-widget-kind="rooms-editor"] .gutter .numbers')
+  // the numbers of the lines the field shows: the spacer of the code mirror is hidden, and the numbers are the rows
+  async function rowsOf(): Promise<{ numbers: string[]; numberTops: number[]; lineTops: number[]; scrollTop: number }> {
+    return await page.evaluate(() => {
+      const widget = globalThis.document.querySelector('[data-widget-kind="rooms-editor"]')
+      const scroller = widget?.querySelector<HTMLElement>('.cm-scroller')
+
+      const numbers = [...(widget?.querySelectorAll(':scope .cm-lineNumbers .cm-gutterElement') ?? [])].filter(
+        (element) => {
+          return globalThis.getComputedStyle(element).visibility !== 'hidden'
+        },
+      )
+      const lines = [...(widget?.querySelectorAll(':scope .cm-content .cm-line') ?? [])]
+
+      return {
+        numbers: numbers.map((element) => {
+          return (element.textContent ?? '').trim()
+        }),
+        numberTops: numbers.map((element) => {
+          return element.getBoundingClientRect().top
+        }),
+        lineTops: lines.map((element) => {
+          return element.getBoundingClientRect().top
+        }),
+        scrollTop: scroller?.scrollTop ?? 0,
+      }
+    })
+  }
 
   // the flat source has nine lines, and the gutter numbers every one of them
-  await expect(numbers).toHaveAttribute('style', /translateY\(0px\)/u)
-  await expect
-    .poll(async () => {
-      return await numbers.evaluate((element) => {
-        return element.textContent
-      })
-    })
-    .toBe('1\n2\n3\n4\n5\n6\n7\n8\n9')
+  const flatRows = await rowsOf()
+
+  expect(flatRows.scrollTop).toBe(0)
+  expect(flatRows.numbers).toStrictEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9'])
 
   // a long draft: the field scrolls, and the numbers move with its rows
-  await field.fill(
+  await setSourceOf(
+    field,
     Array.from({ length: 60 }, (_value, index) => {
       return `# line ${String(index + 1)}`
     }).join('\n'),
@@ -258,30 +276,42 @@ test('the field numbers its lines, and the numbers scroll with the text', async 
 
   await expect
     .poll(async () => {
-      return await numbers.evaluate((element) => {
-        return (element.textContent ?? '').split('\n').length
-      })
-    })
-    .toBe(60)
+      const rows = await rowsOf()
 
-  await field.evaluate((element) => {
+      return rows.numbers.length
+    })
+    .toBeGreaterThan(0)
+
+  const beforeScroll = await rowsOf()
+
+  expect(beforeScroll.scrollTop).toBe(0)
+
+  const scroller = page.locator('[data-widget-kind="rooms-editor"] .cm-scroller')
+
+  await scroller.evaluate((element) => {
     element.scrollTop = 200
   })
 
-  // the numbers stand on the row of their line: the two scroll together, whatever the browser does with the scroll of
-  // the field after the fill (the caret of the end is kept in view)
+  // the numbers stand on the row of their line, and the scroll moves the two together: the top of the first number
+  // goes up by the scroll, and the numbers stay on the rows of their lines
   await expect
     .poll(async () => {
-      const scrollTopValue = await field.evaluate((element) => {
-        return element.scrollTop
-      })
-      const style = await numbers.evaluate((element) => {
-        return element.getAttribute('style') ?? ''
-      })
+      const rows = await rowsOf()
 
-      return scrollTopValue > 0 && style.includes(`translateY(-${String(scrollTopValue)}px)`)
+      if (rows.scrollTop === 0 || rows.numbers.length !== rows.lineTops.length) {
+        return false
+      }
+
+      return rows.numberTops.every((top, index) => {
+        return Math.abs(top - (rows.lineTops[index] ?? Number.NaN)) <= 1
+      })
     })
     .toBe(true)
+
+  const afterScroll = await rowsOf()
+  const moved = (beforeScroll.numberTops[0] ?? 0) - (afterScroll.numberTops[0] ?? 0)
+
+  expect(Math.abs(moved - afterScroll.scrollTop)).toBeLessThanOrEqual(1)
 })
 
 test('the field colours the source under its text', async ({ page }) => {
@@ -292,65 +322,93 @@ test('the field colours the source under its text', async ({ page }) => {
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await waitForRoomsEditor(page)
 
-  const highlight = page.locator('[data-widget-kind="rooms-editor"] .highlight')
-
-  // the colours are a layer under the field: the text of the field itself is transparent, and the layer carries the
-  // source piece by piece
+  // the colours are the marks of the pieces of the source: the text of the rows is the source itself, piece by piece
   await expect
     .poll(async () => {
-      return await highlight.evaluate((element) => {
-        return element.textContent
-      })
+      return await sourceOf(field)
     })
     .toBe(FLAT_ROOMS_SOURCE)
 
-  await expect(field).toHaveCSS('color', 'rgba(0, 0, 0, 0)')
-  await expect(highlight.locator('.segment-keyword').first()).toHaveText('define')
+  const rendered = await page.evaluate(() => {
+    const widget = globalThis.document.querySelector('[data-widget-kind="rooms-editor"]')
 
-  // the numbers, the colours and the field stand on one row: the margin of a pre and the padding of a textarea moved
-  // the colours off the caret by half a line (2026-12-06, the owner)
-  const numbers = page.locator('[data-widget-kind="rooms-editor"] .gutter .numbers')
-  const tops = await Promise.all([numbers.boundingBox(), highlight.boundingBox(), field.boundingBox()])
+    return [...(widget?.querySelectorAll(':scope .cm-content .cm-line') ?? [])]
+      .map((line) => {
+        return line.textContent
+      })
+      .join('\n')
+  })
 
-  for (const box of tops) {
-    expect(box).not.toBeNull()
-  }
+  expect(rendered).toBe(FLAT_ROOMS_SOURCE)
 
-  expect(Math.abs((tops[0]?.y ?? 0) - (tops[1]?.y ?? 0))).toBeLessThanOrEqual(1)
-  expect(Math.abs((tops[1]?.y ?? 0) - (tops[2]?.y ?? 0))).toBeLessThanOrEqual(1)
-  await expect(highlight.locator('.segment-source').first()).toHaveText('off')
-  await expect(highlight.locator('.segment-texture').first()).toHaveText('jorge-[stone].jpg')
+  await expect(field.locator('.segment-keyword').first()).toHaveText('define')
+  await expect(field.locator('.segment-source').first()).toHaveText('off')
+  await expect(field.locator('.segment-texture').first()).toHaveText('jorge-[stone].jpg')
+
+  // the numbers and the rows of the text stand on one line: the padding of the field is the same on both (2026-12-06,
+  // the owner: the colours moved off the caret by half a line)
+  const tops = await page.evaluate(() => {
+    const widget = globalThis.document.querySelector('[data-widget-kind="rooms-editor"]')
+    const numbers = [...(widget?.querySelectorAll(':scope .cm-lineNumbers .cm-gutterElement') ?? [])]
+    const number = numbers.find((element) => {
+      return globalThis.getComputedStyle(element).visibility !== 'hidden'
+    })
+    const line = widget?.querySelector(':scope .cm-content .cm-line')
+
+    return {
+      number: number?.getBoundingClientRect().top ?? Number.NaN,
+      line: line?.getBoundingClientRect().top ?? Number.NaN,
+    }
+  })
+
+  expect(Math.abs(tops.number - tops.line)).toBeLessThanOrEqual(1)
 
   // a long draft: every line is a comment, and the colours follow the scroll of the field, the way the numbers do
-  await field.fill(
+  await setSourceOf(
+    field,
     Array.from({ length: 60 }, (_value, index) => {
       return `# line ${String(index + 1)}`
     }).join('\n'),
   )
 
+  async function colouredRowsOf(): Promise<{ coloured: number; lines: number; scrollTop: number }> {
+    return await page.evaluate(() => {
+      const widget = globalThis.document.querySelector('[data-widget-kind="rooms-editor"]')
+      const scroller = widget?.querySelector<HTMLElement>('.cm-scroller')
+      const lines = [...(widget?.querySelectorAll(':scope .cm-content .cm-line') ?? [])]
+
+      return {
+        coloured: lines.filter((line) => {
+          return line.querySelector('.segment-comment') !== null
+        }).length,
+        lines: lines.length,
+        scrollTop: scroller?.scrollTop ?? 0,
+      }
+    })
+  }
+
+  // every row of the draft carries its colour: a comment is a piece of the line, and the word of it is a comment too
   await expect
     .poll(async () => {
-      return await highlight.locator('.segment-comment').count()
-    })
-    .toBe(60)
+      const rows = await colouredRowsOf()
 
-  await field.evaluate((element) => {
+      return rows.lines > 0 && rows.coloured === rows.lines
+    })
+    .toBe(true)
+
+  const scroller = page.locator('[data-widget-kind="rooms-editor"] .cm-scroller')
+
+  await scroller.evaluate((element) => {
     element.scrollTop = 200
   })
 
   await expect
     .poll(async () => {
-      const scrollTopValue = await field.evaluate((element) => {
-        return element.scrollTop
-      })
-      const style = await highlight.evaluate((element) => {
-        return (element.firstElementChild as HTMLElement | null)?.getAttribute('style') ?? ''
-      })
+      const rows = await colouredRowsOf()
 
-      // the x of the transform is `0px` (the browser turns the `-0px` of the style into it)
-      return scrollTopValue > 0 && style.includes(`-${String(scrollTopValue)}px)`)
+      return rows.scrollTop > 0 && rows.lines > 0 && rows.coloured === rows.lines
     })
     .toBe(true)
 })
@@ -368,10 +426,10 @@ test('the level follows the text of the .rooms editor, without a reload', async 
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await waitForRoomsEditor(page)
 
   // the plane of the source replaces the geometry of the level after the quiet window of the typing
-  await field.fill(SMALL_SOURCE)
+  await setSourceOf(field, SMALL_SOURCE)
 
   await expect
     .poll(
@@ -389,7 +447,7 @@ test('the level follows the text of the .rooms editor, without a reload', async 
     })
     .toBe(0)
 
-  await field.fill(`${SMALL_SOURCE}with light\n`)
+  await setSourceOf(field, `${SMALL_SOURCE}with light\n`)
 
   await expect
     .poll(async () => {
@@ -398,7 +456,7 @@ test('the level follows the text of the .rooms editor, without a reload', async 
     .toBe(1)
 
   // the pragma of the source sets the tile size: the same plane with its light is ten by ten squares of fifty
-  await field.fill(`pragma tile-size 50\n${SMALL_SOURCE}with light\n`)
+  await setSourceOf(field, `pragma tile-size 50\n${SMALL_SOURCE}with light\n`)
 
   await expect
     .poll(
@@ -410,7 +468,7 @@ test('the level follows the text of the .rooms editor, without a reload', async 
     .toBe(100)
 
   // a source with a problem builds its valid parts: this one has none, so the level is empty
-  await field.fill('room add oops\n')
+  await setSourceOf(field, 'room add oops\n')
 
   await expect(page.locator('[data-widget-kind="rooms-editor"] footer')).toContainText('1 error')
   await expect
@@ -441,8 +499,10 @@ test('bakes the palette of the union of two overlapping rooms without a hole', a
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
-  await field.fill(`pragma tile-size 50
+  await waitForRoomsEditor(page)
+  await setSourceOf(
+    field,
+    `pragma tile-size 50
 
 room add 500 400 700 default
 with light 70%
@@ -451,7 +511,8 @@ cursor move -50 0 0
 
 room add 300 300 500 default x++
 with light
-`)
+`,
+  )
 
   await expect
     .poll(
@@ -478,8 +539,10 @@ test('builds a room remove from the text, with the cut in the level', async ({ p
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
-  await field.fill(`pragma tile-size 50
+  await waitForRoomsEditor(page)
+  await setSourceOf(
+    field,
+    `pragma tile-size 50
 
 define column {
   wall custom jorge-[stone].jpg
@@ -490,7 +553,8 @@ with light
 cursor move 100 0 0
 room remove 100 300 100 column y-
 with light
-`)
+`,
+  )
 
   // the cut is a CSG subtraction: the faces of the room, the four walls of the cut and the two lights
   await expect
@@ -521,10 +585,12 @@ test('cuts the box of a room remove through every room it passes', async ({ page
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await waitForRoomsEditor(page)
   // a narrow room between two wider ones, and a cut placed against the narrow one: the box goes through all three, so
   // the plug it leaves is a hundred units long, and not the thirty of the narrow room (2026-12-08, the owner)
-  await field.fill(`room add 1000 400 700 default
+  await setSourceOf(
+    field,
+    `room add 1000 400 700 default
 with light 70%
 
 cursor move 0 -10 0
@@ -538,7 +604,8 @@ with light
 cursor restore k
 cursor move 0 -100 0
 room remove 100 100 100 default
-`)
+`,
+  )
 
   await expect
     .poll(
@@ -568,8 +635,8 @@ test('keeps the text and the caret of a line the author types while the rebuild 
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
-  await field.fill(manyRoomsSourceOf(120))
+  await waitForRoomsEditor(page)
+  await setSourceOf(field, manyRoomsSourceOf(120))
 
   await expect
     .poll(
@@ -581,14 +648,11 @@ test('keeps the text and the caret of a line the author types while the rebuild 
     .toBeGreaterThan(1000)
 
   // the caret at the end of the first room, where a typed modifier goes
-  await field.evaluate((element) => {
-    const textarea = element as HTMLTextAreaElement
-    const at = textarea.value.indexOf('room add 500 300 500 room')
-    const end = textarea.value.indexOf('\n', at)
+  const source = await sourceOf(field)
+  const firstRoom = source.indexOf('room add 500 300 500 room')
+  const endOfRoom = source.indexOf('\n', firstRoom)
 
-    textarea.focus()
-    textarea.setSelectionRange(end, end)
-  })
+  await setCaretOf(field, endOfRoom)
 
   // the first keystroke starts the wait of the rebuild, and the rest of the line is typed while it runs
   await page.keyboard.type(' ', { delay: 50 })
@@ -600,20 +664,16 @@ test('keeps the text and the caret of a line the author types while the rebuild 
   // there, and the caret is after it
   await expect
     .poll(async () => {
-      return await field.evaluate((element) => {
-        return (element as HTMLTextAreaElement).value.includes('room add 500 300 500 room x++ x--')
-      })
+      const typedSource = await sourceOf(field)
+
+      return typedSource.includes('room add 500 300 500 room x++ x--')
     })
     .toBe(true)
 
-  const caret = await field.evaluate((element) => {
-    const textarea = element as HTMLTextAreaElement
-    const at = textarea.value.indexOf('room add 500 300 500 room x++ x--')
+  const typed = await sourceOf(field)
+  const at = typed.indexOf('room add 500 300 500 room x++ x--')
 
-    return { caret: textarea.selectionStart, expected: at + 'room add 500 300 500 room x++ x--'.length }
-  })
-
-  expect(caret.caret).toBe(caret.expected)
+  expect(await caretOf(field)).toBe(at + 'room add 500 300 500 room x++ x--'.length)
 })
 
 test('moves the lines of the caret, and toggles the comment of the lines', async ({ page }) => {
@@ -626,22 +686,34 @@ test('moves the lines of the caret, and toggles the comment of the lines', async
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
-  await field.fill('room add 100 100 100 default\nroom add 200 100 100 default\n')
+  await waitForRoomsEditor(page)
+  await setSourceOf(field, 'room add 100 100 100 default\nroom add 200 100 100 default\n')
   await field.click()
   await page.keyboard.press('Control+Home')
 
   // `Alt` and the arrow down takes the first line under the second one, and the caret goes with it
   await page.keyboard.press('Alt+ArrowDown')
-  await expect(field).toHaveValue('room add 200 100 100 default\nroom add 100 100 100 default\n')
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe('room add 200 100 100 default\nroom add 100 100 100 default\n')
 
   // `Ctrl` and the slash of the layout comments the line of the caret, and the same chord takes it off
   await page.keyboard.press('Control+Home')
   await page.keyboard.press('Control+/')
-  await expect(field).toHaveValue('# room add 200 100 100 default\nroom add 100 100 100 default\n')
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe('# room add 200 100 100 default\nroom add 100 100 100 default\n')
 
   await page.keyboard.press('Control+/')
-  await expect(field).toHaveValue('room add 200 100 100 default\nroom add 100 100 100 default\n')
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe('room add 200 100 100 default\nroom add 100 100 100 default\n')
 })
 
 test('marks the level element of the line of the caret, with the switch of the eye', async ({ page }) => {
@@ -656,8 +728,8 @@ test('marks the level element of the line of the caret, with the switch of the e
   const widget = page.locator('[data-widget-kind="rooms-editor"] .RoomsEditorWidget')
   const toggle = page.locator('[data-widget-kind="rooms-editor"] button[aria-label="Visualize script at cursor"]')
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
-  await field.fill('room add 100 100 100 default\nroom add 200 100 100 default\n')
+  await waitForRoomsEditor(page)
+  await setSourceOf(field, 'room add 100 100 100 default\nroom add 200 100 100 default\n')
 
   // the switch of the mark is off by default, and nothing is marked while it is
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
@@ -692,7 +764,7 @@ test('the .rooms source is a step of the global history, and the level follows t
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await waitForRoomsEditor(page)
 
   const undo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]')
   const redo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Redo"]')
@@ -703,7 +775,7 @@ test('the .rooms source is a step of the global history, and the level follows t
   const sourceB =
     'define plane {\n  ceiling off\n  wall off\n  floor custom jorge-[stone].jpg\n}\n\nroom add 300 300 300 plane\n'
 
-  await field.fill(SMALL_SOURCE)
+  await setSourceOf(field, SMALL_SOURCE)
 
   await expect
     .poll(async () => {
@@ -716,7 +788,7 @@ test('the .rooms source is a step of the global history, and the level follows t
     })
     .toBe(25)
 
-  await field.fill(sourceB)
+  await setSourceOf(field, sourceB)
 
   await expect
     .poll(async () => {
@@ -726,7 +798,11 @@ test('the .rooms source is a step of the global history, and the level follows t
 
   // the undo of the source puts the source and the level of it back
   await undo.click()
-  await expect(field).toHaveValue(SMALL_SOURCE)
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(SMALL_SOURCE)
   await expect
     .poll(async () => {
       return await statOf(page, 'Total faces')
@@ -734,7 +810,11 @@ test('the .rooms source is a step of the global history, and the level follows t
     .toBe(25)
 
   await undo.click()
-  await expect(field).toHaveValue(FLAT_ROOMS_SOURCE)
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(FLAT_ROOMS_SOURCE)
   await expect
     .poll(async () => {
       return await statOf(page, 'Total faces')
@@ -742,7 +822,11 @@ test('the .rooms source is a step of the global history, and the level follows t
     .toBe(121)
 
   await redo.click()
-  await expect(field).toHaveValue(SMALL_SOURCE)
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(SMALL_SOURCE)
   await expect
     .poll(async () => {
       return await statOf(page, 'Total faces')
@@ -750,7 +834,11 @@ test('the .rooms source is a step of the global history, and the level follows t
     .toBe(25)
 
   await redo.click()
-  await expect(field).toHaveValue(sourceB)
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(sourceB)
   await expect
     .poll(async () => {
       return await statOf(page, 'Total faces')
@@ -773,10 +861,10 @@ test('every room of the source is a room of its own in the room inspector', asyn
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await waitForRoomsEditor(page)
 
   // two rooms of the source: the rebuild puts them into room 1 and room 2, not into one room
-  await field.fill(TWO_ROOM_SOURCE)
+  await setSourceOf(field, TWO_ROOM_SOURCE)
 
   const rows = page.locator('[data-widget-kind="room-inspector"] li.room')
 
@@ -786,48 +874,41 @@ test('every room of the source is a room of its own in the room inspector', asyn
   await expect(rows.nth(1)).toContainText('room 2')
   await expect(rows.nth(1)).toContainText('9 faces')
 
-  // the picked room reveals the line of its source: the faint line of the caret goes to the second room add (the
-  // eighth line), the field keeps its own selection, and the keyboard stays out of the editor (a locked pointer of
-  // the 3D view keeps the keys of the scene)
+  // the picked room reveals the line of its source: the caret goes to the second room add (the eighth line), the field
+  // keeps its own selection to the line, and the keyboard stays out of the editor (a locked pointer of the 3D view
+  // keeps the keys of the scene)
   await rows.nth(1).click()
 
   const revealed = await page.evaluate(() => {
     const widget = globalThis.document.querySelector('[data-widget-kind="rooms-editor"]')
-    const line = widget?.querySelector('.caret-line')
-    const numbers = widget?.querySelector('.numbers')
-    const fieldElement = widget?.querySelector('textarea')
+    const content = widget?.querySelector<
+      HTMLElement & {
+        __arxEditorView?: {
+          state: {
+            doc: { lineAt: (pos: number) => { number: number } }
+            selection: { main: { head: number } }
+          }
+        }
+      }
+    >('.cm-content')
+    const editor = content?.__arxEditorView
+    const line = widget?.querySelector(':scope .cm-content .cm-activeLine')
 
-    if (
-      line === null ||
-      line === undefined ||
-      numbers === null ||
-      numbers === undefined ||
-      fieldElement === null ||
-      fieldElement === undefined
-    ) {
+    if (editor === undefined) {
       return undefined
     }
 
-    const lineHeight = Number.parseFloat(globalThis.getComputedStyle(fieldElement).lineHeight)
-    const seventhLine = 7 * lineHeight
-
     return {
-      top: line.getBoundingClientRect().top,
-      expectedTop: numbers.getBoundingClientRect().top + seventhLine,
+      line: editor.state.doc.lineAt(editor.state.selection.main.head).number,
+      text: (line?.textContent ?? '').trim(),
+      activeElement: globalThis.document.activeElement === content,
     }
   })
 
   expect(revealed).toBeDefined()
-  expect(Math.abs((revealed?.top ?? 0) - (revealed?.expectedTop ?? 10_000))).toBeLessThanOrEqual(1)
-  expect(
-    await page.evaluate(() => {
-      const textarea = globalThis.document.querySelector<HTMLTextAreaElement>(
-        '[data-widget-kind="rooms-editor"] textarea',
-      )
-
-      return textarea !== null && globalThis.document.activeElement === textarea
-    }),
-  ).toBe(false)
+  expect(revealed?.line).toBe(8)
+  expect(revealed?.text).toBe('room add 300 400 300 plane x++')
+  expect(revealed?.activeElement).toBe(false)
 })
 
 test('the shared wall of two rooms is taken out of the level', async ({ page }) => {
@@ -844,10 +925,12 @@ test('the shared wall of two rooms is taken out of the level', async ({ page }) 
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await waitForRoomsEditor(page)
 
   // two rooms of a box: the shared wall goes, and the rooms open into each other
-  await field.fill(`pragma tile-size 50
+  await setSourceOf(
+    field,
+    `pragma tile-size 50
 
 define box {
   floor custom jorge-[stone].jpg
@@ -857,7 +940,8 @@ define box {
 
 room add 300 400 300 box
 room add 300 400 300 box x++
-`)
+`,
+  )
 
   // the two rooms have 264 faces each, and the two sides of the shared wall are out: 528 - 96
   await expect
@@ -905,8 +989,8 @@ test('opens the editor with the mark of the line of the caret already on', async
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
-  await field.fill(TWO_ROOM_SOURCE)
+  await waitForRoomsEditor(page)
+  await setSourceOf(field, TWO_ROOM_SOURCE)
   await field.click()
   await page.keyboard.press('Control+Home')
   await page.waitForTimeout(1500)
@@ -929,8 +1013,8 @@ test('builds the level of the .rooms draft in a layout without the rooms editor'
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
-  await field.fill(SMALL_SOURCE)
+  await waitForRoomsEditor(page)
+  await setSourceOf(field, SMALL_SOURCE)
   await expect
     .poll(async () => {
       return await statOf(page, 'Total faces')
@@ -980,8 +1064,8 @@ room add 300 400 300 box
 room add 300 400 300 box x++
 `
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
-  await field.fill(source)
+  await waitForRoomsEditor(page)
+  await setSourceOf(field, source)
 
   await expect
     .poll(
@@ -1008,7 +1092,11 @@ room add 300 400 300 box x++
   await page.keyboard.press('Control+End')
   await page.keyboard.press('Enter')
 
-  await expect(field).toHaveValue(`${source}\n`)
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(`${source}\n`)
 
   // the wait of the rebuild passes: a rebuild would clear the selection and the pick of the room
   await page.waitForTimeout(2000)
@@ -1029,9 +1117,9 @@ test('the draft of the level is applied after a reload', async ({ page }) => {
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await waitForRoomsEditor(page)
 
-  await field.fill(TWO_ROOM_SOURCE)
+  await setSourceOf(field, TWO_ROOM_SOURCE)
 
   const rows = page.locator('[data-widget-kind="room-inspector"] li.room')
 
@@ -1041,7 +1129,7 @@ test('the draft of the level is applied after a reload', async ({ page }) => {
   // source are on the screen, and not the one room of the files
   await page.reload()
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await waitForRoomsEditor(page)
   await expect(rows).toHaveCount(2)
   await expect(rows.nth(0)).toContainText('room 1')
   await expect(rows.nth(1)).toContainText('room 2')
@@ -1054,8 +1142,12 @@ test('the source of the .rooms editor keeps the text through a layout switch and
   await page.keyboard.press('F7')
   await waitForLevelInStore(page)
 
-  await sourceField(page).fill(SOURCE)
-  await expect(sourceField(page)).toHaveValue(SOURCE)
+  await setSourceOf(sourceField(page), SOURCE)
+  await expect
+    .poll(async () => {
+      return await sourceOf(sourceField(page))
+    })
+    .toBe(SOURCE)
 
   // the numbers under the field follow the text: the five line ends make six lines
   await expect(page.locator('[data-widget-kind="rooms-editor"] footer')).toHaveText(
@@ -1077,13 +1169,21 @@ test('the source of the .rooms editor keeps the text through a layout switch and
   await expect(page.locator('[data-widget-kind="rooms-editor"]')).toHaveCount(0)
 
   await page.keyboard.press('F7')
-  await expect(sourceField(page)).toHaveValue(SOURCE)
+  await expect
+    .poll(async () => {
+      return await sourceOf(sourceField(page))
+    })
+    .toBe(SOURCE)
 
   // the draft is in the storage, keyed by the level: a reload brings the same layout and the same text
   await page.reload()
   await expect(sourceField(page)).toBeVisible()
   await waitForLevelInStore(page)
-  await expect(sourceField(page)).toHaveValue(SOURCE)
+  await expect
+    .poll(async () => {
+      return await sourceOf(sourceField(page))
+    })
+    .toBe(SOURCE)
 })
 
 test('the editor underlines the word of a diagnostic, and the gutter marks its line', async ({ page }) => {
@@ -1094,11 +1194,11 @@ test('the editor underlines the word of a diagnostic, and the gutter marks its l
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await waitForRoomsEditor(page)
 
   // a command the parser does not know yet (the cursor of the basketball course, TODO 400): the word goes under the
   // wave of the diagnosis, the footer says the message, and the gutter marks the line
-  await field.fill('curse save bbcourse\n')
+  await setSourceOf(field, 'curse save bbcourse\n')
 
   const dialog = page.locator('[data-widget-kind="rooms-editor"]')
 
@@ -1107,8 +1207,19 @@ test('the editor underlines the word of a diagnostic, and the gutter marks its l
   const error = dialog.locator('.segment-error')
 
   await expect(error).toHaveText('curse')
-  await expect(dialog.locator('.gutter .diagnostic-dot')).toHaveCount(1)
-  await expect(dialog.locator('.gutter .diagnostic-dot')).toHaveCSS('background-color', 'rgb(255, 0, 0)')
+
+  // the lane of the gutter marks the line of the problem: the number of the line gets the class, and its dot is drawn in
+  // the lane the numbers keep at their left
+  const marked = dialog.locator('.cm-lineNumbers .cm-gutterElement.diagnostic-line')
+
+  await expect(marked).toHaveCount(1)
+  await expect
+    .poll(async () => {
+      return await marked.evaluate((element) => {
+        return globalThis.getComputedStyle(element, '::before').backgroundColor
+      })
+    })
+    .toBe('rgb(255, 0, 0)')
 
   // the wave under the word is the exact red of the dots (2026-12-07, the owner)
   await expect
@@ -1119,74 +1230,43 @@ test('the editor underlines the word of a diagnostic, and the gutter marks its l
     })
     .toBe('rgb(255, 0, 0)')
 
-  // the dot stands on the middle of the text of its line, and in the padding of the gutter, not over the numbers
+  // the dot stands on the middle of the row of its line, and in the lane before the numbers, not over them
   // (2026-12-06, the owner: the dots were on the numbers and a pixel above the middle)
   const geometry = await page.evaluate(() => {
     const widget = globalThis.document.querySelector('[data-widget-kind="rooms-editor"]')
     const word = widget?.querySelector('.segment-error')
-    const dot = widget?.querySelector('.diagnostic-dot')
-    const numbers = widget?.querySelector('.numbers')
-    const field = widget?.querySelector('textarea')
+    const element = widget?.querySelector(':scope .cm-lineNumbers .cm-gutterElement.diagnostic-line')
 
-    if (
-      word === null ||
-      word === undefined ||
-      dot === null ||
-      dot === undefined ||
-      numbers === null ||
-      numbers === undefined ||
-      field === null ||
-      field === undefined
-    ) {
+    if (word === null || word === undefined || element === null || element === undefined) {
       return undefined
     }
 
-    const wordBox = word.getBoundingClientRect()
-    const dotBox = dot.getBoundingClientRect()
-    const numbersBox = numbers.getBoundingClientRect()
-    const style = globalThis.getComputedStyle(field)
-    const canvas = globalThis.document.createElement('canvas').getContext('2d')
-
-    if (canvas === null) {
-      return undefined
-    }
-
-    canvas.font = `${style.fontSize} ${style.fontFamily}`
-
-    const capitals = canvas.measureText('M')
-    const lowercase = canvas.measureText('x')
-    const lineHeight = Number.parseFloat(style.lineHeight)
-    const halfLine = lineHeight / 2
-    const fontAscent = capitals.fontBoundingBoxAscent ?? halfLine
-    const fontDescent = capitals.fontBoundingBoxDescent ?? halfLine
-    const xHeight = lowercase.actualBoundingBoxAscent ?? fontAscent
-
-    const halfLeading = (lineHeight - (fontAscent + fontDescent)) / 2
-    const wordOffset = wordBox.top - numbersBox.top
-    const line = Math.round(wordOffset / lineHeight)
-    const lineOffset = line * lineHeight
-    const baseline = numbersBox.top + lineOffset + halfLeading + fontAscent
-    const halfX = xHeight / 2
-    const dotHalf = dotBox.height / 2
+    const lineBox = word.closest('.cm-line')?.getBoundingClientRect()
+    const elementBox = element.getBoundingClientRect()
+    const dot = globalThis.getComputedStyle(element, '::before')
+    const halfRow = (lineBox?.height ?? 0) / 2
+    const halfDot = elementBox.height / 2
 
     return {
-      dot: dotBox.top + dotHalf,
-      text: baseline - halfX,
-      dotLeft: dotBox.left,
-      dotRight: dotBox.right,
-      numbersLeft: numbersBox.left,
+      rowMiddle: (lineBox?.top ?? Number.NaN) + halfRow,
+      dotMiddle: elementBox.top + halfDot,
+      laneLeft: Number.parseFloat(dot.left),
+      laneWidth: Number.parseFloat(dot.width),
+      paddingLeft: Number.parseFloat(globalThis.getComputedStyle(element).paddingLeft),
     }
   })
 
   expect(geometry).toBeDefined()
-  expect(Math.abs((geometry?.text ?? 0) - (geometry?.dot ?? 10_000))).toBeLessThanOrEqual(1.5)
-  expect((geometry?.numbersLeft ?? 0) - (geometry?.dotRight ?? 0)).toBeGreaterThanOrEqual(4)
+  expect(Math.abs((geometry?.rowMiddle ?? 0) - (geometry?.dotMiddle ?? 10_000))).toBeLessThanOrEqual(1.5)
+  expect(geometry?.laneLeft).toBe(10)
+  expect(geometry?.laneWidth).toBe(4)
+  expect(geometry?.paddingLeft).toBe(22)
 
   // a source without a problem puts the marks away
-  await field.fill(FLAT_ROOMS_SOURCE)
+  await setSourceOf(field, FLAT_ROOMS_SOURCE)
 
   await expect(error).toHaveCount(0)
-  await expect(dialog.locator('.gutter .diagnostic-dot')).toHaveCount(0)
+  await expect(marked).toHaveCount(0)
 })
 
 test('the footer opens the list of the problems of the source', async ({ page }) => {
@@ -1197,9 +1277,9 @@ test('the footer opens the list of the problems of the source', async ({ page })
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await waitForRoomsEditor(page)
 
-  await field.fill('curse save bbcourse\n')
+  await setSourceOf(field, 'curse save bbcourse\n')
 
   const footer = page.locator('[data-widget-kind="rooms-editor"] .CodeEditorFooter')
 
@@ -1231,11 +1311,11 @@ test('a problem of the footer puts the caret on its place, and the list is a zeb
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await waitForRoomsEditor(page)
 
   const source = 'define room {\n  wall arx ALICIAROOM_MUR01 fit-xy\n  wall arx ALICIAROOM_MUR01 barmi\n}\n'
 
-  await field.fill(source)
+  await setSourceOf(field, source)
 
   const footer = page.locator('[data-widget-kind="rooms-editor"] .CodeEditorFooter')
 
@@ -1273,11 +1353,7 @@ test('a problem of the footer puts the caret on its place, and the list is a zeb
       return total + line.length + 1
     }, 0) + 28
 
-  const caret = await field.evaluate((element) => {
-    return (element as HTMLTextAreaElement).selectionStart
-  })
-
-  expect(caret).toBe(expected)
+  expect(await caretOf(field)).toBe(expected)
 })
 
 test('a misspelled modifier is underlined at the word of it', async ({ page }) => {
@@ -1288,9 +1364,9 @@ test('a misspelled modifier is underlined at the word of it', async ({ page }) =
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await waitForRoomsEditor(page)
 
-  await field.fill('define room {\n  wall arx ALICIAROOM_MUR01 fit-xy\n}\n')
+  await setSourceOf(field, 'define room {\n  wall arx ALICIAROOM_MUR01 fit-xy\n}\n')
 
   const widget = page.locator('[data-widget-kind="rooms-editor"]')
 
@@ -1321,12 +1397,12 @@ test('a block whose opening brace is missing is built from its valid parts', asy
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await waitForRoomsEditor(page)
 
   const source =
     'define door\n  floor arx jorge-[stone].jpg\n  wall arx jorge-[stone].jpg\n  ceiling arx jorge-[stone].jpg\n}\n\nroom add 500 300 500 door\n'
 
-  await field.fill(source)
+  await setSourceOf(field, source)
 
   const widget = page.locator('[data-widget-kind="rooms-editor"]')
 
@@ -1353,11 +1429,11 @@ test('the popup of a problem keeps the text selectable, and its action jumps to 
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await waitForRoomsEditor(page)
 
   const source = 'define room {\n  wall arx ALICIAROOM_MUR01 fit-xy\n  wall arx ALICIAROOM_MUR01 barmi\n}\n'
 
-  await field.fill(source)
+  await setSourceOf(field, source)
 
   const footer = page.locator('[data-widget-kind="rooms-editor"] .CodeEditorFooter')
 
@@ -1418,70 +1494,104 @@ test('the line of the cursor is stronger in the numbers, and marked by the faint
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
+  await waitForRoomsEditor(page)
 
   // the caret on the second line: its number is stronger, the first one is not
-  await field.evaluate((node) => {
-    const textarea = node as HTMLTextAreaElement
-    const lines = textarea.value.split('\n')
-    const start = (lines[0]?.length ?? 0) + 1
+  const sourceText = await sourceOf(field)
+  const firstLine = sourceText.split('\n', 1)[0] ?? ''
+  const secondLine = firstLine.length + 1
 
-    textarea.focus()
-    textarea.setSelectionRange(start, start)
-    textarea.dispatchEvent(new Event('select'))
-  })
+  await setCaretOf(field, secondLine)
 
   async function activeNumbers(): Promise<string[]> {
     return await page.evaluate(() => {
-      return [...globalThis.document.querySelectorAll('[data-widget-kind="rooms-editor"] .number.is-active')].map(
-        (element) => {
+      return [
+        ...globalThis.document.querySelectorAll(
+          '[data-widget-kind="rooms-editor"] .cm-lineNumbers .cm-gutterElement.cm-activeLineGutter',
+        ),
+      ]
+        .filter((element) => {
+          return globalThis.getComputedStyle(element).visibility !== 'hidden'
+        })
+        .map((element) => {
           return (element.textContent ?? '').trim()
-        },
-      )
+        })
     })
   }
 
   expect(await activeNumbers()).toEqual(['2'])
 
-  // the faint lines of the row: its top and bottom, as tall as the line, from the end of its text
+  // the faint lines of the row: its top and bottom, as tall as the line
+  // the two lines run from the end of the text of the row, not from the left of the text: the field measures the end of
+  // the row on the frame after the caret moves
+  await expect
+    .poll(async () => {
+      return await page.evaluate(() => {
+        const line = globalThis.document.querySelector('[data-widget-kind="rooms-editor"] .cm-content .cm-activeLine')
+
+        if (line === null) {
+          return 0
+        }
+
+        const value = globalThis.getComputedStyle(line).getPropertyValue('--active-line-from')
+        let text = value
+
+        if (text === '') {
+          text = '0'
+        }
+
+        return Number.parseFloat(text)
+      })
+    })
+    .toBeGreaterThan(0)
+
   const caret = await page.evaluate(() => {
     const widget = globalThis.document.querySelector('[data-widget-kind="rooms-editor"]')
-    const line = widget?.querySelector('.caret-line')
-    const numbers = widget?.querySelector('.numbers')
-    const fieldElement = widget?.querySelector('textarea')
+    const line = widget?.querySelector(':scope .cm-content .cm-activeLine')
+    const lines = [...(widget?.querySelectorAll(':scope .cm-content .cm-line') ?? [])]
 
-    if (
-      line === null ||
-      line === undefined ||
-      numbers === null ||
-      numbers === undefined ||
-      fieldElement === null ||
-      fieldElement === undefined
-    ) {
+    if (line === null || line === undefined) {
       return undefined
     }
 
     const lineBox = line.getBoundingClientRect()
-    const numbersBox = numbers.getBoundingClientRect()
-    const lineHeight = Number.parseFloat(globalThis.getComputedStyle(fieldElement).lineHeight)
+    const secondBox = lines[1]?.getBoundingClientRect()
+    const style = globalThis.getComputedStyle(line)
 
     return {
       top: lineBox.top,
       height: lineBox.height,
-      left: lineBox.left,
-      expectedTop: numbersBox.top + lineHeight,
-      lineHeight,
+      secondTop: secondBox?.top ?? Number.NaN,
+      secondHeight: secondBox?.height ?? Number.NaN,
+      lineHeight: Number.parseFloat(style.lineHeight),
+      image: style.backgroundImage,
     }
   })
 
   expect(caret).toBeDefined()
-  expect(Math.abs((caret?.top ?? 0) - (caret?.expectedTop ?? 10_000))).toBeLessThanOrEqual(1)
+  expect(Math.abs((caret?.top ?? 0) - (caret?.secondTop ?? 10_000))).toBeLessThanOrEqual(1)
+  expect(Math.abs((caret?.height ?? 0) - (caret?.secondHeight ?? 0))).toBeLessThanOrEqual(1)
   expect(Math.abs((caret?.height ?? 0) - (caret?.lineHeight ?? 0))).toBeLessThanOrEqual(1)
+
+  expect(caret?.image).toContain('linear-gradient')
 
   // a selection of the second and the third line: both numbers are stronger
   await field.evaluate((node) => {
-    const textarea = node as HTMLTextAreaElement
-    const lines = textarea.value.split('\n')
+    const editor = (
+      node as HTMLElement & {
+        __arxEditorView?: {
+          state: { doc: { toString: () => string } }
+          dispatch: (spec: unknown) => void
+          focus: () => void
+        }
+      }
+    ).__arxEditorView
+
+    if (editor === undefined) {
+      return
+    }
+
+    const lines = editor.state.doc.toString().split('\n')
     const starts = [0]
 
     for (const line of lines.slice(0, -1)) {
@@ -1491,9 +1601,8 @@ test('the line of the cursor is stronger in the numbers, and marked by the faint
     const from = starts[1] ?? 0
     const to = (starts[2] ?? 0) + (lines[2]?.length ?? 0)
 
-    textarea.focus()
-    textarea.setSelectionRange(from, to)
-    textarea.dispatchEvent(new Event('select'))
+    editor.dispatch({ selection: { anchor: from, head: to } })
+    editor.focus()
   })
 
   expect(await activeNumbers()).toEqual(['2', '3'])
@@ -1507,8 +1616,8 @@ test('hovering an underlined word opens a fixed popup of its message', async ({ 
 
   const field = sourceField(page)
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
-  await field.fill('curse save bbcourse\n')
+  await waitForRoomsEditor(page)
+  await setSourceOf(field, 'curse save bbcourse\n')
   await expect(page.locator('[data-widget-kind="rooms-editor"] footer')).toContainText('1 error')
 
   const error = page.locator('[data-widget-kind="rooms-editor"] .segment-error')
@@ -1590,8 +1699,10 @@ test('reads the cursor, the default definition and the variables of a source', a
   const field = sourceField(page)
   const dialog = page.locator('[data-widget-kind="rooms-editor"]')
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
-  await field.fill(`$height = 100
+  await waitForRoomsEditor(page)
+  await setSourceOf(
+    field,
+    `$height = 100
 
 define room {
   floor custom jorge-[stone].jpg
@@ -1604,7 +1715,8 @@ cursor move 0 0 50
 room add 300 $height 300 room y- z++
 cursor restore start
 room add 0 0 300 default x+ y+ z+
-`)
+`,
+  )
 
   // the source is a level: no underlined word, no mark of a line, and the footer counts the text
   await expect(dialog.locator('footer')).toContainText('lines,')

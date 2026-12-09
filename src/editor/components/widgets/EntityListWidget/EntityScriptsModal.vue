@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch
 import Modal from '../../Modal.vue'
 import RowActionButton from '../../RowActionButton.vue'
 import CodeEditorFooter from '../../codeEditor/CodeEditorFooter.vue'
-import TextareaCodeEditor from '../../codeEditor/TextareaCodeEditor.vue'
+import CodeMirrorEditor from '../../codeEditor/CodeMirrorEditor.vue'
 import { readDataFile } from '../../../modules/level/source/dataDir.ts'
 import { isAslWhitespaceVisible } from '../../../modules/asl/editorPrefs.ts'
 import type { CodeDiagnostic } from '../../../modules/editorText/diagnostics.ts'
@@ -167,8 +167,8 @@ const panels = shallowRef<{ readonly main: Panel; readonly instance: Panel }>({
 /**
  * The fields of the two panels, so the footer of a panel puts the caret on a problem of it.
  */
-const mainCore = useTemplateRef<InstanceType<typeof TextareaCodeEditor>>('mainCore')
-const instanceCore = useTemplateRef<InstanceType<typeof TextareaCodeEditor>>('instanceCore')
+const mainCore = useTemplateRef<InstanceType<typeof CodeMirrorEditor>>('mainCore')
+const instanceCore = useTemplateRef<InstanceType<typeof CodeMirrorEditor>>('instanceCore')
 
 /**
  * What the dialog has to say of the files.
@@ -510,10 +510,11 @@ onBeforeUnmount(() => {
             </RowActionButton>
           </div>
         </header>
-        <TextareaCodeEditor
+        <CodeMirrorEditor
           ref="mainCore"
           class="code"
           data-script="main"
+          language="asl"
           :text="panels.main.text"
           :segments="mainSegments"
           field-label="The main script"
@@ -555,10 +556,11 @@ onBeforeUnmount(() => {
             </RowActionButton>
           </div>
         </header>
-        <TextareaCodeEditor
+        <CodeMirrorEditor
           ref="instanceCore"
           class="code"
           data-script="instance"
+          language="asl"
           :text="panels.instance.text"
           :segments="instanceSegments"
           field-label="The instance script"

@@ -907,3 +907,138 @@ export async function screenshotDifference(
     [first.toString('base64'), second.toString('base64')],
   )
 }
+
+/**
+ * Reads the text of a source field.
+ *
+ * @remarks
+ * The tests read and write a source through the helpers of the level, not through the element the editor makes of it:
+ * the field is a `textarea` today, and the code editor the `.rooms` and the ASL panels get (TODO 443) changes the element
+ * and this helper, not the tests. The element of the field is the one a test finds with its own locator.
+ *
+ * @param field The element the editor makes of the source.
+ *
+ * @returns The text of the source.
+ */
+export async function sourceOf(field: Locator): Promise<string> {
+  return await field.evaluate((element) => {
+    const editor = (element as { __arxEditorView?: { state: { doc: { toString: () => string } } } }).__arxEditorView
+
+    if (editor !== undefined) {
+      return editor.state.doc.toString()
+    }
+
+    return (element as HTMLTextAreaElement).value
+  })
+}
+
+/**
+ * Writes the text of a source field, and leaves the caret at the end of it.
+ *
+ * @param field The element that holds the text of the source.
+ * @param text The text to write.
+ */
+export async function setSourceOf(field: Locator, text: string): Promise<void> {
+  await field.evaluate((element, value) => {
+    const editor = (
+      element as {
+        __arxEditorView?: {
+          state: { doc: { length: number } }
+          dispatch: (spec: unknown) => void
+          focus: () => void
+        }
+      }
+    ).__arxEditorView
+
+    if (editor !== undefined) {
+      editor.dispatch({
+        changes: { from: 0, to: editor.state.doc.length, insert: value },
+        selection: { anchor: value.length },
+      })
+      editor.focus()
+
+      return
+    }
+
+    const textarea = element as HTMLTextAreaElement
+
+    textarea.value = value
+    textarea.dispatchEvent(new Event('input', { bubbles: true }))
+  }, text)
+}
+
+/**
+ * Reads the place of the caret in a source field.
+ *
+ * @param field The field of the source.
+ *
+ * @returns The offset of the caret from the start of the text.
+ */
+export async function caretOf(field: Locator): Promise<number> {
+  return await field.evaluate((element) => {
+    const editor = (element as { __arxEditorView?: { state: { selection: { main: { head: number } } } } })
+      .__arxEditorView
+
+    if (editor !== undefined) {
+      return editor.state.selection.main.head
+    }
+
+    return (element as HTMLTextAreaElement).selectionStart
+  })
+}
+
+/**
+ * Puts the caret of a source field on a place of the text.
+ *
+ * @param field The field of the source.
+ * @param offset The offset of the caret from the start of the text.
+ */
+export async function setCaretOf(field: Locator, offset: number): Promise<void> {
+  await field.focus()
+  await field.evaluate((element, at) => {
+    const editor = (element as { __arxEditorView?: { dispatch: (spec: unknown) => void; focus: () => void } })
+      .__arxEditorView
+
+    if (editor !== undefined) {
+      editor.dispatch({ selection: { anchor: at } })
+      editor.focus()
+
+      return
+    }
+
+    const textarea = element as HTMLTextAreaElement
+
+    textarea.setSelectionRange(at, at)
+  }, offset)
+}
+
+/**
+ * Waits until the `.rooms` editor has a level.
+ *
+ * @remarks
+ * The field of the source takes a text when the level is in the store: the draft of a level is keyed by its
+ * fingerprint, so an editor that can take a text is one that has a level. The old field was disabled until then; the
+ * code editor of the panel (TODO 443) has no such attribute, so the widget says it on its own root.
+ *
+ * @param page The page to wait in.
+ */
+export async function waitForRoomsEditor(page: Page): Promise<void> {
+  await expect(page.locator(`[data-widget-kind="${WIDGET_KINDS.roomsEditor}"] [data-ready="true"]`)).toHaveCount(1, {
+    timeout: 90_000,
+  })
+}
+
+/**
+ * Reads the element of the source field of the `.rooms` editor.
+ *
+ * @param page The page to read.
+ *
+ * @returns The element the editor makes of the field.
+ *
+ * @remarks
+ * The element is the `.cm-content` of the code mirror (the field of the source since 2026-12-10); the tests find the
+ * field here, and read it with {@link sourceOf} and its caret with {@link caretOf}.
+ */
+export function sourceFieldOf(page: Page): Locator {
+  return page.locator(`[data-widget-kind="${WIDGET_KINDS.roomsEditor}"] .cm-content`)
+}

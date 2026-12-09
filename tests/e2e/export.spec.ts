@@ -17,6 +17,7 @@ import {
   renameKinds,
   seedLayout,
   seedLightingProfile,
+  setSourceOf,
   statOf,
   waitForLevel,
   waitForUrlPose,
@@ -518,17 +519,20 @@ test('the archive stands the placeholder for a custom texture and leaves the arx
   await page.goto(`/?map=blank-flat&dataDir=${encodeURIComponent(LEVEL_FIXTURE_DIR)}`)
   await waitForLevel(page)
 
-  const field = page.locator('[data-widget-kind="rooms-editor"] textarea')
+  const field = page.locator('[data-widget-kind="rooms-editor"] .cm-content')
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
-  await field.fill(`define room {
+  await expect(field).toHaveAttribute('contenteditable', 'true', { timeout: 90_000 })
+  await setSourceOf(
+    field,
+    `define room {
   floor arx aliciaroom_mur02.jpg
   wall custom textures nowhere-to-be-found.jpg
   ceiling custom textures nowhere-to-be-found.jpg
 }
 
 room add 500 400 500 room
-`)
+`,
+  )
   // the six faces of the room, in the squares of the tile size: 25 floor and ceiling of 5x5, and 20 of 5x4 on its sides
   await expect
     .poll(async () => {
@@ -603,10 +607,10 @@ test('the export warns about the valid parts of a .rooms source with problems', 
   await page.goto('/?map=blank-flat')
   await waitForLevel(page)
 
-  const field = page.locator('[data-widget-kind="rooms-editor"] textarea')
+  const field = page.locator('[data-widget-kind="rooms-editor"] .cm-content')
 
-  await expect(field).toBeEnabled({ timeout: 90_000 })
-  await field.fill('room add oops\n')
+  await expect(field).toHaveAttribute('contenteditable', 'true', { timeout: 90_000 })
+  await setSourceOf(field, 'room add oops\n')
 
   await expect(page.locator('[data-widget-kind="rooms-editor"] footer')).toContainText('1 error')
 

@@ -1,5 +1,6 @@
 import type { Buffer } from 'node:buffer'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { lineCountOf } from '../../src/editor/modules/editorText/lines.ts'
 import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
 import {
   editorUrlForLevel,
@@ -10,6 +11,7 @@ import {
   seedLayout,
   writePose,
   type CameraPoseFields,
+  sourceOf,
 } from './support/editor.ts'
 
 /**
@@ -226,19 +228,28 @@ test('a double click on the model opens the scripts of the entity', async ({ pag
   await expect(page.locator('[data-script="main"]')).toHaveCount(1)
   await expect(page.locator('[data-script="instance"]')).toHaveCount(1)
 
-  // the panels are line numbered, the main one runs to the lines of the file of the fixture (`wc -l` of the CRLF file)
-  const numbers = page.locator('[data-script="main"] .gutter .numbers')
+  // the panels are line numbered, the main one holds every line of the file of the fixture (`wc -l` of the CRLF file):
+  // the code mirror draws the window of the document, so the count comes from the text, and the first number of the
+  // window is the 1 (2026-12-10)
+  const mainField = page.locator('[data-script="main"] .cm-content')
 
   await expect
     .poll(async () => {
-      return ((await numbers.textContent()) ?? '').split('\n').length
+      return lineCountOf(await sourceOf(mainField))
     })
     .toBe(2196)
 
-  const numbersText = (await numbers.textContent()) ?? ''
+  const firstNumber = await page
+    .locator('[data-script="main"] .cm-lineNumbers .cm-gutterElement')
+    .evaluateAll((elements) => {
+      const first = elements.find((element) => {
+        return globalThis.getComputedStyle(element).visibility !== 'hidden'
+      })
 
-  expect(numbersText.startsWith('1\n')).toBe(true)
-  expect(numbersText.endsWith('2196')).toBe(true)
+      return (first?.textContent ?? '').trim()
+    })
+
+  expect(firstNumber).toBe('1')
 
   // the tokens of the language: the commands, the comments, the events, and the sigils of the game's scripts, which the
   // dialog reads as the variables they are (TODO 374). The field colors them with the pieces of the shared editor under
@@ -265,19 +276,17 @@ test('a double click on the model opens the scripts of the entity', async ({ pag
   expect(tokens.event).toContain('INIT')
   expect(tokens.variable).toContain('£voice')
   expect(tokens.variable).toContain('§player_enemy_send')
-  // the instance script of the entity is not in the fixture data dir: its panel has no line at all, the empty panel the
-  // dialog shows for a missing file
-  await expect(page.locator('[data-script="instance"] .gutter .numbers')).toHaveText('')
+  // the instance script of the entity is not in the fixture data dir: its panel has no text, the empty panel the dialog
+  // shows for a missing file
+  await expect
+    .poll(async () => {
+      return await sourceOf(page.locator('[data-script="instance"] .cm-content'))
+    })
+    .toBe('')
 
   // the line the owner reads stays 80 characters wide beside the gutter of the numbers (2026-12-03, the 80+ chars of the
   // main script of a human_base)
-  const characters = await page.locator('[data-script="main"]').evaluate((node) => {
-    const field = node.querySelector('textarea')
-
-    if (field === null) {
-      return 0
-    }
-
+  const characters = await page.locator('[data-script="main"] .cm-content').evaluate((field) => {
     const style = getComputedStyle(field)
     const canvas = document.createElement('canvas').getContext('2d')
 

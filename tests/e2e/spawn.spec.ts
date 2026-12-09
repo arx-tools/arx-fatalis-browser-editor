@@ -9,6 +9,7 @@ import { unpackArxFile } from '../../src/generator/files.ts'
 import {
   editorUrlForLevel,
   lockPointer,
+  sourceOf,
   nextFrames,
   readPose,
   screenshotDifference,
@@ -466,11 +467,15 @@ test('a double click on the model of the player opens the script of the player',
   await expect(dialog.locator('[data-script-path="main"]')).toHaveText('graph/obj3d/interactive/player/player.asl')
   await expect(dialog.locator('[data-panel="main"] [data-mark="missing"]')).toHaveCount(0)
 
-  const field = dialog.locator('[data-script="main"] textarea')
+  const field = dialog.locator('[data-script="main"] .cm-content')
 
   await expect(field).toBeEditable()
-  await expect(field).toHaveValue(/ON INIT \{/u)
-  await expect(dialog.locator('[data-script="main"] .gutter .numbers')).not.toHaveText('')
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toContain('ON INIT {')
+  await expect(dialog.locator('[data-script="main"] .cm-lineNumbers')).not.toHaveText('')
 })
 
 /**

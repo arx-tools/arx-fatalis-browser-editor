@@ -752,6 +752,14 @@ export type RoomsSourceRecord = {
    * The source of the editor after the step.
    */
   readonly to: string
+  /**
+   * The place of the caret in the source after the step, as an offset from the start of the text.
+   *
+   * @remarks
+   * The undo and the redo of the step put the caret on the place of the change, so a large source shows where the edit
+   * was (TODO 425). The revert reveals the place the two sources differ at, which is the start of the change.
+   */
+  readonly cursor: number
 }
 
 /**

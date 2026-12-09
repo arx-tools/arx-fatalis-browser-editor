@@ -33,8 +33,9 @@ room add 0 0 50 room
       OPTIONS,
     )
 
-    // the format allows a zero side: the room is valid, and the faces it still has are built
-    assert.ok(level.polygons.length > 0)
+    // the format allows a zero side: the room is valid, and it has no area, so the surface of the level has no piece
+    // of it (a phantom room is a place to align a room to, not a face of the level)
+    assert.equal(level.polygons.length, 0)
   })
 
   void it('throws the diagnostics of a source with a problem, with their places', () => {

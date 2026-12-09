@@ -1,6 +1,49 @@
-import type { ArxPortal, ArxVector3 } from 'arx-convert/types'
+import type { ArxPolygon, ArxPortal, ArxVector3 } from 'arx-convert/types'
 import { portalOfQuad } from '../portals.ts'
-import type { RoomsSolid, RoomsSolidBounds } from './roomUnion.ts'
+
+/**
+ * The six sides of a room, in the coordinates of the level.
+ */
+export type RoomsSolidBounds = {
+  /**
+   * The side of the room with the smaller `x`.
+   */
+  readonly x0: number
+  /**
+   * The side of the room with the larger `x`.
+   */
+  readonly x1: number
+  /**
+   * The floor of the room.
+   */
+  readonly yFloor: number
+  /**
+   * The ceiling of the room (the game's `y` grows downward, so this is the smaller one).
+   */
+  readonly yCeil: number
+  /**
+   * The side of the room with the smaller `z`.
+   */
+  readonly z0: number
+  /**
+   * The side of the room with the larger `z`.
+   */
+  readonly z1: number
+}
+
+/**
+ * One room of a source, as the portals of the level read it: the box and the faces the level shows of it.
+ */
+export type RoomsSolid = {
+  /**
+   * The faces of the room, in the order the builder made them: what the level shows of it.
+   */
+  readonly polygons: readonly ArxPolygon[]
+  /**
+   * The box of the room, which is what the overlap of two rooms is read from.
+   */
+  readonly bounds: RoomsSolidBounds
+}
 
 /**
  * The height of a portal between two flat rooms, in the units of the game.

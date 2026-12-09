@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { lineCountOf, lineIndicesOfRange, offsetLinesOf } from '../../../../src/editor/modules/editorText/lines.ts'
+import {
+  lineColumnOf,
+  lineCountOf,
+  lineIndicesOfRange,
+  offsetLinesOf,
+} from '../../../../src/editor/modules/editorText/lines.ts'
 
 void describe('offsetLinesOf', () => {
   void it('keeps the offset of every line', () => {
@@ -57,5 +62,29 @@ void describe('lineIndicesOfRange', () => {
 
   void it('reads the range the other way around', () => {
     assert.deepEqual(lineIndicesOfRange('a\nb', 3, 0), [0, 1])
+  })
+})
+
+void describe('lineColumnOf', () => {
+  void it('reads the place of an offset in the text', () => {
+    assert.deepEqual(lineColumnOf('a\nbb\ncc', 0), { line: 1, column: 1 })
+    assert.deepEqual(lineColumnOf('a\nbb\ncc', 1), { line: 1, column: 2 })
+    assert.deepEqual(lineColumnOf('a\nbb\ncc', 2), { line: 2, column: 1 })
+    assert.deepEqual(lineColumnOf('a\nbb\ncc', 4), { line: 2, column: 3 })
+    assert.deepEqual(lineColumnOf('a\nbb\ncc', 5), { line: 3, column: 1 })
+    assert.deepEqual(lineColumnOf('a\nbb\ncc', 7), { line: 3, column: 3 })
+  })
+
+  void it('reads the empty line after a break at the end of the text', () => {
+    assert.deepEqual(lineColumnOf('a\n', 2), { line: 2, column: 1 })
+  })
+
+  void it('keeps an offset past the text on the end of it', () => {
+    assert.deepEqual(lineColumnOf('a\nb', 99), { line: 2, column: 2 })
+    assert.deepEqual(lineColumnOf('a\nb', -1), { line: 1, column: 1 })
+  })
+
+  void it('reads an empty text as its one line', () => {
+    assert.deepEqual(lineColumnOf('', 0), { line: 1, column: 1 })
   })
 })

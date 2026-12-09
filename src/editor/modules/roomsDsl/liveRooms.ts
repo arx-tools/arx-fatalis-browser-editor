@@ -1,7 +1,8 @@
 import { shallowRef } from 'vue'
-import type { ArxPolygon } from 'arx-convert/types'
 import type { ArxMap } from '../../../generator/ArxMap.ts'
 import { buildRoomsLevel, type RoomsLevel, type RoomsLineElement } from '../../../generator/roomsDsl/build.ts'
+import type { SlicePlane } from '../../../generator/roomsDsl/slice.ts'
+import { mergeLightsOf } from '../../../generator/roomsDsl/lights.ts'
 import { parseRooms } from '../../../generator/roomsDsl/parse.ts'
 import { documentSignatureOf } from '../../../generator/roomsDsl/signature.ts'
 import type { RoomsDiagnostic } from '../../../generator/roomsDsl/types.ts'
@@ -143,10 +144,10 @@ type RoomsBuild = {
   readonly roomLines: readonly number[]
   readonly elements: readonly RoomsLineElement[]
   /**
-   * The faces of the union of every group of the source, by the key of its rooms: a build after an edit gives them back,
-   * and the groups the edit does not reach keep their faces instead of the CSG (TODO 431).
+   * The pieces of every plane of the surface, by the key of the plane: a build after an edit gives them back, and the
+   * planes the edit does not reach keep their pieces instead of computing them again (TODO 436).
    */
-  readonly groups: ReadonlyMap<string, readonly ArxPolygon[]>
+  readonly planes: ReadonlyMap<string, SlicePlane>
   /**
    * The revision of the level the build left: a step of the editor that moved the faces of the level after it makes the
    * groups stale, because the polygons of the map are the ones the groups keep (2026-12-08).
@@ -207,13 +208,13 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
 
   let level: RoomsLevel
 
-  // the groups of the level of this map: a source with an edit in one of them keeps the faces of the rest (TODO 431). A
-  // level the editor changed after the build (a dragged face) is not the source any more, and its faces are not the ones
-  // the groups of the build keep
-  let groups: ReadonlyMap<string, readonly ArxPolygon[]> | undefined
+  // the planes of the level of this map: a source with an edit keeps the planes it does not reach (TODO 436). A level the
+  // editor changed after the build (a dragged face) is not the source any more, and its faces are not the ones the planes
+  // of the build keep
+  let planes: ReadonlyMap<string, SlicePlane> | undefined
 
   if (lastBuild?.map === map && lastBuild.revision === levelRevision.value) {
-    groups = lastBuild.groups
+    planes = lastBuild.planes
   }
 
   try {
@@ -221,7 +222,7 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
       origin: map.scenePosition,
       tileSize: TILE_SIZE,
       tiledUvs: 'continuous',
-      groups,
+      planes,
     })
   } catch (error) {
     return { ok: false, message: messageOf(error), diagnostics: parsed.diagnostics }
@@ -230,14 +231,15 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
   // the faces are new: the selection, the room pick and the steps of the history point at the old ones
   selectionStore.clear()
   selectRoom(undefined)
-  // the polygons are new: the level steps of the history point at faces that are gone; the names, the groups and the
+  // the polygons are new: the level steps of the history point at faces that are gone; the names, the planes and the
   // source of the editor stay (2026-12-07, the owner)
   history.dropLevelSteps()
 
   map.replacePolygons(level.polygons)
-  // the lights are the ones of the text too: a room of the source brings its light, and a source without one leaves the
-  // level without a light (2026-12-05, the owner)
-  map.replaceLights(level.lights)
+  // the lights of the text are the lights of the level: a room of the source brings its light, and a source without one
+  // leaves the level without a light. A light the level already has keeps its values (a color, an intensity or a falloff
+  // the author set on it), because the line of the source only makes the light, the level owns it after that (TODO 392)
+  map.replaceLights(mergeLightsOf(level.lights, map.lights))
   // a texture the level did not name before is a container of the source: the faces carry the ids of the source, so the
   // containers of the file have to follow them, or a face draws with the texture of another name
   map.replaceTextureContainers(level.textureContainers)
@@ -281,7 +283,7 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
     signature,
     roomLines,
     elements: level.elements,
-    groups: level.groups,
+    planes: level.planes,
     revision: levelRevision.value,
   }
 

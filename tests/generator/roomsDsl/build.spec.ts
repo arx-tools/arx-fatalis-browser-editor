@@ -857,7 +857,7 @@ room add 350 300 300 default x++
     return buildRoomsLevel(parseRooms(source).document, {
       origin: { x: 0, y: 0, z: 0 },
       tileSize,
-      groups: previous.groups,
+      planes: previous.planes,
     })
   }
 
@@ -871,8 +871,8 @@ room add 350 300 300 default x++
     // build from nothing makes
     t.assert.deepStrictEqual(continued.polygons, full.polygons)
     t.assert.deepStrictEqual(continued.elements, full.elements)
-    const kept = continued.groups.values().some((faces) => {
-      return first.groups.values().toArray().includes(faces)
+    const kept = continued.planes.values().some((plane) => {
+      return first.planes.values().toArray().includes(plane)
     })
 
     t.assert.strictEqual(kept, true)
@@ -909,8 +909,8 @@ room add 300 300 300 default x++
     // the faces of the build before it, and the level is the one a build from nothing makes
     t.assert.deepStrictEqual(continued.polygons, levelOf(edited).polygons)
     t.assert.strictEqual(
-      continued.groups.values().some((faces) => {
-        return first.groups.values().toArray().includes(faces)
+      continued.planes.values().some((plane) => {
+        return first.planes.values().toArray().includes(plane)
       }),
       true,
     )
@@ -1473,7 +1473,11 @@ room add 100 100 100 room
       { id: 1, filename: 'floor.jpg' },
       { id: 2, filename: 'wall.jpg' },
     ])
-    t.assert.strictEqual(level.polygons[0]?.textureContainerId, 1)
+    const floor = level.polygons.find((polygon) => {
+      return polygon.norm.y === -1
+    })
+
+    t.assert.strictEqual(floor?.textureContainerId, 1)
   })
 
   void it('builds a room of walls without a floor', (t: TestContext) => {

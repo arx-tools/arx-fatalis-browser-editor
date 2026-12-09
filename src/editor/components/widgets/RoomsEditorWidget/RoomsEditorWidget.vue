@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { Eye } from 'lucide-vue-next'
 import TextareaCodeEditor from '../../codeEditor/TextareaCodeEditor.vue'
 import CodeEditorFooter from '../../codeEditor/CodeEditorFooter.vue'
@@ -7,6 +7,7 @@ import ToggleButton from '../../ToggleButton.vue'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { currentMapId, roomsSourceOfMap } from '../../../modules/level/source/maps.ts'
 import { DIAGNOSTIC_LANE_WIDTH, type CodeDiagnostic } from '../../../modules/editorText/diagnostics.ts'
+import { lineColumnOf } from '../../../modules/editorText/lines.ts'
 import { isRoomsWhitespaceVisible } from '../../../modules/roomsDsl/editorPrefs.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { highlightRooms } from '../../../modules/roomsDsl/highlight.ts'
@@ -19,7 +20,7 @@ import {
 import { rebuildLevelFromRooms, roomsSourceDiagnostics } from '../../../modules/roomsDsl/liveRooms.ts'
 import type { RoomsLineElement } from '../../../../generator/roomsDsl/build.ts'
 import { history } from '../../../modules/history/history.ts'
-import { createRoomsSourceRecord } from '../../../modules/history/records/roomsSource.ts'
+import { createRoomsSourceRecord, editPointOf } from '../../../modules/history/records/roomsSource.ts'
 import {
   createRoomsDraftWriter,
   draftStatisticsOf,
@@ -358,11 +359,22 @@ let lastAppliedSource = ''
 let historySource: string | undefined
 
 /**
+ * The place of the caret after the last edit of the source, as an offset from the start of the text.
+ *
+ * @remarks
+ * The step of the source takes the caret with the text, so an undo or a redo puts it back on the place of the change:
+ * the caret of the author follows the edit, and the scroll of a large source shows the line that changed (TODO 425).
+ * The rebuild reads the caret when it starts, so a keystroke that came while a rebuild was running keeps its own.
+ */
+let editCaret: number | undefined
+
+/**
  * Puts a source of the history on the editor, and rebuilds the level from it.
  *
  * @param source The source the step brings back.
+ * @param caret The place of the caret in the source, as an offset from the start of the text.
  */
-function applySourceFromHistory(source: string): void {
+function applySourceFromHistory(source: string, caret: number): void {
   if (text.value === source) {
     return
   }
@@ -374,6 +386,15 @@ function applySourceFromHistory(source: string): void {
   // function in the file
   // eslint-disable-next-line no-use-before-define -- the step applies a source, and the rebuild applies the step
   applySource()
+  // the field takes the text of the step on the change of the prop: the caret goes after that, so it lands on the place
+  // of the step and not on the end of the text the field wrote
+  nextTick(() => {
+    const place = lineColumnOf(source, caret)
+
+    core.value?.revealPosition(place.line, place.column)
+  }).catch(() => {
+    // the widget may go while the tick is on its way: there is no field to put the caret on
+  })
 }
 
 /**
@@ -388,17 +409,20 @@ function applySourceFromHistory(source: string): void {
  *
  * @param from The source before the change.
  * @param to The source after the change.
+ * @param cursor The place of the caret in the source after the change, as an offset from the start of the text.
  */
-function recordSource(from: string, to: string): void {
+function recordSource(from: string, to: string, cursor: number): void {
+  const record = createRoomsSourceRecord(from, to, cursor)
+
   history.restoreApplied({
     label: 'Edit the .rooms source',
-    record: createRoomsSourceRecord(from, to),
+    record,
     metadata: true,
     apply: (): void => {
-      applySourceFromHistory(to)
+      applySourceFromHistory(to, record.cursor)
     },
     revert: (): void => {
-      applySourceFromHistory(from)
+      applySourceFromHistory(from, editPointOf(from, to))
     },
   })
 }
@@ -423,6 +447,10 @@ function applySource(): void {
 
   const source = text.value
   const fromHistory = historySource === source
+  // the step of this rebuild takes the caret of the edit it was typed with: a keystroke that came while this rebuild was
+  // running leaves its own caret for the next one
+  const caret = editCaret ?? core.value?.caretOffset() ?? 0
+  editCaret = undefined
 
   if (fromHistory) {
     historySource = undefined
@@ -446,7 +474,7 @@ function applySource(): void {
         diagnostics.value = result.diagnostics
 
         if (!fromHistory && source !== lastAppliedSource) {
-          recordSource(lastAppliedSource, source)
+          recordSource(lastAppliedSource, source, caret)
         }
 
         lastAppliedSource = source
@@ -517,6 +545,7 @@ function followLevel(): void {
   roomsSourceDiagnostics.value = []
   elements.value = []
   historySource = undefined
+  editCaret = undefined
 
   const level = fingerprint.value
 
@@ -554,6 +583,7 @@ watch([fingerprint, levelSource], followLevel, { immediate: true })
  */
 function onText(value: string): void {
   text.value = value
+  editCaret = core.value?.caretOffset()
   writer?.write(value)
   scheduleRebuild()
 }

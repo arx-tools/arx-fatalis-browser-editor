@@ -547,7 +547,7 @@ room remove 100 100 100 default
       },
       { timeout: 10_000 },
     )
-    .toBe(632)
+    .toBe(496)
 
   await expect
     .poll(async () => {

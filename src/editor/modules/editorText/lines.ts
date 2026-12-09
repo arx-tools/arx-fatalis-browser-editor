@@ -119,3 +119,44 @@ export function lineIndicesOfRange(text: string, start: number, end: number): nu
 
   return indices
 }
+
+/**
+ * Reads the line and the column of an offset of a text.
+ *
+ * @remarks
+ * The offset is a place of the caret: a text that ends with a line break has the empty line after it, and the caret at
+ * the end of the text stands on that line (`lineIndicesOfRange` counts it the same way). An offset past the text goes to
+ * its end, and an empty text has its one line.
+ *
+ * @param text The text to read.
+ * @param offset The offset from the start of the text.
+ *
+ * @returns The line and the column, both from one.
+ */
+export function lineColumnOf(text: string, offset: number): { readonly line: number; readonly column: number } {
+  const lines = offsetLinesOf(text)
+  const starts = lines.map((line) => {
+    return line.start
+  })
+
+  if (text.endsWith('\n')) {
+    starts.push(text.length)
+  }
+
+  if (starts.length === 0) {
+    return { line: 1, column: 1 }
+  }
+
+  const place = Math.max(0, Math.min(offset, text.length))
+  let index = 0
+
+  for (const [at, start] of starts.entries()) {
+    if (start <= place) {
+      index = at
+    } else {
+      break
+    }
+  }
+
+  return { line: index + 1, column: place - (starts[index] ?? 0) + 1 }
+}

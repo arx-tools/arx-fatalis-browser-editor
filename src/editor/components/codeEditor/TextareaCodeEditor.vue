@@ -516,8 +516,16 @@ function revealPosition(line: number, column = 1, focus = true): void {
   }
 
   const lines = offsetLinesOf(props.text)
-  const index = Math.min(Math.max(line, 1), Math.max(lines.length, 1)) - 1
-  const lineStart = lines[index]?.start ?? 0
+  // the caret at the end of a text that ends with a line break stands on the empty line after it, and so does the line a
+  // problem of that place names
+  let count = lines.length
+
+  if (props.text.endsWith('\n')) {
+    count = count + 1
+  }
+
+  const index = Math.min(Math.max(line, 1), Math.max(count, 1)) - 1
+  const lineStart = lines[index]?.start ?? props.text.length
   const lineLength = lines[index]?.text.length ?? 0
   const offset = lineStart + Math.min(Math.max(column - 1, 0), lineLength)
   const lineOffset = index * measured.lineHeight
@@ -555,7 +563,21 @@ function revealLine(line: number): void {
   revealPosition(line, 1, false)
 }
 
-defineExpose({ revealLine, revealPosition })
+/**
+ * Reads the place of the caret in the field.
+ *
+ * @remarks
+ * The host that keeps a step of the source in the history takes the caret with it, so an undo or a redo can reveal the
+ * place of the change (TODO 425). The field is a textarea: the caret is the place the selection starts at, which is the
+ * one the author sees when nothing is selected.
+ *
+ * @returns The offset of the caret from the start of the text.
+ */
+function caretOffset(): number {
+  return field.value?.selectionStart ?? 0
+}
+
+defineExpose({ caretOffset, revealLine, revealPosition })
 
 /**
  * Reads the measures of the field.

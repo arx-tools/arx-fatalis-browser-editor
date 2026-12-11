@@ -526,8 +526,8 @@ test('the archive stands the placeholder for a custom texture and leaves the arx
     field,
     `define room {
   floor arx aliciaroom_mur02.jpg
-  wall custom textures nowhere-to-be-found.jpg
-  ceiling custom textures nowhere-to-be-found.jpg
+  wall custom nowhere-to-be-found.jpg
+  ceiling custom nowhere-to-be-found.jpg
 }
 
 room add 500 400 500 room

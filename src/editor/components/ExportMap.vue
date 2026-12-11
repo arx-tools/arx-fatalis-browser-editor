@@ -190,7 +190,9 @@ const noticeTexts = computed<string[]>(() => {
  * level (2026-12-07, the owner: the partial level is exported with a warning).
  */
 const sourceWarning = computed<string>(() => {
-  const count = roomsSourceDiagnostics.value.length
+  const count = roomsSourceDiagnostics.value.filter((diagnostic) => {
+    return diagnostic.severity === 'error'
+  }).length
 
   if (count === 0) {
     return ''

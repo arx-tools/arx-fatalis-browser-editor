@@ -11,9 +11,10 @@ export type RoomsFace = 'ceiling' | 'east' | 'floor' | 'north' | 'south' | 'west
  * The texture of one face of a room.
  *
  * @remarks
- * The filename is the one the level stores in its texture container (`jorge-[stone].jpg`). The `sourcePath` is the
- * folder a custom file sits in under the assets of the project, and it is only kept for the export: the builder of a
- * level reads the filename and hands the file over as it is, the way the generator carries its own assets.
+ * The filename is the one the level stores in its texture container (`jorge-[stone].jpg`), for a texture of the game
+ * and for a custom one as well: the file of a custom texture sits in the same folder of the level, the way the export
+ * writes it, so the source carries no folder of its own (2026-12-10, the owner). The builder of a level reads the
+ * filename and hands the file over as it is, the way the generator carries its own assets.
  *
  * The three modifiers of the old format are here: `fitX` and `fitY` stretch the texture to the face (the two together
  * are the `stretch` of the source), and `scale` multiplies the size of a tiled texture. A face without a modifier is
@@ -22,7 +23,6 @@ export type RoomsFace = 'ceiling' | 'east' | 'floor' | 'north' | 'south' | 'west
 export type RoomsTexture = {
   readonly filename: string
   readonly source: 'arx' | 'custom'
-  readonly sourcePath?: string
   readonly fitX: boolean
   readonly fitY: boolean
   readonly scale: number
@@ -39,7 +39,6 @@ export type RoomsTexture = {
 export const DEFAULT_ROOMS_TEXTURE: RoomsTexture = {
   filename: 'jorge-[stone].jpg',
   source: 'custom',
-  sourcePath: 'textures',
   fitX: false,
   fitY: false,
   scale: 1,
@@ -164,6 +163,7 @@ export type RoomsDocument = {
  */
 export type RoomsDiagnostic = {
   readonly message: string
+  readonly severity: 'error' | 'warning'
   readonly line: number
   readonly column: number
   readonly endColumn?: number

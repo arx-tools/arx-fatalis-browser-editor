@@ -1917,3 +1917,235 @@ room add 500 500 500 room
 
   await expect(page.locator('[data-widget-kind="rooms-editor"] .cm-foldPlaceholder')).toHaveText('...')
 })
+
+test('the field offers the commands of the line, the variables and the definitions', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+
+  await waitForRoomsEditor(page)
+
+  await setSourceOf(
+    field,
+    `$height = 400
+
+define room {
+  floor custom jorge-[stone].jpg
+  wall off
+}
+
+cursor save start
+room add 500 $height 500 room
+`,
+  )
+
+  const list = page.locator('.cm-tooltip-autocomplete')
+
+  // the caret at the end: the line start offers the commands of the top level, and not the words of a command until its
+  // word is typed (2026-12-11, the owner)
+  const text = await sourceOf(field)
+
+  await setCaretOf(field, text.length)
+  await page.keyboard.type('\n')
+  await page.keyboard.press('Control+Space')
+
+  await expect(list).toBeVisible()
+
+  const startLabels = await list.locator('.cm-completionLabel').allTextContents()
+
+  expect(startLabels).toContain('room')
+  expect(startLabels).toContain('define')
+  expect(startLabels).not.toContain('add')
+  expect(startLabels).not.toContain('remove')
+  expect(startLabels).not.toContain('light')
+
+  await page.keyboard.press('Escape')
+
+  // typing a command opens the list with it, and Enter takes the choice
+  await page.keyboard.type('pragm')
+
+  await expect(list).toBeVisible()
+  await expect(list.locator('.cm-completionLabel', { hasText: /^pragma$/ })).toBeVisible()
+
+  // the list of a source is pending for a moment after the typing (the debounce of the code mirror): the Enter takes
+  // the choice only when it is active
+  await page.waitForTimeout(300)
+
+  await page.keyboard.press('Enter')
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toContain('pragma')
+  await expect(list).toHaveCount(0)
+
+  // a variable of the source, in the place of a size
+  await page.keyboard.type('\nroom add 100 $he')
+
+  await expect(list.locator('li', { hasText: '$height' })).toContainText('variable')
+
+  await page.keyboard.press('Escape')
+
+  // a definition of the source, in the place of a definition name
+  await page.keyboard.type('\nroom add 100 100 100 ro')
+
+  await expect(list.locator('li', { hasText: 'definition' })).toContainText('room')
+
+  await page.keyboard.press('Escape')
+
+  // the name a cursor saves, after its own command
+  await page.keyboard.type('\ncursor restore st')
+
+  await expect(list.locator('li', { hasText: 'cursor' })).toContainText('start')
+})
+
+test('a warning of the source is underlined in orange, and the footer says it', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+
+  await waitForRoomsEditor(page)
+
+  // two definitions with the same name: the second one is a warning, the level is built from the first
+  await setSourceOf(
+    field,
+    `define room {
+  floor off
+}
+
+define room {
+  floor off
+}
+
+room add 500 500 500 room
+`,
+  )
+
+  const panel = page.locator('[data-widget-kind="rooms-editor"]')
+  const footer = panel.locator('.CodeEditorFooter')
+
+  await expect(footer).toContainText('1 warning')
+  await expect(footer).not.toContainText('error')
+
+  // the word of the warning is underlined in the orange of a warning, not in the red of an error
+  const warning = panel.locator('.segment-warning')
+
+  await expect(warning.first()).toHaveText('room')
+  await expect
+    .poll(async () => {
+      return await warning.first().evaluate((element) => {
+        return globalThis.getComputedStyle(element).textDecorationColor
+      })
+    })
+    .toBe('rgb(244, 164, 52)')
+
+  // the dot of the line is the orange of the warning
+  const dot = panel.locator('.cm-lineNumbers .cm-gutterElement.diagnostic-line-warning')
+
+  await expect(dot).toHaveCount(1)
+  await expect
+    .poll(async () => {
+      return await dot.evaluate((element) => {
+        return globalThis.getComputedStyle(element, '::before').backgroundColor
+      })
+    })
+    .toBe('rgb(244, 164, 52)')
+
+  // the list of the problems shows the warning, and the line of the source brings the level
+  await footer.locator('.toggle').click()
+
+  await expect(panel.locator('.problem-list li')).toHaveCount(1)
+  await expect(panel.locator('.problem-list li')).toHaveClass(/is-warning/)
+})
+
+test('the completion of a definition offers only the faces it does not write yet', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+
+  await waitForRoomsEditor(page)
+
+  await setSourceOf(
+    field,
+    `define outside-west {
+  ceiling off
+  wall custom jorge-[stone].jpg fit-y
+  wall-east custom jorge-[stone].jpg
+  floor arx l2_troll.jpg
+
+}
+
+room add 500 500 500 outside-west
+`,
+  )
+
+  const list = page.locator('.cm-tooltip-autocomplete')
+  const text = await sourceOf(field)
+
+  // the caret on the blank line of the definition: the completion offers the faces the definition does not write yet
+  // (the `wall`, the east side, the floor and the ceiling are written)
+  const wordStart = text.indexOf('\n\n') + 1
+
+  await setCaretOf(field, wordStart)
+  await page.keyboard.press('Control+Space')
+
+  await expect(list).toBeVisible()
+  await expect
+    .poll(async () => {
+      return await list.locator('.cm-completionLabel').allTextContents()
+    })
+    .toStrictEqual(['wall-north', 'wall-south', 'wall-west'])
+
+  // the description of the highlighted choice stands beside the list, and follows the highlight of the arrow keys
+  const info = page.locator('.cm-completionInfo')
+
+  await expect(info).toContainText('north wall')
+
+  // the list of a source is pending for a moment after the typing: the arrow keys move its selection only when it is
+  // active
+  await page.waitForTimeout(300)
+  await page.keyboard.press('ArrowDown')
+
+  await expect(info).toContainText('south wall')
+
+  await page.keyboard.press('ArrowDown')
+
+  await expect(info).toContainText('west wall')
+
+  await page.keyboard.press('Escape')
+
+  // the source of a face, then the textures of that source
+  const sourceStart = text.indexOf('ceiling ') + 'ceiling '.length
+
+  await setCaretOf(field, sourceStart)
+  await page.keyboard.press('Control+Space')
+
+  await expect
+    .poll(async () => {
+      return await list.locator('.cm-completionLabel').allTextContents()
+    })
+    .toStrictEqual(['arx', 'custom', 'off'])
+
+  await page.keyboard.press('Escape')
+
+  const customStart = text.indexOf('wall custom ') + 'wall custom '.length
+
+  await setCaretOf(field, customStart)
+  await page.keyboard.press('Control+Space')
+
+  await expect
+    .poll(async () => {
+      return await list.locator('.cm-completionLabel').allTextContents()
+    })
+    .toContain('jorge-[stone].jpg')
+})

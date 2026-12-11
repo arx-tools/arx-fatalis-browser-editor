@@ -97,11 +97,16 @@ type RoomsModifier = {
  *
  * @param token The token the problem is at.
  * @param message The explanation.
+ * @param severity The kind of the problem: an error stops the build, a warning does not (an error by default).
  *
  * @returns The problem, at the place of the token.
  */
-function diagnosticOf(token: RoomsToken, message: string): RoomsDiagnostic {
-  return { message, line: token.line, column: token.column, endColumn: token.column + token.value.length }
+function diagnosticOf(
+  token: RoomsToken,
+  message: string,
+  severity: RoomsDiagnostic['severity'] = 'error',
+): RoomsDiagnostic {
+  return { message, severity, line: token.line, column: token.column, endColumn: token.column + token.value.length }
 }
 
 /**
@@ -109,11 +114,16 @@ function diagnosticOf(token: RoomsToken, message: string): RoomsDiagnostic {
  *
  * @param line The line of the problem.
  * @param message The explanation.
+ * @param severity The kind of the problem: an error stops the build, a warning does not (an error by default).
  *
  * @returns The problem, at the first column of the line.
  */
-function diagnosticOfLine(line: number, message: string): RoomsDiagnostic {
-  return { message, line, column: 1 }
+function diagnosticOfLine(
+  line: number,
+  message: string,
+  severity: RoomsDiagnostic['severity'] = 'error',
+): RoomsDiagnostic {
+  return { message, severity, line, column: 1 }
 }
 
 /**
@@ -216,7 +226,9 @@ function modifiersOf(tokens: readonly RoomsToken[], diagnostics: RoomsDiagnostic
   const second = tokens[1]
 
   if (second !== undefined) {
-    diagnostics.push(diagnosticOf(second, `The texture takes one modifier, and "${second.value}" is a second one.`))
+    diagnostics.push(
+      diagnosticOf(second, `The texture takes one modifier, and "${second.value}" is a second one.`, 'warning'),
+    )
 
     return undefined
   }
@@ -225,12 +237,14 @@ function modifiersOf(tokens: readonly RoomsToken[], diagnostics: RoomsDiagnostic
 }
 
 /**
- * Reads the texture of a `custom` face: the file, the optional folder of the file, and the modifier.
+ * Reads the texture of a `custom` face: the file, and the modifier.
  *
  * @remarks
- * The file of `custom` is one or two words, so the parser can not tell a second file word from an unknown modifier: it
- * takes the first two words as the file, and a known modifier as the modifier. A word after the file that is not a
- * modifier is reported at the word (2026-12-07, the owner).
+ * The file of `custom` is one word (2026-12-10, the owner: the source carries no folder, the export puts the file where
+ * the game reads it). The format of before wrote the folder in front of the file (`custom textures <filename>`), and
+ * that word is read and left out, so the sources of the old projects keep working; the parser knows the known
+ * modifiers, so it takes the last word as the modifier and the words before it as the file. A word after the file that
+ * is not a modifier is reported at the word (2026-12-07, the owner).
  *
  * @param source The word `custom`.
  * @param afterCustom The words after it.
@@ -246,9 +260,7 @@ function customTextureOf(
   const last = afterCustom.at(-1)
 
   if (last === undefined) {
-    diagnostics.push(
-      diagnosticOf(source, 'The word "custom" takes a file name, and optionally the folder of the file.'),
-    )
+    diagnostics.push(diagnosticOf(source, 'The word "custom" takes a file name.'))
 
     return undefined
   }
@@ -278,9 +290,7 @@ function customTextureOf(
   }
 
   if (fileWords.length !== 1 && fileWords.length !== 2) {
-    diagnostics.push(
-      diagnosticOf(source, 'The word "custom" takes a file name, and optionally the folder of the file.'),
-    )
+    diagnostics.push(diagnosticOf(source, 'The word "custom" takes a file name.'))
 
     return undefined
   }
@@ -303,16 +313,7 @@ function customTextureOf(
     return undefined
   }
 
-  if (fileWords.length === 2) {
-    const sourcePath = fileWords[0]
-
-    if (sourcePath === undefined) {
-      return undefined
-    }
-
-    return { filename: filename.value, source: 'custom', sourcePath: sourcePath.value, ...modifier }
-  }
-
+  // the two word form is the folder of the old format: the file is the last word, and the folder is left out
   return { filename: filename.value, source: 'custom', ...modifier }
 }
 
@@ -321,14 +322,14 @@ function customTextureOf(
  *
  * @remarks
  * The words of a texture are the face, the source of the file and the file: `off` (no polygon), `arx <filename>` (a
- * texture of the game), or `custom <filename>` with the folder of the file in front of it when the source names one
- * (`custom textures <filename>`). The modifier of the old format comes after the file. A filename with a space is a
- * quoted word, so the lexer has one token for it.
+ * texture of the game), or `custom <filename>` (a texture of the project, in the folder the export writes it to). The
+ * modifier of the old format comes after the file. A filename with a space is a quoted word, so the lexer has one token
+ * for it. The old `custom textures <filename>` form is still read (the folder word is left out).
  *
  * The file of `arx` is one word, so every word after it is a modifier: the first one that is not is reported at the word
  * (2026-12-07, the owner: anything after the file name that is not a known modifier is underlined). The file of
- * `custom` is one or two words, so the parser can not tell a second file word from an unknown modifier: it takes the
- * first two words as the file, and a known modifier as the modifier.
+ * `custom` is one word, but the old format wrote a second one before it, so the parser takes the words before a known
+ * modifier as the file, and the last of them is the file name.
  *
  * @param tokens The tokens of the line: the face first, the texture after it.
  * @param diagnostics The collector of the problems of the source.
@@ -645,7 +646,7 @@ function readCursor(
     if (actionName === 'save') {
       saves.add(name.value)
     } else if (!saves.has(name.value)) {
-      diagnostics.push(diagnosticOf(name, `The cursor has no saved position "${name.value}".`))
+      diagnostics.push(diagnosticOf(name, `The cursor has no saved position "${name.value}".`, 'warning'))
     }
 
     operations.push({ type: 'cursor', action: actionName, name: name.value, line: line.line })
@@ -768,7 +769,11 @@ function defineBlockOf(
   // duplicate first, not a line that does not start like a block)
   if (definitions.has(name.value)) {
     diagnostics.push(
-      diagnosticOf(name, `Duplicate definition: a define block with the same name "${name.value}" is already defined.`),
+      diagnosticOf(
+        name,
+        `Duplicate definition: a define block with the same name "${name.value}" is already defined.`,
+        'warning',
+      ),
     )
 
     if (isBlockStart || (nextStartsBlock && brace === undefined && line.tokens.length === 2)) {
@@ -1215,6 +1220,7 @@ function resolvedOperationsOf(
 
     diagnostics.push({
       message: `The definition "${record.operation.definition}" is not known.`,
+      severity: 'error',
       line: record.operation.line,
       column: record.column,
       endColumn: record.column + record.operation.definition.length,

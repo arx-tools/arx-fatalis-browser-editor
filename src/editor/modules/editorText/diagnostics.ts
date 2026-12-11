@@ -1,28 +1,6 @@
 import { offsetLinesOf } from './lines.ts'
 
 /**
- * A piece of the source, with the kind of its color.
- */
-export type ColoredSegment = {
-  readonly kind: string
-  readonly text: string
-}
-
-/**
- * A piece of the source with its color, and whether a diagnostic marks it.
- */
-export type DiagnosticSegment = ColoredSegment & {
-  /**
-   * Whether the piece is inside a diagnostic, so the editor underlines it.
-   */
-  readonly error: boolean
-  /**
-   * The message of the diagnostic of the piece, when it is underlined.
-   */
-  readonly message?: string
-}
-
-/**
  * One problem of a source, as the editor reads it.
  *
  * @remarks
@@ -32,6 +10,11 @@ export type DiagnosticSegment = ColoredSegment & {
  */
 export type CodeDiagnostic = {
   readonly message: string
+  /**
+   * The kind of the problem: an error breaks the geometry (a missing brace, a size, an unknown definition), a warning is
+   * a mistake the level can be built around (a duplicate definition, an unknown cursor, a second modifier).
+   */
+  readonly severity: 'error' | 'warning'
   readonly line: number
   readonly column: number
   readonly endColumn?: number
@@ -55,6 +38,7 @@ export type DiagnosticRange = {
   readonly start: number
   readonly end: number
   readonly message: string
+  readonly severity: 'error' | 'warning'
 }
 
 /**
@@ -95,103 +79,8 @@ export function diagnosticRangesOf(text: string, diagnostics: readonly CodeDiagn
       continue
     }
 
-    ranges.push({ start, end, message: diagnostic.message })
+    ranges.push({ start, end, message: diagnostic.message, severity: diagnostic.severity })
   }
 
   return ranges
-}
-
-/**
- * The ranges the text is cut at, within a segment.
- *
- * @param segmentStart The offset the segment starts at.
- * @param segmentEnd The offset after its last character.
- * @param ranges The ranges of the diagnostics.
- *
- * @returns The offsets the segment is split at, in order.
- */
-function cutPointsOf(segmentStart: number, segmentEnd: number, ranges: readonly DiagnosticRange[]): number[] {
-  const cuts = new Set<number>([segmentStart, segmentEnd])
-
-  for (const range of ranges) {
-    if (range.end <= segmentStart || range.start >= segmentEnd) {
-      continue
-    }
-
-    cuts.add(Math.max(range.start, segmentStart))
-    cuts.add(Math.min(range.end, segmentEnd))
-  }
-
-  return [...cuts].toSorted((one, other) => {
-    return one - other
-  })
-}
-
-/**
- * Splits the pieces of a source at the diagnostics, so every piece says whether it is underlined.
- *
- * @remarks
- * The layer of the colors draws the pieces under the field, and the pieces have to cover the text without a gap: a
- * diagnostic that starts in the middle of one splits it into the part before it, the underlined part and the rest.
- *
- * @param segments The pieces of the source, in the order of the text.
- * @param text The text of the source.
- * @param diagnostics The problems of the source.
- *
- * @returns The pieces, cut at the diagnostics, with the error flag of each.
- */
-export function segmentsWithDiagnosticsOf(
-  segments: readonly ColoredSegment[],
-  text: string,
-  diagnostics: readonly CodeDiagnostic[],
-): DiagnosticSegment[] {
-  const ranges = diagnosticRangesOf(text, diagnostics)
-  const result: DiagnosticSegment[] = []
-  let offset = 0
-
-  for (const segment of segments) {
-    const segmentStart = offset
-    const segmentEnd = offset + segment.text.length
-
-    offset = segmentEnd
-
-    const points = cutPointsOf(segmentStart, segmentEnd, ranges)
-
-    for (let index = 0; index < points.length - 1; index = index + 1) {
-      const from = points[index] ?? segmentStart
-      const to = points[index + 1] ?? segmentEnd
-
-      const text = segment.text.slice(from - segmentStart, to - segmentStart)
-      const marked = ranges.find((range) => {
-        return range.start < to && range.end > from
-      })
-
-      if (marked === undefined) {
-        result.push({ kind: segment.kind, text, error: false })
-      } else {
-        result.push({ kind: segment.kind, text, error: true, message: marked.message })
-      }
-    }
-  }
-
-  return result
-}
-
-/**
- * Reads the lines a diagnostic marks, without a duplicate and in order.
- *
- * @param diagnostics The problems of a source.
- *
- * @returns The line numbers, from the smallest.
- */
-export function diagnosticLinesOf(diagnostics: readonly CodeDiagnostic[]): number[] {
-  const lines = new Set<number>()
-
-  for (const diagnostic of diagnostics) {
-    lines.add(diagnostic.line)
-  }
-
-  return [...lines].toSorted((one, other) => {
-    return one - other
-  })
 }

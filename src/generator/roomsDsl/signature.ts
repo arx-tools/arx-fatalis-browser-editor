@@ -8,7 +8,7 @@ import type { RoomsDefinition, RoomsDocument, RoomsOperation, RoomsTexture } fro
  * @returns The parts of the texture, as one text.
  */
 function textureSignatureOf(texture: RoomsTexture): string {
-  const parts = [texture.filename, texture.source, texture.sourcePath ?? '', texture.fitX, texture.fitY, texture.scale]
+  const parts = [texture.filename, texture.source, texture.fitX, texture.fitY, texture.scale]
 
   return parts.join('|')
 }

@@ -28,6 +28,8 @@ import {
   type RoomsDraftWriter,
 } from '../../../modules/roomsDsl/roomsDraft.ts'
 import { readRoomsFolds, writeRoomsFolds } from '../../../modules/roomsDsl/foldStorage.ts'
+import { roomsCompletionSourceOf } from '../../../modules/roomsDsl/completions.ts'
+import { textureCatalog } from '../../../modules/textures/textureCatalog.ts'
 import type { FoldMark } from '../../../modules/editorText/foldBlocks.ts'
 
 /**
@@ -108,6 +110,23 @@ const gutterWidth = computed(() => {
   const sides = 15 + DIAGNOSTIC_LANE_WIDTH
 
   return `calc(${digits}ch + ${sides}px)`
+})
+
+/**
+ * The textures of the level the completion offers, with the source of each: a name of the game and a name of the level
+ * are two choices, so the author says which one they mean (2026-12-10, the owner).
+ */
+const completionTextures = computed(() => {
+  return textureCatalog.entries.value.map((entry) => {
+    return { name: entry.name, source: entry.source }
+  })
+})
+
+/**
+ * The source of the completion of the field: the words of the format, the names the source defines and the textures.
+ */
+const completionSource = roomsCompletionSourceOf(() => {
+  return completionTextures.value
 })
 
 /**
@@ -313,6 +332,15 @@ const previewFaceCount = computed(() => {
  * lines (2026-12-06, the owner: the inline diagnostics of the `.rooms` editor).
  */
 const diagnostics = ref<readonly CodeDiagnostic[]>([])
+
+/**
+ * Whether the source has an error: the level is then the valid part of it, and the export says so.
+ */
+const hasErrors = computed(() => {
+  return diagnostics.value.some((diagnostic) => {
+    return diagnostic.severity === 'error'
+  })
+})
 
 /**
  * The problems of the source, as the footer lists them: the count, and the place and the message of every one.
@@ -632,6 +660,7 @@ onBeforeUnmount(() => {
       :text="text"
       :segments="segments"
       :folds="folds"
+      :completion-source="completionSource"
       :line-count="lineCount"
       :gutter-width="gutterWidth"
       :diagnostics="diagnostics"
@@ -660,7 +689,7 @@ onBeforeUnmount(() => {
       :error="rebuildError"
       :summary="footerSummary"
       :whitespace-visible="isRoomsWhitespaceVisible"
-      :partial="diagnostics.length > 0"
+      :partial="hasErrors"
       whitespace-label="Show whitespace"
       @toggle-whitespace="toggleWhitespace"
       @go-to="goToProblem"

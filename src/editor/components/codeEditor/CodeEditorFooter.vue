@@ -103,14 +103,70 @@ const count = computed(() => {
 })
 
 /**
- * The number of the problems, as the button says it.
+ * The number of the errors, the problems the level can not be built around.
  */
-const countLabel = computed(() => {
-  if (count.value === 1) {
-    return '1 error'
+const errorCount = computed(() => {
+  return props.diagnostics.filter((diagnostic) => {
+    return diagnostic.severity === 'error'
+  }).length
+})
+
+/**
+ * The number of the warnings, the problems the level is built around.
+ */
+const warningCount = computed(() => {
+  return count.value - errorCount.value
+})
+
+/**
+ * Whether the list has an error.
+ */
+const hasErrors = computed(() => {
+  return errorCount.value > 0
+})
+
+/**
+ * Whether the list has a warning.
+ */
+const hasWarnings = computed(() => {
+  return warningCount.value > 0
+})
+
+/**
+ * The count of one kind of problem, as the button says it.
+ *
+ * @param number The number of the problems.
+ * @param noun The name of one problem, like `error`.
+ *
+ * @returns The count with its noun, in the plural when it is not one.
+ */
+function countTextOf(number: number, noun: string): string {
+  if (number === 1) {
+    return `1 ${noun}`
   }
 
-  return `${count.value} errors`
+  return `${number} ${noun}s`
+}
+
+/**
+ * The number of the problems, as the button says it: the errors first, the warnings after them.
+ */
+const countLabel = computed(() => {
+  let label = ''
+
+  if (hasErrors.value) {
+    label = countTextOf(errorCount.value, 'error')
+  }
+
+  if (hasWarnings.value) {
+    if (label !== '') {
+      label = `${label}, `
+    }
+
+    label = `${label}${countTextOf(warningCount.value, 'warning')}`
+  }
+
+  return label
 })
 
 /**
@@ -270,7 +326,14 @@ onBeforeUnmount(cancelClose)
 <template>
   <footer class="CodeEditorFooter" :class="{ 'is-open': isOpen }">
     <div class="status">
-      <button v-if="count > 0" type="button" class="toggle" :aria-expanded="isOpen" @click="isOpen = !isOpen">
+      <button
+        v-if="count > 0"
+        type="button"
+        class="toggle"
+        :class="{ 'is-warning': hasWarnings && !hasErrors }"
+        :aria-expanded="isOpen"
+        @click="isOpen = !isOpen"
+      >
         <ChevronRight class="chevron" :class="{ 'is-open': isOpen }" :size="11" />
         {{ countLabel }}
         <span v-if="partial" class="partial">partial</span>
@@ -291,7 +354,7 @@ onBeforeUnmount(cancelClose)
     <div v-if="isOpen && count > 0" class="problems">
       <div class="problems-head">
         <span>{{ countLabel }}</span>
-        <button type="button" class="copy" aria-label="Copy the errors" @click="copyProblems">
+        <button type="button" class="copy" aria-label="Copy the problems" @click="copyProblems">
           <Check v-if="isCopied" :size="11" />
           <Clipboard v-else :size="11" />
           <span>{{ isCopied ? 'Copied' : 'Copy' }}</span>
@@ -302,6 +365,7 @@ onBeforeUnmount(cancelClose)
           v-for="(diagnostic, index) in diagnostics"
           :key="index"
           role="button"
+          :class="{ 'is-warning': diagnostic.severity === 'warning' }"
           tabindex="0"
           @pointermove="openPopup(index, $event)"
           @pointerleave="scheduleClose"
@@ -381,6 +445,11 @@ onBeforeUnmount(cancelClose)
   background: transparent;
   border: 0;
   cursor: pointer;
+
+  // a source with warnings alone is not an error: the count is orange, the way the underlines of the words are
+  &.is-warning {
+    color: $diagnostic-warning;
+  }
 }
 
 .partial {
@@ -480,8 +549,13 @@ onBeforeUnmount(cancelClose)
 
 .place {
   flex: none;
-  color: $text-subtle;
+  color: $diagnostic-error;
   font-variant-numeric: tabular-nums;
+}
+
+// the place of a warning keeps the orange of the underline of its word
+.problem-list li.is-warning .place {
+  color: $diagnostic-warning;
 }
 
 .message {

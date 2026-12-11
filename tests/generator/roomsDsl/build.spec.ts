@@ -943,7 +943,7 @@ void describe('the textures the source takes from the game', () => {
   void it('names the arx textures of the definitions, and leaves the custom ones out', (t: TestContext) => {
     const level = levelOf(`define room {
   floor arx aliciaroom_mur02.jpg
-  wall custom textures backrooms-[stone]-wall.jpg
+  wall custom backrooms-[stone]-wall.jpg
   ceiling arx [stone]-office-ceiling-tile.jpg
 }
 

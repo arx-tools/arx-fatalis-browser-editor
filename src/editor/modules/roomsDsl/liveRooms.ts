@@ -202,7 +202,9 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
       roomLines: lastBuild.roomLines,
       elements: lastBuild.elements,
       diagnostics: parsed.diagnostics,
-      partial: parsed.diagnostics.length > 0,
+      partial: parsed.diagnostics.some((diagnostic) => {
+        return diagnostic.severity === 'error'
+      }),
     }
   }
 
@@ -294,6 +296,8 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
     roomLines,
     elements: level.elements,
     diagnostics: parsed.diagnostics,
-    partial: parsed.diagnostics.length > 0,
+    partial: parsed.diagnostics.some((diagnostic) => {
+      return diagnostic.severity === 'error'
+    }),
   }
 }

@@ -225,3 +225,72 @@ body .cm-tooltip.cm-tooltip-hover .cm-tooltip-section {
   white-space: normal;
   overflow-wrap: break-word;
 }
+
+// The list of the completions of a code mirror field: the code mirror mounts its tooltips into the page body (the box of
+// a problem needs to stand over the widgets of the dock), so the list lives here, not in the scoped style of the field
+// (2026-12-10, the owner). The box of the field is dark, the theme of the code mirror is light.
+body .cm-tooltip.cm-tooltip-autocomplete {
+  color: $text;
+  background: $surface-float;
+  border: 1px solid $border-dark;
+  border-radius: 3px;
+  font-size: 12px;
+}
+
+// the choice of the list is one row: the icon and the label on the left, and the kind of the choice at the right edge,
+// the way the editor of the VS Code shows it (2026-12-11, the owner)
+body .cm-tooltip-autocomplete > ul > li {
+  display: flex;
+  align-items: center;
+  padding: 1px 8px;
+}
+
+body .cm-tooltip-autocomplete > ul > li > .cm-completionLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body .cm-tooltip-autocomplete > ul > li > .cm-completionIcon {
+  flex: none;
+}
+
+body .cm-tooltip-autocomplete > ul > li[aria-selected] {
+  color: $text-strong;
+  background: $surface-raised;
+}
+
+// the detail of a choice stands at the right edge of the list, upright, the way the editor of the VS Code shows it: the
+// rule is stronger than the one of the theme of the list, which leaves the detail in italics (2026-12-11, the owner)
+body .cm-tooltip.cm-tooltip-autocomplete .cm-completionDetail {
+  flex: none;
+  margin-left: auto;
+  padding-left: 12px;
+  color: $text-muted;
+  font-style: normal;
+}
+
+body .cm-completionIcon {
+  color: $text-muted;
+}
+
+body .cm-tooltip-autocomplete > ul > li[aria-selected] .cm-completionIcon {
+  color: $accent;
+}
+
+// The description of the highlighted choice: the box beside the list, the way the editor of the VS Code shows it
+// (2026-12-12, the owner). The theme of the code mirror leaves it with the light background of a tooltip.
+body .cm-tooltip.cm-completionInfo {
+  max-width: 320px;
+  padding: 6px 8px;
+  color: $text;
+  background: $surface-float;
+  border: 1px solid $border-dark;
+  border-radius: 3px;
+  box-shadow: 0 4px 12px rgba($ink, 0.4);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: normal;
+}

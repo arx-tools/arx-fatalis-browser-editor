@@ -53,6 +53,8 @@ $danger-deep:                                    hsl(  9, 65%, 33%);
 $danger-muted:                                   hsl(  9, 27%, 61%);
 // the exact red of the diagnostics: the underline of a word and the dot of its line (2026-12-07, the owner: #ff0000)
 $diagnostic-error:                               hsl(  0, 100%, 50%);
+// the orange of a warning: a mistake the level is built around (2026-12-10, the owner)
+$diagnostic-warning:                             hsl( 35,  90%, 58%);
 $marker:                                         hsl(  0, 82%, 50%);
 $ok:                                             hsl(102, 36%, 48%);
 $interactive:                                    hsl(211, 65%, 57%);

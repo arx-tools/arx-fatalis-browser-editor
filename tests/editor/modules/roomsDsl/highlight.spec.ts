@@ -7,7 +7,7 @@ import { highlightRooms } from '../../../../src/editor/modules/roomsDsl/highligh
 const SOURCE = `define plane {
   ceiling off
   wall arx aliciaroom_mur02.jpg
-  floor custom textures [fabric]-carpet.jpg stretch
+  floor custom [fabric]-carpet.jpg stretch
   wall-north scale:1.5
 }
 

@@ -54,6 +54,7 @@ room add 0 0 50 room
     assert.equal(thrown.diagnostics.length, 1)
     assert.deepEqual(thrown.diagnostics[0], {
       message: 'The command "curse" is not known: use "define", "room", "with", "cursor" or "pragma".',
+      severity: 'error',
       line: 1,
       column: 1,
       endColumn: 6,

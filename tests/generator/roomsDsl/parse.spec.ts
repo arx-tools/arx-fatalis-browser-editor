@@ -96,9 +96,9 @@ room add 100 500 100 plane
     t.assert.strictEqual(document.definitions.get('plane')?.faces.get('floor')?.filename, 'my stone.jpg')
   })
 
-  void it('reads a custom texture with the folder of its file', (t: TestContext) => {
+  void it('reads the file name of a custom texture', (t: TestContext) => {
     const { document, diagnostics } = parseRooms(`define room {
-  floor custom textures [stone]-floor.jpg
+  floor custom [stone]-floor.jpg
 }
 
 room add 500 500 500 room
@@ -108,9 +108,26 @@ room add 500 500 500 room
     t.assert.deepStrictEqual(document.definitions.get('room')?.faces.get('floor'), {
       filename: '[stone]-floor.jpg',
       source: 'custom',
-      sourcePath: 'textures',
       fitX: false,
       fitY: false,
+      scale: 1,
+    })
+  })
+
+  void it('reads the folder of the old format of a custom texture, and leaves it out', (t: TestContext) => {
+    const { document, diagnostics } = parseRooms(`define room {
+  floor custom textures [stone]-floor.jpg stretch
+}
+
+room add 500 500 500 room
+`)
+
+    t.assert.deepStrictEqual(diagnostics, [])
+    t.assert.deepStrictEqual(document.definitions.get('room')?.faces.get('floor'), {
+      filename: '[stone]-floor.jpg',
+      source: 'custom',
+      fitX: true,
+      fitY: true,
       scale: 1,
     })
   })
@@ -260,6 +277,7 @@ void describe('the diagnostics of parseRooms', () => {
     t.assert.deepStrictEqual(diagnostics, [
       {
         message: 'The command "curse" is not known: use "define", "room", "with", "cursor" or "pragma".',
+        severity: 'error',
         line: 1,
         column: 1,
         endColumn: 6,
@@ -276,6 +294,7 @@ void describe('the diagnostics of parseRooms', () => {
     t.assert.deepStrictEqual(diagnostics, [
       {
         message: 'The word "ground" is not a face of a room: use "floor", "ceiling", "wall" or "wall-<direction>".',
+        severity: 'error',
         line: 2,
         column: 3,
         endColumn: 9,
@@ -287,7 +306,7 @@ void describe('the diagnostics of parseRooms', () => {
     const { diagnostics } = parseRooms('room add 500 500 500 nope\n')
 
     t.assert.deepStrictEqual(diagnostics, [
-      { message: 'The definition "nope" is not known.', line: 1, column: 22, endColumn: 26 },
+      { message: 'The definition "nope" is not known.', severity: 'error', line: 1, column: 22, endColumn: 26 },
     ])
   })
 
@@ -300,6 +319,7 @@ void describe('the diagnostics of parseRooms', () => {
 
     t.assert.deepStrictEqual(quoted, {
       message: 'The quoted text is not closed.',
+      severity: 'error',
       line: 1,
       column: 16,
       endColumn: source.length + 1,
@@ -531,6 +551,49 @@ define room {
 
     t.assert.strictEqual(diagnostics.length, 1)
     t.assert.match(diagnostics[0]?.message ?? '', /is already defined/u)
+  })
+
+  void it('tells a warning from an error', (t: TestContext) => {
+    const duplicate = parseRooms(`define room {
+  floor off
+}
+
+define room {
+  floor off
+}
+
+cursor restore nope
+`).diagnostics
+
+    t.assert.deepStrictEqual(
+      duplicate.map((diagnostic) => {
+        return diagnostic.severity
+      }),
+      ['warning', 'warning'],
+    )
+
+    const secondModifier = parseRooms(`define room {
+  wall arx a.jpg fit-x fit-y
+}
+
+room add 1 1 1 room
+`).diagnostics
+
+    t.assert.deepStrictEqual(
+      secondModifier.map((diagnostic) => {
+        return diagnostic.severity
+      }),
+      ['warning'],
+    )
+
+    const error = parseRooms('curse here\n').diagnostics
+
+    t.assert.deepStrictEqual(
+      error.map((diagnostic) => {
+        return diagnostic.severity
+      }),
+      ['error'],
+    )
   })
 
   void it('reports a duplicate definition before the shape of its line', (t: TestContext) => {

@@ -117,6 +117,7 @@ function quotedWordOf(
   if (!closed) {
     diagnostics.push({
       message: 'The quoted text is not closed.',
+      severity: 'error',
       line: lineNumber,
       column: start + 1,
       endColumn: text.length + 1,

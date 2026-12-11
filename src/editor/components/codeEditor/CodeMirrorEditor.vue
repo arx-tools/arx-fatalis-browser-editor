@@ -28,6 +28,7 @@ import {
   type ViewUpdate,
 } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
+import { autocompletion, completionKeymap, type CompletionSource } from '@codemirror/autocomplete'
 import {
   codeFolding,
   foldEffect,
@@ -123,6 +124,15 @@ const props = withDefaults(
      * mount (a layout switch, a reload), and the field finds the block of every mark in the text it opens with.
      */
     readonly folds?: readonly FoldMark[]
+    /**
+     * The source of the completions of the field, when the host has one.
+     *
+     * @remarks
+     * The source knows the language and the level (a `.rooms` source offers the words of the format, the names the
+     * source defines and the textures of the level), so it comes from the host: the field only wires it into the list of
+     * the code mirror, and takes the keyboard of the list with it (2026-12-10, the owner).
+     */
+    readonly completionSource?: CompletionSource
   }>(),
   {
     language: 'rooms',
@@ -268,7 +278,13 @@ const diagnosticsField = StateField.define<readonly DiagnosticRange[]>({
 const diagnosticsDecorations = EditorView.decorations.compute([diagnosticsField], (state) => {
   const ranges = state.field(diagnosticsField)
   const marks = ranges.map((range) => {
-    return Decoration.mark({ class: 'segment-error' }).range(range.start, range.end)
+    let className = 'segment-error'
+
+    if (range.severity === 'warning') {
+      className = 'segment-warning'
+    }
+
+    return Decoration.mark({ class: className }).range(range.start, range.end)
   })
 
   return Decoration.set(marks, true)
@@ -289,16 +305,36 @@ const diagnosticLineMarker = new (class extends GutterMarker {
 })()
 
 /**
- * The lines the problems of the source cover, as the classes of their gutter elements.
+ * The mark of a line a warning covers: the same dot as an error, in the colour of a warning.
+ */
+const diagnosticWarningLineMarker = new (class extends GutterMarker {
+  /**
+   * The class the element of the line gets.
+   */
+  readonly elementClass = 'diagnostic-line diagnostic-line-warning'
+})()
+
+/**
+ * The lines the problems of the source cover, as the classes of their gutter elements: a line with an error and a
+ * warning gets the dot of the error.
  */
 const diagnosticLines = gutterLineClass.compute([diagnosticsField], (state) => {
-  const starts = new Set<number>()
+  const byLine = new Map<number, 'error' | 'warning'>()
 
   for (const range of state.field(diagnosticsField)) {
-    starts.add(state.doc.lineAt(range.start).from)
+    const { from } = state.doc.lineAt(range.start)
+    const known = byLine.get(from)
+
+    if (known !== 'error') {
+      byLine.set(from, range.severity)
+    }
   }
 
-  const ranges = [...starts].map((from) => {
+  const ranges: Array<Range<GutterMarker>> = [...byLine].map(([from, severity]) => {
+    if (severity === 'warning') {
+      return diagnosticWarningLineMarker.range(from)
+    }
+
     return diagnosticLineMarker.range(from)
   })
 
@@ -938,6 +974,21 @@ function extensionsOfSwitch(on: boolean, extension: Extension): Extension[] {
 }
 
 /**
+ * Reads the extension of the completions of the field.
+ *
+ * @param source The source the host gives, or nothing when it has no completions.
+ *
+ * @returns The extension of the list, or nothing when the host has no source.
+ */
+function extensionsOfCompletion(source: CompletionSource | undefined): Extension[] {
+  if (source === undefined) {
+    return []
+  }
+
+  return [autocompletion({ override: [source] })]
+}
+
+/**
  * The extensions of the settings, from the props of the moment.
  *
  * @returns The extensions of the field.
@@ -981,7 +1032,8 @@ const extensions = [
   // field would cover a box placed inside it (2026-12-09, the owner)
   tooltips({ parent: document.body }),
   codeKeymap,
-  keymap.of([...defaultKeymap, ...historyKeymap, ...foldKeymap]),
+  ...extensionsOfCompletion(props.completionSource),
+  keymap.of([...completionKeymap, ...defaultKeymap, ...historyKeymap, ...foldKeymap]),
   settings.of(settingsOf()),
   updateListener,
 ]
@@ -1226,6 +1278,10 @@ defineExpose({ caretOffset, revealLine, revealPosition })
     transform: translateY(-50%);
   }
 
+  :deep(.cm-lineNumbers .cm-gutterElement.diagnostic-line-warning::before) {
+    background: $diagnostic-warning;
+  }
+
   // the control of a fold: a caret in the strip the gutter keeps for it, which the pointer shows
   :deep(.cm-foldGutter) {
     width: 1.4em;
@@ -1351,12 +1407,23 @@ defineExpose({ caretOffset, revealLine, revealPosition })
     color: $syntax-flow;
   }
 
-  // the word a problem marks: the color of its token stays, and a red wavy line goes under it
-  :deep(.segment-error) {
-    text-decoration: underline wavy $diagnostic-error;
+  // the word a problem marks: the color of its token stays, and a wavy line goes under it, red for an error and orange
+  // for a warning (2026-12-10, the owner)
+  :deep(.segment-error),
+  :deep(.segment-warning) {
+    text-decoration-line: underline;
+    text-decoration-style: wavy;
     text-decoration-skip-ink: none;
     text-underline-offset: 2px;
     pointer-events: auto;
+  }
+
+  :deep(.segment-error) {
+    text-decoration-color: $diagnostic-error;
+  }
+
+  :deep(.segment-warning) {
+    text-decoration-color: $diagnostic-warning;
   }
 
   // the dot of a space: one dot per cell of the monospace font, in the color of the marks of the host (`1ch` is the

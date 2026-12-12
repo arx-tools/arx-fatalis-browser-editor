@@ -117,12 +117,12 @@ void describe('filteredEntries', () => {
     entry('[stone]_floor.bmp'),
   ]
 
-  void it('keeps the order of the catalog without a search', () => {
+  void it("puts the level's textures first, then the surfaces of the game, then the items, by name", () => {
     assert.deepEqual(
       filteredEntries(catalog, ANY_TEXTURE).map((item) => {
         return item.name
       }),
-      ['[stone]_wall1.bmp', 'jorge-[stone].jpg', '[wood]_door.bmp', '[stone]_floor.bmp'],
+      ['jorge-[stone].jpg', '[stone]_floor.bmp', '[stone]_wall1.bmp', '[wood]_door.bmp'],
     )
   })
 
@@ -137,14 +137,14 @@ void describe('filteredEntries', () => {
     )
   })
 
-  void it('follows the score with the name, so two pages of a search are stable', () => {
+  void it('follows the score with the group and the name, so two pages of a search are stable', () => {
     const found = filteredEntries(catalog, { ...ANY_TEXTURE, query: 'stone' })
 
     assert.deepEqual(
       found.map((item) => {
         return item.name
       }),
-      ['[stone]_floor.bmp', '[stone]_wall1.bmp', 'jorge-[stone].jpg'],
+      ['jorge-[stone].jpg', '[stone]_floor.bmp', '[stone]_wall1.bmp'],
     )
   })
 })

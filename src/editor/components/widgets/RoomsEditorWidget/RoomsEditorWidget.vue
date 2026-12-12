@@ -20,6 +20,7 @@ import {
 import { rebuildLevelFromRooms, roomsSourceDiagnostics } from '../../../modules/roomsDsl/liveRooms.ts'
 import type { RoomsLineElement } from '../../../../generator/roomsDsl/build.ts'
 import { history } from '../../../modules/history/history.ts'
+import { registerLevelTexture } from '../../../modules/level/edit/levelTextures.ts'
 import { createRoomsSourceRecord, editPointOf } from '../../../modules/history/records/roomsSource.ts'
 import {
   createRoomsDraftWriter,
@@ -29,8 +30,17 @@ import {
 } from '../../../modules/roomsDsl/roomsDraft.ts'
 import { readRoomsFolds, writeRoomsFolds } from '../../../modules/roomsDsl/foldStorage.ts'
 import { roomsCompletionSourceOf } from '../../../modules/roomsDsl/completions.ts'
-import { textureCatalog } from '../../../modules/textures/textureCatalog.ts'
+import {
+  applyRoomsSource,
+  clearRoomsSourceApplier,
+  setRoomsSourceApplier,
+} from '../../../modules/roomsDsl/sourceHistory.ts'
+import { bytesOf, entryOfName, textureCatalog } from '../../../modules/textures/textureCatalog.ts'
+import type { TextureEntry } from '../../../modules/textures/textureEntry.ts'
+import { quotedTextureNameOf, textureTokensOf, type TextureToken } from '../../../modules/roomsDsl/textureTokens.ts'
+import { textureOptionsOf, textureThumbnailsOf } from '../../../modules/roomsDsl/textureThumbnails.ts'
 import type { FoldMark } from '../../../modules/editorText/foldBlocks.ts'
+import TexturePicker from './TexturePicker.vue'
 
 /**
  * The sample of the placeholder: the shortest `.rooms` file that builds a lit room.
@@ -118,7 +128,7 @@ const gutterWidth = computed(() => {
  */
 const completionTextures = computed(() => {
   return textureCatalog.entries.value.map((entry) => {
-    return { name: entry.name, source: entry.source }
+    return { name: entry.name, source: entry.source, entry }
   })
 })
 
@@ -128,6 +138,16 @@ const completionTextures = computed(() => {
 const completionSource = roomsCompletionSourceOf(() => {
   return completionTextures.value
 })
+
+/**
+ * The renderer of the list that puts the picture of a texture before the name of the choice.
+ */
+const completionAddToOptions = textureOptionsOf()
+
+/**
+ * The picker of a texture of the source, with the place of the popup of it.
+ */
+const picker = ref<{ readonly token: TextureToken; readonly left: number; readonly top: number } | null>(null)
 
 /**
  * The pieces of the source, with the colour of each.
@@ -404,12 +424,47 @@ let historySource: string | undefined
 let editCaret: number | undefined
 
 /**
+ * Puts the textures the source names into the paint of the level, so the rebuild of a step never draws the placeholder
+ * of the generator for a frame.
+ *
+ * @param source The source the step brings back.
+ */
+async function paintTexturesOf(source: string): Promise<void> {
+  for (const token of textureTokensOf(source)) {
+    if (token.source === 'off') {
+      continue
+    }
+
+    const entry = entryOfName(token.name)
+
+    if (entry === undefined) {
+      continue
+    }
+
+    const bytes = await bytesOf(entry)
+
+    if (bytes !== undefined) {
+      await registerLevelTexture(entry.name, bytes)
+    }
+  }
+}
+
+/**
  * Puts a source of the history on the editor, and rebuilds the level from it.
  *
  * @param source The source the step brings back.
  * @param caret The place of the caret in the source, as an offset from the start of the text.
  */
-function applySourceFromHistory(source: string, caret: number): void {
+async function applySourceFromHistory(source: string, caret: number): Promise<void> {
+  if (text.value === source) {
+    return
+  }
+
+  // the faces of the source the step brings back must find their textures in the paint: without them the first frame
+  // of the rebuild draws the placeholder of the generator (the jorge), the way a pick did before (2026-12-12, the
+  // owner)
+  await paintTexturesOf(source)
+
   if (text.value === source) {
     return
   }
@@ -453,11 +508,13 @@ function recordSource(from: string, to: string, cursor: number): void {
     label: 'Edit the .rooms source',
     record,
     metadata: true,
+    // the step writes to the editor on the screen, not to the widget that recorded it: a layout switch remounts the
+    // widget, and the undo of a step of before the switch must reach the new one (2026-12-12, the owner)
     apply: (): void => {
-      applySourceFromHistory(to, record.cursor)
+      applyRoomsSource(to, record.cursor)
     },
     revert: (): void => {
-      applySourceFromHistory(from, editPointOf(from, to))
+      applyRoomsSource(from, editPointOf(from, to))
     },
   })
 }
@@ -641,6 +698,144 @@ function onText(value: string): void {
   scheduleRebuild()
 }
 
+/**
+ * The panel of the picker, so its height can put it back on the screen.
+ */
+const pickerPanel = useTemplateRef<HTMLDivElement>('pickerPanel')
+
+/**
+ * Moves the panel of the picker so its whole box stands on the screen.
+ *
+ * @remarks
+ * The popup opens under the thumbnail; a thumbnail near the bottom of the window leaves no room there, and the panel
+ * would hang off the page. The panel is drawn first, and its height then puts it above the thumbnail or against the
+ * bottom of the window (2026-12-12, the owner).
+ */
+async function positionPicker(): Promise<void> {
+  await nextTick()
+
+  const panel = pickerPanel.value
+  const current = picker.value
+
+  if (panel === null || current === null) {
+    return
+  }
+
+  const { height } = panel.getBoundingClientRect()
+  let top = Math.max(8, window.innerHeight - height - 8)
+
+  if (current.top + height <= window.innerHeight - 8) {
+    top = current.top
+  }
+
+  if (top !== current.top) {
+    picker.value = { ...current, top }
+  }
+}
+
+/**
+ * Opens the texture picker at the box of the thumbnail the pointer pressed.
+ *
+ * @param token The texture the picker changes.
+ * @param rect The box of the thumbnail.
+ */
+function openTexturePicker(token: TextureToken, rect: DOMRect): void {
+  const width = 560
+  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
+
+  picker.value = { token, left, top: rect.bottom + 6 }
+  positionPicker().catch(() => {
+    // the panel is not on the screen: there is nothing to put back
+  })
+}
+
+/**
+ * Closes the picker of the textures.
+ */
+function closePicker(): void {
+  picker.value = null
+}
+
+/**
+ * Writes the texture the user picked into the line of the face, in one change of the source.
+ *
+ * @remarks
+ * A face the level paints keeps the source word of its line and takes the name of the picker; a face with another source
+ * takes the source of the texture too, so the name is the one the file has. The `off` of an unpainted face becomes the
+ * source and the name (2026-12-12, the owner).
+ *
+ * @param entry The texture of the picker.
+ */
+async function applyTexturePick(entry: TextureEntry): Promise<void> {
+  const currentPicker = picker.value
+
+  if (currentPicker === null) {
+    return
+  }
+
+  // the paint of the level gets the texture before the source changes, so the faces never draw the placeholder of the
+  // generator (the jorge) for the frame the decode takes (2026-12-12, the owner)
+  const bytes = await bytesOf(entry)
+
+  if (bytes !== undefined) {
+    await registerLevelTexture(entry.name, bytes)
+  }
+
+  // the arrows can pick again before the decode of the last one ends: the write goes to the word the picker has now,
+  // which the earlier pick may have moved
+  const target = picker.value?.token ?? currentPicker.token
+  const name = quotedTextureNameOf(entry.name)
+
+  if (target.source === 'off') {
+    core.value?.replaceRange(target.from, target.to, `${entry.source} ${name}`, false)
+  } else if (target.source === entry.source) {
+    core.value?.replaceRange(target.from, target.to, name, false)
+  } else {
+    // the whole phrase of the source and the name: the old `custom textures <file>` form loses its folder word, so the
+    // line of another source is the new form (2026-12-12, the owner)
+    core.value?.replaceRange(target.sourceFrom, target.to, `${entry.source} ${name}`, false)
+  }
+
+  // the picker stays open to try the textures one after the other (2026-12-12, the owner), and it follows the word
+  // the last pick wrote: the next pick writes over the new name, not over the old one
+  const written = textureTokensOf(text.value).find((token) => {
+    return token.sourceFrom === target.sourceFrom
+  })
+
+  if (written !== undefined) {
+    picker.value = { ...currentPicker, token: written }
+  }
+}
+
+/**
+ * Closes the picker on the escape of the keyboard, wherever the focus of the page stands.
+ *
+ * @param event The key of the keyboard.
+ */
+function onPickerKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && picker.value !== null) {
+    event.preventDefault()
+    closePicker()
+  }
+}
+
+globalThis.addEventListener('keydown', onPickerKeydown)
+
+onBeforeUnmount(() => {
+  globalThis.removeEventListener('keydown', onPickerKeydown)
+})
+
+setRoomsSourceApplier(applySourceFromHistory)
+
+onBeforeUnmount(() => {
+  clearRoomsSourceApplier(applySourceFromHistory)
+})
+
+/**
+ * The thumbnails of the textures beside the names of the source, and the picker they open.
+ */
+const extraExtensions = [textureThumbnailsOf(openTexturePicker)]
+
 onBeforeUnmount(() => {
   writer?.stop()
   clearScriptPreview()
@@ -661,6 +856,8 @@ onBeforeUnmount(() => {
       :segments="segments"
       :folds="folds"
       :completion-source="completionSource"
+      :completion-add-to-options="completionAddToOptions"
+      :extra-extensions="extraExtensions"
       :line-count="lineCount"
       :gutter-width="gutterWidth"
       :diagnostics="diagnostics"
@@ -694,6 +891,22 @@ onBeforeUnmount(() => {
       @toggle-whitespace="toggleWhitespace"
       @go-to="goToProblem"
     />
+    <Teleport to="body">
+      <div v-if="picker !== null" class="rooms-texture-picker-scrim" @mousedown.self="closePicker" />
+      <div
+        v-if="picker !== null"
+        ref="pickerPanel"
+        class="rooms-texture-picker"
+        :style="{ top: `${picker.top}px`, left: `${picker.left}px` }"
+      >
+        <TexturePicker
+          :current-name="picker.token.name"
+          :current-source="picker.token.source"
+          @pick="applyTexturePick"
+          @close="closePicker"
+        />
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -736,5 +949,53 @@ onBeforeUnmount(() => {
       background: $surface-panel;
     }
   }
+
+  // the thumbnail of a texture beside the name of the face: a button of the picture of the texture, which opens the
+  // picker of the widget (2026-12-12, the owner)
+  :deep(.rooms-texture-thumb) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    margin-left: 4px;
+    padding: 0;
+    vertical-align: middle;
+    cursor: pointer;
+    background: transparent;
+    border: 1px solid $border-dark;
+    border-radius: 2px;
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    &:hover {
+      border-color: $accent;
+    }
+
+    // the question mark of a texture the editor has no file for, in the box of the thumbnail
+    &.is-missing::before {
+      content: '?';
+      font-size: 10px;
+      font-weight: 600;
+      color: $text-muted;
+    }
+  }
+}
+
+// the popup of the picker: the list floats over the editor, and the scrim behind it closes it on a click outside of it
+.rooms-texture-picker-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+.rooms-texture-picker {
+  position: fixed;
+  z-index: 41;
+  width: min(560px, calc(100vw - 16px));
 }
 </style>

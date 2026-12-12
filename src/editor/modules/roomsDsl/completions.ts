@@ -9,7 +9,7 @@ import { roomsCompletionChoicesAtOf, type RoomsCompletionTexture } from './compl
  * A texture name is `[stone]-office-ceiling-tile.jpg`, so the word of the completion is not the word of the code
  * mirror: the list has to stay open while the author types the brackets and the dots of the name.
  */
-const WORD_PATTERN = /[\w$\-.[\]]*/u
+const WORD_PATTERN = /[\w$()\-.[\]]*/u
 
 /**
  * Builds the source of the completion of a `.rooms` source.

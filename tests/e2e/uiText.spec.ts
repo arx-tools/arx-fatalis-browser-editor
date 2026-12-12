@@ -137,9 +137,10 @@ test('the interface shows no em dash and no en dash', async ({ page }) => {
   // unit test's: a face is under the crosshair of a fresh page, so a row is never empty here.)
   await expect(page.locator('[data-widget-kind="uv-mapper"] .WidgetHeading .selection')).toHaveCount(0)
 
-  const pager = page.locator('[data-widget-kind="textures"] .pager')
+  const pager = page.locator('[data-widget-kind="textures"] .Pager')
 
-  // the label is a count when the page holds one texture (the level of the test has one), and a `from-to` range when it
-  // holds more: the range of a hyphen is the unit test's (`textureMapper.spec.ts`), here the dash must be gone
-  await expect(pager).toHaveText(/^\d+(?:-\d+)? of [\s\d]+$/u)
+  // the row of the pages is numbers and the two steps, with a plain hyphen nowhere: the count of a page is not written
+  // next to it (2026-12-12, the owner)
+  await expect(pager).toBeVisible()
+  await expect(pager.locator('[aria-current="page"]')).toHaveText(/^\d+$/u)
 })

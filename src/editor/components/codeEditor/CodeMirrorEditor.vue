@@ -50,6 +50,12 @@ import { commentToggleOf, moveLinesOf, type LineBlockEdit } from '../../modules/
 import { lineIndicesOfRange } from '../../modules/editorText/lines.ts'
 
 /**
+ * The renderers the completion adds to its rows: the type of the `addToOptions` of the autocompletion, which the package
+ * does not export on its own.
+ */
+type CompletionAddToOptions = NonNullable<NonNullable<Parameters<typeof autocompletion>[0]>['addToOptions']>
+
+/**
  * One piece of the text, with the kind of its color.
  */
 type CodeSegment = {
@@ -133,6 +139,15 @@ const props = withDefaults(
      * the code mirror, and takes the keyboard of the list with it (2026-12-10, the owner).
      */
     readonly completionSource?: CompletionSource
+    /**
+     * The renderers the completion adds to its rows, beside the icon, the name and the detail (the picture of a texture).
+     */
+    readonly completionAddToOptions?: CompletionAddToOptions
+    /**
+     * The extensions of the host: a widget that decorates the text of the field of its own (the thumbnails of the
+     * textures of a `.rooms` source).
+     */
+    readonly extraExtensions?: readonly Extension[]
   }>(),
   {
     language: 'rooms',
@@ -977,15 +992,23 @@ function extensionsOfSwitch(on: boolean, extension: Extension): Extension[] {
  * Reads the extension of the completions of the field.
  *
  * @param source The source the host gives, or nothing when it has no completions.
+ * @param addToOptions The renderers the rows of the list take, or nothing when the host has none.
  *
  * @returns The extension of the list, or nothing when the host has no source.
  */
-function extensionsOfCompletion(source: CompletionSource | undefined): Extension[] {
+function extensionsOfCompletion(
+  source: CompletionSource | undefined,
+  addToOptions: CompletionAddToOptions | undefined,
+): Extension[] {
   if (source === undefined) {
     return []
   }
 
-  return [autocompletion({ override: [source] })]
+  if (addToOptions === undefined) {
+    return [autocompletion({ override: [source] })]
+  }
+
+  return [autocompletion({ override: [source], addToOptions })]
 }
 
 /**
@@ -1032,7 +1055,8 @@ const extensions = [
   // field would cover a box placed inside it (2026-12-09, the owner)
   tooltips({ parent: document.body }),
   codeKeymap,
-  ...extensionsOfCompletion(props.completionSource),
+  ...extensionsOfCompletion(props.completionSource, props.completionAddToOptions),
+  ...(props.extraExtensions ?? []),
   keymap.of([...completionKeymap, ...defaultKeymap, ...historyKeymap, ...foldKeymap]),
   settings.of(settingsOf()),
   updateListener,
@@ -1188,7 +1212,37 @@ function revealLine(line: number): void {
   revealPosition(line, 1, false)
 }
 
-defineExpose({ caretOffset, revealLine, revealPosition })
+/**
+ * Writes a text over a range of the source, for a change the user made outside the keyboard of the field.
+ *
+ * @remarks
+ * The texture picker writes the name of a texture this way: the change of the source is one transaction of the code
+ * mirror, so the history of the field keeps it, and the listener of the text rebuilds the level the way it does for a
+ * keystroke (2026-12-12, the owner).
+ *
+ * @param from The offset of the first character to replace.
+ * @param to The offset after the last character to replace.
+ * @param text The text to write.
+ * @param focus Whether the field takes the keyboard after the write (the texture picker keeps it).
+ */
+function replaceRange(from: number, to: number, text: string, focus = true): void {
+  const editor = view.value
+
+  if (editor === undefined) {
+    return
+  }
+
+  editor.dispatch({
+    changes: { from, to, insert: text },
+    selection: { anchor: from + text.length },
+  })
+
+  if (focus) {
+    editor.focus()
+  }
+}
+
+defineExpose({ caretOffset, replaceRange, revealLine, revealPosition })
 </script>
 
 <template>

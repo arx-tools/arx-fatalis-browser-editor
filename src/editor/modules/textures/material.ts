@@ -109,14 +109,41 @@ export const MATERIAL_ALIASES: readonly MaterialAliases[] = [
 ]
 
 /**
- * The name of a material, for the rows of the user interface.
+ * The name of a material, or of one of its aliases, for the rows of the user interface.
+ *
+ * @param material The word to name.
+ *
+ * @returns The word with a capital letter, like `Stone` or `Unknown`.
+ */
+export function materialLabelOf(material: string): string {
+  return material.charAt(0).toUpperCase() + material.slice(1)
+}
+
+/**
+ * The name of a material with its aliases, for the row of the filter: the words of the game the row lets through.
+ *
+ * @remarks
+ * The row names the material first, then the other pieces of a name the game hears as the material, each with a capital
+ * letter and joined by a slash: `Metal / Iron / Glass / Rust`. The alias that repeats the material is left out, and a
+ * material with no other word is its name alone (`Wood`, `Unknown`) (2026-12-12, the owner).
  *
  * @param material The material to name.
  *
- * @returns The name with a capital letter, like `Stone` or `Unknown`.
+ * @returns The label of the row of the filter.
  */
-export function materialLabelOf(material: TextureMaterial): string {
-  return material.charAt(0).toUpperCase() + material.slice(1)
+export function materialFilterLabelOf(material: TextureMaterial): string {
+  const aliases = MATERIAL_ALIASES.find((row) => {
+    return row.material === material
+  })?.aliases
+  const words = [materialLabelOf(material)]
+
+  for (const alias of aliases ?? []) {
+    if (alias !== material) {
+      words.push(materialLabelOf(alias))
+    }
+  }
+
+  return words.join(' / ')
 }
 
 /**

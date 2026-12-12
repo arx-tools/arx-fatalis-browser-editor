@@ -1,5 +1,6 @@
 import { formatCount } from '../../../modules/format.ts'
 import { filteredEntries, type TextureFilter } from '../../../modules/textures/search.ts'
+import { stemOf } from '../../../modules/textures/textureCatalog.ts'
 import type { TextureEntry } from '../../../modules/textures/textureEntry.ts'
 
 /**
@@ -46,6 +47,41 @@ export type TexturePage = {
 }
 
 /**
+ * The page a texture stands on, so the picker opens where the face's texture is.
+ *
+ * @remarks
+ * The list is long (the game has a few thousand textures), and the popup of the picker is one page of it: a picker
+ * opened from the name of a face shows the page of the texture the face writes now, and the mark of the current tile
+ * tells the author where it is (2026-12-12, the owner).
+ *
+ * @param entries The catalog of the level.
+ * @param filter What the user typed and chose (the empty filter at the open of the picker).
+ * @param name The name of the texture to find.
+ * @param source The source of the texture, so the name of the level and the name of the game tell apart.
+ * @param perPage How many textures a page holds.
+ *
+ * @returns The page, counted from one; one when the filter does not keep the texture.
+ */
+export function pageOfTextureOf(
+  entries: readonly TextureEntry[],
+  filter: TextureFilter,
+  name: string,
+  source: 'arx' | 'custom',
+  perPage: number = TEXTURES_PER_PAGE,
+): number {
+  const filtered = filteredEntries(entries, filter)
+  const index = filtered.findIndex((entry) => {
+    return entry.source === source && stemOf(entry.name) === stemOf(name)
+  })
+
+  if (index === -1) {
+    return 1
+  }
+
+  return Math.floor(index / perPage) + 1
+}
+
+/**
  * Reads a page of the texture list.
  *
  * @remarks
@@ -56,15 +92,21 @@ export type TexturePage = {
  * @param entries The catalog of the level.
  * @param filter What the user typed and chose.
  * @param page The page to show, counted from one.
+ * @param perPage How many textures a page holds, a hundred when the host does not say.
  *
  * @returns The page of the list.
  */
-export function texturePageOf(entries: readonly TextureEntry[], filter: TextureFilter, page: number): TexturePage {
+export function texturePageOf(
+  entries: readonly TextureEntry[],
+  filter: TextureFilter,
+  page: number,
+  perPage: number = TEXTURES_PER_PAGE,
+): TexturePage {
   const filtered = filteredEntries(entries, filter)
-  const pageCount = Math.max(1, Math.ceil(filtered.length / TEXTURES_PER_PAGE))
+  const pageCount = Math.max(1, Math.ceil(filtered.length / perPage))
   const current = Math.min(Math.max(1, Math.trunc(page)), pageCount)
-  const start = (current - 1) * TEXTURES_PER_PAGE
-  const shown = filtered.slice(start, start + TEXTURES_PER_PAGE)
+  const start = (current - 1) * perPage
+  const shown = filtered.slice(start, start + perPage)
 
   const isEmpty = shown.length === 0
   const to = start + shown.length

@@ -1,5 +1,6 @@
 import { lexRooms } from '../../../generator/roomsDsl/lexer.ts'
 import type { RoomsFace } from '../../../generator/roomsDsl/types.ts'
+import type { TextureEntry } from '../textures/textureEntry.ts'
 import { foldBlocksOf, type FoldBrace } from '../editorText/foldBlocks.ts'
 import { offsetLinesOf } from '../editorText/lines.ts'
 
@@ -13,6 +14,10 @@ import { offsetLinesOf } from '../editorText/lines.ts'
 export type RoomsCompletionTexture = {
   readonly name: string
   readonly source: 'arx' | 'custom'
+  /**
+   * The texture of the catalog, when the caller has it: the completion list draws the picture of it.
+   */
+  readonly entry?: TextureEntry
 }
 
 /**
@@ -34,6 +39,10 @@ export type RoomsCompletionChoice = {
    * documentation of the format (2026-12-12, the owner).
    */
   readonly info: string
+  /**
+   * The texture of the catalog, when the choice is a texture: the list draws the picture of it.
+   */
+  readonly entry?: TextureEntry
 }
 
 /**
@@ -568,12 +577,18 @@ function variableChoiceOf(name: string): RoomsCompletionChoice {
  * @returns The entry of the list for the texture, with its source and the description.
  */
 function textureChoiceOf(texture: RoomsCompletionTexture): RoomsCompletionChoice {
-  return {
+  const choice: RoomsCompletionChoice = {
     label: texture.name,
     type: 'text',
     detail: `texture (${texture.source})`,
     info: 'A texture of the level: the file a face paints with.',
   }
+
+  if (texture.entry === undefined) {
+    return choice
+  }
+
+  return { ...choice, entry: texture.entry }
 }
 
 /**

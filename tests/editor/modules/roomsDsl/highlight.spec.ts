@@ -94,6 +94,14 @@ void describe('highlightRooms', () => {
     ])
   })
 
+  void it('colours a texture of a name with round brackets', (t: TestContext) => {
+    t.assert.deepStrictEqual(piecesOf('  floor arx (fx)_bambambam.bmp\n'), [
+      'keyword=floor',
+      'source=arx',
+      'texture=(fx)_bambambam.bmp',
+    ])
+  })
+
   void it('colours a comment to the end of its line', (t: TestContext) => {
     t.assert.deepStrictEqual(piecesOf('# a note to the end of its line\n'), ['comment=# a note to the end of its line'])
   })

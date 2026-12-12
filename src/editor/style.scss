@@ -294,3 +294,47 @@ body .cm-tooltip.cm-completionInfo {
   line-height: 1.5;
   white-space: normal;
 }
+
+// The picture of a texture before the name of the choice of the completion list (2026-12-12, the owner): the list of
+// the code mirror is a row of the icon, the name and the detail, and the picture stands before the icon.
+body .rooms-completion-thumb {
+  display: inline-flex;
+  align-items: center;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+// The picture of a texture beside the thumbnail the pointer stands on: the texture at its own size, or 512 pixels at
+// most (2026-12-12, the owner)
+body .rooms-texture-preview {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  padding: 6px;
+  background: $surface-float;
+  border: 1px solid $border-dark;
+  border-radius: 3px;
+  box-shadow: 0 10px 24px rgba($ink, 0.5);
+  pointer-events: none;
+
+  canvas {
+    display: block;
+    max-width: 512px;
+    max-height: 512px;
+  }
+
+  .name {
+    font-size: 10px;
+    color: $text-muted;
+  }
+}

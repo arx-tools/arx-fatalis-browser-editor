@@ -60,6 +60,20 @@ export type TextureFilter = {
 }
 
 /**
+ * The order of the groups in the list: the level's own textures first, then the surfaces of the game, and the items of
+ * the game after them.
+ *
+ * @remarks
+ * The names of the game's textures sort the item textures to the front of a plain list (`item_shell_…`), where the
+ * surfaces the author paints a level with are the ones to see first (2026-12-12, the owner).
+ */
+const GROUP_ORDER: Readonly<Record<TextureGroup, number>> = {
+  custom: 0,
+  'arx-materials': 1,
+  'arx-items': 2,
+}
+
+/**
  * The filter that lets every texture through.
  */
 export const ANY_TEXTURE: TextureFilter = { query: '', material: 'all', group: 'all' }
@@ -215,16 +229,21 @@ export function filteredEntries(entries: readonly TextureEntry[], filter: Textur
   const kept = entries.filter((entry) => {
     return matchesFilter(entry, filter)
   })
-
-  if (filter.query.trim() === '') {
-    return kept
-  }
+  const query = filter.query.trim()
 
   return kept.toSorted((one, other) => {
-    const score = (searchScoreOf(filter.query, other.name) ?? 0) - (searchScoreOf(filter.query, one.name) ?? 0)
+    if (query !== '') {
+      const score = (searchScoreOf(query, other.name) ?? 0) - (searchScoreOf(query, one.name) ?? 0)
 
-    if (score !== 0) {
-      return score
+      if (score !== 0) {
+        return score
+      }
+    }
+
+    const rank = GROUP_ORDER[groupOf(one)] - GROUP_ORDER[groupOf(other)]
+
+    if (rank !== 0) {
+      return rank
     }
 
     return one.name.localeCompare(other.name)

@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { textureKeyOf, textureSelectionStore } from '../../../modules/selection/textureSelectionStore.ts'
 import {
-  MATERIAL_ALIASES,
+  materialFilterLabelOf,
   materialLabelOf,
   materialOf,
   TEXTURE_MATERIALS,
@@ -26,6 +25,7 @@ import {
 } from '../../../modules/textures/textureCatalog.ts'
 import type { TextureEntry } from '../../../modules/textures/textureEntry.ts'
 import EmptyMessage from '../../EmptyMessage.vue'
+import Pager from '../../Pager.vue'
 import TextureThumb from '../../TextureThumb.vue'
 import SearchField from '../../SearchField.vue'
 import WidgetHeading from '../../WidgetHeading.vue'
@@ -312,17 +312,7 @@ const materials = computed(() => {
   return [
     { value: 'all' as const, label: 'All materials' },
     ...TEXTURE_MATERIALS.map((name) => {
-      const aliases = MATERIAL_ALIASES.find((row) => {
-        return row.material === name
-      })?.aliases
-
-      let label = materialLabelOf(name)
-
-      if (aliases !== undefined) {
-        label = `${label}: ${aliases.join(', ')}`
-      }
-
-      return { value: name, label }
+      return { value: name, label: materialFilterLabelOf(name) }
     }),
   ]
 })
@@ -502,20 +492,7 @@ async function onDrop(event: DragEvent): Promise<void> {
     </EmptyMessage>
     <EmptyMessage v-else-if="textureCatalog.entries.value.length === 0">The level has no textures.</EmptyMessage>
 
-    <div class="pager">
-      <button type="button" aria-label="Previous page" :disabled="shown.page <= 1" @click="page = shown.page - 1">
-        <ChevronLeft :size="14" />
-      </button>
-      <span class="range">{{ shown.label }}</span>
-      <button
-        type="button"
-        aria-label="Next page"
-        :disabled="shown.page >= shown.pageCount"
-        @click="page = shown.page + 1"
-      >
-        <ChevronRight :size="14" />
-      </button>
-    </div>
+    <Pager :page="shown.page" :page-count="shown.pageCount" @go="page = $event" />
 
     <div v-if="isDropTarget" class="drop-zone">
       <span>Drop textures here</span>
@@ -666,41 +643,6 @@ async function onDrop(event: DragEvent): Promise<void> {
     -webkit-line-clamp: 2;
     line-clamp: 2;
     overflow-wrap: anywhere;
-  }
-}
-
-// the pager: the range of the page, with the two buttons of the neighboring pages
-.pager {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 0 6px;
-
-  button {
-    display: inline-flex;
-    align-items: center;
-    padding: 2px 4px;
-    border: 1px solid $border-dark;
-    border-radius: 4px;
-    background: $surface-panel;
-    color: $text-icon;
-    cursor: pointer;
-
-    &:hover:not(:disabled) {
-      border-color: $border;
-      color: $text-strong;
-    }
-
-    &:disabled {
-      cursor: default;
-      opacity: 0.4;
-    }
-  }
-
-  .range {
-    color: $text-muted;
-    font-variant-numeric: tabular-nums;
   }
 }
 

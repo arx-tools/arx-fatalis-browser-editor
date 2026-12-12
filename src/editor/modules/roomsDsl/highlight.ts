@@ -71,7 +71,7 @@ const RULES: readonly RoomsRule[] = [
   // owner: the `# pragma` line was parsed as a pragma, and a commented-out pragma could not be turned off)
   { kind: 'comment', pattern: /#[^\n]*/y },
   { kind: 'string', pattern: /"(?:\\.|[^\n"\\])*"?|'(?:\\.|[^\n'\\])*'?/y },
-  { kind: 'texture', pattern: new RegExp(`[^\\s(){}]+\\.(?:${IMAGE_EXTENSIONS})(?![\\w-])`, 'iy') },
+  { kind: 'texture', pattern: new RegExp(`[^\\s{}]+\\.(?:${IMAGE_EXTENSIONS})(?![\\w-])`, 'iy') },
   { kind: 'modifier', pattern: /scale:\d+(?:\.\d+)?/y },
   { kind: 'modifier', pattern: new RegExp(`(?:${MODIFIERS})(?![\\w-])`, 'y') },
   // the brightness of a `with light` is a parameter of the light, like the modifiers of a face: purple, not a word of the
@@ -91,7 +91,7 @@ const RULES: readonly RoomsRule[] = [
   { kind: 'plain', pattern: /(?<=\broom[\t ]+(?:add|remove)[\t ]+\S+[\t ]+\S+[\t ]+\S+[\t ]+)[^\s#{}]+/y },
   // the game's texture names have no extension (`[WOOD]_FLOOR1`), so the word after `arx` is a texture whatever it looks
   // like. A name with an extension is the rule above; the `custom` files are real files, so their extension is there.
-  { kind: 'texture', pattern: /(?<=\barx[\t ]+)[^\s#(){}]+/y },
+  { kind: 'texture', pattern: /(?<=\barx[\t ]+)[^\s#{}]+/y },
   // a number is a token of its own: a digit inside a name (`FLOOR1`, `MUR01`) is part of the name, and a negative offset
   // (`cursor move -100 ...`) is one number with its sign (2026-12-07, the owner)
   { kind: 'number', pattern: /(?<![\w-])-?\d+(?:\.\d+)?(?![\w-])/y },

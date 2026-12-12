@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 import { ANY_TEXTURE } from '../../../../../src/editor/modules/textures/search.ts'
 import type { TextureEntry } from '../../../../../src/editor/modules/textures/textureEntry.ts'
 import {
+  pageOfTextureOf,
   TEXTURES_PER_PAGE,
   texturePageOf,
 } from '../../../../../src/editor/components/widgets/TextureMapperWidget/textureMapper.ts'
@@ -93,5 +94,42 @@ void describe('texturePageOf', () => {
     assert.equal(page.page, 2)
     assert.equal(page.total, 150)
     assert.equal(page.label, '101-150 of 150')
+  })
+
+  void it('counts the page a host of its own size asks', () => {
+    const page = texturePageOf(textures(60), ANY_TEXTURE, 2, 25)
+
+    assert.equal(page.pageCount, 3)
+    assert.equal(page.entries.length, 25)
+    assert.equal(page.label, '26-50 of 60')
+  })
+})
+
+void describe('pageOfTextureOf', () => {
+  void it('reads the page a texture stands on, so a picker can open there', () => {
+    const entries = textures(
+      60,
+      (index) => {
+        return `a${String(index).padStart(2, '0')}.png`
+      },
+      'custom',
+    )
+
+    assert.equal(pageOfTextureOf(entries, ANY_TEXTURE, 'a00.png', 'custom', 25), 1)
+    assert.equal(pageOfTextureOf(entries, ANY_TEXTURE, 'a30.png', 'custom', 25), 2)
+    assert.equal(pageOfTextureOf(entries, ANY_TEXTURE, 'a59.png', 'custom', 25), 3)
+  })
+
+  void it('falls back to the first page when the filter, or the source, does not keep the texture', () => {
+    const entries = textures(
+      60,
+      (index) => {
+        return `a${String(index).padStart(2, '0')}.png`
+      },
+      'custom',
+    )
+
+    assert.equal(pageOfTextureOf(entries, { ...ANY_TEXTURE, query: 'zzz' }, 'a30.png', 'custom', 25), 1)
+    assert.equal(pageOfTextureOf(entries, ANY_TEXTURE, 'a30.png', 'arx', 25), 1)
   })
 })

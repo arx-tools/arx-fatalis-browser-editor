@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   MATERIAL_ALIASES,
+  materialFilterLabelOf,
   materialLabelOf,
   materialOf,
   TEXTURE_MATERIALS,
@@ -92,5 +93,18 @@ void describe('the table of the materials', () => {
   void it('writes the name of a material for the user interface', () => {
     assert.equal(materialLabelOf('stone'), 'Stone')
     assert.equal(materialLabelOf('unknown'), 'Unknown')
+  })
+
+  void it('names the aliases of a material for the row of the filter, without a repeat', () => {
+    assert.equal(materialFilterLabelOf('stone'), 'Stone / Marble / Rock')
+    assert.equal(materialFilterLabelOf('wet'), 'Wet / Mud / Blood / Bone / Flesh / Shit')
+    assert.equal(materialFilterLabelOf('metal'), 'Metal / Iron / Glass / Rust')
+    assert.equal(materialFilterLabelOf('carpet'), 'Carpet / Fabric / Moss')
+  })
+
+  void it('leaves a material alone when it has no other word', () => {
+    assert.equal(materialFilterLabelOf('wood'), 'Wood')
+    assert.equal(materialFilterLabelOf('ice'), 'Ice')
+    assert.equal(materialFilterLabelOf('unknown'), 'Unknown')
   })
 })

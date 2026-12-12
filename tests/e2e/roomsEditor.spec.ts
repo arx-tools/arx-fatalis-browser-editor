@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { FLAT_ROOMS_SOURCE } from '../../src/editor/modules/level/blankLevel.ts'
 import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
@@ -2148,4 +2149,554 @@ room add 500 500 500 outside-west
       return await list.locator('.cm-completionLabel').allTextContents()
     })
     .toContain('jorge-[stone].jpg')
+})
+
+test('the textures of a face show their picture, and the picker replaces the name', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+
+  await waitForRoomsEditor(page)
+
+  await setSourceOf(
+    field,
+    `define outside-west {
+  floor custom missing-texture.jpg
+  ceiling off
+}
+
+room add 500 500 500 outside-west
+`,
+  )
+
+  const panel = page.locator('[data-widget-kind="rooms-editor"]')
+  const thumbs = panel.locator('.cm-content .rooms-texture-thumb')
+
+  // a thumbnail beside the name of every texture of a face; the off of a face has none (there is no picture of it)
+  await expect(thumbs).toHaveCount(1)
+  await expect(thumbs.first()).toHaveAttribute('aria-label', 'Pick the texture of missing-texture.jpg')
+
+  // the picker of the missing texture opens on the press of its thumbnail, with the search and the list of the catalog
+  await thumbs.first().click()
+
+  const picker = page.locator('.rooms-texture-picker')
+
+  await expect(picker).toBeVisible()
+  await expect(picker).toContainText('Pick a texture')
+
+  await picker.locator('.SearchField input').fill('jorge')
+
+  const tile = picker.locator('.tile', { hasText: 'jorge-[stone].jpg' }).first()
+
+  await expect(tile).toBeVisible()
+  await tile.click()
+
+  // the picker stays open for the next try, and its first tile is the texture the line writes now
+  await expect(picker).toBeVisible()
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toContain('floor custom jorge-[stone].jpg')
+  await expect(picker.locator('.grid .tile.is-current').first()).toContainText('jorge-[stone].jpg')
+
+  // the list of the completion shows the picture of the texture before its name
+  const text = await sourceOf(field)
+
+  await setCaretOf(field, text.indexOf('floor custom ') + 'floor custom '.length)
+  await page.keyboard.press('Control+Space')
+
+  const list = page.locator('.cm-tooltip-autocomplete')
+
+  await expect(list).toBeVisible()
+  await expect(list.locator('.rooms-completion-thumb')).not.toHaveCount(0)
+})
+
+test('the picture of a texture arrives after the source, when the texture does', async ({ page }) => {
+  // the line is on the screen before the catalog has the texture: the drop of the file brings the picture to it
+  await seedLayout(page, {
+    type: 'split',
+    orientation: 'horizontal',
+    sizes: [
+      { kind: 'fixed', px: 700 },
+      { kind: 'auto', ratio: 1 },
+    ],
+    children: [
+      { type: 'widget', kind: WIDGET_KINDS.roomsEditor },
+      { type: 'widget', kind: WIDGET_KINDS.textures },
+    ],
+  })
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  const field = sourceFieldOf(page)
+
+  await waitForRoomsEditor(page)
+
+  await setSourceOf(field, 'define later {\n  floor custom late-arrival.jpg\n}\n\nroom add 500 500 500 later\n')
+
+  const thumb = page.locator('[data-widget-kind="rooms-editor"] .rooms-texture-thumb').first()
+
+  await expect(thumb).toHaveAttribute('aria-label', 'Pick the texture of late-arrival.jpg')
+
+  async function paintedOf(): Promise<boolean> {
+    return await thumb.locator('canvas').evaluate((element) => {
+      const canvas = element as HTMLCanvasElement
+      const context = canvas.getContext('2d')
+      const pixel = context?.getImageData(0, 0, 1, 1).data
+
+      return pixel !== undefined && (pixel[3] ?? 0) > 0
+    })
+  }
+
+  // the texture is not in the editor yet: the thumbnail asks for it, and the catalog fills later
+  await expect(thumb).toHaveClass(/is-missing/)
+  await expect(thumb.locator('canvas')).toHaveCount(0)
+
+  // a texture of the repository: the file the line waits for, dropped on the catalog after the source is on the screen
+  const bytes = [...(await readFile(new URL('../../src/generator/assets/jorge-[stone].jpg', import.meta.url)))]
+
+  const transfer = await page.evaluateHandle((data: number[]) => {
+    const drop = new DataTransfer()
+
+    drop.items.add(new File([new Uint8Array(data)], 'late-arrival.jpg', { type: 'image/jpeg' }))
+
+    return drop
+  }, bytes)
+
+  await page
+    .locator('[data-widget-kind="textures"] .TextureMapperWidget')
+    .dispatchEvent('drop', { dataTransfer: transfer })
+
+  await expect(thumb).not.toHaveClass(/is-missing/)
+  await expect.poll(paintedOf).toBe(true)
+
+  // the picker marks the current texture where it stands in the list, and the list keeps its order
+  await thumb.click()
+
+  const picker = page.locator('.rooms-texture-picker')
+
+  await expect(picker).toBeVisible()
+  await expect
+    .poll(async () => {
+      return await picker.locator('.grid .tile .name').allTextContents()
+    })
+    .toStrictEqual(['jorge-[stone].jpg', 'late-arrival.jpg'])
+
+  const current = picker.locator('.grid .tile.is-current')
+
+  await expect(current).toHaveCount(1)
+  await expect(current).toContainText('late-arrival.jpg')
+
+  // a pick keeps the picker open, and the mark moves to the texture the line writes now
+  await picker.locator('.grid .tile', { hasText: 'jorge-[stone].jpg' }).first().click()
+
+  await expect(picker).toBeVisible()
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toContain('floor custom jorge-[stone].jpg')
+  await expect(picker.locator('.grid .tile.is-current')).toContainText('jorge-[stone].jpg')
+
+  // the picker has the keyboard: the arrows walk the tiles and write the texture at once
+  const focusedInPicker = await page.evaluate(() => {
+    return globalThis.document.activeElement?.closest('.rooms-texture-picker') !== null
+  })
+
+  expect(focusedInPicker).toBe(true)
+
+  await page.keyboard.press('ArrowRight')
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toContain('floor custom late-arrival.jpg')
+
+  await page.keyboard.press('ArrowLeft')
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toContain('floor custom jorge-[stone].jpg')
+
+  // Ctrl+F puts the caret into the search field of the picker
+  await page.keyboard.press('Control+f')
+
+  await expect(picker.locator('.SearchField input')).toBeFocused()
+})
+
+test('the picker marks the current texture where it stands, and the filter leaves the list', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+
+  await waitForRoomsEditor(page)
+
+  await setSourceOf(field, 'define later {\n  floor custom jorge-[stone].jpg\n}\n\nroom add 500 500 500 later\n')
+
+  const thumb = page.locator('[data-widget-kind="rooms-editor"] .rooms-texture-thumb').first()
+
+  await thumb.click()
+
+  const picker = page.locator('.rooms-texture-picker')
+  const current = picker.locator('.grid .tile.is-current')
+
+  await expect(picker).toBeVisible()
+  await expect(current).toContainText('jorge-[stone].jpg')
+
+  // the material filter names the words of a material once, each with a capital letter, joined by a slash
+  const materials = await picker.locator('select[aria-label="Filter by material"] option').allTextContents()
+
+  expect(materials).toContain('Stone / Marble / Rock')
+  expect(materials).toContain('Metal / Iron / Glass / Rust')
+  expect(materials).toContain('Wood')
+
+  // a filter that leaves nothing shows the empty message, and the current is back with the list when the filter goes
+  await picker.locator('.SearchField input').fill('zzz-no-texture')
+
+  await expect(picker.locator('.grid .tile')).toHaveCount(0)
+  await expect(picker).toContainText('No texture matches the search.')
+
+  await picker.locator('.SearchField input').fill('')
+
+  await expect(current).toContainText('jorge-[stone].jpg')
+
+  // the pick of the current keeps the picker open for the next try
+  await current.click()
+
+  await expect(picker).toBeVisible()
+})
+
+test('the picture of a texture opens in a preview beside the thumbnail on hover', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+
+  await waitForRoomsEditor(page)
+
+  await setSourceOf(field, 'define later {\n  floor custom jorge-[stone].jpg\n}\n\nroom add 500 500 500 later\n')
+
+  const thumb = page.locator('[data-widget-kind="rooms-editor"] .rooms-texture-thumb').first()
+
+  await thumb.hover()
+
+  const preview = page.locator('.rooms-texture-preview')
+
+  await expect(preview).toBeVisible()
+  await expect(preview).toContainText('jorge-[stone].jpg')
+
+  // the preview is the texture at its own size, and 512 pixels at most
+  const size = await preview.locator('canvas').evaluate((element) => {
+    const canvas = element as HTMLCanvasElement
+    return { width: canvas.width, height: canvas.height }
+  })
+
+  expect(size.width).toBeGreaterThan(0)
+  expect(size.width).toBeLessThanOrEqual(512)
+  expect(size.height).toBeLessThanOrEqual(512)
+
+  // the pointer away takes the preview off the screen
+  await page.mouse.move(20, 20)
+
+  await expect(preview).toHaveCount(0)
+})
+
+test('the picker stays on the screen when the thumbnail is near the bottom', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 760 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+
+  await waitForRoomsEditor(page)
+
+  const comments = Array.from({ length: 14 }, (_, index) => {
+    return `  # line ${index + 1}`
+  }).join('\n')
+
+  await setSourceOf(
+    field,
+    `define later {\n${comments}\n  floor custom jorge-[stone].jpg\n}\n\nroom add 500 500 500 later\n`,
+  )
+
+  // the caret at the end takes the field to the bottom, so the thumbnail of the face stands low on the screen
+  await field.click()
+  await page.keyboard.press('Control+End')
+
+  const thumb = page.locator('[data-widget-kind="rooms-editor"] .rooms-texture-thumb').first()
+
+  await expect(thumb).toBeInViewport()
+  await thumb.click()
+
+  const picker = page.locator('.rooms-texture-picker')
+
+  await expect(picker).toBeVisible()
+
+  const box = await picker.boundingBox()
+
+  expect(box).not.toBeNull()
+
+  if (box === null) {
+    return
+  }
+
+  expect(box.y).toBeGreaterThanOrEqual(0)
+  expect(box.y + box.height).toBeLessThanOrEqual(760)
+})
+
+test('the missing texture is a question mark, and its preview names the problem', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+
+  await waitForRoomsEditor(page)
+
+  await setSourceOf(field, 'define later {\n  floor custom missing-texture.jpg\n}\n\nroom add 500 500 500 later\n')
+
+  const thumb = page.locator('[data-widget-kind="rooms-editor"] .rooms-texture-thumb').first()
+
+  await expect(thumb).toHaveClass(/is-missing/)
+
+  const mark = await thumb.evaluate((element) => {
+    return globalThis.getComputedStyle(element, '::before').content
+  })
+
+  expect(mark).toBe('"?"')
+
+  // the custom tooltip says the word, so the native one of the button would only repeat it
+  expect(await thumb.getAttribute('title')).toBeNull()
+
+  await thumb.hover()
+
+  const preview = page.locator('.rooms-texture-preview')
+
+  await expect(preview).toBeVisible()
+  await expect(preview).toContainText('Texture not loaded in the editor')
+
+  // the picture of the fallback texture is drawn, so the box is not empty
+  const painted = await preview.locator('canvas').evaluate((element) => {
+    const canvas = element as HTMLCanvasElement
+    const context = canvas.getContext('2d')
+    const pixel = context?.getImageData(0, 0, 1, 1).data
+
+    return pixel !== undefined && (pixel[3] ?? 0) > 0
+  })
+
+  expect(painted).toBe(true)
+})
+
+test('the thumbnail of a texture goes with the folded block, and comes back with it', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+  const panel = page.locator('[data-widget-kind="rooms-editor"]')
+
+  await waitForRoomsEditor(page)
+
+  await setSourceOf(field, 'define later {\n  floor custom jorge-[stone].jpg\n}\n\nroom add 500 500 500 later\n')
+
+  const thumbs = panel.locator('.cm-content .rooms-texture-thumb')
+
+  await expect(thumbs).toHaveCount(1)
+
+  // the closed block hides the text of its faces, and the thumbnail goes with the text
+  await panel.locator('.cm-foldGutter').hover()
+  await panel.locator('.fold-control-open').first().click()
+
+  await expect(panel.locator('.cm-foldPlaceholder')).toHaveCount(1)
+  await expect(thumbs).toHaveCount(0)
+
+  // the open block brings the line, and its thumbnail, back
+  await panel.locator('.cm-foldGutter').hover()
+  await panel.locator('.cm-foldGutter .fold-control-closed:visible').first().click()
+
+  await expect(thumbs).toHaveCount(1)
+})
+
+test('the picker opens on the page of the current texture, and a page has five by five tiles', async ({ page }) => {
+  await seedLayout(page, {
+    type: 'split',
+    orientation: 'horizontal',
+    sizes: [
+      { kind: 'fixed', px: 700 },
+      { kind: 'auto', ratio: 1 },
+    ],
+    children: [
+      { type: 'widget', kind: WIDGET_KINDS.roomsEditor },
+      { type: 'widget', kind: WIDGET_KINDS.textures },
+    ],
+  })
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  const field = sourceFieldOf(page)
+
+  await waitForRoomsEditor(page)
+
+  // the catalog fills through the drop zone: two hundred and fifty files, so the page opens away from the first
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+
+  await page.locator('[data-widget-kind="textures"] .TextureMapperWidget').evaluate((element, base64) => {
+    const view = element.ownerDocument.defaultView
+
+    if (view === null) {
+      return
+    }
+
+    const transfer = new view.DataTransfer()
+
+    for (let index = 0; index < 250; index = index + 1) {
+      const bytes = view.Uint8Array.from(view.atob(base64), (character) => {
+        return character.codePointAt(0) ?? 0
+      })
+
+      transfer.items.add(new view.File([bytes], `a${String(index)}.png`, { type: 'image/png' }))
+    }
+
+    element.dispatchEvent(new view.DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }))
+  }, png)
+
+  // the drop reads the files one by one: the catalog has them all when the total says so, and only then does the
+  // picker know the page of the texture
+  await expect(page.locator('[data-widget-kind="textures"] .total')).toHaveText('Total: 251')
+
+  // the face writes a texture late in the list: the picker opens on its page, so the current tile is on the screen
+  await setSourceOf(field, 'define later {\n  floor custom a150.png\n}\n\nroom add 500 500 500 later\n')
+
+  const thumb = page.locator('[data-widget-kind="rooms-editor"] .rooms-texture-thumb').first()
+
+  await thumb.click()
+
+  const picker = page.locator('.rooms-texture-picker')
+  const current = picker.locator('.grid .tile.is-current')
+
+  await expect(picker).toBeVisible()
+  await expect(current).toHaveCount(1)
+  await expect(current).toContainText('a150.png')
+  await expect(current).toBeVisible()
+
+  // the page of the current is not the first one, and the row of the pages shows the number of the page
+  const currentPage = Number(await picker.locator('.Pager [aria-current="page"]').innerText())
+
+  expect(currentPage).toBeGreaterThan(1)
+  await expect(picker.locator('.Pager .gap')).toHaveCount(1)
+
+  // the row of the pages is a control: its words are not selected by a drag
+  const userSelect = await picker
+    .locator('.Pager button')
+    .first()
+    .evaluate((element) => {
+      return globalThis.getComputedStyle(element).userSelect
+    })
+
+  expect(userSelect).toBe('none')
+
+  // the numbers jump as far as the steps do
+  await picker.getByRole('button', { name: 'Page 2' }).click()
+
+  await expect(picker.locator('.Pager [aria-current="page"]')).toHaveText('2')
+  await expect(picker.locator('.grid .tile')).toHaveCount(25)
+  await picker.getByRole('button', { name: `Page ${currentPage}` }).click()
+
+  await expect(picker.locator('.Pager [aria-current="page"]')).toHaveText(String(currentPage))
+
+  // the down arrow at the bottom of the page steps to the next page, on the same column
+  for (let step = 0; step < 5; step = step + 1) {
+    await page.keyboard.press('ArrowDown')
+  }
+
+  await expect(picker.locator('.Pager [aria-current="page"]')).toHaveText(String(currentPage + 1))
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .not.toContain('a150.png')
+
+  // the page is the grid of five by five, and it has no scroll of its own
+  await expect(picker.locator('.grid .tile')).toHaveCount(25)
+
+  const sizes = await picker.locator('.grid').evaluate((element) => {
+    return { client: element.clientHeight, scroll: element.scrollHeight }
+  })
+
+  expect(sizes.scroll).toBe(sizes.client)
+})
+
+test('the history of the source survives a layout switch', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+
+  await waitForRoomsEditor(page)
+
+  const before = await sourceOf(field)
+
+  // a change of the source is a step of the history of the editor
+  await setSourceOf(field, `${before}\n# a note of the step\n`)
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toContain('# a note of the step')
+
+  const undo = page.getByRole('button', { name: 'Undo (Ctrl+Z)' })
+
+  await expect(undo).toBeEnabled()
+
+  // the F5 puts another layout on the dock (the preset keys are the editor's: the field gives the keyboard back), and
+  // the F7 brings the .rooms editor back
+  await page.evaluate(() => {
+    const active = globalThis.document.activeElement as HTMLElement | null
+
+    active?.blur()
+  })
+  await page.keyboard.press('F5')
+
+  await expect
+    .poll(async () => {
+      return await presetName(page)
+    })
+    .toBe('Lighter')
+
+  await page.keyboard.press('F7')
+
+  await expect
+    .poll(async () => {
+      return await presetName(page)
+    })
+    .toBe('.rooms Editor')
+  await waitForRoomsEditor(page)
+
+  // the step of before the switch is in the history: the undo takes it back, and the field follows it
+  await expect(undo).toBeEnabled()
+  await undo.click()
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .not.toContain('# a note of the step')
 })

@@ -14,6 +14,7 @@ import { entitySelectionStore } from '../../selection/entitySelectionStore.ts'
 import { lightHoverStore } from '../../selection/lightHoverStore.ts'
 import { lightSelectionStore } from '../../selection/lightSelectionStore.ts'
 import { selectionStore } from '../../selection/selectionStore.ts'
+import { currentMapId } from '../source/maps.ts'
 import { refreshLightPalette, refreshLightPaletteOfFaces, type LightPaletteChange } from './lightPalette.ts'
 import { bumpLightingCacheVersion } from './lightingCache.ts'
 import { touchLights } from './lightEditing.ts'
@@ -787,10 +788,12 @@ export function startLevelEditing(): void {
 
   watch(
     () => {
-      return levelStore.map.value
+      return currentMapId.value
     },
     () => {
-      // the steps and the selection are indices of the old map: a new level makes both meaningless
+      // the steps and the selection are indices of the old map: a new level makes both meaningless. The map object of
+      // the **same** level is replaced when its textures are repainted (the data directory of the game, a layout that
+      // brings the views back): those steps still stand, so the history is not dropped for them (2026-12-12, the owner)
       history.clear()
       selectionStore.clear()
     },

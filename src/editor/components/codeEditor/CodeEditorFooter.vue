@@ -340,16 +340,21 @@ onBeforeUnmount(cancelClose)
       </button>
       <span v-else-if="error !== ''" class="error" v-tooltip="error">{{ error }}</span>
       <span v-else-if="summary !== ''" class="summary">{{ summary }}</span>
-      <button
-        type="button"
-        class="whitespace"
-        :aria-pressed="whitespaceVisible"
-        :aria-label="whitespaceLabel"
-        v-tooltip="whitespaceLabel"
-        @click="emit('toggle-whitespace')"
-      >
-        <Pilcrow :size="12" />
-      </button>
+      <!-- the actions of the host at the right edge, before the switch of the whitespace: the footer is the bar of the
+      field, and a host that has an action of its own (the reset of the source of a blank level) puts it here -->
+      <div class="tail">
+        <slot name="actions" />
+        <button
+          type="button"
+          class="whitespace"
+          :aria-pressed="whitespaceVisible"
+          :aria-label="whitespaceLabel"
+          v-tooltip="whitespaceLabel"
+          @click="emit('toggle-whitespace')"
+        >
+          <Pilcrow :size="12" />
+        </button>
+      </div>
     </div>
     <div v-if="isOpen && count > 0" class="problems">
       <div class="problems-head">
@@ -468,9 +473,16 @@ onBeforeUnmount(cancelClose)
   transform: rotate(90deg);
 }
 
+.tail {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
 .whitespace {
   flex: none;
-  margin-left: auto;
   padding: 0;
   color: $text-muted;
   background: transparent;

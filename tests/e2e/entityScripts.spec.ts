@@ -1,7 +1,12 @@
+import { Buffer } from 'node:buffer'
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import JSZip from 'jszip'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
 import { lineCountOf } from '../../src/editor/modules/editorText/lines.ts'
 import { editorUrlForLevel, seedLayout, sourceOf } from './support/editor.ts'
+import { LEVEL_FIXTURE_DIR } from './support/levelFixture.ts'
 
 /**
  * The editor of the code mirror, as a test reads it through the seam of the component.
@@ -42,6 +47,21 @@ const MAIN_SCRIPT_LINES = 2196
  * The comment the tests type into a script, which the file of the fixture does not hold.
  */
 const MARKER = '// edited by the test'
+
+/**
+ * The three files of level 8, as the fixture data dir keeps them.
+ */
+const LEVEL_FILES = ['level8.dlf', 'fast.fts', 'level8.llf'] as const
+
+/**
+ * The path of the main script of the model of the npcs, at the place the game keeps it.
+ */
+const NPC_SCRIPT_PATH = 'graph/obj3d/interactive/npc/human_base/human_base.asl'
+
+/**
+ * The text of the script the zip of the test carries.
+ */
+const ZIP_SCRIPT = '// the script of the zip\nON INIT\n{\n  NOP\n}\n'
 
 /**
  * The pieces of the page the tests read.
@@ -691,4 +711,54 @@ test('the script of a panel folds its block, and the numbering jumps', async ({ 
   await closed.click()
 
   await expect(placeholder).toHaveCount(0)
+})
+
+test('the scripts of a zip open without the data dir (the files of the level win)', async ({ page }, testInfo) => {
+  test.setTimeout(120_000)
+
+  // the zip of a level carries the scripts of its own entities: the dialog reads them without a data dir (2026-12-13,
+  // the owner: the panels were empty until the folder of the game arrived)
+  const archive = new JSZip()
+
+  for (const name of LEVEL_FILES) {
+    archive.file(name, await readFile(join(LEVEL_FIXTURE_DIR, 'graph', 'levels', 'level8', name)))
+  }
+
+  archive.file(NPC_SCRIPT_PATH, ZIP_SCRIPT)
+
+  const zipPath = testInfo.outputPath('level.zip')
+
+  await writeFile(zipPath, Buffer.from(await archive.generateAsync({ type: 'arraybuffer' })))
+
+  await page.setViewportSize({ width: 1631, height: 850 })
+  await seedLayout(page, SCRIPT_LAYOUT)
+  await page.goto(`/?fromZip=${encodeURIComponent(zipPath)}`)
+
+  const list = page.locator('[data-widget-kind="entity-list"]')
+
+  await expect(list).toBeVisible()
+  await expect(list.locator('.AccordionRow')).toHaveCount(5, { timeout: 90_000 })
+
+  await list.locator('input[aria-label="Search entities"]').fill('human_base')
+
+  const row = list.locator('[data-entity-index]').first()
+
+  await expect(row).toBeVisible()
+
+  await row.locator('.scripts').click()
+
+  const dialog = page.locator('[role="dialog"]')
+
+  await expect(dialog).toBeVisible()
+
+  const main = dialog.locator('[data-script="main"] .cm-content')
+
+  await expect
+    .poll(
+      async () => {
+        return await sourceOf(main)
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(ZIP_SCRIPT)
 })

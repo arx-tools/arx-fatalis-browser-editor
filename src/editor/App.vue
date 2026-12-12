@@ -18,6 +18,7 @@ import { startLightFlares } from './modules/lightFlares/controller.ts'
 import { startLevelEditing } from './modules/level/edit/editing.ts'
 import { startPortalGeneration } from './modules/rooms/portalSync.ts'
 import { startRoomsDraft } from './modules/roomsDsl/liveDraft.ts'
+import { startRoomsSourceHistory } from './modules/roomsDsl/sourceHistory.ts'
 import { startSelection } from './modules/selection/selectionStore.ts'
 import { startClipboard } from './modules/selection/clipboard.ts'
 import { startDeleteSelection } from './modules/selection/deleteSelection.ts'
@@ -137,6 +138,9 @@ onMounted(async () => {
   // map of the url is read before the level is opened)
   startSelection()
   startLevelEditing()
+  // the steps of the `.rooms` source are restored with the steps of the level: the builder of them has to be there
+  // before the first map opens (2026-12-12, the owner: the source steps were lost on a reload)
+  startRoomsSourceHistory()
   startDeleteSelection()
   startFaceStepping()
   startClipboard()

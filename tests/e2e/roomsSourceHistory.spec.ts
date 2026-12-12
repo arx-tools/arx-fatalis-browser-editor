@@ -6,6 +6,7 @@ import {
   caretOf,
   renameKinds,
   seedLayout,
+  setCaretOf,
   setSourceOf,
   sourceFieldOf,
   sourceOf,
@@ -87,4 +88,200 @@ test('the undo and the redo of a source put the caret on the place of the change
     })
     .toBe(editedSource)
   expect(await caretOf(field)).toBe(editedSource.length)
+})
+
+test('the undo and the redo of a source survive a reload', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto('/?map=blank-flat')
+
+  await waitForLevel(page)
+  await waitForRoomsEditor(page)
+
+  const field = sourceField(page)
+  const undo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]')
+  const redo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Redo"]')
+
+  const editedSource = FLAT_ROOMS_SOURCE.replace('1100 500 1100', '500 500 500')
+
+  await setSourceOf(field, editedSource)
+
+  await expect
+    .poll(async () => {
+      return await undo.isEnabled()
+    })
+    .toBe(true)
+
+  // the steps of the level are written down after a short wait: the reload waits for the write, not for a guess of its
+  // length
+  await expect
+    .poll(async () => {
+      return await page.evaluate(() => {
+        return localStorage.getItem('mapHistory:blank:flat') !== null
+      })
+    })
+    .toBe(true)
+
+  // the level is loaded again: the text of the source comes back from the draft, and the step of it from the stored
+  // history of the level (2026-12-12, the owner: the text stayed and the undo was lost)
+  await page.reload()
+  await waitForLevel(page)
+  await waitForRoomsEditor(page)
+
+  expect(await sourceOf(sourceField(page))).toBe(editedSource)
+  await expect
+    .poll(async () => {
+      return await undo.isEnabled()
+    })
+    .toBe(true)
+
+  // the restored step is a real one: the undo puts the source of the level back, and the redo writes the edit again
+  await undo.click()
+  await expect
+    .poll(async () => {
+      return await sourceOf(sourceField(page))
+    })
+    .toBe(FLAT_ROOMS_SOURCE)
+
+  await redo.click()
+  await expect
+    .poll(async () => {
+      return await sourceOf(sourceField(page))
+    })
+    .toBe(editedSource)
+})
+
+test('the Ctrl+Z of the source is the undo of the level, and the buttons follow it', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto('/?map=blank-flat')
+
+  await waitForLevel(page)
+  await waitForRoomsEditor(page)
+
+  const field = sourceField(page)
+  const undo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]')
+  const redo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Redo"]')
+
+  await expect(undo).toBeDisabled()
+
+  // the owner's steps: a line break at the start of the source, and the rebuild that records the step
+  await setCaretOf(field, 0)
+  await page.keyboard.press('Enter')
+
+  const broken = `\n${FLAT_ROOMS_SOURCE}`
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(broken)
+
+  await expect
+    .poll(async () => {
+      return await undo.isEnabled()
+    })
+    .toBe(true)
+
+  // the key inside the field is the undo of the level: the text goes back, and the buttons of the widget with it
+  await page.keyboard.press('Control+z')
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(FLAT_ROOMS_SOURCE)
+
+  await expect(undo).toBeDisabled()
+  await expect(redo).toBeEnabled()
+
+  // the redo of the field is the redo of the level
+  await page.keyboard.press('Control+y')
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(broken)
+
+  await expect(undo).toBeEnabled()
+  await expect(redo).toBeDisabled()
+})
+
+test('the reset of a blank level puts the source of the level back, and drops the history', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto('/?map=blank-flat')
+
+  await waitForLevel(page)
+  await waitForRoomsEditor(page)
+
+  const field = sourceField(page)
+  const undo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]')
+  const redo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Redo"]')
+  const reset = page.locator('.reset-source')
+  const dialog = page.locator('.Modal .dialog')
+
+  // the reset of the source is an action of the blank level, and it is in the footer of the field
+  await expect(reset).toHaveCount(1)
+
+  const editedSource = FLAT_ROOMS_SOURCE.replace('1100 500 1100', '500 500 500')
+
+  await setSourceOf(field, editedSource)
+
+  await expect
+    .poll(async () => {
+      return await undo.isEnabled()
+    })
+    .toBe(true)
+
+  // the dialog asks first: the escape leaves the text and the history alone
+  await reset.click()
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  expect(await sourceOf(field)).toBe(editedSource)
+  await expect(undo).toBeEnabled()
+
+  // the reset puts the source of the level back, and the history goes with it: nothing to undo or to make again
+  await reset.click()
+  await dialog.getByRole('button', { name: 'Reset the source' }).click()
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(FLAT_ROOMS_SOURCE)
+
+  await expect(undo).toBeDisabled()
+  await expect(redo).toBeDisabled()
+
+  // the draft of the level and the stored history of the map go too
+  await expect
+    .poll(async () => {
+      return await page.evaluate(() => {
+        return Object.keys(localStorage).filter((key) => {
+          return key.startsWith('roomsDraft:')
+        }).length
+      })
+    })
+    .toBe(0)
+
+  await expect
+    .poll(async () => {
+      return await page.evaluate(() => {
+        return localStorage.getItem('mapHistory:blank:flat')
+      })
+    })
+    .toBeNull()
+
+  // and a reload opens the source of the level, without a history of the text
+  await page.reload()
+  await waitForLevel(page)
+  await waitForRoomsEditor(page)
+
+  expect(await sourceOf(sourceField(page))).toBe(FLAT_ROOMS_SOURCE)
 })

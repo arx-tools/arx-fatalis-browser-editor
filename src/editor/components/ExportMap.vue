@@ -273,7 +273,9 @@ function historyOfArchive(): HistorySnapshot | undefined {
     return undefined
   }
 
-  return snapshotOfHistory()
+  // the archive carries the steps of the level and not the text of the source of the `.rooms` editor, so the steps of
+  // a change of that text can not be replayed on a load of the archive
+  return snapshotOfHistory({ withSourceSteps: false })
 }
 
 const label = computed(() => {

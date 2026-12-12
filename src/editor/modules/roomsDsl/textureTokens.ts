@@ -13,7 +13,7 @@ const SOURCE_WORDS = new Set(['arx', 'custom', 'off'])
 /**
  * One word of a line, with the character range it covers.
  */
-type LineWord = {
+export type LineWord = {
   readonly value: string
   /**
    * The first character of the word, from the start of the line.
@@ -41,7 +41,7 @@ type LineWord = {
  *
  * @returns The words of the line, in order.
  */
-function wordsOfLine(text: string): LineWord[] {
+export function wordsOfLine(text: string): LineWord[] {
   const words: LineWord[] = []
   let position = 0
 

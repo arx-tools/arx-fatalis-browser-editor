@@ -6,6 +6,8 @@ import RowActionButton from '../../RowActionButton.vue'
 import CodeEditorFooter from '../../codeEditor/CodeEditorFooter.vue'
 import CodeMirrorEditor from '../../codeEditor/CodeMirrorEditor.vue'
 import { readDataFile } from '../../../modules/level/source/dataDir.ts'
+import { levelZipData } from '../../../modules/level/source/levelZip.ts'
+import { zipFilesOf, type ZipFiles } from '../../../modules/level/source/zipFiles.ts'
 import { isAslWhitespaceVisible } from '../../../modules/asl/editorPrefs.ts'
 import type { CodeDiagnostic } from '../../../modules/editorText/diagnostics.ts'
 import { lineCountOf } from '../../../modules/editorText/lines.ts'
@@ -40,8 +42,11 @@ import { aslSegmentsOf, type AslSegment } from '../../../modules/asl/segments.ts
  * **Edited** mark: the mark says the text of the panel is not the one of the game any more. A panel can be reverted to
  * the file, which forgets the record.
  *
- * The data directory is the source of a panel: a session without one, or without the file, says which path it looked
- * for instead of showing an empty panel, and the editor starts from an empty text (the file the export creates).
+ * A panel reads its file from the **zip the level came from** first, and from the data directory after it: a level of
+ * a zip carries the scripts of its own entities (a mod's `marker.asl` beside its model), and the game's own scripts are
+ * in the data directory (2026-12-13, the owner: a level of a zip showed empty panels until the data directory arrived).
+ * A session without either source, or without the file, says which path it looked for instead of showing an empty panel,
+ * and the editor starts from an empty text (the file the export creates).
  */
 const props = defineProps<{
   /**
@@ -190,14 +195,69 @@ const writer: ScriptEditWriter = createScriptEditWriter(scriptEditStore)
 const EDITED_TOOLTIP = 'The code differs from the original script that can be found in the pak files'
 
 /**
- * Reads the file of a script from the data directory.
+ * The files of the zip of the level, while it is the one of the screen.
  *
- * @param path The path of the script inside the data directory.
+ * @remarks
+ * A zip is read once: the dialog opens for one entity after the other, and the archive of a level is a few megabytes.
+ * The bytes of the level of the screen are what the reader belongs to (the list of the maps holds them), so a level
+ * that comes in place of the one before takes a reader of its own.
+ */
+let zipFiles: ZipFiles | undefined
+
+/**
+ * The bytes of the zip the reader above was built from.
+ */
+let zipFilesData: ArrayBuffer | undefined
+
+/**
+ * Reads the files of the zip of the level, when the level came from one.
  *
- * @returns The text of the file, and whether the directory has it.
+ * @returns The reader of the files, or `undefined` when the level has no zip.
+ */
+async function zipFilesOfLevel(): Promise<ZipFiles | undefined> {
+  const data = levelZipData.value
+
+  if (data === undefined) {
+    zipFiles = undefined
+    zipFilesData = undefined
+
+    return undefined
+  }
+
+  if (zipFiles !== undefined && zipFilesData === data) {
+    return zipFiles
+  }
+
+  zipFiles = await zipFilesOf(data)
+  zipFilesData = data
+
+  return zipFiles
+}
+
+/**
+ * Reads the file of a script: the zip of the level first, the data directory after it.
+ *
+ * @remarks
+ * The files of the level win over the files of the game: a zip carries the scripts of its own entities, and the data
+ * directory has the ones the game ships (the player, `human_base`, the doors). A zip without the file falls back to the
+ * data directory, so a level of the game opens as it did.
+ *
+ * @param path The path of the script, inside the level and inside the data directory.
+ *
+ * @returns The text of the file, and whether the two sources have it.
  */
 async function readScriptOf(path: string): Promise<ScriptFile> {
   try {
+    const zip = await zipFilesOfLevel()
+
+    if (zip !== undefined) {
+      const bytes = await zip.read(path)
+
+      if (bytes !== undefined) {
+        return { text: normalizeScriptTextOf(decoder.decode(bytes)), found: true }
+      }
+    }
+
     const bytes = await readDataFile(path)
 
     if (bytes === undefined) {

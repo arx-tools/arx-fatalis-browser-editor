@@ -124,6 +124,14 @@ export type History = {
    */
   readonly restoreApplied: (command: HistoryCommand) => void
   readonly restoreUndone: (command: HistoryCommand) => void
+  /**
+   * Drops the steps that can be made again.
+   *
+   * @remarks
+   * A step that is put on the stack without running it (a change of the `.rooms` source, whose text is already in the
+   * field) would keep the redo of an older branch: an edit after an undo is a new branch, the way a run drops the redo.
+   */
+  readonly dropRedo: () => void
 }
 
 /**
@@ -199,6 +207,9 @@ export function createHistory(): History {
     },
     restoreUndone: (command: HistoryCommand): void => {
       redoStack.value = [...redoStack.value, command]
+    },
+    dropRedo: (): void => {
+      redoStack.value = []
     },
   }
 }

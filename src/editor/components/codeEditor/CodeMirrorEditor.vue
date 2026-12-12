@@ -25,6 +25,7 @@ import {
   placeholder as codePlaceholder,
   tooltips,
   type DecorationSet,
+  type KeyBinding,
   type ViewUpdate,
 } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
@@ -148,6 +149,16 @@ const props = withDefaults(
      * textures of a `.rooms` source).
      */
     readonly extraExtensions?: readonly Extension[]
+    /**
+     * Whether the undo and the redo of the text are the history of the host, and not one of the field.
+     *
+     * @remarks
+     * A script field undoes its own text. The source of the `.rooms` editor is a step of the history of the level: its
+     * undo and redo are the buttons of the host, and a history of the field of its own would run beside them, out of
+     * step with what the buttons show (2026-12-12, the owner). The field keeps no history then, and `Ctrl+Z` asks the
+     * host through the `undo` and `redo` events.
+     */
+    readonly hostHistory?: boolean
   }>(),
   {
     language: 'rooms',
@@ -161,6 +172,7 @@ const props = withDefaults(
     placeholder: undefined,
     diagnostics: undefined,
     commentPrefix: undefined,
+    hostHistory: false,
   },
 )
 
@@ -174,6 +186,14 @@ const emit = defineEmits<{
    * The marks of the folds of the field, when the author closes or opens a block.
    */
   'update:folds': [folds: readonly FoldMark[]]
+  /**
+   * The author pressed the undo of the field, which is the undo of the host (a `.rooms` source).
+   */
+  undo: []
+  /**
+   * The author pressed the redo of the field, which is the redo of the host (a `.rooms` source).
+   */
+  redo: []
 }>()
 
 /**
@@ -1030,6 +1050,54 @@ function settingsOf(): Extension[] {
 }
 
 /**
+ * The keys of the undo and the redo of the host, when the field keeps no history of its own.
+ *
+ * @remarks
+ * The keys are the ones of the history of the code mirror (`Mod-z`, `Mod-y`, `Mod-Shift-z`), and they say the same two
+ * words the buttons of the host do: the field reads them first, so the keys of the base keymap never see them.
+ */
+const hostHistoryKeymap = [
+  {
+    key: 'Mod-z',
+    run: (): boolean => {
+      emit('undo')
+
+      return true
+    },
+  },
+  {
+    key: 'Mod-y',
+    run: (): boolean => {
+      emit('redo')
+
+      return true
+    },
+  },
+  {
+    key: 'Mod-Shift-z',
+    run: (): boolean => {
+      emit('redo')
+
+      return true
+    },
+  },
+]
+
+/**
+ * The keys of the field: the base keymap, and the history of the code mirror when the host owns the undo of the text.
+ *
+ * @returns The keys of the field, in the order of their precedence.
+ */
+function baseKeymapOf(): KeyBinding[] {
+  if (props.hostHistory) {
+    // the undo and the redo of the text are the ones of the host: the keys of the code mirror would run beside them
+    return [...completionKeymap, ...defaultKeymap, ...foldKeymap]
+  }
+
+  return [...completionKeymap, ...defaultKeymap, ...historyKeymap, ...foldKeymap]
+}
+
+/**
  * The extensions of the editor: the numbers of the lines, their folds, the colors, the guides and the keys.
  */
 const extensions = [
@@ -1038,7 +1106,7 @@ const extensions = [
   codeFolding({ placeholderText: '...' }),
   foldBlocksService,
   foldBlocks,
-  history(),
+  ...extensionsOfSwitch(!props.hostHistory, history()),
   drawSelection(),
   highlightActiveLine(),
   activeLineMeasure,
@@ -1057,7 +1125,8 @@ const extensions = [
   codeKeymap,
   ...extensionsOfCompletion(props.completionSource, props.completionAddToOptions),
   ...(props.extraExtensions ?? []),
-  keymap.of([...completionKeymap, ...defaultKeymap, ...historyKeymap, ...foldKeymap]),
+  ...extensionsOfSwitch(props.hostHistory, keymap.of(hostHistoryKeymap)),
+  keymap.of(baseKeymapOf()),
   settings.of(settingsOf()),
   updateListener,
 ]

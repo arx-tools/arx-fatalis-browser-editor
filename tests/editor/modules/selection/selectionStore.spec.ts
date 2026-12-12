@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, describe, it } from 'node:test'
 import {
   createSelectionStore,
+  heldModeOf,
   selectionModeOf,
   selectionStore,
 } from '../../../../src/editor/modules/selection/selectionStore.ts'
@@ -97,6 +98,23 @@ void describe('selectionModeOf', () => {
 
   void it('lets ctrl win over shift', () => {
     assert.equal(selectionModeOf({ shiftKey: true, ctrlKey: true, metaKey: false }), 'remove')
+  })
+})
+
+void describe('heldModeOf', () => {
+  void it('reads the mode of the keys the view holds', () => {
+    assert.equal(heldModeOf(false, { ctrl: false, meta: false, shift: false }), 'replace')
+    assert.equal(heldModeOf(false, { ctrl: true, meta: false, shift: false }), 'remove')
+    assert.equal(heldModeOf(false, { ctrl: false, meta: true, shift: false }), 'remove')
+    assert.equal(heldModeOf(false, { ctrl: false, meta: false, shift: true }), 'add')
+  })
+
+  void it('leaves the keys of a text field to the field', () => {
+    // the `.rooms` editor of the source, a script field or an input: the ctrl is a key of the text there, and the
+    // phantom outline of the crosshair keeps the color of a plain click (2026-12-12, the owner)
+    assert.equal(heldModeOf(true, { ctrl: true, meta: false, shift: false }), 'replace')
+    assert.equal(heldModeOf(true, { ctrl: false, meta: true, shift: false }), 'replace')
+    assert.equal(heldModeOf(true, { ctrl: true, meta: false, shift: true }), 'replace')
   })
 })
 

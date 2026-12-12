@@ -53,6 +53,56 @@ export function selectionModeOf(event: SelectionModifiers): SelectionMode {
 }
 
 /**
+ * The modifiers the keyboard holds down, as the walkable view reads them.
+ */
+export type HeldModifiers = {
+  /**
+   * Whether `Ctrl` is held down.
+   */
+  readonly ctrl: boolean
+  /**
+   * Whether `Meta` is held down.
+   */
+  readonly meta: boolean
+  /**
+   * Whether `Shift` is held down.
+   */
+  readonly shift: boolean
+}
+
+/**
+ * Reads the mode the keys ask for, when the view has them.
+ *
+ * @remarks
+ * The walkable view colors the phantom outline of the crosshair with the mode of the next click, and it reads the keys
+ * from the keyboard module (under a pointer lock the browser sends no event for a key change of a moving pointer).
+ *
+ * A field that types takes the keys away: while the `.rooms` editor (or any other input of the editor) has the focus,
+ * the control key is a key of the text, and the outline keeps the color of a plain click instead of turning red
+ * (2026-12-12, the owner: the Ctrl turned the phantom red while the source was typed in).
+ *
+ * @param typing Whether a text field of the editor has the focus.
+ * @param held The modifiers that are held down.
+ *
+ * @returns The mode the next click would have.
+ */
+export function heldModeOf(typing: boolean, held: HeldModifiers): SelectionMode {
+  if (typing) {
+    return 'replace'
+  }
+
+  if (held.ctrl || held.meta) {
+    return 'remove'
+  }
+
+  if (held.shift) {
+    return 'add'
+  }
+
+  return 'replace'
+}
+
+/**
  * The polygons the editor has selected.
  *
  * @remarks

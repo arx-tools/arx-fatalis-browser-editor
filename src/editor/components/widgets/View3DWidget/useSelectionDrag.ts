@@ -20,13 +20,19 @@ import { crosshairStore } from '../../../modules/crosshair/crosshairStore.ts'
 import { faceGroupOfFace, faceIndicesWithGroupsOf } from '../../../modules/groups/groupQueries.ts'
 import { groupPreviewPolygons } from '../../../modules/groups/groupHighlight.ts'
 import { inGroupOf, selectedGroupPolygons } from '../../../modules/groups/groupSelection.ts'
+import { isEditableTarget } from '../../../modules/keyboard/functions.ts'
 import { isKeyDown } from '../../../modules/keyboard/keyboard.ts'
 import { fillAreaOf, type SelectionFill } from '../../../modules/selection/fillArea.ts'
 import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
 import { isPlayerHovered, isPlayerSelected } from '../../../modules/level/entities/playerSpawn.ts'
 import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
 import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
-import { selectionModeOf, selectionStore, type SelectionMode } from '../../../modules/selection/selectionStore.ts'
+import {
+  heldModeOf,
+  selectionModeOf,
+  selectionStore,
+  type SelectionMode,
+} from '../../../modules/selection/selectionStore.ts'
 import { openEntityScriptsOf, openPlayerScripts } from '../../../modules/entities/entityScriptDialog.ts'
 import { entityModelHitAt } from '../../../modules/level/entities/entityModels.ts'
 import { isEntitiesVisible, isLevelPickable, isLightsVisible, isRoomColorsVisible } from '../shared/levelDisplay.ts'
@@ -257,20 +263,20 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
    *
    * @remarks
    * The keys are tracked by the keyboard module, not by the mouse events: under a pointer lock the browser does not
-   * send a move for every key change, and the outline has to color itself as the modifier changes.
+   * send a move for every key change, and the outline has to color itself as the modifier changes. The focus goes with
+   * them: a field that types takes the keys of the view away (`heldModeOf`).
    *
    * @returns The mode the next click would have.
    */
   function selectionModeOfKeys(): SelectionMode {
-    if (isKeyDown('ControlLeft') || isKeyDown('ControlRight') || isKeyDown('MetaLeft') || isKeyDown('MetaRight')) {
-      return 'remove'
-    }
+    // the gesture is read without a page too (the tests of the module stand the view up without a document)
+    const typing = typeof document !== 'undefined' && isEditableTarget(document.activeElement)
 
-    if (isKeyDown('ShiftLeft') || isKeyDown('ShiftRight')) {
-      return 'add'
-    }
-
-    return 'replace'
+    return heldModeOf(typing, {
+      ctrl: isKeyDown('ControlLeft') || isKeyDown('ControlRight'),
+      meta: isKeyDown('MetaLeft') || isKeyDown('MetaRight'),
+      shift: isKeyDown('ShiftLeft') || isKeyDown('ShiftRight'),
+    })
   }
 
   /**

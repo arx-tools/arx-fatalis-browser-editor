@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
-import { Eye } from 'lucide-vue-next'
+import { Eye, UndoDot } from 'lucide-vue-next'
 import CodeMirrorEditor from '../../codeEditor/CodeMirrorEditor.vue'
 import CodeEditorFooter from '../../codeEditor/CodeEditorFooter.vue'
 import ToggleButton from '../../ToggleButton.vue'
+import Button from '../../Button.vue'
+import Modal from '../../Modal.vue'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { currentMapId, roomsSourceOfMap } from '../../../modules/level/source/maps.ts'
 import { DIAGNOSTIC_LANE_WIDTH, type CodeDiagnostic } from '../../../modules/editorText/diagnostics.ts'
@@ -20,25 +22,41 @@ import {
 import { rebuildLevelFromRooms, roomsSourceDiagnostics } from '../../../modules/roomsDsl/liveRooms.ts'
 import type { RoomsLineElement } from '../../../../generator/roomsDsl/build.ts'
 import { history } from '../../../modules/history/history.ts'
+import { dropStoredHistory } from '../../../modules/history/mapHistoryStorage.ts'
+import { redoLastStep, saveMapHistory, undoLastStep } from '../../../modules/level/edit/editing.ts'
 import { registerLevelTexture } from '../../../modules/level/edit/levelTextures.ts'
-import { createRoomsSourceRecord, editPointOf } from '../../../modules/history/records/roomsSource.ts'
+import {
+  createRoomsSourceRecord,
+  changedSourceOf,
+  isChangeOfSource,
+  type RoomsSourceChange,
+} from '../../../modules/history/records/roomsSource.ts'
 import {
   createRoomsDraftWriter,
   draftStatisticsOf,
   readRoomsDraft,
+  writeRoomsDraft,
   type RoomsDraftWriter,
 } from '../../../modules/roomsDsl/roomsDraft.ts'
 import { readRoomsFolds, writeRoomsFolds } from '../../../modules/roomsDsl/foldStorage.ts'
 import { roomsCompletionSourceOf } from '../../../modules/roomsDsl/completions.ts'
 import {
-  applyRoomsSource,
   clearRoomsSourceApplier,
+  roomsSourceCommandOf,
   setRoomsSourceApplier,
 } from '../../../modules/roomsDsl/sourceHistory.ts'
 import { bytesOf, entryOfName, textureCatalog } from '../../../modules/textures/textureCatalog.ts'
 import type { TextureEntry } from '../../../modules/textures/textureEntry.ts'
 import { quotedTextureNameOf, textureTokensOf, type TextureToken } from '../../../modules/roomsDsl/textureTokens.ts'
 import { textureOptionsOf, textureThumbnailsOf } from '../../../modules/roomsDsl/textureThumbnails.ts'
+import {
+  definitionJumpsOf,
+  renamesOf,
+  variableTooltipsOf,
+  type RoomsRenameRequest,
+} from '../../../modules/roomsDsl/symbolActions.ts'
+import { definePreviewIconsOf } from '../../../modules/roomsDsl/definePreviewIcon.ts'
+import { jumpTargetHighlightsOf, occurrenceHighlightsOf } from '../../../modules/roomsDsl/symbolHighlights.ts'
 import type { FoldMark } from '../../../modules/editorText/foldBlocks.ts'
 import TexturePicker from './TexturePicker.vue'
 
@@ -450,12 +468,26 @@ async function paintTexturesOf(source: string): Promise<void> {
 }
 
 /**
- * Puts a source of the history on the editor, and rebuilds the level from it.
+ * Puts a change of the history on the editor, and rebuilds the level from it.
  *
- * @param source The source the step brings back.
- * @param caret The place of the caret in the source, as an offset from the start of the text.
+ * @remarks
+ * The step of the source keeps the change of the text and not the text itself, so it applies to the source the editor
+ * has now: that is what makes a hundred steps small enough to be written down with the level. A change the text of the
+ * editor does not stand on (the draft moved since the step) is not applied to it: the step would write its piece to the
+ * wrong place.
+ *
+ * @param change The change the step makes, in the direction the step goes.
+ * @param caret The place of the caret in the source after the change, as an offset from the start of the text.
  */
-async function applySourceFromHistory(source: string, caret: number): Promise<void> {
+async function applySourceFromHistory(change: RoomsSourceChange, caret: number): Promise<void> {
+  if (!isChangeOfSource(text.value, change)) {
+    console.warn('[rooms] a step of the source does not stand on the text of the editor, it was not applied.')
+
+    return
+  }
+
+  const source = changedSourceOf(text.value, change)
+
   if (text.value === source) {
     return
   }
@@ -465,19 +497,39 @@ async function applySourceFromHistory(source: string, caret: number): Promise<vo
   // owner)
   await paintTexturesOf(source)
 
-  if (text.value === source) {
+  // the text may have moved while the pictures arrived: the change is only written where it still stands
+  if (!isChangeOfSource(text.value, change)) {
     return
   }
 
   historySource = source
-  text.value = source
-  writer?.write(source)
+
+  const editor = core.value
+
+  if (editor === null || editor === undefined) {
+    text.value = source
+    writer?.write(source)
+  } else {
+    // the change goes into the field as the change it is, and not as a whole text: the code mirror maps the folds, the
+    // selection and the scroll of the author through a change of the size of the step, where a text of the whole source
+    // would drop the folds of the block the author collapsed (2026-12-13, the owner: the undo of the source lost the
+    // fold)
+    editor.replaceRange(change.at, change.at + change.removed.length, change.inserted, false)
+  }
+
+  // the field wrote the change to the host, and the host's rebuild waits on its pause: the step runs the rebuild now,
+  // the way a step of the history does (the `historySource` above keeps it out of the history)
+  if (rebuildTimer !== undefined) {
+    clearTimeout(rebuildTimer)
+    rebuildTimer = undefined
+  }
+
   // the step applies a source, and a source records a step: the two are a cycle, and the rebuild comes after this
   // function in the file
   // eslint-disable-next-line no-use-before-define -- the step applies a source, and the rebuild applies the step
   applySource()
-  // the field takes the text of the step on the change of the prop: the caret goes after that, so it lands on the place
-  // of the step and not on the end of the text the field wrote
+  // the field writes the change under the pointer of the caret it moves: the step puts the caret on the place of the
+  // change after the field is drawn
   nextTick(() => {
     const place = lineColumnOf(source, caret)
 
@@ -503,20 +555,17 @@ async function applySourceFromHistory(source: string, caret: number): Promise<vo
  */
 function recordSource(from: string, to: string, cursor: number): void {
   const record = createRoomsSourceRecord(from, to, cursor)
+  const command = roomsSourceCommandOf(record)
 
-  history.restoreApplied({
-    label: 'Edit the .rooms source',
-    record,
-    metadata: true,
-    // the step writes to the editor on the screen, not to the widget that recorded it: a layout switch remounts the
-    // widget, and the undo of a step of before the switch must reach the new one (2026-12-12, the owner)
-    apply: (): void => {
-      applyRoomsSource(to, record.cursor)
-    },
-    revert: (): void => {
-      applyRoomsSource(from, editPointOf(from, to))
-    },
-  })
+  if (command === undefined) {
+    return
+  }
+
+  // the step writes to the editor on the screen, not to the widget that recorded it: a layout switch remounts the
+  // widget, and the undo of a step of before the switch must reach the new one (2026-12-12, the owner)
+  history.restoreApplied(command)
+  // an edit after an undo is a new branch: the redo of the older one goes, the way a step that runs drops it
+  history.dropRedo()
 }
 
 /**
@@ -598,6 +647,135 @@ function applySource(): void {
         applySource()
       }
     })
+}
+
+/**
+ * Puts the text of the moment on the history, when the wait of the rebuild still holds it.
+ *
+ * @remarks
+ * The step of the source is recorded when the rebuild of it is done, and the rebuild waits for the pause of the author
+ * (500 ms). An author who presses `Ctrl+Z` inside that pause expects to take the typing back: the text of the moment
+ * goes on the history first, and the undo of the level takes that step. The rebuild runs behind the undo (a second
+ * rebuild waits for the first), so the level follows the two changes the way it follows any other.
+ */
+function commitPendingSource(): void {
+  if (text.value === lastAppliedSource) {
+    return
+  }
+
+  const caret = editCaret ?? core.value?.caretOffset() ?? text.value.length
+
+  recordSource(lastAppliedSource, text.value, caret)
+  lastAppliedSource = text.value
+  editCaret = undefined
+
+  if (rebuildTimer !== undefined) {
+    clearTimeout(rebuildTimer)
+    rebuildTimer = undefined
+  }
+
+  applySource()
+}
+
+/**
+ * Whether the source of the level is one the editor can reset the text to.
+ *
+ * @remarks
+ * A blank map is built from a source of the editor's own (the preset of the editor), so its text has an original to go
+ * back to. A level of the game and a zip have no such source: their `.rooms` page starts empty, and there is no text of
+ * a file to restore (2026-12-12, the owner: the reset of a blank level).
+ */
+const canResetSource = computed(() => {
+  return levelSource.value !== ''
+})
+
+/**
+ * Whether the dialog of the reset is open.
+ */
+const isResetOpen = ref(false)
+
+/**
+ * Opens the dialog of the reset, which asks before the history of the level goes.
+ */
+function openResetSource(): void {
+  isResetOpen.value = true
+}
+
+/**
+ * Closes the dialog of the reset without touching the text.
+ */
+function closeResetSource(): void {
+  isResetOpen.value = false
+}
+
+/**
+ * Puts the source of the blank level back, and drops the editing of it.
+ *
+ * @remarks
+ * The text of the source is the level, so the original of a blank level is the source the preset built it from. The
+ * author asks for a clean slate: the text goes back to that source, the draft of the level goes (the source of the
+ * level is the text again), and the history of the map goes with it, so `Take every step back` can not walk back into
+ * the text that was written before the reset (2026-12-12, the owner). The step is not undoable: the dialog says so.
+ */
+function resetSource(): void {
+  const level = fingerprint.value
+  const source = roomsSourceOfMap(currentMapId.value)
+
+  if (level === undefined || source === undefined) {
+    return
+  }
+
+  isResetOpen.value = false
+
+  // the history of the map is the history of the text that is going: it goes with the text, in the page and in the
+  // storage of the map
+  history.clear()
+  saveMapHistory(currentMapId.value)
+  dropStoredHistory(currentMapId.value)
+
+  // the draft of the author was the text: the level's own source is the text now, so the draft goes (a draft equal to
+  // the source would only be a second name of it)
+  writer?.stop()
+  writeRoomsDraft(level, '')
+  writeRoomsFolds(level, [])
+  folds.value = []
+
+  // the rebuild of the source is the level, and the reset is where the history of it starts: no step is recorded for it
+  historySource = source
+  text.value = source
+  rebuildError.value = ''
+  diagnostics.value = []
+  roomsSourceDiagnostics.value = []
+  elements.value = []
+  lastAppliedSource = source
+  editCaret = 0
+  applySource()
+
+  nextTick(() => {
+    core.value?.revealPosition(1, 1)
+  }).catch(() => {
+    // the widget may go while the tick is on its way: there is no field to put the caret on
+  })
+}
+
+/**
+ * Takes the last step of the level back, the way the undo button of the widget does.
+ *
+ * @remarks
+ * The `Ctrl+Z` of the field of the source is the undo of the level, not one of the text: the two histories are one.
+ * A typing the rebuild still waits on goes on the history first, so the key takes it back.
+ */
+function undoInEditor(): void {
+  commitPendingSource()
+  undoLastStep()
+}
+
+/**
+ * Makes the last step of the level again, the way the redo button of the widget does.
+ */
+function redoInEditor(): void {
+  commitPendingSource()
+  redoLastStep()
 }
 
 /**
@@ -832,9 +1010,92 @@ onBeforeUnmount(() => {
 })
 
 /**
- * The thumbnails of the textures beside the names of the source, and the picker they open.
+ * The name the author is renaming, with the places of it and the box its editor opens at.
  */
-const extraExtensions = [textureThumbnailsOf(openTexturePicker)]
+const rename = ref<RoomsRenameRequest | null>(null)
+
+/**
+ * The new name of the rename, the way the author types it.
+ */
+const renameValue = ref('')
+
+/**
+ * The input of the new name, so it takes the keyboard when the rename opens.
+ */
+const renameInput = useTemplateRef<HTMLInputElement>('renameInput')
+
+/**
+ * Whether the new name of the rename can be written.
+ *
+ * @remarks
+ * The name of the `.rooms` language is one word: a space, a brace or a comment sign would end it, and the source would
+ * read another line. The same name is not a rename, and the input of it waits for another one.
+ */
+const canRename = computed(() => {
+  const next = renameValue.value.trim()
+  const current = rename.value
+
+  if (current === null || next === '' || next === current.name) {
+    return false
+  }
+
+  return !/[\s"#$'{}]/u.test(next)
+})
+
+/**
+ * Opens the input of a rename at the name the author pressed `F2` on.
+ *
+ * @param request The name of the editor, with the places of it.
+ */
+function openRename(request: RoomsRenameRequest): void {
+  rename.value = {
+    ...request,
+    left: Math.max(8, Math.min(request.left, window.innerWidth - 288)),
+    top: Math.max(8, Math.min(request.top + 6, window.innerHeight - 104)),
+  }
+  renameValue.value = request.name
+  nextTick(() => {
+    renameInput.value?.focus()
+    renameInput.value?.select()
+  }).catch(() => {
+    // the panel may go before the tick: there is no input to focus
+  })
+}
+
+/**
+ * Closes the input of a rename without writing the name.
+ */
+function closeRename(): void {
+  rename.value = null
+}
+
+/**
+ * Writes the new name into every place of the source the author asks for.
+ */
+function applyRename(): void {
+  const current = rename.value
+
+  if (current === null || !canRename.value) {
+    return
+  }
+
+  current.apply(renameValue.value.trim())
+  closeRename()
+}
+
+/**
+ * The thumbnails of the textures beside the names of the source and the picker they open, the icon of the room of a
+ * definition, the jump to the `define` of a name, the tooltip of a variable value, and the rename of a name.
+ */
+const extraExtensions = [
+  textureThumbnailsOf(openTexturePicker),
+  definePreviewIconsOf(),
+  occurrenceHighlightsOf(),
+  jumpTargetHighlightsOf(),
+  definitionJumpsOf(),
+  variableTooltipsOf(),
+  renamesOf(openRename),
+]
 
 onBeforeUnmount(() => {
   writer?.stop()
@@ -866,9 +1127,12 @@ onBeforeUnmount(() => {
       :placeholder="PLACEHOLDER"
       field-label=".rooms source"
       comment-prefix="#"
+      host-history
       @update:text="onText"
       @update:lines="onLines"
       @update:folds="onFolds"
+      @undo="undoInEditor"
+      @redo="redoInEditor"
     />
     <!-- the switch of the mark of the line of the caret: a reading aid of the source, off by default, in the corner of
     the field, the way the magnet of the walkable view sits in the corner of the canvas (2026-12-08, the owner) -->
@@ -890,7 +1154,35 @@ onBeforeUnmount(() => {
       whitespace-label="Show whitespace"
       @toggle-whitespace="toggleWhitespace"
       @go-to="goToProblem"
-    />
+    >
+      <!-- the reset of the source of a blank level: an action of the field, at the right edge of its footer -->
+      <template v-if="canResetSource" #actions>
+        <button
+          type="button"
+          class="reset-source"
+          aria-label="Reset the source of the blank level"
+          v-tooltip="'Reset to the source of the level, and drop the undo history'"
+          @click="openResetSource"
+        >
+          <UndoDot :size="12" />
+        </button>
+      </template>
+    </CodeEditorFooter>
+    <!-- the reset asks first: it drops the history of the level with the text of the source -->
+    <Modal v-if="isResetOpen" title="Reset the source" @close="closeResetSource">
+      <div class="reset-dialog">
+        <p>
+          The source goes back to the source the level was built from (the source of the blank level), the draft of the
+          level goes, and the undo history of the level goes with it.
+        </p>
+        <p>The steps of the level can not be taken back after that.</p>
+      </div>
+      <template #actions>
+        <Button label="Reset the source" @click="resetSource">
+          <UndoDot :size="14" />
+        </Button>
+      </template>
+    </Modal>
     <Teleport to="body">
       <div v-if="picker !== null" class="rooms-texture-picker-scrim" @mousedown.self="closePicker" />
       <div
@@ -905,6 +1197,32 @@ onBeforeUnmount(() => {
           @pick="applyTexturePick"
           @close="closePicker"
         />
+      </div>
+      <!-- the input of the rename of a name: F2 opens it on the name the caret stands on, and Enter writes the new name
+      into every place of it (2026-12-12, the owner) -->
+      <div v-if="rename !== null" class="rooms-rename-scrim" @mousedown.self="closeRename" />
+      <div
+        v-if="rename !== null"
+        class="rooms-rename"
+        :style="{ top: `${rename.top}px`, left: `${rename.left}px` }"
+        @mousedown.stop
+      >
+        <label class="rooms-rename-label" for="rooms-rename-input">
+          Rename <code>{{ rename.group === 'variable' ? `$${rename.name}` : rename.name }}</code> in {{ rename.count }}
+          {{ rename.count === 1 ? 'place' : 'places' }}
+        </label>
+        <input
+          id="rooms-rename-input"
+          ref="renameInput"
+          v-model="renameValue"
+          class="rooms-rename-input"
+          :aria-invalid="!canRename"
+          spellcheck="false"
+          autocomplete="off"
+          @keydown.enter.prevent="applyRename"
+          @keydown.esc.prevent="closeRename"
+        />
+        <p class="rooms-rename-hint">Enter to rename, Esc to cancel</p>
       </div>
     </Teleport>
   </div>
@@ -950,6 +1268,54 @@ onBeforeUnmount(() => {
     }
   }
 
+  // the name the caret stands on: its other places take a light box, the one under the caret a step stronger, the way
+  // the VS Code marks the occurrences of a word (2026-12-12, the owner)
+  :deep(.rooms-occurrence) {
+    background: rgba($accent, 0.16);
+    border-radius: 2px;
+  }
+
+  :deep(.rooms-occurrence-current) {
+    background: rgba($accent, 0.3);
+  }
+
+  // the name under the pointer while the control key is held: a link, underlined, the way the VS Code shows the one a
+  // Ctrl+click opens (2026-12-12, the owner)
+  :deep(.rooms-jump-target) {
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-decoration-color: $accent;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+
+  // the icon of the room preview after the name of a definition: a small `Box` of the lucide set, the pointer opens the
+  // turning room of the definition (2026-12-12, the owner)
+  :deep(.rooms-define-preview-icon) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    margin-left: 4px;
+    padding: 0;
+    vertical-align: middle;
+    color: $text-muted;
+    cursor: pointer;
+    background: transparent;
+    border: 1px solid $border-dark;
+    border-radius: 2px;
+
+    svg {
+      display: block;
+    }
+
+    &:hover {
+      color: $text;
+      border-color: $accent;
+    }
+  }
+
   // the thumbnail of a texture beside the name of the face: a button of the picture of the texture, which opens the
   // picker of the widget (2026-12-12, the owner)
   :deep(.rooms-texture-thumb) {
@@ -986,6 +1352,36 @@ onBeforeUnmount(() => {
   }
 }
 
+// the reset of the source in the footer: the small action of the bar, the way the switch of the whitespace is
+.reset-source {
+  flex: none;
+  padding: 0;
+  color: $text-muted;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+
+  &:hover {
+    color: $text;
+  }
+}
+
+// the words of the dialog of the reset
+.reset-dialog {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+
+  p {
+    margin: 0 0 8px;
+
+    &:last-child {
+      margin-bottom: 0;
+      color: $diagnostic-warning;
+    }
+  }
+}
+
 // the popup of the picker: the list floats over the editor, and the scrim behind it closes it on a click outside of it
 .rooms-texture-picker-scrim {
   position: fixed;
@@ -997,5 +1393,65 @@ onBeforeUnmount(() => {
   position: fixed;
   z-index: 41;
   width: min(560px, calc(100vw - 16px));
+}
+
+// the input of a rename: the box of the name the author pressed F2 on, with the new name and the keys of it
+.rooms-rename-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+.rooms-rename {
+  position: fixed;
+  z-index: 41;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 272px;
+  padding: 8px 10px;
+  color: $text;
+  background: $surface-float;
+  border: 1px solid $border-dark;
+  border-radius: 3px;
+  box-shadow: 0 4px 12px rgba($ink, 0.4);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.rooms-rename-label {
+  color: $text-muted;
+
+  code {
+    color: $text;
+    font-family: monospace;
+  }
+}
+
+.rooms-rename-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 3px 6px;
+  color: $text;
+  background: $surface-app;
+  border: 1px solid $border-dark;
+  border-radius: 2px;
+  font-family: monospace;
+  font-size: 12px;
+  outline: none;
+
+  &:focus {
+    border-color: $accent;
+  }
+
+  &[aria-invalid='true'] {
+    border-color: $diagnostic-warning;
+  }
+}
+
+.rooms-rename-hint {
+  margin: 0;
+  color: $text-muted;
+  font-size: 10px;
 }
 </style>

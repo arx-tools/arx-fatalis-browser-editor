@@ -226,6 +226,67 @@ body .cm-tooltip.cm-tooltip-hover .cm-tooltip-section {
   overflow-wrap: break-word;
 }
 
+// the value of a `$variable` over its name: the same box as the message of a problem, with the value of the source in
+// the font of the code (2026-12-12, the owner)
+.rooms-variable-popup {
+  padding: 5px 8px;
+  color: $text;
+  background: $surface-float;
+  border: 1px solid $border-dark;
+  border-radius: 3px;
+  box-shadow: 0 4px 12px rgba($ink, 0.4);
+  font-size: 11px;
+  line-height: 1.4;
+  user-select: text;
+}
+
+.rooms-variable-popup-value {
+  margin: 0;
+  font-family: monospace;
+
+  code {
+    color: $syntax-rooms-variable;
+  }
+}
+
+.rooms-variable-popup-resolved {
+  margin: 2px 0 0;
+  color: $text-muted;
+  font-family: monospace;
+}
+
+// the turning room of a definition: the box of the preview in the page body, the way the preview of a texture is,
+// because it stands over the widgets of the dock (2026-12-12, the owner, 444)
+.rooms-define-preview {
+  position: fixed;
+  z-index: 42;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  background: $surface-float;
+  border: 1px solid $border-dark;
+  border-radius: 3px;
+  box-shadow: 0 4px 12px rgba($ink, 0.4);
+
+  canvas {
+    display: block;
+    width: 220px;
+    height: 220px;
+    background: $surface-app;
+    border-radius: 2px;
+  }
+
+  .name {
+    padding: 0 2px 2px;
+    color: $text-muted;
+    font-family: monospace;
+    font-size: 11px;
+    line-height: 1.4;
+    text-align: center;
+  }
+}
+
 // The list of the completions of a code mirror field: the code mirror mounts its tooltips into the page body (the box of
 // a problem needs to stand over the widgets of the dock), so the list lives here, not in the scoped style of the field
 // (2026-12-10, the owner). The box of the field is dark, the theme of the code mirror is light.

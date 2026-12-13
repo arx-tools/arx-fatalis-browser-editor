@@ -121,6 +121,9 @@ async function openTheScripts(page: Page): Promise<ScriptRig> {
   await expect(main).toBeEditable()
   await expect(instance).toBeEditable()
 
+  // the badge of the header says where the script came from: the main script is the file of the data directory
+  await expect(dialog.locator('[data-panel="main"] .ScriptSourceBadge')).toHaveText('arx')
+
   return { dialog, list, row, index, main, instance }
 }
 
@@ -660,6 +663,12 @@ test('the footer of a panel counts the lines, and switches the whitespace', asyn
 
   // the marks of the whitespace leave the field of the panel too
   await expect(dialog.locator('[data-script="main"] .cm-highlightSpace')).toHaveCount(0)
+
+  // the switch under the other panel is the switch of that panel: the two are not one (2026-12-13, the owner)
+  await expect(dialog.locator('[data-panel="instance"] .CodeEditorFooter .whitespace')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
 })
 
 test('the script of a panel folds its block, and the numbering jumps', async ({ page }) => {
@@ -761,4 +770,149 @@ test('the scripts of a zip open without the data dir (the files of the level win
       { timeout: 30_000 },
     )
     .toBe(ZIP_SCRIPT)
+
+  // the file came from the zip of the level, and the badge of the header says so
+  await expect(dialog.locator('[data-panel="main"] .ScriptSourceBadge')).toHaveText('custom')
+})
+
+test('the guides of an indented row stay at its start, and the markers of the caret row sit at its end', async ({
+  page,
+}) => {
+  const { dialog, main } = await openTheScripts(page)
+
+  const text = await sourceOf(main)
+  const lines = text.split('\n')
+  const which = lines.findIndex((line) => {
+    return line.startsWith(' ')
+  })
+
+  expect(which).toBeGreaterThan(0)
+
+  const start = lines.slice(0, which).reduce((sum, line) => {
+    return sum + line.length + 1
+  }, 0)
+
+  await putCaretOf(main, start + 1)
+
+  const line = dialog.locator('[data-script="main"] .cm-activeLine').first()
+
+  await expect(line).toHaveCount(1)
+
+  // the background of the row is the guide of the indentation: the two markers of the caret are pseudo elements, so the
+  // layers of the two do not take each other's place (the guide of an indented row was drawn at the end of it, the
+  // 2026-12-13 bug of the owner)
+  const styles = await line.evaluate((element) => {
+    const before = getComputedStyle(element, '::before')
+
+    return {
+      background: getComputedStyle(element).backgroundImage,
+      content: before.content,
+      height: before.height,
+      left: before.left,
+    }
+  })
+
+  expect(styles.background).toContain('repeating-linear-gradient')
+  expect(styles.content).toBe('""')
+  expect(styles.height).toBe('1px')
+  expect(Number.parseFloat(styles.left)).toBeGreaterThan(0)
+})
+
+test('the main script is not the instance script of another entity when the zip carries the instances only', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000)
+
+  // the level of the game, with its data dir: the dialog tells the two paths of the first npc
+  await page.setViewportSize({ width: 1631, height: 850 })
+  await seedLayout(page, SCRIPT_LAYOUT)
+  await page.goto(editorUrlForLevel(8))
+
+  let list = page.locator('[data-widget-kind="entity-list"]')
+
+  await expect(list.locator('.AccordionRow')).toHaveCount(5, { timeout: 90_000 })
+
+  await list.locator('input[aria-label="Search entities"]').fill('human_base')
+
+  const firstRow = list.locator('[data-entity-index]').first()
+
+  await expect(firstRow).toBeVisible()
+  await firstRow.locator('.scripts').click()
+
+  let dialog = page.locator('[role="dialog"]')
+
+  await expect(dialog).toBeVisible()
+
+  const mainPath = dialog.locator('[data-panel="main"] .path').textContent()
+  const instancePath = dialog.locator('[data-panel="instance"] .path').textContent()
+  const mainScript = (await mainPath) ?? ''
+  const instanceScript = (await instancePath) ?? ''
+
+  expect(mainScript).toContain('/marker.asl'.replace('marker', 'human_base'))
+  expect(instanceScript).toContain('human_base_')
+
+  await dialog.locator('button[aria-label="Close"]').click()
+
+  // the zip of the level: the level files and the instance script of one entity, and no main script at all
+  const archive = new JSZip()
+
+  for (const name of LEVEL_FILES) {
+    archive.file(name, await readFile(join(LEVEL_FIXTURE_DIR, 'graph', 'levels', 'level8', name)))
+  }
+
+  archive.file(instanceScript, '// the script of one instance\n')
+
+  const zipPath = testInfo.outputPath('instances-only.zip')
+
+  await writeFile(zipPath, Buffer.from(await archive.generateAsync({ type: 'arraybuffer' })))
+
+  // the level of the zip opens without a data dir: the main panel has no file, and the panel of the instance has its own
+  await page.goto(`/?fromZip=${encodeURIComponent(zipPath)}`)
+
+  list = page.locator('[data-widget-kind="entity-list"]')
+
+  await expect(list.locator('.AccordionRow')).toHaveCount(5, { timeout: 90_000 })
+
+  await list.locator('input[aria-label="Search entities"]').fill('human_base')
+
+  const rows = list.locator('[data-entity-index]')
+
+  await expect(rows.first()).toBeVisible()
+
+  // the first entity: its own instance script
+  await rows.first().locator('.scripts').click()
+
+  dialog = page.locator('[role="dialog"]')
+
+  await expect(dialog).toBeVisible()
+
+  const instanceField = dialog.locator('[data-script="instance"] .cm-content')
+
+  await expect
+    .poll(
+      async () => {
+        return await sourceOf(instanceField)
+      },
+      { timeout: 30_000 },
+    )
+    .toBe('// the script of one instance\n')
+
+  // the main script is not in the zip and there is no data dir: the panel stays empty, and the badge of the source
+  // is not there (the name of the instance script is not the main script of the model, 2026-12-13, the owner)
+  expect(await sourceOf(dialog.locator('[data-script="main"] .cm-content'))).toBe('')
+  await expect(dialog.locator('[data-panel="main"] .ScriptSourceBadge')).toHaveCount(0)
+  await expect(dialog.locator('[data-panel="main"] [data-mark="missing"]')).toBeVisible()
+
+  await dialog.locator('button[aria-label="Close"]').click()
+
+  // the second entity: no script at all, and the main panel does not take the file of the first one
+  await rows.nth(1).locator('.scripts').click()
+
+  dialog = page.locator('[role="dialog"]')
+
+  await expect(dialog).toBeVisible()
+
+  expect(await sourceOf(dialog.locator('[data-script="main"] .cm-content'))).toBe('')
+  expect(await sourceOf(dialog.locator('[data-script="instance"] .cm-content'))).toBe('')
+  await expect(dialog.locator('[data-panel="main"] .ScriptSourceBadge')).toHaveCount(0)
 })

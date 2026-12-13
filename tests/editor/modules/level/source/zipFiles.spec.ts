@@ -85,3 +85,33 @@ void describe('zipFilesOf', () => {
     assert.equal(await files.read('graph/obj3d/interactive/npc/rat_base/rat_base.ftl'), undefined)
   })
 })
+
+void describe('zipFilesOf.readByPath', () => {
+  void it('does not take the file of another folder with the same name', async () => {
+    const zip = await zipOf({
+      'graph/obj3d/interactive/system/marker/marker_0001/marker.asl': 'the instance script',
+      'graph/obj3d/interactive/system/marker/marker_0002/marker.asl': 'the other instance script',
+    })
+    const files = await zipFilesOf(zip)
+
+    // the zip has no main script: the reader of the path leaves it out, where the one of the name took the first
+    // instance of the model (2026-12-13, the owner)
+    assert.equal(await files.readByPath('graph/obj3d/interactive/system/marker/marker.asl'), undefined)
+    assert.equal(
+      textOf(await files.readByPath('graph/obj3d/interactive/system/marker/marker_0002/marker.asl')),
+      'the other instance script',
+    )
+  })
+
+  void it('finds the file the zip keeps under another root', async () => {
+    const zip = await zipOf({
+      'basketball/graph/obj3d/interactive/system/marker/marker_0001/marker.asl': 'the instance script',
+    })
+    const files = await zipFilesOf(zip)
+
+    assert.equal(
+      textOf(await files.readByPath('graph/obj3d/interactive/system/marker/marker_0001/marker.asl')),
+      'the instance script',
+    )
+  })
+})

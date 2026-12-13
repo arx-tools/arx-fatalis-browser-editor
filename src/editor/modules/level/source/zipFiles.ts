@@ -19,6 +19,21 @@ export type ZipFiles = {
    * @returns The bytes of the file, or `undefined` when the zip has no such file.
    */
   readonly read: (path: string) => Promise<ArrayBuffer | undefined>
+  /**
+   * Reads a file of the zip by its **path**: the exact one, or the end of it.
+   *
+   * @remarks
+   * The name of a file is not enough when the zip holds more than one of them: the instance script of an entity sits
+   * under the folder of its identifier and carries the name of the model (`marker_0001/marker.asl` beside
+   * `marker/marker.asl`), and a zip with the instances only made the main script of every entity the script of the
+   * first instance (2026-12-13, the owner). A file found by its name is the last resort of {@link ZipFiles.read}, and
+   * this reader leaves it out.
+   *
+   * @param path The path of the file, like `graph/obj3d/interactive/system/marker/marker.asl`.
+   *
+   * @returns The bytes of the file, or `undefined` when the zip has no such path.
+   */
+  readonly readByPath: (path: string) => Promise<ArrayBuffer | undefined>
 }
 
 /**
@@ -35,6 +50,36 @@ const TEXTURE_EXTENSION_END = /\.(?:jpe?g|bmp|png|tga)$/iu
  */
 function baseNameOf(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1)
+}
+
+/**
+ * Finds the file of a zip a path asks for, by the path alone.
+ *
+ * @remarks
+ * The exact path is tried first, then the end of it (a zip may keep the game's tree under a folder of its own). A file
+ * of the same name in another folder is not this file.
+ *
+ * @param wanted The lower case path.
+ * @param byPath The files of the zip, by their lower case path.
+ *
+ * @returns The file, or `undefined` when the zip has no such path.
+ */
+function entryOfPath(wanted: string, byPath: ReadonlyMap<string, JSZip.JSZipObject>): JSZip.JSZipObject | undefined {
+  const exact = byPath.get(wanted)
+
+  if (exact !== undefined) {
+    return exact
+  }
+
+  const suffix = `/${wanted}`
+
+  for (const [candidate, found] of byPath) {
+    if (candidate.endsWith(suffix)) {
+      return found
+    }
+  }
+
+  return undefined
 }
 
 /**
@@ -55,18 +100,10 @@ function entryOf(
   byPath: ReadonlyMap<string, JSZip.JSZipObject>,
   byName: ReadonlyMap<string, JSZip.JSZipObject>,
 ): JSZip.JSZipObject | undefined {
-  const exact = byPath.get(wanted)
+  const byItsPath = entryOfPath(wanted, byPath)
 
-  if (exact !== undefined) {
-    return exact
-  }
-
-  const suffix = `/${wanted}`
-
-  for (const [candidate, found] of byPath) {
-    if (candidate.endsWith(suffix)) {
-      return found
-    }
+  if (byItsPath !== undefined) {
+    return byItsPath
   }
 
   const name = baseNameOf(wanted)
@@ -131,6 +168,15 @@ export async function zipFilesOf(data: ArrayBuffer): Promise<ZipFiles> {
   return {
     read: async (path: string): Promise<ArrayBuffer | undefined> => {
       const entry = entryOf(path.toLowerCase(), byPath, byName)
+
+      if (entry === undefined) {
+        return undefined
+      }
+
+      return await entry.async('arraybuffer')
+    },
+    readByPath: async (path: string): Promise<ArrayBuffer | undefined> => {
+      const entry = entryOfPath(path.toLowerCase(), byPath)
 
       if (entry === undefined) {
         return undefined

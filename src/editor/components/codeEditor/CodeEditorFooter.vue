@@ -27,6 +27,10 @@ const props = withDefaults(
      */
     readonly summary?: string
     /**
+     * The whole sentence of the summary, when the line it shows is too narrow for it.
+     */
+    readonly summaryTooltip?: string
+    /**
      * The message of a build that failed without a diagnostic (a source that is no level).
      */
     readonly error?: string
@@ -48,6 +52,7 @@ const props = withDefaults(
       return []
     },
     summary: '',
+    summaryTooltip: undefined,
     error: '',
     whitespaceVisible: false,
     whitespaceLabel: 'Show whitespace',
@@ -339,7 +344,7 @@ onBeforeUnmount(cancelClose)
         <span v-if="partial" class="partial">partial</span>
       </button>
       <span v-else-if="error !== ''" class="error" v-tooltip="error">{{ error }}</span>
-      <span v-else-if="summary !== ''" class="summary">{{ summary }}</span>
+      <span v-else-if="summary !== ''" class="summary" :title="summaryTooltip">{{ summary }}</span>
       <!-- the actions of the host at the right edge, before the switch of the whitespace: the footer is the bar of the
       field, and a host that has an action of its own (the reset of the source of a blank level) puts it here -->
       <div class="tail">

@@ -6,6 +6,7 @@ import { testLayout } from '../support/layouts.ts'
 import {
   caretOf,
   editorUrl,
+  editorUrlForLevel,
   renameKinds,
   seedLayout,
   setCaretOf,
@@ -1157,7 +1158,11 @@ test('the draft of the level is applied after a reload', async ({ page }) => {
 
 test('the source of the .rooms editor keeps the text through a layout switch and a reload', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 900 })
-  await page.goto(editorUrl())
+
+  // the blank level has a source of its own: its source is the text of the editor, and the draft of it travels with the
+  // layout and the reload (a level of the files has no source yet, and its field does not take a text: the guard of the
+  // 454)
+  await page.goto('/?map=blank-flat')
 
   await page.keyboard.press('F7')
   await waitForLevelInStore(page)
@@ -1577,6 +1582,8 @@ test('the line of the cursor is stronger in the numbers, and marked by the faint
     const lineBox = line.getBoundingClientRect()
     const secondBox = lines[1]?.getBoundingClientRect()
     const style = globalThis.getComputedStyle(line)
+    const before = globalThis.getComputedStyle(line, '::before')
+    const after = globalThis.getComputedStyle(line, '::after')
 
     return {
       top: lineBox.top,
@@ -1584,7 +1591,11 @@ test('the line of the cursor is stronger in the numbers, and marked by the faint
       secondTop: secondBox?.top ?? Number.NaN,
       secondHeight: secondBox?.height ?? Number.NaN,
       lineHeight: Number.parseFloat(style.lineHeight),
-      image: style.backgroundImage,
+      beforeContent: before.content,
+      beforeHeight: before.height,
+      beforeLeft: before.left,
+      afterContent: after.content,
+      afterHeight: after.height,
     }
   })
 
@@ -1593,7 +1604,13 @@ test('the line of the cursor is stronger in the numbers, and marked by the faint
   expect(Math.abs((caret?.height ?? 0) - (caret?.secondHeight ?? 0))).toBeLessThanOrEqual(1)
   expect(Math.abs((caret?.height ?? 0) - (caret?.lineHeight ?? 0))).toBeLessThanOrEqual(1)
 
-  expect(caret?.image).toContain('linear-gradient')
+  // the faint lines are the pseudo elements of the row, and not its background: the background of the row carries the
+  // guides of the indentation, and the two sets of layers were in each other's place (2026-12-13, the owner)
+  expect(caret?.beforeContent).toBe('""')
+  expect(caret?.beforeHeight).toBe('1px')
+  expect(caret?.afterContent).toBe('""')
+  expect(caret?.afterHeight).toBe('1px')
+  expect(Number.parseFloat(caret?.beforeLeft ?? '0')).toBeGreaterThan(0)
 
   // a selection of the second and the third line: both numbers are stronger
   await field.evaluate((node) => {
@@ -2699,4 +2716,69 @@ test('the history of the source survives a layout switch', async ({ page }) => {
       return await sourceOf(field)
     })
     .not.toContain('# a note of the step')
+})
+
+test('the hint of an empty source draws over the field, and the row keeps the height of one line', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  // a level of the game has no `.rooms` source: the field opens with the hint of the language
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto(editorUrlForLevel(8))
+
+  await waitForLevel(page)
+  await waitForRoomsEditor(page)
+
+  const field = sourceFieldOf(page)
+
+  expect(await sourceOf(field)).toBe('')
+
+  await expect(page.locator('[data-widget-kind="rooms-editor"] .cm-placeholder')).toBeVisible()
+
+  const styles = await page.evaluate(() => {
+    const widget = globalThis.document.querySelector('[data-widget-kind="rooms-editor"]')
+    const placeholder = widget?.querySelector('.cm-placeholder')
+    const line = widget?.querySelector('.cm-line')
+
+    if (placeholder === null || placeholder === undefined || line === null || line === undefined) {
+      return undefined
+    }
+
+    return {
+      position: globalThis.getComputedStyle(placeholder).position,
+      height: line.getBoundingClientRect().height,
+      lineHeight: Number.parseFloat(globalThis.getComputedStyle(line).lineHeight),
+    }
+  })
+
+  expect(styles).toBeDefined()
+  // the sample of the hint is more than one row: it takes no place in the line, or the row of the caret would be as
+  // tall as the sample and its two markers would stand apart (2026-12-13, the owner)
+  expect(styles?.position).toBe('absolute')
+  expect(styles?.height ?? 0).toBeLessThanOrEqual((styles?.lineHeight ?? 0) * 1.5)
+})
+
+test('a level of the files does not take a source yet, and keeps its geometry', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto(editorUrlForLevel(8))
+
+  await waitForLevel(page)
+  await waitForRoomsEditor(page)
+
+  const field = sourceFieldOf(page)
+  const facesBefore = await statOf(page, 'Total faces')
+
+  // the footer says why the field does not take a text: a level of the files has no source of its own, and the editor
+  // does not rebuild it yet (2026-12-13, the owner: the first keystroke emptied the level of a zip)
+  await expect(page.locator('[data-widget-kind="rooms-editor"] .CodeEditorFooter')).toContainText(
+    'A level of the files has no .rooms source yet',
+  )
+
+  // the typing does not reach the source, and the level keeps the geometry of its files
+  await field.click()
+  await page.keyboard.type('room add 500 500 500 room')
+
+  expect(await sourceOf(field)).toBe('')
+  expect(await statOf(page, 'Total faces')).toBe(facesBefore)
 })

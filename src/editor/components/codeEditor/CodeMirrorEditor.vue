@@ -1440,6 +1440,21 @@ defineExpose({ caretOffset, replaceRange, revealLine, revealPosition })
     line-height: 1.4;
   }
 
+  // the hint of an empty field: a sample of the language, and not a text of the field
+  //
+  // The sample is more than one row. In the flow of the line it made the row of the caret as tall as the sample, and the
+  // two markers of the row stood at the top and the bottom of the sample (2026-12-13, the owner). It draws over the
+  // field from the first row instead, and the row keeps the height of one line.
+  :deep(.cm-line) {
+    position: relative;
+  }
+
+  :deep(.cm-placeholder) {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+
   // the guide of a line: a line at every tab stop below its indentation, from its start to the end of the indentation.
   // The image is not repeated: the stops past the indentation would draw a line under the text too (2026-12-09)
   :deep(.cm-line[style*='--guides']) {
@@ -1449,18 +1464,34 @@ defineExpose({ caretOffset, replaceRange, revealLine, revealPosition })
   }
 
   // the row of the caret: a faint line at its top and its bottom, from the end of the text of the row (the measure of
-  // the plugin), the way the field drew it (2026-12-06, the owner), and the number of the row stronger than the rest
+  // the plugin), the way the field drew it (2026-12-06, the owner)
+  //
+  // The two lines are pseudo elements and not the background of the row: the guides of the indentation are a
+  // `background-image` of the line too, and the two sets of layers were drawn in each other's place (the vertical
+  // guide of an indented row appeared at its end, 2026-12-13, the owner). The background of the line stays the one of
+  // the guides, and the markers of the row sit on the pseudo elements, which take no place in the layout.
   :deep(.cm-activeLine) {
+    position: relative;
     background-color: transparent;
-    background-image:
-      linear-gradient(rgba($text, 0.2), rgba($text, 0.2)), linear-gradient(rgba($text, 0.2), rgba($text, 0.2));
-    background-position:
-      var(--active-line-from, 0px) 0,
-      var(--active-line-from, 0px) 100%;
-    background-size:
-      calc(100% - var(--active-line-from, 0px)) 1px,
-      calc(100% - var(--active-line-from, 0px)) 1px;
-    background-repeat: no-repeat;
+
+    &::before,
+    &::after {
+      position: absolute;
+      right: 0;
+      left: var(--active-line-from, 0px);
+      height: 1px;
+      background: rgba($text, 0.2);
+      content: '';
+      pointer-events: none;
+    }
+
+    &::before {
+      top: 0;
+    }
+
+    &::after {
+      bottom: 0;
+    }
   }
 
   :deep(.cm-activeLineGutter) {

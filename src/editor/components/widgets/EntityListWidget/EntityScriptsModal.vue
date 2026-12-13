@@ -3,12 +3,13 @@ import { RotateCcw } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import Modal from '../../Modal.vue'
 import RowActionButton from '../../RowActionButton.vue'
+import ScriptSourceBadge from '../../ScriptSourceBadge.vue'
 import CodeEditorFooter from '../../codeEditor/CodeEditorFooter.vue'
 import CodeMirrorEditor from '../../codeEditor/CodeMirrorEditor.vue'
 import { readDataFile } from '../../../modules/level/source/dataDir.ts'
 import { levelZipData } from '../../../modules/level/source/levelZip.ts'
 import { zipFilesOf, type ZipFiles } from '../../../modules/level/source/zipFiles.ts'
-import { isAslWhitespaceVisible } from '../../../modules/asl/editorPrefs.ts'
+import { aslWhitespace, type AslPanel } from '../../../modules/asl/editorPrefs.ts'
 import type { CodeDiagnostic } from '../../../modules/editorText/diagnostics.ts'
 import { lineCountOf } from '../../../modules/editorText/lines.ts'
 import {
@@ -93,6 +94,11 @@ type PanelKey = 'main' | 'instance'
  */
 type Panel = {
   /**
+   * Which source the file of the panel came from: the zip of the level (`custom`), or the data directory of the game
+   * (`arx`). `undefined` when neither of them has it (the panel of a script the archive does not carry).
+   */
+  readonly source: 'arx' | 'custom' | undefined
+  /**
    * The text of the file of the data directory, with newline line ends.
    */
   readonly fileText: string
@@ -111,7 +117,7 @@ type Panel = {
 }
 
 /**
- * A file of a script, as the data directory gave it.
+ * A file of a script, as the zip of the level or the data directory gave it.
  */
 type ScriptFile = {
   /**
@@ -119,9 +125,13 @@ type ScriptFile = {
    */
   readonly text: string
   /**
-   * Whether the data directory has the file.
+   * Whether one of the two sources has the file.
    */
   readonly found: boolean
+  /**
+   * Which source the text came from: the zip of the level (`custom`), or the data directory of the game (`arx`).
+   */
+  readonly source: 'arx' | 'custom' | undefined
 }
 
 /**
@@ -159,7 +169,7 @@ const records = computed<{ readonly main: string; readonly instance: string | un
 /**
  * The panel of a script the dialog does not show: the player has no instance script.
  */
-const EMPTY_PANEL: Panel = { fileText: '', found: false, text: '' }
+const EMPTY_PANEL: Panel = { fileText: '', found: false, source: undefined, text: '' }
 
 /**
  * The text of the editor, the file behind it and the export, by the panel.
@@ -251,24 +261,25 @@ async function readScriptOf(path: string): Promise<ScriptFile> {
     const zip = await zipFilesOfLevel()
 
     if (zip !== undefined) {
-      const bytes = await zip.read(path)
+      // the path of the script, and not its name: the instance script of another entity is another file
+      const bytes = await zip.readByPath(path)
 
       if (bytes !== undefined) {
-        return { text: normalizeScriptTextOf(decoder.decode(bytes)), found: true }
+        return { text: normalizeScriptTextOf(decoder.decode(bytes)), found: true, source: 'custom' }
       }
     }
 
     const bytes = await readDataFile(path)
 
     if (bytes === undefined) {
-      return { text: '', found: false }
+      return { text: '', found: false, source: undefined }
     }
 
-    return { text: normalizeScriptTextOf(decoder.decode(bytes)), found: true }
+    return { text: normalizeScriptTextOf(decoder.decode(bytes)), found: true, source: 'arx' }
   } catch {
     // a data directory that is not readable is a directory without the file: the panel starts empty, and the path says
     // where it looked
-    return { text: '', found: false }
+    return { text: '', found: false, source: undefined }
   }
 }
 
@@ -286,22 +297,22 @@ async function readScriptOf(path: string): Promise<ScriptFile> {
  */
 function panelOf(file: ScriptFile, recordKey: string | undefined): Panel {
   if (recordKey === undefined) {
-    return { fileText: file.text, found: file.found, text: file.text }
+    return { fileText: file.text, found: file.found, source: file.source, text: file.text }
   }
 
   const edit = scriptEditStore.readOf(recordKey)
 
   if (edit === undefined) {
-    return { fileText: file.text, found: file.found, text: file.text }
+    return { fileText: file.text, found: file.found, source: file.source, text: file.text }
   }
 
   if (edit.text === file.text) {
     writer.forgetOf(recordKey)
 
-    return { fileText: file.text, found: file.found, text: file.text }
+    return { fileText: file.text, found: file.found, source: file.source, text: file.text }
   }
 
-  return { fileText: file.text, found: file.found, text: edit.text }
+  return { fileText: file.text, found: file.found, source: file.source, text: edit.text }
 }
 
 /**
@@ -498,14 +509,16 @@ function footerSummaryOf(text: string): string {
 }
 
 /**
- * Switches the marks of the whitespace of the two panels.
+ * Switches the marks of the whitespace of one panel.
  *
  * @remarks
- * The preference is one for the editor, like the one of the `.rooms` editor: the two panels of a dialog show the same
- * aids (2026-12-07, the owner).
+ * The switch under a panel is the switch of that panel: the two panels of the dialog are read side by side, and a switch
+ * that took the marks off both of them at once was in the way (2026-12-13, the owner).
+ *
+ * @param panel The panel whose footer was pressed.
  */
-function toggleWhitespace(): void {
-  isAslWhitespaceVisible.value = !isAslWhitespaceVisible.value
+function toggleWhitespaceOf(panel: AslPanel): void {
+  aslWhitespace.value = { ...aslWhitespace.value, [panel]: !aslWhitespace.value[panel] }
 }
 
 /**
@@ -551,7 +564,10 @@ onBeforeUnmount(() => {
       <section class="panel" data-panel="main">
         <header>
           <div class="titles">
-            <h3>{{ mainTitle }}</h3>
+            <div class="heading">
+              <h3>{{ mainTitle }}</h3>
+              <ScriptSourceBadge :source="panels.main.source" />
+            </div>
             <p class="path" data-script-path="main">{{ paths.main }}</p>
           </div>
           <div class="marks">
@@ -579,23 +595,26 @@ onBeforeUnmount(() => {
           :segments="mainSegments"
           field-label="The main script"
           :gutter-min-digits="4"
-          :whitespace-visible="isAslWhitespaceVisible"
+          :whitespace-visible="aslWhitespace.main"
           guides-visible
           :read-only="state !== 'ready'"
           @update:text="updateTextOf('main', $event)"
         />
         <CodeEditorFooter
           :summary="footerSummaryOf(panels.main.text)"
-          :whitespace-visible="isAslWhitespaceVisible"
+          :whitespace-visible="aslWhitespace.main"
           whitespace-label="Show whitespace"
-          @toggle-whitespace="toggleWhitespace"
+          @toggle-whitespace="toggleWhitespaceOf('main')"
           @go-to="goToProblemOf('main', $event)"
         />
       </section>
       <section v-if="instancePath !== undefined" class="panel" data-panel="instance">
         <header>
           <div class="titles">
-            <h3>Instance script</h3>
+            <div class="heading">
+              <h3>Instance script</h3>
+              <ScriptSourceBadge :source="panels.instance.source" />
+            </div>
             <p class="path" data-script-path="instance">{{ paths.instance }}</p>
           </div>
           <div class="marks">
@@ -625,16 +644,16 @@ onBeforeUnmount(() => {
           :segments="instanceSegments"
           field-label="The instance script"
           :gutter-min-digits="4"
-          :whitespace-visible="isAslWhitespaceVisible"
+          :whitespace-visible="aslWhitespace.instance"
           guides-visible
           :read-only="state !== 'ready'"
           @update:text="updateTextOf('instance', $event)"
         />
         <CodeEditorFooter
           :summary="footerSummaryOf(panels.instance.text)"
-          :whitespace-visible="isAslWhitespaceVisible"
+          :whitespace-visible="aslWhitespace.instance"
           whitespace-label="Show whitespace"
-          @toggle-whitespace="toggleWhitespace"
+          @toggle-whitespace="toggleWhitespaceOf('instance')"
           @go-to="goToProblemOf('instance', $event)"
         />
       </section>
@@ -644,6 +663,12 @@ onBeforeUnmount(() => {
 
 <style scoped lang="scss">
 @use '../../../palette' as *;
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 
 .scripts {
   display: grid;

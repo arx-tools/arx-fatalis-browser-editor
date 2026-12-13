@@ -194,6 +194,18 @@ const isReady = computed(() => {
 })
 
 /**
+ * Whether the source of the level is one the editor can reset the text to.
+ *
+ * @remarks
+ * A blank map is built from a source of the editor's own (the preset of the editor), so its text has an original to go
+ * back to. A level of the game and a zip have no such source: their `.rooms` page starts empty, and there is no text of
+ * a file to restore (2026-12-12, the owner: the reset of a blank level).
+ */
+const hasLevelSource = computed(() => {
+  return levelSource.value !== ''
+})
+
+/**
  * The writer of the draft, while there is a level.
  */
 let writer: RoomsDraftWriter | undefined
@@ -381,6 +393,21 @@ const hasErrors = computed(() => {
 })
 
 /**
+ * The whole sentence of a short summary of the footer.
+ *
+ * @remarks
+ * The line of the footer is narrow, so the reason a field that does not take a text is one sentence in it, and the whole
+ * of it is the title of the line.
+ */
+const footerSummaryTooltip = computed(() => {
+  if (isReady.value && !hasLevelSource.value) {
+    return 'A level of the files has no source of its own: the text of the editor would rebuild the level, and the geometry of its files would go with the rebuild. The source of such a level is additive in a later round.'
+  }
+
+  return undefined
+})
+
+/**
  * The problems of the source, as the footer lists them: the count, and the place and the message of every one.
  *
  * @remarks
@@ -390,6 +417,12 @@ const hasErrors = computed(() => {
 const footerSummary = computed(() => {
   if (!isReady.value) {
     return 'Load a level to write a .rooms draft.'
+  }
+
+  // a level of the files has no source of its own: the text of the editor can not rebuild it yet (2026-12-13, the
+  // owner: the first keystroke of a level of a zip replaced the whole level, and the additive source is the next round)
+  if (!hasLevelSource.value) {
+    return 'A level of the files has no .rooms source yet'
   }
 
   return `${statistics.value.lines} lines, ${statistics.value.characters} characters`
@@ -678,18 +711,6 @@ function commitPendingSource(): void {
 }
 
 /**
- * Whether the source of the level is one the editor can reset the text to.
- *
- * @remarks
- * A blank map is built from a source of the editor's own (the preset of the editor), so its text has an original to go
- * back to. A level of the game and a zip have no such source: their `.rooms` page starts empty, and there is no text of
- * a file to restore (2026-12-12, the owner: the reset of a blank level).
- */
-const canResetSource = computed(() => {
-  return levelSource.value !== ''
-})
-
-/**
  * Whether the dialog of the reset is open.
  */
 const isResetOpen = ref(false)
@@ -828,6 +849,17 @@ function followLevel(): void {
   }
 
   folds.value = readRoomsFolds(level)
+
+  // a level of the files has no source of its own: the text of the editor would rebuild it, and that rebuild replaces
+  // the geometry of the files (2026-12-13, the owner: the first keystroke emptied the level of a zip). The editor shows
+  // the empty page of the level, and a draft of an earlier session is not applied either; the additive source, where
+  // the text adds to the level of the files, is the next round (TODO 454).
+  if (!hasLevelSource.value) {
+    text.value = ''
+    lastAppliedSource = ''
+
+    return
+  }
 
   const draft = readRoomsDraft(level)
 
@@ -1124,6 +1156,7 @@ onBeforeUnmount(() => {
       :diagnostics="diagnostics"
       :whitespace-visible="isRoomsWhitespaceVisible"
       :disabled="!isReady"
+      :read-only="!hasLevelSource"
       :placeholder="PLACEHOLDER"
       field-label=".rooms source"
       comment-prefix="#"
@@ -1149,6 +1182,7 @@ onBeforeUnmount(() => {
       :diagnostics="diagnostics"
       :error="rebuildError"
       :summary="footerSummary"
+      :summary-tooltip="footerSummaryTooltip"
       :whitespace-visible="isRoomsWhitespaceVisible"
       :partial="hasErrors"
       whitespace-label="Show whitespace"
@@ -1156,7 +1190,7 @@ onBeforeUnmount(() => {
       @go-to="goToProblem"
     >
       <!-- the reset of the source of a blank level: an action of the field, at the right edge of its footer -->
-      <template v-if="canResetSource" #actions>
+      <template v-if="hasLevelSource" #actions>
         <button
           type="button"
           class="reset-source"

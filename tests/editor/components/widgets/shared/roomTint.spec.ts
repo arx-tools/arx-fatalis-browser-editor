@@ -59,6 +59,34 @@ void describe('createRoomTint', () => {
     )
   })
 
+  void it('builds no layer while it is hidden, and fills them when it is shown', () => {
+    const tint = createRoomTint(mapOf())
+
+    // the tint is off at the start, and the highlight of the inspector arrives while it is off: the hidden tint has no
+    // picture to show (2026-12-14, the owner: a room switch had a lag)
+    tint.setRooms({ active: new Set(), hover: new Set([1]), rename: undefined })
+
+    assert.equal(layerOf(tint, 'room-tint-hover').geometry.getAttribute('position'), undefined)
+
+    tint.setShown(true)
+
+    assert.ok(layerOf(tint, 'room-tint-hover').geometry.getAttribute('position').count > 0)
+  })
+
+  void it('does not build the layers again for the same highlight', () => {
+    const tint = createRoomTint(mapOf())
+
+    tint.setShown(true)
+    tint.setRooms({ active: new Set(), hover: new Set([1]), rename: undefined })
+
+    const hover = layerOf(tint, 'room-tint-hover')
+    const { geometry } = hover
+
+    tint.setRooms({ active: new Set(), hover: new Set([1]), rename: undefined })
+
+    assert.strictEqual(hover.geometry, geometry)
+  })
+
   void it('paints the hovered room in its own layer, at the faint opacity', () => {
     const tint = createRoomTint(mapOf())
 

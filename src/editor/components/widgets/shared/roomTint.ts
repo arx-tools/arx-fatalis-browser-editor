@@ -150,6 +150,11 @@ export function createRoomTint(map: ReadonlyArxMap): RoomTint {
   })
   let lit: RoomHighlight = { active: new Set(), hover: new Set(), rename: undefined }
   let shown = false
+  /**
+   * Whether the layers were filled while the level had no textures: the fill of the tint reads it, so a switch of the
+   * textures fills the layers again with the sets the same (2026-12-14).
+   */
+  let filledFlat = false
 
   const states: ReadonlyArray<{ readonly state: TintState }> = [
     { state: 'hover' },
@@ -186,11 +191,56 @@ export function createRoomTint(map: ReadonlyArxMap): RoomTint {
   })
 
   /**
+   * Tells whether two sets hold the same rooms.
+   *
+   * @param one The set to compare.
+   * @param other The set it is compared to.
+   *
+   * @returns True when both sets have the same rooms.
+   */
+  function sameSetOf(one: ReadonlySet<number>, other: ReadonlySet<number>): boolean {
+    if (one.size !== other.size) {
+      return false
+    }
+
+    for (const room of one) {
+      if (!other.has(room)) {
+        return false
+      }
+    }
+
+    return true
+  }
+
+  /**
+   * Tells whether two highlights light the same rooms the same way.
+   *
+   * @param one One highlight.
+   * @param other The other highlight.
+   *
+   * @returns True when the sets and the rename of the two are the same.
+   */
+  function sameLitOf(one: RoomHighlight, other: RoomHighlight): boolean {
+    return one.rename === other.rename && sameSetOf(one.hover, other.hover) && sameSetOf(one.active, other.active)
+  }
+
+  /**
    * Builds the geometry of one layer: the triangles of the rooms of its state, with the color of the room map.
+   *
+   * @remarks
+   * The layer is not built while the tint is hidden: the switches of the view call the tint on every hover of the room
+   * view, and a hidden tint had no picture to show (2026-12-14, the owner: a room switch had a lag). The fill comes when
+   * the tint is shown again.
    *
    * @param layer The layer to fill.
    */
   function fillLayer(layer: TintLayer): void {
+    if (!shown) {
+      layer.mesh.visible = false
+
+      return
+    }
+
     const positions = level.solidMeshes[0].geometry.getAttribute('position')
     const geometry = new BufferGeometry()
     const vertices: number[] = []
@@ -268,6 +318,8 @@ export function createRoomTint(map: ReadonlyArxMap): RoomTint {
     for (const layer of layers) {
       fillLayer(layer)
     }
+
+    filledFlat = !isTexturesVisible.value
   }
 
   /**
@@ -291,10 +343,21 @@ export function createRoomTint(map: ReadonlyArxMap): RoomTint {
     }),
     refill,
     setRooms: (rooms: RoomHighlight): void => {
+      // the tint reads only the hover of the room inspector: the room of the crosshair changes the highlight of the room
+      // map, and not the tint, so the same sets are not a fill again. The switch of the textures is a fill of its own,
+      // with the same sets (2026-12-14, the owner: a room switch had a lag)
+      if (sameLitOf(lit, rooms) && filledFlat === !isTexturesVisible.value) {
+        return
+      }
+
       lit = rooms
       fillLayers()
     },
     setShown: (value: boolean): void => {
+      if (shown === value) {
+        return
+      }
+
       shown = value
       fillLayers()
     },

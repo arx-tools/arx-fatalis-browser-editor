@@ -158,6 +158,45 @@ void describe('createRoomOverlay with a moved face', () => {
   })
 })
 
+void describe('the write of the highlight of the room map', () => {
+  void it('writes the rooms the highlight changes, and keeps the buffer of the rest', () => {
+    const map = mapOf()
+
+    // the first face is a room of its own, so the two rooms can be told apart
+    map.polygons[0].room = 2
+
+    const overlay = createRoomOverlay(map)
+    const attribute = overlay.mesh.geometry.getAttribute('color')
+    const otherTriangle = map.triangleToPolygon.findIndex((polygonIndex) => {
+      return map.polygons[polygonIndex]?.room === 1
+    })
+    const otherVertex = otherTriangle * 3
+    const otherBefore = colorOf(overlay, otherVertex)
+
+    overlay.setHighlight(new Set([2]))
+
+    // the buffer of the colors is the same one, and the room the highlight does not touch keeps its color
+    assert.strictEqual(overlay.mesh.geometry.getAttribute('color'), attribute)
+    assert.deepStrictEqual(colorOf(overlay, otherVertex).toArray(), otherBefore.toArray())
+
+    // the first face took the hover color of its room
+    const hover = colorOf(overlay, 0)
+    const expected = new Color(ROOM_COLORS[1])
+
+    assert.ok(Math.abs(hover.r - expected.r) < 0.000_001)
+    assert.ok(Math.abs(hover.g - expected.g) < 0.000_001)
+    assert.ok(Math.abs(hover.b - expected.b) < 0.000_001)
+
+    // the highlight of the other room dims the first face again, and the same buffer takes it
+    overlay.setHighlight(new Set([1]))
+
+    const dimmed = colorOf(overlay, 0)
+
+    assert.strictEqual(overlay.mesh.geometry.getAttribute('color'), attribute)
+    assert.ok(dimmed.r < hover.r || dimmed.g < hover.g || dimmed.b < hover.b)
+  })
+})
+
 void describe('createRoomOverlay with a new room', () => {
   void it('colors a room the level did not have when the map was built', () => {
     // the blank level has room 1 only; a face moves into room 2 (the same buffers), and a repaint has to know the room

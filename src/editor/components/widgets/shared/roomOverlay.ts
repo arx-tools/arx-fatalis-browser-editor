@@ -284,6 +284,27 @@ export function colorStatesOf(hex: string): RoomColorStates {
 }
 
 /**
+ * The color of one room of the palette in every state, read once for all the room maps.
+ *
+ * @remarks
+ * The colors of a palette entry do not change: the HSL steps and the allocations of the map were on the way of every
+ * highlight of the room view (2026-12-14, the owner: a room switch had a lag)
+ */
+const ROOM_PALETTE: readonly RoomColorStates[] = ROOM_COLORS.map((hex): RoomColorStates => {
+  return colorStatesOf(hex)
+})
+
+/**
+ * The color of the faces the level has no room for, in the two states they read in.
+ */
+const UNASSIGNED = new Color(UNASSIGNED_COLOR)
+
+/**
+ * The dimmed color of the faces the level has no room for.
+ */
+const DIMMED_UNASSIGNED = UNASSIGNED.clone().multiplyScalar(DIMMED)
+
+/**
  * The state a room of the map reads in.
  */
 export type RoomState = 'active' | 'dimmed' | 'hover'
@@ -346,61 +367,27 @@ export function colorOfState(states: RoomColorStates, state: RoomState, rename: 
 }
 
 /**
- * Writes the color of every vertex of the level into its geometry.
+ * Reads a signature of the rooms of the faces of a level, which tells whether the colors of the map are stale.
  *
  * @remarks
- * The geometry is a flat list of triangles, and every triangle has its polygon: the vertex takes the color of the
- * room of that polygon. The colors go into the `color` attribute of the **overlay's** geometry (a copy of the
- * positions of the level), so the palette of the level (the `color` of the level's geometry) stays for the textured
- * level.
+ * The colors of a room come from the rooms of the level, so a write of the rooms (the replay of the steps) changes the
+ * map without a repaint of the geometry. The signature is what the map reads instead of the coloring of every room on
+ * every highlight (the coloring was read again on every hover of the room view, 2026-12-14).
  *
- * @param geometry The geometry of the overlay, with the positions of the level.
  * @param map The level to read.
- * @param coloring The color of every room.
- * @param lit The rooms of the hover and of the pick.
+ *
+ * @returns A signature of the rooms of the faces, in the order of the polygons.
  */
-function writeRoomColors(
-  geometry: BufferGeometry,
-  map: ReadonlyArxMap,
-  coloring: RoomColoring,
-  lit: RoomHighlight,
-): void {
-  const positions = geometry.getAttribute('position')
-  const colors = new Float32Array(positions.count * COLOR_ITEM_SIZE)
-  const palette = ROOM_COLORS.map((hex): RoomColorStates => {
-    return colorStatesOf(hex)
-  })
-  const unassigned = new Color(UNASSIGNED_COLOR)
-  const dimmedUnassigned = unassigned.clone().multiplyScalar(DIMMED)
+function roomsSignatureOf(map: ReadonlyArxMap): string {
+  let hash = 0
+  let count = 0
 
-  for (let vertex = 0; vertex < positions.count; vertex++) {
-    const triangle = Math.floor(vertex / VERTICES_PER_TRIANGLE)
-    const polygon = map.polygons[map.triangleToPolygon[triangle]]
-    const room = polygon?.room
-    const state = stateOf(lit, room)
-    const rename = room !== undefined && lit.rename === room
-    let color = dimmedUnassigned
-
-    if (state !== 'dimmed') {
-      color = unassigned
-    }
-
-    if (room !== undefined) {
-      const colorIndex = coloring.colors.get(room)
-
-      if (colorIndex !== undefined) {
-        color = colorOfState(palette[colorIndex % palette.length], state, rename)
-      }
-    }
-
-    const offset = vertex * COLOR_ITEM_SIZE
-
-    colors[offset] = color.r
-    colors[offset + 1] = color.g
-    colors[offset + 2] = color.b
+  for (const polygon of map.polygons) {
+    hash = Math.imul(hash, 31) + polygon.room + 1
+    count = count + 1
   }
 
-  geometry.setAttribute('color', new BufferAttribute(colors, COLOR_ITEM_SIZE))
+  return `${count}:${hash}`
 }
 
 /**
@@ -535,6 +522,167 @@ export function createRoomOverlay(map: ReadonlyArxMap): RoomOverlay {
     hover: new Set(),
     rename: undefined,
   }
+  let signature = ''
+
+  /**
+   * The triangles of every room of the level, which a highlight writes without the rest of the level.
+   */
+  let roomTriangles = new Map<number, number[]>()
+
+  /**
+   * The buffer of the colors of the vertices, and the attribute that shows it.
+   */
+  let colors: Float32Array | undefined
+  let colorAttribute: BufferAttribute | undefined
+
+  /**
+   * Reads the color of a room of the level in its state of the moment.
+   *
+   * @param room The room of the face.
+   *
+   * @returns The color of the vertices of the room.
+   */
+  function colorOfRoom(room: number | undefined): Color {
+    const state = stateOf(lit, room)
+    let base = UNASSIGNED
+
+    if (state === 'dimmed') {
+      base = DIMMED_UNASSIGNED
+    }
+
+    if (room === undefined) {
+      return base
+    }
+
+    const colorIndex = coloring.colors.get(room)
+
+    if (colorIndex === undefined) {
+      return base
+    }
+
+    return colorOfState(ROOM_PALETTE[colorIndex % ROOM_PALETTE.length], state, lit.rename === room)
+  }
+
+  /**
+   * Writes the color of a vertex into the buffer of the colors.
+   *
+   * @param vertex The index of the vertex.
+   * @param color The value of the three channels of the vertex.
+   */
+  function writeVertexOf(vertex: number, color: Color): void {
+    if (colors === undefined) {
+      return
+    }
+
+    const offset = vertex * COLOR_ITEM_SIZE
+
+    colors[offset] = color.r
+    colors[offset + 1] = color.g
+    colors[offset + 2] = color.b
+  }
+
+  /**
+   * Writes the colors of every vertex of the level, and builds the triangles of the rooms.
+   *
+   * @param next The level to read.
+   */
+  function writeAllColorsOf(next: ReadonlyArxMap): void {
+    const positions = geometry.getAttribute('position')
+
+    colors = new Float32Array(positions.count * COLOR_ITEM_SIZE)
+    roomTriangles = new Map()
+
+    for (let triangle = 0; triangle * VERTICES_PER_TRIANGLE < positions.count; triangle++) {
+      const polygon = next.polygons[next.triangleToPolygon[triangle]]
+      const room = polygon?.room
+
+      if (room !== undefined) {
+        const triangles = roomTriangles.get(room)
+
+        if (triangles === undefined) {
+          roomTriangles.set(room, [triangle])
+        } else {
+          triangles.push(triangle)
+        }
+      }
+
+      const color = colorOfRoom(room)
+
+      const first = triangle * VERTICES_PER_TRIANGLE
+
+      for (let corner = 0; corner < VERTICES_PER_TRIANGLE; corner++) {
+        writeVertexOf(first + corner, color)
+      }
+    }
+
+    colorAttribute = new BufferAttribute(colors, COLOR_ITEM_SIZE)
+    geometry.setAttribute('color', colorAttribute)
+  }
+
+  /**
+   * Writes the colors of the triangles of one room.
+   *
+   * @param room The room to write.
+   */
+  function writeRoomOf(room: number): void {
+    const triangles = roomTriangles.get(room)
+
+    if (triangles === undefined) {
+      return
+    }
+
+    const color = colorOfRoom(room)
+
+    for (const triangle of triangles) {
+      const first = triangle * VERTICES_PER_TRIANGLE
+
+      for (let corner = 0; corner < VERTICES_PER_TRIANGLE; corner++) {
+        writeVertexOf(first + corner, color)
+      }
+    }
+  }
+
+  /**
+   * The rooms whose color changes between two states of the highlight.
+   *
+   * @param previous The rooms of the map before the change.
+   * @param next The rooms of the map after it.
+   *
+   * @returns The rooms that have to be written again.
+   */
+  function changedRoomsOf(previous: RoomHighlight, next: RoomHighlight): Set<number> {
+    const rooms = new Set<number>(previous.hover)
+
+    for (const room of next.hover) {
+      rooms.add(room)
+    }
+
+    for (const room of previous.active) {
+      rooms.add(room)
+    }
+
+    for (const room of next.active) {
+      rooms.add(room)
+    }
+
+    if (previous.rename !== undefined) {
+      rooms.add(previous.rename)
+    }
+
+    if (next.rename !== undefined) {
+      rooms.add(next.rename)
+    }
+
+    const changed = new Set<number>()
+
+    for (const room of rooms) {
+      if (stateOf(previous, room) !== stateOf(next, room) || (previous.rename === room) !== (next.rename === room)) {
+        changed.add(room)
+      }
+    }
+
+    return changed
+  }
 
   /**
    * Colors the rooms of a level and writes the colors into the geometry.
@@ -544,6 +692,7 @@ export function createRoomOverlay(map: ReadonlyArxMap): RoomOverlay {
   function repaint(next: ReadonlyArxMap): void {
     level = next
     coloring = coloringOfLevel(next)
+    signature = roomsSignatureOf(next)
 
     // the positions follow the level: an edit rebuilds its geometry, and the overlay copies the new buffers
     const { geometry: levelGeometry } = next.solidMeshes[0]
@@ -559,12 +708,50 @@ export function createRoomOverlay(map: ReadonlyArxMap): RoomOverlay {
       geometry.setIndex(index.clone())
     }
 
-    writeRoomColors(geometry, next, coloring, lit)
+    writeAllColorsOf(next)
 
     // the geometry has a new position buffer, so the volume three culls it by is stale: the renderer reads the sphere
     // once and keeps it, and an edit that grows the level (an import) would leave the map culled by the shape of
     // before it (2026-11-28, the owner: the room view went black after an import, while the textured level stayed)
     geometry.computeBoundingSphere()
+  }
+
+  /**
+   * Takes the highlight of the map, and writes the rooms whose colors it changes.
+   *
+   * @remarks
+   * The room of the crosshair changes on every step of the camera: the map writes the triangles of the room that went
+   * and of the room that came, and not the color of every vertex of the level (2026-12-14, the owner: a room switch had
+   * a lag). The reading of the rooms of the faces is kept by a signature: a replay that wrote them without a repaint
+   * read the coloring again here (2026-11-15).
+   *
+   * @param next The highlight of the map after the change.
+   */
+  function applyHighlightOf(next: RoomHighlight): void {
+    const previous: RoomHighlight = { active: lit.active, hover: lit.hover, rename: lit.rename }
+
+    lit.active = next.active
+    lit.hover = next.hover
+    lit.rename = next.rename
+
+    // the write of the rooms can come without a repaint: the coloring and the colors are read again with the level
+    if (roomsSignatureOf(level) !== signature) {
+      repaint(level)
+
+      return
+    }
+
+    const changed = changedRoomsOf(previous, lit)
+
+    if (colorAttribute === undefined || changed.size === 0) {
+      return
+    }
+
+    for (const room of changed) {
+      writeRoomOf(room)
+    }
+
+    colorAttribute.needsUpdate = true
   }
 
   repaint(map)
@@ -579,26 +766,13 @@ export function createRoomOverlay(map: ReadonlyArxMap): RoomOverlay {
     },
     repaint,
     setHighlight: (rooms: ReadonlySet<number>): void => {
-      lit.hover = rooms
-
-      // the rooms of the faces can change without a repaint: the replay of the stored steps writes them, and the
-      // selection that follows comes through here. The color of a room is read again with the highlight, or the
-      // vertices of the new rooms would fall back to the gray of the faces without a room (2026-11-15)
-      coloring = coloringOfLevel(level)
-
-      writeRoomColors(geometry, level, coloring, lit)
+      applyHighlightOf({ active: lit.active, hover: rooms, rename: lit.rename })
     },
     setActive: (rooms: ReadonlySet<number>): void => {
-      lit.active = rooms
-      coloring = coloringOfLevel(level)
-
-      writeRoomColors(geometry, level, coloring, lit)
+      applyHighlightOf({ active: rooms, hover: lit.hover, rename: lit.rename })
     },
     setRenaming: (room: number | undefined): void => {
-      lit.rename = room
-      coloring = coloringOfLevel(level)
-
-      writeRoomColors(geometry, level, coloring, lit)
+      applyHighlightOf({ active: lit.active, hover: lit.hover, rename: room })
     },
     dispose: (): void => {
       material.dispose()

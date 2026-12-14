@@ -29,7 +29,7 @@ import {
   type ViewUpdate,
 } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
-import { autocompletion, completionKeymap, type CompletionSource } from '@codemirror/autocomplete'
+import { acceptCompletion, autocompletion, completionKeymap, type CompletionSource } from '@codemirror/autocomplete'
 import {
   codeFolding,
   foldEffect,
@@ -301,6 +301,13 @@ const diagnosticsField = StateField.define<readonly DiagnosticRange[]>({
       if (effect.is(setDiagnostics)) {
         return placesOfDiagnostics(transaction.state.doc.toString(), effect.value)
       }
+    }
+
+    // a place of a problem names the text it was read from: a text that changed drops them, and the host sends the
+    // problems of the new text. Without it a range of the old text stood on the new one, and the next update of the
+    // decorations threw at the place of it (2026-12-14, the owner: the reset of the source left the field in an error)
+    if (transaction.docChanged) {
+      return []
     }
 
     return ranges
@@ -900,6 +907,16 @@ function indentSelectionOf(editor: EditorView, direction: IndentDirection): bool
 }
 
 /**
+ * The Tab of the completion list: it takes the choice under the cursor.
+ *
+ * @remarks
+ * The list of the choices is accepted with Enter, the way the code mirror has it, and the author of a source types with
+ * Tab as well: the Tab of the list takes the choice, and a Tab without a list falls through to the indentation of the
+ * field below it (2026-12-14, the owner: the Tab indented the whole line at the end of a completion).
+ */
+const completionTabKeymap = keymap.of([{ key: 'Tab', run: acceptCompletion }])
+
+/**
  * The keys of the editing of a source: the lines of a selection, its comment, its indentation, and the undo.
  */
 const codeKeymap = keymap.of([
@@ -1122,8 +1139,11 @@ const extensions = [
   // the message of a problem stands over the widgets of the dock too: a widget of the same dock that paints above the
   // field would cover a box placed inside it (2026-12-09, the owner)
   tooltips({ parent: document.body }),
-  codeKeymap,
   ...extensionsOfCompletion(props.completionSource, props.completionAddToOptions),
+  // the list of the choices comes before the keys of the field: the Tab of an open list takes the choice, and the Tab
+  // of a closed one is the indent of the line
+  completionTabKeymap,
+  codeKeymap,
   ...(props.extraExtensions ?? []),
   ...extensionsOfSwitch(props.hostHistory, keymap.of(hostHistoryKeymap)),
   keymap.of(baseKeymapOf()),

@@ -78,6 +78,58 @@ void describe('rebuildLevelFromRooms', () => {
     t.assert.strictEqual(map.statistics.faceCount, 25)
   })
 
+  void it('adds the source to the level of the files, and keeps the level of the files in the base', async (t: TestContext) => {
+    const map = mapOf()
+
+    t.assert.strictEqual(map.polygons.length, 121)
+
+    // a level of the files has no source of its own: the source adds its rooms after the level's, and the level stays
+    const first = await rebuildLevelFromRooms(map, SMALL_SOURCE, { additive: true })
+
+    t.assert.deepStrictEqual(countsOf(first), {
+      ok: true,
+      faceCount: 146,
+      roomLines: [undefined, 7],
+      diagnostics: [],
+      partial: false,
+    })
+    t.assert.strictEqual(map.polygons.length, 146)
+    // the plane of the level is room 1, and the room of the source is the room after it
+    t.assert.strictEqual(
+      new Set(
+        map.polygons.map((polygon) => {
+          return polygon.room
+        }),
+      ).size,
+      2,
+    )
+
+    // the source goes away: the level of the files is the level again (the undo of the first keystroke)
+    const second = await rebuildLevelFromRooms(map, '', { additive: true })
+
+    t.assert.strictEqual(second.ok, true)
+    t.assert.strictEqual(map.polygons.length, 121)
+  })
+
+  void it('keeps the faces the author edited in the base of a level of the files', async (t: TestContext) => {
+    const map = mapOf()
+    await rebuildLevelFromRooms(map, SMALL_SOURCE, { additive: true })
+
+    // a face of the level of the files, painted after the source was built: the build after it keeps the face
+    const base = map.polygons[0]
+
+    t.assert.notStrictEqual(base, undefined)
+
+    if (base !== undefined) {
+      base.textureContainerId = 99
+    }
+
+    await rebuildLevelFromRooms(map, `${SMALL_SOURCE}\n# a comment\n`, { additive: true })
+
+    t.assert.strictEqual(map.polygons[0]?.textureContainerId, 99)
+    t.assert.strictEqual(map.polygons.length, 146)
+  })
+
   void it('builds the valid parts of a source with a problem', async (t: TestContext) => {
     const map = mapOf()
     const result = await rebuildLevelFromRooms(map, `${SMALL_SOURCE}room add oops\n`)

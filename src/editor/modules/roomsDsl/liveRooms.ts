@@ -1,4 +1,5 @@
 import { shallowRef } from 'vue'
+import type { ArxLight, ArxPolygon, ArxTextureContainer } from 'arx-convert/types'
 import type { ArxMap } from '../../../generator/ArxMap.ts'
 import { buildRoomsLevel, type RoomsLevel, type RoomsLineElement } from '../../../generator/roomsDsl/build.ts'
 import type { SlicePlane } from '../../../generator/roomsDsl/slice.ts'
@@ -26,6 +27,22 @@ import { selectionStore } from '../selection/selectionStore.ts'
  * of the editor keeps its hundred units and its `per-square` uvs: that plane is the editor's own, not a source.
  */
 const TILE_SIZE = 100
+
+/**
+ * How a rebuild reads the level it builds on.
+ */
+export type RoomsRebuildOptions = {
+  /**
+   * Whether the source **adds** its geometry to the level of its files, instead of replacing the level's geometry.
+   *
+   * @remarks
+   * A level of the game or of a zip has no source of its own: its faces come from the files, and the `.rooms` editor is
+   * a place to extend them (2026-12-13, the owner). The base of such a build is the level without the faces the build
+   * before made, so the face edits of the author stay, and the rooms of the source go into the rooms after the base's.
+   * A blank level has its own source, and the source is the whole level: the default replaces the geometry.
+   */
+  readonly additive?: boolean
+}
 
 /**
  * The problems of the last `.rooms` source the editor read.
@@ -56,14 +73,23 @@ export type RoomsRebuild =
       readonly unchanged: boolean
       readonly faceCount: number
       /**
-       * The line of every room of the source, in the order of the rooms.
+       * The line of every room of the level, by the number of the room (the index of the room, from one).
        *
        * @remarks
        * The rooms of the level carry the numbers of the build (one for every `room add`, from one), so the index of
        * this list and the room of a polygon say which line of the source built the face: the editor jumps there when a
-       * face or a room is picked (2026-12-06, the owner).
+       * face or a room is picked (2026-12-06, the owner). A level that takes a source on it has its own rooms first, and
+       * they have no line of the source: the list starts with the empty places of those rooms.
        */
-      readonly roomLines: readonly number[]
+      readonly roomLines: ReadonlyArray<number | undefined>
+      /**
+       * The number of the level's lights before the ones of the source.
+       *
+       * @remarks
+       * The lights of a source stand after the lights of the level it is added to, and the `light` of the level elements
+       * is the index in the lights of the source: the editor adds this number to it when it marks a line of a light.
+       */
+      readonly lightOffset: number
       /**
        * The level element of every line of the source that made one: the box of a `room add`, the box of a `room
        * remove` and the light of a `with light` (TODO 426, the mark of the lines of the caret).
@@ -141,7 +167,7 @@ type RoomsBuild = {
    * The signature of the source of the build: a source with the same signature builds the same level.
    */
   readonly signature: string
-  readonly roomLines: readonly number[]
+  readonly roomLines: ReadonlyArray<number | undefined>
   readonly elements: readonly RoomsLineElement[]
   /**
    * The pieces of every plane of the surface, by the key of the plane: a build after an edit gives them back, and the
@@ -153,6 +179,22 @@ type RoomsBuild = {
    * groups stale, because the polygons of the map are the ones the groups keep (2026-12-08).
    */
   readonly revision: number
+  /**
+   * The polygons the source made, in the order of the source: the build after them takes them out of the base.
+   */
+  readonly sourcePolygons: readonly ArxPolygon[]
+  /**
+   * The lights the source made, in the order of its lines: the build after them leaves them out of the base's lights.
+   */
+  readonly sourceLights: readonly ArxLight[]
+  /**
+   * How many portals the source made: the build after them leaves the portals before the level's own.
+   */
+  readonly sourcePortalCount: number
+  /**
+   * The number of the level's lights before the ones of the source, for the level elements of the lines.
+   */
+  readonly lightOffset: number
 }
 
 /**
@@ -161,28 +203,162 @@ type RoomsBuild = {
 let lastBuild: RoomsBuild | undefined
 
 /**
+ * The number of the first room of a source that adds to a level: the room after the rooms of the base.
+ *
+ * @param polygons The polygons of the base.
+ *
+ * @returns The number the first room of the source takes.
+ */
+function firstRoomOf(polygons: readonly ArxPolygon[]): number {
+  let highest = 0
+
+  for (const polygon of polygons) {
+    highest = Math.max(highest, polygon.room)
+  }
+
+  return highest + 1
+}
+
+/**
+ * The containers of a level that takes a source on it: its own containers, and the ones the source brings.
+ *
+ * @remarks
+ * A face carries the id of its texture container, and the ids of the level are the ones of its files: a container of the
+ * source whose name the level already has takes the id of the level's one, and a new name is appended after the last id.
+ * The map the function fills is the one the caller gives it back to the polygons of the source.
+ *
+ * @param containers The containers of the source.
+ * @param base The containers of the level.
+ * @param remap The map of the id of a source container to the id it takes in the level.
+ *
+ * @returns The containers of the level.
+ */
+function mergedContainersOf(
+  containers: readonly ArxTextureContainer[],
+  base: readonly ArxTextureContainer[],
+  remap: Map<number, number>,
+): ArxTextureContainer[] {
+  const merged = [...base]
+  const byName = new Map<string, number>()
+
+  for (const container of base) {
+    byName.set(container.filename.toLowerCase(), container.id)
+  }
+
+  let next = 0
+
+  for (const container of merged) {
+    next = Math.max(next, container.id + 1)
+  }
+
+  for (const container of containers) {
+    const known = byName.get(container.filename.toLowerCase())
+
+    if (known !== undefined) {
+      remap.set(container.id, known)
+
+      continue
+    }
+
+    const id = next
+    next = next + 1
+    merged.push({ ...container, id })
+    byName.set(container.filename.toLowerCase(), id)
+    remap.set(container.id, id)
+  }
+
+  return merged
+}
+
+/**
+ * The polygons of a source, with the ids of the containers of the level they are added to.
+ *
+ * @param polygons The polygons of the source.
+ * @param remap The map of the id of a source container to the id it takes in the level.
+ *
+ * @returns The polygons, with the id of the level's container on each face.
+ */
+function remappedPolygonsOf(polygons: readonly ArxPolygon[], remap: ReadonlyMap<number, number>): ArxPolygon[] {
+  return polygons.map((polygon) => {
+    const id = remap.get(polygon.textureContainerId)
+
+    if (id === undefined || id === polygon.textureContainerId) {
+      return polygon
+    }
+
+    return { ...polygon, textureContainerId: id }
+  })
+}
+
+/**
+ * The line of every room of the level, when the source adds to a level: the rooms of the level have no line of it.
+ *
+ * @param roomLines The line of every room of the source, in the order of its rooms.
+ * @param firstRoom The number of the first room of the source.
+ *
+ * @returns The line of every room of the level, by the number of the room (the index of the list, from one).
+ */
+function roomLinesInRoomsOf(roomLines: readonly number[], firstRoom: number): Array<number | undefined> {
+  const lines: Array<number | undefined> = []
+
+  for (let room = 1; room < firstRoom; room++) {
+    lines.push(undefined)
+  }
+
+  lines.push(...roomLines)
+
+  return lines
+}
+
+/**
+ * The lights of a level without the ones a source made.
+ *
+ * @param lights The lights of the level.
+ * @param sourceLights The lights the build before made of its source.
+ *
+ * @returns The lights of the level that the source did not make.
+ */
+function lightsWithoutOf(lights: readonly ArxLight[], sourceLights: readonly ArxLight[]): ArxLight[] {
+  const source = new Set(sourceLights)
+
+  return lights.filter((light) => {
+    return !source.has(light)
+  })
+}
+
+/**
  * Rebuilds the geometry of the level from the text of the `.rooms` editor.
  *
  * @remarks
  * The text is the source of the level: every keystroke of the author is a new level, and the rebuild is the way the
- * editor shows it. The build is the strict entry of the format, so a source with a diagnostic does **not** touch the
- * level: the message of the first problem goes back, and the field says it. The polygons of the source replace the
- * polygons of the level wholesale ({@link ArxMap.replacePolygons}): the selection, the room pick and the steps of the
- * history point at faces that are gone, so they are dropped with it.
+ * editor shows it. The build is the lenient entry of the format: the valid parts of a source with problems are the
+ * level, and the field says what is wrong.
  *
- * The rest of the level stays: the texture containers, the anchors, the portals, the lights and the entities. The text
- * describes the geometry, and the lights of a source are not written into the level yet (the light of a blank level is
- * the one the files brought).
+ * A **blank level** has its own source, and the source is the whole level: its polygons replace the polygons of the
+ * level ({@link ArxMap.replacePolygons}), and the selection, the room pick and the steps of the history drop with them.
+ *
+ * A **level of the files** (the game or a zip) has no source of its own, and its faces are the level: the source
+ * **adds** to them (`options.additive`). The base of the build is the level without the faces the build before made (a
+ * face the author moved or painted stays), the rooms of the source go into the rooms after the base's, the lights of the
+ * level stay before the source's, and the portals and the containers of the level are kept (2026-12-13, the owner: the
+ * first keystroke of a level of a zip replaced the whole level).
  *
  * The palette of the level is the light of its corners, and it was baked for the faces and the lights of before: the bake
  * runs again with the profile of the editor, so the level the author typed is lit the way the profile says (2026-12-05).
  *
  * @param map The level to rebuild.
  * @param source The text of the editor.
+ * @param options How the build reads the level: a source that adds to the level of its files, or the source of a blank
+ * level that replaces it.
  *
  * @returns `ok` with the number of the faces of the new geometry, or `ok` false with the message of the problem.
  */
-export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promise<RoomsRebuild> {
+export async function rebuildLevelFromRooms(
+  map: ArxMap,
+  source: string,
+  options: RoomsRebuildOptions = {},
+): Promise<RoomsRebuild> {
+  const additive = options.additive === true
   const texturesBefore = [...map.fts.textureContainers]
   const parsed = parseRooms(source)
 
@@ -200,12 +376,32 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
       unchanged: true,
       faceCount: map.polygons.length,
       roomLines: lastBuild.roomLines,
+      lightOffset: lastBuild.lightOffset,
       elements: lastBuild.elements,
       diagnostics: parsed.diagnostics,
       partial: parsed.diagnostics.some((diagnostic) => {
         return diagnostic.severity === 'error'
       }),
     }
+  }
+
+  let previous: RoomsBuild | undefined
+
+  if (lastBuild?.map === map) {
+    previous = lastBuild
+  }
+
+  // the base of a source that adds to a level: the level without the faces the build before made, so a face the author
+  // edited stays (the source's own faces are the ones the build makes again)
+  const sourcePolygonsBefore = new Set(previous?.sourcePolygons)
+  let basePolygons: readonly ArxPolygon[] = []
+  let firstRoom = 1
+
+  if (additive) {
+    basePolygons = map.polygons.filter((polygon) => {
+      return !sourcePolygonsBefore.has(polygon)
+    })
+    firstRoom = firstRoomOf(basePolygons)
   }
 
   let level: RoomsLevel
@@ -225,6 +421,7 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
       tileSize: TILE_SIZE,
       tiledUvs: 'continuous',
       planes,
+      firstRoom,
     })
   } catch (error) {
     return { ok: false, message: messageOf(error), diagnostics: parsed.diagnostics }
@@ -237,19 +434,55 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
   // source of the editor stay (2026-12-07, the owner)
   history.dropLevelSteps()
 
-  map.replacePolygons(level.polygons)
-  // the lights of the text are the lights of the level: a room of the source brings its light, and a source without one
-  // leaves the level without a light. A light the level already has keeps its values (a color, an intensity or a falloff
-  // the author set on it), because the line of the source only makes the light, the level owns it after that (TODO 392)
-  map.replaceLights(mergeLightsOf(level.lights, map.lights))
-  // a texture the level did not name before is a container of the source: the faces carry the ids of the source, so the
-  // containers of the file have to follow them, or a face draws with the texture of another name
-  map.replaceTextureContainers(level.textureContainers)
-  map.arxTextureNames = new Set(level.arxTextures)
+  // the containers of the level stay, and the textures of the source take the id of the level's container of the same
+  // name, or go after them: a face carries the id of its container, so the two sides have to agree
+  const remap = new Map<number, number>()
+  const { polygons: levelPolygons, textureContainers: levelContainers } = level
+  let containers: readonly ArxTextureContainer[] = levelContainers
+  let sourcePolygons: readonly ArxPolygon[] = levelPolygons
+  let polygons: readonly ArxPolygon[] = levelPolygons
 
-  // the portals of the source are the portals of the level: the rooms are the ones of the faces, and the game walks
-  // the rooms through them (2026-12-08, the owner: one room per room add, the portal of the shared face)
-  map.setPortals(level.portals)
+  if (additive) {
+    containers = mergedContainersOf(level.textureContainers, map.fts.textureContainers, remap)
+    sourcePolygons = remappedPolygonsOf(level.polygons, remap)
+    polygons = [...basePolygons, ...sourcePolygons]
+  }
+
+  map.replacePolygons(polygons)
+
+  // the lights of the level stay, and the lights of the text go after them: a light the level already has keeps its
+  // values (a color, an intensity or a falloff the author set on it), because the line of the source only makes the
+  // light, the level owns it after that (TODO 392)
+  const previousSourceLights = previous?.sourceLights ?? []
+  let baseLights: readonly ArxLight[] = []
+  let sourceLights = mergeLightsOf(level.lights, map.llf.lights)
+  let lightOffset = 0
+
+  if (additive) {
+    baseLights = lightsWithoutOf(map.llf.lights, previousSourceLights)
+    sourceLights = mergeLightsOf(level.lights, previousSourceLights)
+    lightOffset = baseLights.length
+
+    map.replaceLights([...baseLights, ...sourceLights])
+    map.arxTextureNames = new Set([...map.arxTextureNames, ...level.arxTextures])
+  } else {
+    map.replaceLights(sourceLights)
+    map.arxTextureNames = new Set(level.arxTextures)
+  }
+
+  map.replaceTextureContainers(containers)
+
+  // the portals of the level stay, and the portals of the source go after them: the rooms of the source are the ones
+  // after the base's, so a portal of the source names two rooms of the level (2026-12-08, 2026-12-13, the owners)
+  const sourcePortalsBefore = previous?.sourcePortalCount ?? 0
+
+  if (additive) {
+    const basePortals = map.portals.slice(0, Math.max(0, map.portals.length - sourcePortalsBefore))
+
+    map.setPortals([...basePortals, ...level.portals])
+  } else {
+    map.setPortals(level.portals)
+  }
 
   // the two attributes the paint owns follow the new triangles: the colors of the vertices (the light of the level) and
   // the groups of the materials (the faces of one texture in one run). The textures themselves are the same files, so
@@ -268,17 +501,22 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
 
   // a texture the level did not name before is a file of the zip or of the data dir: the paint reads the textures of
   // the level again and builds the material of the new name, so the faces draw with the texture the source wrote
-  if (texturesChangedOf(texturesBefore, level.textureContainers)) {
+  if (texturesChangedOf(texturesBefore, containers)) {
     await repaintLevelTextures()
   }
 
-  const roomLines = parsed.document.operations
+  const sourceRoomLines = parsed.document.operations
     .filter((operation) => {
       return operation.type === 'room'
     })
     .map((operation) => {
       return operation.line
     })
+  let roomLines: ReadonlyArray<number | undefined> = sourceRoomLines
+
+  if (additive) {
+    roomLines = roomLinesInRoomsOf(sourceRoomLines, firstRoom)
+  }
 
   lastBuild = {
     map,
@@ -287,13 +525,18 @@ export async function rebuildLevelFromRooms(map: ArxMap, source: string): Promis
     elements: level.elements,
     planes: level.planes,
     revision: levelRevision.value,
+    sourcePolygons,
+    sourceLights,
+    sourcePortalCount: level.portals.length,
+    lightOffset,
   }
 
   return {
     ok: true,
     unchanged: false,
-    faceCount: level.polygons.length,
+    faceCount: polygons.length,
     roomLines,
+    lightOffset,
     elements: level.elements,
     diagnostics: parsed.diagnostics,
     partial: parsed.diagnostics.some((diagnostic) => {

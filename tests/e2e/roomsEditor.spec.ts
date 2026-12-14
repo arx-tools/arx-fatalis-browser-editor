@@ -2757,7 +2757,46 @@ test('the hint of an empty source draws over the field, and the row keeps the he
   expect(styles?.height ?? 0).toBeLessThanOrEqual((styles?.lineHeight ?? 0) * 1.5)
 })
 
-test('a level of the files does not take a source yet, and keeps its geometry', async ({ page }) => {
+test('a level of the files takes the source on it, and keeps the geometry of its files', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto(editorUrlForLevel(8))
+
+  await waitForLevel(page)
+  await waitForRoomsEditor(page)
+
+  const field = sourceFieldOf(page)
+  const facesBefore = await statOf(page, 'Total faces')
+  const roomsBefore = await statOf(page, 'Rooms')
+
+  // the level of the files has no source: the field is empty, and it takes a text (the source adds to the level)
+  expect(await sourceOf(field)).toBe('')
+
+  await setSourceOf(field, SMALL_SOURCE)
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBeGreaterThan(facesBefore ?? 0)
+
+  // the rooms of the source are the rooms after the ones of the level: the level gained one room
+  expect(await statOf(page, 'Rooms')).toBe((roomsBefore ?? 0) + 1)
+
+  // the undo takes the source back to the empty one, and the geometry of the files is the level again
+  await page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]').click()
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(facesBefore)
+
+  expect(await statOf(page, 'Rooms')).toBe(roomsBefore)
+})
+
+test('a source with a problem of a level of the files keeps the level', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 900 })
 
   await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
@@ -2769,16 +2808,228 @@ test('a level of the files does not take a source yet, and keeps its geometry', 
   const field = sourceFieldOf(page)
   const facesBefore = await statOf(page, 'Total faces')
 
-  // the footer says why the field does not take a text: a level of the files has no source of its own, and the editor
-  // does not rebuild it yet (2026-12-13, the owner: the first keystroke emptied the level of a zip)
-  await expect(page.locator('[data-widget-kind="rooms-editor"] .CodeEditorFooter')).toContainText(
-    'A level of the files has no .rooms source yet',
-  )
+  // a word that is not a command is a problem the footer shows, and the valid part of the source is empty: the level of
+  // the files keeps its faces (the first keystroke of the owner emptied the level of a zip, 2026-12-13)
+  await setCaretOf(field, 0)
+  await page.keyboard.type('x')
 
-  // the typing does not reach the source, and the level keeps the geometry of its files
-  await field.click()
-  await page.keyboard.type('room add 500 500 500 room')
+  await expect(page.locator('[data-widget-kind="rooms-editor"] .CodeEditorFooter .toggle')).toContainText('error')
 
-  expect(await sourceOf(field)).toBe('')
   expect(await statOf(page, 'Total faces')).toBe(facesBefore)
+})
+
+test('the reset of the history takes the source of a level of the files back with the level', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto(editorUrlForLevel(8))
+
+  await waitForLevel(page)
+  await waitForRoomsEditor(page)
+
+  const field = sourceFieldOf(page)
+  const facesBefore = await statOf(page, 'Total faces')
+
+  /**
+   * The number of the steps of the source the storage of the map holds.
+   *
+   * @returns The number of the `roomsSource` records.
+   */
+  async function sourceSteps(): Promise<number> {
+    return await page.evaluate(() => {
+      for (const key of Object.keys(localStorage)) {
+        if (key === 'mapHistory:index' || !key.startsWith('mapHistory:')) {
+          continue
+        }
+
+        const value = JSON.parse(localStorage.getItem(key) ?? 'null') as {
+          records?: Array<{ kind?: string }>
+        } | null
+
+        if (value?.records === undefined) {
+          continue
+        }
+
+        const steps = value.records.filter((record) => {
+          return record.kind === 'roomsSource'
+        })
+
+        if (steps.length > 0) {
+          return steps.length
+        }
+      }
+
+      return 0
+    })
+  }
+
+  // three rooms of growing size: every source is a step of the history, and the faces of the level follow the steps.
+  // The storage of the map is the signal of a step that is on the history: it is written after the rebuild, and the
+  // reset below has to find all three of them
+  let steps = 0
+
+  for (const size of [300, 500, 700]) {
+    await setSourceOf(field, `room add ${String(size)} 200 ${String(size)} default\n`)
+    steps = steps + 1
+
+    await expect
+      .poll(
+        async () => {
+          return await sourceSteps()
+        },
+        { timeout: 30_000 },
+      )
+      .toBe(steps)
+
+    await expect
+      .poll(async () => {
+        return await statOf(page, 'Total faces')
+      })
+      .toBeGreaterThan(facesBefore ?? 0)
+  }
+
+  // the reset of the widget takes every step back in one loop: the steps of the source are applied one after the other,
+  // and the text is the empty source of the level of the files, not the one of a step in the middle (2026-12-14, the
+  // owner: the reset left the source of the level at its second step)
+  await page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Take every step back"]').click()
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe('')
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(facesBefore)
+
+  await expect(page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]')).toBeDisabled()
+})
+
+test('the reset of a level of the files takes the source away, and the level is its files again', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto(editorUrlForLevel(8))
+
+  await waitForLevel(page)
+  await waitForRoomsEditor(page)
+
+  const field = sourceFieldOf(page)
+  const facesBefore = await statOf(page, 'Total faces')
+  const reset = page.locator('[data-widget-kind="rooms-editor"] .reset-source')
+
+  // a level of the files has no source of its own, and the reset takes the text away: the level is the one of its files
+  await expect(reset).toHaveCount(1)
+
+  await setSourceOf(field, SMALL_SOURCE)
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBeGreaterThan(facesBefore ?? 0)
+
+  await reset.click()
+
+  const dialog = page.locator('.Modal .dialog')
+
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText('the level of its files')
+
+  await dialog.getByRole('button', { name: 'Reset the source' }).click()
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe('')
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(facesBefore)
+})
+
+test('the Tab of the completion list takes the choice, and the Tab of the field indents the line', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+  const list = page.locator('.cm-tooltip-autocomplete')
+
+  await waitForRoomsEditor(page)
+  await setSourceOf(field, '')
+  await setCaretOf(field, 0)
+
+  await page.keyboard.type('pragm')
+
+  await expect(list).toBeVisible()
+
+  // the list of a source is pending for a moment after the typing (the debounce of the code mirror), and a Tab takes
+  // the choice only when it is active, the way Enter does
+  await page.waitForTimeout(300)
+
+  // a press of Tab takes the choice of the list, the way Enter does (2026-12-14, the owner)
+  await page.keyboard.press('Tab')
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe('pragma')
+
+  await expect(list).toHaveCount(0)
+
+  // a Tab without a list is the indent of the line
+  await setCaretOf(field, 0)
+  await page.keyboard.press('Tab')
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe('  pragma')
+})
+
+test('the reset of a source with a problem takes the text and its problems away', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto(editorUrlForLevel(8))
+
+  await waitForLevel(page)
+  await waitForRoomsEditor(page)
+
+  const field = sourceFieldOf(page)
+  const footer = page.locator('[data-widget-kind="rooms-editor"] .CodeEditorFooter')
+
+  // a source that is not a level: the valid part of it is empty, and the footer says what is wrong with it
+  await setSourceOf(field, 'room add 200')
+
+  await expect(footer.locator('.toggle')).toContainText('error', { timeout: 30_000 })
+
+  await page.locator('[data-widget-kind="rooms-editor"] .reset-source').click()
+
+  const dialog = page.locator('.Modal .dialog')
+
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Reset the source' }).click()
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe('')
+
+  // the problems of the text before are not the problems of the empty source: the field says the count of the empty page,
+  // and its decorations stand (a problem of a text of before on the new text broke the field, 2026-12-14, the owner)
+  await expect(footer).toContainText('0 lines, 0 characters')
+  await expect(footer.locator('.toggle')).toHaveCount(0)
+  await expect(page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]')).toBeDisabled()
 })

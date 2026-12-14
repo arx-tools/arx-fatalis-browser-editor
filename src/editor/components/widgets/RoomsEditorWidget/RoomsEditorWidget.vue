@@ -249,8 +249,12 @@ function goToProblem(diagnostic: CodeDiagnostic): void {
 
 /**
  * The line of every room of the last level the source built: the index of a room says which line made it.
+ *
+ * @remarks
+ * A level that takes the source on it (a level of the files) has rooms of its own before the source's: their place in the
+ * list is empty, and a picked face of one of them has no line to jump to (2026-12-13, the owner).
  */
-const roomLines = ref<readonly number[]>([])
+const roomLines = ref<ReadonlyArray<number | undefined>>([])
 
 /**
  * Shows the line of the room of a picked face of the level.
@@ -302,6 +306,15 @@ watch(
 const elements = ref<readonly RoomsLineElement[]>([])
 
 /**
+ * The number of the level's lights before the ones of the source.
+ *
+ * @remarks
+ * A level that takes the source on it (a level of the files) has lights of its own: the light of a `with light` line is
+ * the index of the source's light plus this number in the lights of the level (2026-12-13, the owner).
+ */
+const lightOffset = ref(0)
+
+/**
  * The lines of the source the caret and the selection touch, from one.
  */
 const caretLines = ref<readonly number[]>([])
@@ -350,7 +363,7 @@ function updateScriptPreview(): void {
     }
 
     if (element.type === 'light') {
-      lights.push(element.light)
+      lights.push(element.light + lightOffset.value)
 
       continue
     }
@@ -363,7 +376,7 @@ function updateScriptPreview(): void {
   setScriptPreview({ polygons, lights })
 }
 
-watch([isScriptPreviewOn, caretLines, elements], updateScriptPreview)
+watch([isScriptPreviewOn, caretLines, elements, lightOffset], updateScriptPreview)
 
 /**
  * The number of the faces the mark of the lines of the caret holds.
@@ -393,21 +406,6 @@ const hasErrors = computed(() => {
 })
 
 /**
- * The whole sentence of a short summary of the footer.
- *
- * @remarks
- * The line of the footer is narrow, so the reason a field that does not take a text is one sentence in it, and the whole
- * of it is the title of the line.
- */
-const footerSummaryTooltip = computed(() => {
-  if (isReady.value && !hasLevelSource.value) {
-    return 'A level of the files has no source of its own: the text of the editor would rebuild the level, and the geometry of its files would go with the rebuild. The source of such a level is additive in a later round.'
-  }
-
-  return undefined
-})
-
-/**
  * The problems of the source, as the footer lists them: the count, and the place and the message of every one.
  *
  * @remarks
@@ -417,12 +415,6 @@ const footerSummaryTooltip = computed(() => {
 const footerSummary = computed(() => {
   if (!isReady.value) {
     return 'Load a level to write a .rooms draft.'
-  }
-
-  // a level of the files has no source of its own: the text of the editor can not rebuild it yet (2026-12-13, the
-  // owner: the first keystroke of a level of a zip replaced the whole level, and the additive source is the next round)
-  if (!hasLevelSource.value) {
-    return 'A level of the files has no .rooms source yet'
   }
 
   return `${statistics.value.lines} lines, ${statistics.value.characters} characters`
@@ -501,6 +493,31 @@ async function paintTexturesOf(source: string): Promise<void> {
 }
 
 /**
+ * A change of the source the history asked for.
+ */
+type PendingSourceStep = {
+  readonly change: RoomsSourceChange
+  readonly caret: number
+}
+
+/**
+ * The changes of the source the history asked for, in the order it asked.
+ *
+ * @remarks
+ * A step of the source paints the textures it names before it writes the text, and that paint is a read of the files: the
+ * step is not applied in the tick that asked for it. The **reset** of the history takes every step back in one loop, and
+ * the steps would all read the text of the step before the first one, so the changes after the first one would not stand
+ * on it (2026-12-14, the owner: the reset of the history left the source of a level of the files at its second step).
+ * The queue is what applies the changes one after the other.
+ */
+let pendingSteps: PendingSourceStep[] = []
+
+/**
+ * Whether the queue of the steps of the source is running.
+ */
+let isApplyingSteps = false
+
+/**
  * Puts a change of the history on the editor, and rebuilds the level from it.
  *
  * @remarks
@@ -512,7 +529,7 @@ async function paintTexturesOf(source: string): Promise<void> {
  * @param change The change the step makes, in the direction the step goes.
  * @param caret The place of the caret in the source after the change, as an offset from the start of the text.
  */
-async function applySourceFromHistory(change: RoomsSourceChange, caret: number): Promise<void> {
+async function applyOneSourceStep(change: RoomsSourceChange, caret: number): Promise<void> {
   if (!isChangeOfSource(text.value, change)) {
     console.warn('[rooms] a step of the source does not stand on the text of the editor, it was not applied.')
 
@@ -570,6 +587,41 @@ async function applySourceFromHistory(change: RoomsSourceChange, caret: number):
   }).catch(() => {
     // the widget may go while the tick is on its way: there is no field to put the caret on
   })
+}
+
+/**
+ * Applies the changes the history asked for, one after the other, until the queue is empty.
+ */
+async function drainSourceSteps(): Promise<void> {
+  isApplyingSteps = true
+
+  try {
+    while (pendingSteps.length > 0) {
+      const step = pendingSteps.shift()
+
+      if (step !== undefined) {
+        await applyOneSourceStep(step.change, step.caret)
+      }
+    }
+  } finally {
+    isApplyingSteps = false
+  }
+}
+
+/**
+ * Puts a change of the history on the editor, after the changes the history asked for before it.
+ *
+ * @param change The change the step makes, in the direction the step goes.
+ * @param caret The place of the caret in the source after the change, as an offset from the start of the text.
+ */
+function applySourceFromHistory(change: RoomsSourceChange, caret: number): void {
+  pendingSteps.push({ change, caret })
+
+  if (!isApplyingSteps) {
+    drainSourceSteps().catch((error: unknown) => {
+      console.warn('[rooms] a step of the source could not be applied.', error)
+    })
+  }
 }
 
 /**
@@ -634,7 +686,9 @@ function applySource(): void {
   applyCount = applyCount + 1
   const generation = applyCount
 
-  rebuildLevelFromRooms(map, source)
+  // a level of the files has no source of its own: the text of the editor adds its rooms to the level, and the level's
+  // own geometry stays (2026-12-13, the owner)
+  rebuildLevelFromRooms(map, source, { additive: !hasLevelSource.value })
     .then((result) => {
       if (generation !== applyCount) {
         return
@@ -644,6 +698,7 @@ function applySource(): void {
 
       if (result.ok) {
         roomLines.value = result.roomLines
+        lightOffset.value = result.lightOffset
         elements.value = result.elements
         diagnostics.value = result.diagnostics
 
@@ -711,6 +766,33 @@ function commitPendingSource(): void {
 }
 
 /**
+ * The tooltip of the reset button: what the reset of the level goes back to.
+ *
+ * @remarks
+ * A blank level has a source of the editor's own, and the reset takes the text back to it. A level of the files has no
+ * source: the reset takes the text away, and the level is the one of its files again (2026-12-14, the owner: the reset
+ * was on the blank levels only, and a level of a zip had no way back to its files).
+ */
+const resetTooltip = computed(() => {
+  if (hasLevelSource.value) {
+    return 'Reset to the source of the level, and drop the undo history'
+  }
+
+  return 'Reset to the level of its files, and drop the undo history'
+})
+
+/**
+ * The first sentence of the dialog of the reset, which says what the reset goes back to.
+ */
+const resetExplanation = computed(() => {
+  if (hasLevelSource.value) {
+    return 'The source goes back to the source the level was built from (the source of the blank level), the draft of the level goes, and the undo history of the level goes with it.'
+  }
+
+  return 'The source goes back to the level of its files: the .rooms text goes, the draft of the level goes, and the undo history of the level goes with it.'
+})
+
+/**
  * Whether the dialog of the reset is open.
  */
 const isResetOpen = ref(false)
@@ -730,23 +812,40 @@ function closeResetSource(): void {
 }
 
 /**
- * Puts the source of the blank level back, and drops the editing of it.
+ * Puts the source of the level back, and drops the editing of it.
  *
  * @remarks
- * The text of the source is the level, so the original of a blank level is the source the preset built it from. The
- * author asks for a clean slate: the text goes back to that source, the draft of the level goes (the source of the
- * level is the text again), and the history of the map goes with it, so `Take every step back` can not walk back into
- * the text that was written before the reset (2026-12-12, the owner). The step is not undoable: the dialog says so.
+ * The text of the source is the level, so the original of a blank level is the source the preset built it from, and the
+ * original of a level of the files is **no source at all**: the level is the geometry of its files. The author asks for
+ * a clean slate: the text goes back to that source, the draft of the level goes (the source of the level is the text
+ * again), and the history of the map goes with it, so `Take every step back` can not walk back into the text that was
+ * written before the reset (2026-12-12, 2026-12-14, the owner). The step is not undoable: the dialog says so.
  */
 function resetSource(): void {
   const level = fingerprint.value
-  const source = roomsSourceOfMap(currentMapId.value)
 
-  if (level === undefined || source === undefined) {
+  if (level === undefined) {
     return
   }
 
+  // the source of the level: the preset of a blank level, and no text at all for a level of the files (the base of the
+  // rebuild is the level of its files)
+  const source = levelSource.value
+
   isResetOpen.value = false
+
+  // a rebuild that was running when the reset came is the rebuild of the text that is going: it must not write its
+  // step, its source or its problems after the reset (the history was cleared, and the text is the source of the level
+  // now). The generation of the rebuilds is what drops it, and the rebuild of the reset waits behind it
+  applyCount = applyCount + 1
+
+  if (rebuildTimer !== undefined) {
+    clearTimeout(rebuildTimer)
+    rebuildTimer = undefined
+  }
+
+  // the steps of the source that wait for their turn are the steps of the text that is going, too
+  pendingSteps = []
 
   // the history of the map is the history of the text that is going: it goes with the text, in the page and in the
   // storage of the map
@@ -848,18 +947,11 @@ function followLevel(): void {
     return
   }
 
+  // the changes of the source that wait for their turn belong to the level before: the text of another level is not
+  // theirs
+  pendingSteps = []
+
   folds.value = readRoomsFolds(level)
-
-  // a level of the files has no source of its own: the text of the editor would rebuild it, and that rebuild replaces
-  // the geometry of the files (2026-12-13, the owner: the first keystroke emptied the level of a zip). The editor shows
-  // the empty page of the level, and a draft of an earlier session is not applied either; the additive source, where
-  // the text adds to the level of the files, is the next round (TODO 454).
-  if (!hasLevelSource.value) {
-    text.value = ''
-    lastAppliedSource = ''
-
-    return
-  }
 
   const draft = readRoomsDraft(level)
 
@@ -1156,7 +1248,6 @@ onBeforeUnmount(() => {
       :diagnostics="diagnostics"
       :whitespace-visible="isRoomsWhitespaceVisible"
       :disabled="!isReady"
-      :read-only="!hasLevelSource"
       :placeholder="PLACEHOLDER"
       field-label=".rooms source"
       comment-prefix="#"
@@ -1182,7 +1273,6 @@ onBeforeUnmount(() => {
       :diagnostics="diagnostics"
       :error="rebuildError"
       :summary="footerSummary"
-      :summary-tooltip="footerSummaryTooltip"
       :whitespace-visible="isRoomsWhitespaceVisible"
       :partial="hasErrors"
       whitespace-label="Show whitespace"
@@ -1190,12 +1280,12 @@ onBeforeUnmount(() => {
       @go-to="goToProblem"
     >
       <!-- the reset of the source of a blank level: an action of the field, at the right edge of its footer -->
-      <template v-if="hasLevelSource" #actions>
+      <template v-if="isReady" #actions>
         <button
           type="button"
           class="reset-source"
-          aria-label="Reset the source of the blank level"
-          v-tooltip="'Reset to the source of the level, and drop the undo history'"
+          aria-label="Reset the source of the level"
+          v-tooltip="resetTooltip"
           @click="openResetSource"
         >
           <UndoDot :size="12" />
@@ -1205,10 +1295,7 @@ onBeforeUnmount(() => {
     <!-- the reset asks first: it drops the history of the level with the text of the source -->
     <Modal v-if="isResetOpen" title="Reset the source" @close="closeResetSource">
       <div class="reset-dialog">
-        <p>
-          The source goes back to the source the level was built from (the source of the blank level), the draft of the
-          level goes, and the undo history of the level goes with it.
-        </p>
+        <p>{{ resetExplanation }}</p>
         <p>The steps of the level can not be taken back after that.</p>
       </div>
       <template #actions>

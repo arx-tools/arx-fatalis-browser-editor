@@ -201,6 +201,14 @@ body.is-dragging {
 body .cm-tooltip.cm-tooltip-hover {
   border: 0;
   background: transparent;
+  z-index: 1001;
+}
+
+// the tooltips of the code mirror stand over the dialog of the scripts too: the dialog mounts its scrim at 1000 and the
+// tooltip of the field is at 500 in the body, so the tooltip of a name of a script hid under the dialog (2026-12-14,
+// the owner: the tooltip of a name did not show in the modal). The box of the rename is at 1002, above them all
+body .cm-tooltip.cm-tooltip-autocomplete {
+  z-index: 1001;
 }
 
 body .cm-tooltip.cm-tooltip-hover .cm-tooltip-section {
@@ -253,6 +261,34 @@ body .cm-tooltip.cm-tooltip-hover .cm-tooltip-section {
   margin: 2px 0 0;
   color: $text-muted;
   font-family: monospace;
+}
+
+// the tooltip of a name of a script: the word, the scope and the type of a variable, or the label, with the line of its
+// definition (2026-12-14, the owner)
+.asl-symbol-popup {
+  padding: 5px 8px;
+  color: $text;
+  background: $surface-float;
+  border: 1px solid $border-dark;
+  border-radius: 3px;
+  box-shadow: 0 4px 12px rgba($ink, 0.4);
+  font-size: 11px;
+  line-height: 1.4;
+  user-select: text;
+}
+
+.asl-symbol-popup-value {
+  margin: 0;
+
+  code {
+    color: $syntax-rooms-variable;
+    font-family: monospace;
+  }
+}
+
+.asl-symbol-popup-note {
+  margin: 2px 0 0;
+  color: $text-muted;
 }
 
 // the turning room of a definition: the box of the preview in the page body, the way the preview of a texture is,

@@ -522,6 +522,9 @@ export function createRoomOverlay(map: ReadonlyArxMap): RoomOverlay {
   const material = new MeshLambertMaterial({ vertexColors: true })
   const mesh = new Mesh(geometry, material)
 
+  // the name the scene reads the room map of a level by: a layer of another level that stayed in the scene shows in it
+  // (2026-12-14, the owner: a map switch left the room map of the level before it)
+  mesh.name = 'room-map'
   mesh.visible = false
 
   let coloring: RoomColoring = { colors: new Map(), colorCount: 0 }

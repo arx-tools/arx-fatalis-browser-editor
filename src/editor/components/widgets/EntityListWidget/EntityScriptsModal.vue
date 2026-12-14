@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { RotateCcw } from 'lucide-vue-next'
-import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import Modal from '../../Modal.vue'
 import RowActionButton from '../../RowActionButton.vue'
 import ScriptSourceBadge from '../../ScriptSourceBadge.vue'
@@ -23,6 +23,13 @@ import {
   type ScriptMark,
 } from '../../../modules/asl/scriptEdits.ts'
 import { aslSegmentsOf, type AslSegment } from '../../../modules/asl/segments.ts'
+import {
+  definitionJumpsOf,
+  renamesOf,
+  variableTooltipsOf,
+  type AslRenameRequest,
+} from '../../../modules/asl/symbolActions.ts'
+import { jumpTargetHighlightsOf, occurrenceHighlightsOf } from '../../../modules/asl/symbolHighlights.ts'
 
 /**
  * The scripts of an entity, and the editor of them.
@@ -414,6 +421,109 @@ const instanceSegments = computed<readonly AslSegment[]>(() => {
 })
 
 /**
+ * The rename of a name the author pressed `F2` on: the panel it stands in, and the name with the places of it.
+ */
+const rename = ref<{ readonly panel: AslPanel; readonly request: AslRenameRequest } | null>(null)
+
+/**
+ * The new word of the rename, the way the author types it.
+ */
+const renameValue = ref('')
+
+/**
+ * The input of the new word, so it takes the keyboard when the rename opens.
+ */
+const renameInput = useTemplateRef<HTMLInputElement>('renameInput')
+
+/**
+ * Whether the new word of the rename can be written.
+ *
+ * @remarks
+ * A word of a script ends at a space, a quote, a brace or a tilde: a new name with one of them would end the word at
+ * the wrong place. The same word is not a rename.
+ */
+const canRename = computed(() => {
+  const next = renameValue.value.trim()
+  const current = rename.value
+
+  if (current === null || next === '' || next === current.request.name) {
+    return false
+  }
+
+  return !/[\s"{}~]/u.test(next)
+})
+
+/**
+ * Opens the input of a rename at the name the author pressed `F2` on.
+ *
+ * @param panel The panel the name stands in.
+ * @param request The name of the editor, with the places of it.
+ */
+function openRename(panel: AslPanel, request: AslRenameRequest): void {
+  rename.value = {
+    panel,
+    request: {
+      ...request,
+      left: Math.max(8, Math.min(request.left, window.innerWidth - 288)),
+      top: Math.max(8, Math.min(request.top + 6, window.innerHeight - 104)),
+    },
+  }
+  renameValue.value = request.name
+  nextTick(() => {
+    renameInput.value?.focus()
+    renameInput.value?.select()
+  }).catch(() => {
+    // the dialog may go before the tick: there is no input to focus
+  })
+}
+
+/**
+ * Closes the input of a rename without writing the name.
+ */
+function closeRename(): void {
+  rename.value = null
+}
+
+/**
+ * Writes the new word into every place of the script the author asks for.
+ */
+function applyRename(): void {
+  const current = rename.value
+
+  if (current === null || !canRename.value) {
+    return
+  }
+
+  current.request.apply(renameValue.value.trim())
+  closeRename()
+}
+
+/**
+ * The extensions of the names of the two panels: the boxes of the places of the name of the caret, the link of the
+ * control key, the jump to the assignment above or to the label, the tooltip of the scope and the type, and the rename
+ * of a name (2026-12-14, the owner).
+ */
+const mainSymbolExtensions = [
+  occurrenceHighlightsOf(),
+  jumpTargetHighlightsOf(),
+  definitionJumpsOf(),
+  variableTooltipsOf(),
+  renamesOf((request) => {
+    openRename('main', request)
+  }),
+]
+
+const instanceSymbolExtensions = [
+  occurrenceHighlightsOf(),
+  jumpTargetHighlightsOf(),
+  definitionJumpsOf(),
+  variableTooltipsOf(),
+  renamesOf((request) => {
+    openRename('instance', request)
+  }),
+]
+
+/**
  * Tells whether a panel can be reverted to its file.
  *
  * @param key The panel to read.
@@ -594,6 +704,7 @@ onBeforeUnmount(() => {
           :text="panels.main.text"
           :segments="mainSegments"
           field-label="The main script"
+          :extra-extensions="mainSymbolExtensions"
           :gutter-min-digits="4"
           :whitespace-visible="aslWhitespace.main"
           guides-visible
@@ -643,6 +754,7 @@ onBeforeUnmount(() => {
           :text="panels.instance.text"
           :segments="instanceSegments"
           field-label="The instance script"
+          :extra-extensions="instanceSymbolExtensions"
           :gutter-min-digits="4"
           :whitespace-visible="aslWhitespace.instance"
           guides-visible
@@ -658,6 +770,34 @@ onBeforeUnmount(() => {
         />
       </section>
     </div>
+    <!-- the input of the rename of a name: F2 opens it on the name the caret stands on, and Enter writes the word into
+    every place of the script (2026-12-14, the owner) -->
+    <Teleport to="body">
+      <div v-if="rename !== null" class="asl-rename-scrim" @mousedown.self="closeRename" />
+      <div
+        v-if="rename !== null"
+        class="asl-rename"
+        :style="{ top: `${rename.request.top}px`, left: `${rename.request.left}px` }"
+        @mousedown.stop
+      >
+        <label class="asl-rename-label" for="asl-rename-input">
+          Rename <code>{{ rename.request.name }}</code> in {{ rename.request.count }}
+          {{ rename.request.count === 1 ? 'place' : 'places' }}
+        </label>
+        <input
+          id="asl-rename-input"
+          ref="renameInput"
+          v-model="renameValue"
+          class="asl-rename-input"
+          :aria-invalid="!canRename"
+          spellcheck="false"
+          autocomplete="off"
+          @keydown.enter.prevent="applyRename"
+          @keydown.esc.prevent="closeRename"
+        />
+        <p class="asl-rename-hint">Enter to rename, Esc to cancel</p>
+      </div>
+    </Teleport>
   </Modal>
 </template>
 
@@ -775,5 +915,85 @@ onBeforeUnmount(() => {
       border-color: $accent;
     }
   }
+}
+// the name the caret stands on: its other places take a light box, the one under the caret a step stronger, the way the
+// VS Code marks the occurrences of a word (2026-12-14, the owner)
+:deep(.asl-occurrence) {
+  background: rgba($accent, 0.16);
+  border-radius: 2px;
+}
+
+:deep(.asl-occurrence-current) {
+  background: rgba($accent, 0.3);
+}
+
+// the name under the pointer while the control key is held: a link, underlined, the way the VS Code shows the one a
+// Ctrl+click opens
+:deep(.asl-jump-target) {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: $accent;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+// the input of a rename: the box of the name the author pressed F2 on, the way the .rooms editor opens it
+.asl-rename-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 1001;
+}
+
+.asl-rename {
+  position: fixed;
+  z-index: 1002;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 272px;
+  padding: 8px 10px;
+  color: $text;
+  background: $surface-float;
+  border: 1px solid $border-dark;
+  border-radius: 3px;
+  box-shadow: 0 4px 12px rgba($ink, 0.4);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.asl-rename-label {
+  color: $text-muted;
+
+  code {
+    color: $text;
+    font-family: monospace;
+  }
+}
+
+.asl-rename-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 3px 6px;
+  color: $text;
+  background: $surface-app;
+  border: 1px solid $border-dark;
+  border-radius: 2px;
+  font-family: monospace;
+  font-size: 12px;
+  outline: none;
+
+  &:focus {
+    border-color: $accent;
+  }
+
+  &[aria-invalid='true'] {
+    border-color: $diagnostic-warning;
+  }
+}
+
+.asl-rename-hint {
+  margin: 0;
+  color: $text-muted;
+  font-size: 10px;
 }
 </style>

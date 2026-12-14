@@ -552,6 +552,10 @@ function createScene(): void {
 
   view = createViewScene(target, new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.1, 10_000))
 
+  // the scene of the widget, so a test reads the layers the view put into it: the code mirror keeps its view on the
+  // content of the field the same way (TODO 443)
+  ;(target as HTMLCanvasElement & { __arxViewScene?: unknown }).__arxViewScene = view.scene
+
   // the readout of the render performance asks this renderer, and the widget can not reach it another way
   renderPerformanceStore.setRenderer(view.renderer)
 

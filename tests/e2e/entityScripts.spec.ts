@@ -5,7 +5,7 @@ import JSZip from 'jszip'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
 import { lineCountOf } from '../../src/editor/modules/editorText/lines.ts'
-import { editorUrlForLevel, seedLayout, sourceOf } from './support/editor.ts'
+import { editorUrlForLevel, seedLayout, setSourceOf, sourceOf } from './support/editor.ts'
 import { LEVEL_FIXTURE_DIR } from './support/levelFixture.ts'
 
 /**
@@ -14,9 +14,15 @@ import { LEVEL_FIXTURE_DIR } from './support/levelFixture.ts'
 type CodeMirrorField = HTMLElement & {
   __arxEditorView?: {
     state: {
-      doc: { toString: () => string; length: number; lines: number }
+      doc: {
+        toString: () => string
+        length: number
+        lines: number
+        lineAt: (offset: number) => { readonly number: number; readonly text: string }
+      }
       selection: { main: { head: number } }
     }
+    coordsAtPos: (offset: number) => { readonly left: number; readonly top: number; readonly bottom: number }
     dispatch: (spec: unknown) => void
     focus: () => void
   }
@@ -174,6 +180,60 @@ async function putCaretOf(panel: Locator, start: number, end = start): Promise<v
     },
     { start, end },
   )
+}
+
+/**
+ * The offset of a word in the script of a test.
+ *
+ * @param source The script of the test.
+ * @param text The word to find.
+ * @param from The offset to search from.
+ *
+ * @returns The offset of the first character of the word.
+ */
+function offsetIn(source: string, text: string, from = 0): number {
+  return source.indexOf(text, from)
+}
+
+/**
+ * Reads the place of a word on the screen.
+ *
+ * @param field The field of the script.
+ * @param offset The offset of the first character of the word in the script.
+ *
+ * @returns The middle of the first character of the word.
+ */
+async function boxOfWordOf(field: Locator, offset: number): Promise<{ readonly x: number; readonly y: number }> {
+  return await field.evaluate((node, at) => {
+    const view = (node as CodeMirrorField).__arxEditorView
+
+    if (view === undefined) {
+      return { x: 0, y: 0 }
+    }
+
+    const box = view.coordsAtPos(at)
+
+    return { x: box.left + 4, y: (box.top + box.bottom) / 2 }
+  }, offset)
+}
+
+/**
+ * Reads the text of the line of the caret.
+ *
+ * @param field The field of the script.
+ *
+ * @returns The line the caret stands on.
+ */
+async function caretLineOf(field: Locator): Promise<string> {
+  return await field.evaluate((node) => {
+    const view = (node as CodeMirrorField).__arxEditorView
+
+    if (view === undefined) {
+      return ''
+    }
+
+    return view.state.doc.lineAt(view.state.selection.main.head).text
+  })
 }
 
 /**
@@ -915,4 +975,214 @@ test('the main script is not the instance script of another entity when the zip 
   expect(await sourceOf(dialog.locator('[data-script="main"] .cm-content'))).toBe('')
   expect(await sourceOf(dialog.locator('[data-script="instance"] .cm-content'))).toBe('')
   await expect(dialog.locator('[data-panel="main"] .ScriptSourceBadge')).toHaveCount(0)
+})
+
+/**
+ * The script of the owner's example: a local variable set in two event blocks and read by interpolations in three, and
+ * a label with a `goto` to it.
+ */
+const ASL_SYMBOLS_SOURCE = `ON INIT {
+  SET §is_active 0
+  HEROSAY "is active: ~§is_active~"
+  ACCEPT
+}
+
+ON INITEND {
+  SET §is_active 1
+  HEROSAY "is active: ~§is_active~"
+  ACCEPT
+}
+
+ON CUSTOM_EVENT {
+  HEROSAY "is active: ~§is_active~"
+  IF (§is_active == 1) HEROSAY "on"
+  ACCEPT
+}
+
+>>done
+goto done
+`
+
+test('the places of a variable are marked, its tooltip says the scope and the type, and a ctrl click jumps to the assignment above it', async ({
+  page,
+}) => {
+  const { main } = await openTheScripts(page)
+
+  await setSourceOf(main, ASL_SYMBOLS_SOURCE)
+
+  // the caret on the use of the first block: the five places of the variable take a box, the one of the caret a step
+  // stronger
+  const firstUse = offsetIn(ASL_SYMBOLS_SOURCE, '§is_active', offsetIn(ASL_SYMBOLS_SOURCE, '~'))
+  await putCaretOf(main, firstUse + 2)
+
+  await expect
+    .poll(async () => {
+      return await main.locator('.asl-occurrence').count()
+    })
+    .toBe(6)
+  await expect(main.locator('.asl-occurrence-current')).toHaveCount(1)
+
+  // the tooltip of the variable: the sigil says the scope and the type, and the first assignment says its line
+  await main.locator('.asl-occurrence-current').hover()
+
+  const popup = page.locator('.asl-symbol-popup')
+
+  await expect(popup).toBeVisible({ timeout: 10_000 })
+  await expect(popup).toContainText('§is_active')
+  await expect(popup).toContainText('local integer variable')
+  await expect(popup).toContainText('First assigned at line 2')
+
+  // the tooltip stands over the dialog: the popup is at the place of the pointer and the scrim of the dialog does not
+  // hide it (2026-12-14, the owner: the tooltip of a name did not show in the modal)
+  await expect
+    .poll(
+      async () => {
+        return await page.evaluate(() => {
+          const element = globalThis.document.querySelector('.asl-symbol-popup')
+
+          if (element === null) {
+            return false
+          }
+
+          const box = element.getBoundingClientRect()
+          const middleX = box.width / 2
+          const middleY = box.height / 2
+          const at = globalThis.document.elementFromPoint(box.left + middleX, box.top + middleY)
+
+          return at !== null && at.closest('.asl-symbol-popup') !== null
+        })
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(true)
+
+  // the name under the pointer takes an underline while the control key is held
+  const hovered = await boxOfWordOf(main, firstUse)
+
+  await page.mouse.move(hovered.x, hovered.y)
+  await page.keyboard.down('Control')
+  await page.mouse.move(hovered.x + 1, hovered.y)
+
+  await expect
+    .poll(async () => {
+      return await main.locator('.asl-jump-target').count()
+    })
+    .toBe(1)
+
+  await page.keyboard.up('Control')
+
+  // the control click of a use jumps to the assignment above it: the use of the third block goes to the SET of the
+  // second block, which is the last assignment above it (2026-12-14, the owner)
+  const thirdUse = offsetIn(ASL_SYMBOLS_SOURCE, '§is_active', offsetIn(ASL_SYMBOLS_SOURCE, 'CUSTOM_EVENT'))
+  const box = await boxOfWordOf(main, thirdUse)
+
+  await page.keyboard.down('Control')
+  await page.mouse.click(box.x, box.y)
+  await page.keyboard.up('Control')
+
+  await expect
+    .poll(async () => {
+      return await caretLineOf(main)
+    })
+    .toBe('  SET §is_active 1')
+
+  // the assignment itself has no jump: the click leaves the caret on it
+  const assignment = offsetIn(ASL_SYMBOLS_SOURCE, '§is_active', offsetIn(ASL_SYMBOLS_SOURCE, 'SET §is_active 1'))
+  const assignmentBox = await boxOfWordOf(main, assignment)
+
+  await page.keyboard.down('Control')
+  await page.mouse.click(assignmentBox.x, assignmentBox.y)
+  await page.keyboard.up('Control')
+
+  await expect
+    .poll(async () => {
+      return await caretLineOf(main)
+    })
+    .toBe('  SET §is_active 1')
+
+  // the use of a plain expression (not an interpolation) jumps the same way: the variable of the condition goes to the
+  // `set` above it (2026-12-14, the owner: the plain use of the ratman script took no underline and no jump)
+  const plainUse = offsetIn(ASL_SYMBOLS_SOURCE, '§is_active', offsetIn(ASL_SYMBOLS_SOURCE, 'IF (§is_active'))
+  const plainBox = await boxOfWordOf(main, plainUse)
+
+  await page.keyboard.down('Control')
+  await page.mouse.click(plainBox.x, plainBox.y)
+  await page.keyboard.up('Control')
+
+  await expect
+    .poll(async () => {
+      return await caretLineOf(main)
+    })
+    .toBe('  SET §is_active 1')
+})
+
+test('a goto jumps to its label, and the label says where it is defined', async ({ page }) => {
+  const { main } = await openTheScripts(page)
+
+  await setSourceOf(main, ASL_SYMBOLS_SOURCE)
+
+  const target = offsetIn(ASL_SYMBOLS_SOURCE, 'done', offsetIn(ASL_SYMBOLS_SOURCE, 'goto'))
+
+  await putCaretOf(main, target)
+
+  // two places of the label: the mark and the goto
+  await expect
+    .poll(async () => {
+      return await main.locator('.asl-occurrence').count()
+    })
+    .toBe(2)
+
+  const hoverBox = await boxOfWordOf(main, target)
+
+  await page.mouse.move(hoverBox.x, hoverBox.y)
+
+  const popup = page.locator('.asl-symbol-popup')
+
+  await expect(popup).toBeVisible({ timeout: 10_000 })
+  await expect(popup).toContainText('done')
+  await expect(popup).toContainText('label')
+  await expect(popup).toContainText('Defined at line 19')
+
+  const box = await boxOfWordOf(main, target)
+
+  await page.keyboard.down('Control')
+  await page.mouse.click(box.x, box.y)
+  await page.keyboard.up('Control')
+
+  await expect
+    .poll(async () => {
+      return await caretLineOf(main)
+    })
+    .toBe('>>done')
+})
+
+test('F2 renames the places of one sigil, and the sigil of the new word takes the places with it', async ({ page }) => {
+  const { main } = await openTheScripts(page)
+  const source = 'set #count 0\nset $count "a"\nherosay "~#count~ ~$count~"\n'
+
+  await setSourceOf(main, source)
+
+  // the caret on the `$count` of the second line: F2 opens the input on the whole word
+  await putCaretOf(main, offsetIn(source, '$count', offsetIn(source, 'set $count')))
+  await page.keyboard.press('F2')
+
+  const panel = page.locator('.asl-rename')
+
+  await expect(panel).toBeVisible()
+
+  const input = page.locator('#asl-rename-input')
+
+  expect(await input.inputValue()).toBe('$count')
+
+  // the new word takes another sigil: the two places of the old `$count` go with it, and the `#count` stays
+  await page.keyboard.type('#total')
+  await page.keyboard.press('Enter')
+
+  await expect
+    .poll(async () => {
+      return await textOf(main)
+    })
+    .toBe('set #count 0\nset #total "a"\nherosay "~#count~ ~#total~"\n')
+
+  await expect(panel).toHaveCount(0)
 })

@@ -425,7 +425,14 @@ export function detachLevel(handles: LevelHandles, view: ViewScene<PerspectiveCa
     handles.roomTint.dispose()
   }
 
-  handles.rooms?.dispose()
+  // the room map is a mesh of its own, and not one of the meshes of the level: the detach takes it out with the tint,
+  // or the rooms of the level that went stay in the scene over the level that came (2026-12-14, the owner: a map
+  // switch in the room view left the colored rooms of the level before it)
+  if (handles.rooms !== undefined) {
+    view?.scene.remove(handles.rooms.mesh)
+    handles.rooms.dispose()
+  }
+
   handles.wireframe?.dispose()
   cancelNormalsRebuild()
   handles.normals?.dispose()

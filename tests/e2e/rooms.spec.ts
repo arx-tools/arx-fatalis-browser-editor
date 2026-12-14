@@ -1255,3 +1255,70 @@ test('the room of the inspector tints the fixed views as well', async ({ page })
 
   expect(gone.differing).toBe(0)
 })
+
+/**
+ * A map switch in the room map takes the room map of the level before it out of the scene.
+ *
+ * @remarks
+ * The room map is a mesh of its own, and not a mesh of the level: the detach of the level removed the tint and the
+ * meshes of the level but not the room map, so the rooms of the level that went stayed in the scene, shifted by the
+ * offset of its files (2026-12-14, the owner: level 1 → level 4 in the room view left the old rooms over the new
+ * level, and they could not be picked). The scene of the view is read through the seam of the widget.
+ */
+test('a map switch in the room map leaves no room map of the level before in the scene', async ({ page }) => {
+  test.setTimeout(120_000)
+
+  await seedLayout(page, roomsLayout)
+  await page.goto(editorUrlForLevel(1))
+
+  const facesBefore = await waitForLevel(page)
+
+  await waitForLayoutSettled(page)
+
+  const view = page.locator('[data-widget-kind="3d-view"] canvas.stage').first()
+  const roomInspector = page.locator('[data-widget-kind="room-inspector"]')
+
+  // the room map of the level is on: the switch of the inspector changes its label with the press, so the test reads
+  // the button by its class
+  const mapToggle = roomInspector.locator('.map-toggle')
+
+  await mapToggle.click()
+  await expect(mapToggle).toHaveAttribute('aria-pressed', 'true')
+
+  /**
+   * The number of the room maps of the scene.
+   *
+   * @returns The number of the meshes the scene names `room-map`.
+   */
+  async function roomMapsInScene(): Promise<number> {
+    return await view.evaluate((node) => {
+      const scene = (node as HTMLCanvasElement & { __arxViewScene?: { children: Array<{ name: string }> } })
+        .__arxViewScene
+
+      return (
+        scene?.children.filter((child) => {
+          return child.name === 'room-map'
+        }).length ?? -1
+      )
+    })
+  }
+
+  expect(await roomMapsInScene()).toBe(1)
+
+  // the map switch: level 1 → level 8 (both in the fixture data dir)
+  await page.getByRole('combobox', { name: /The maps the editor can open/u }).selectOption('arx:8')
+
+  await expect
+    .poll(
+      async () => {
+        return await statOf(page, 'Total faces')
+      },
+      { timeout: 60_000 },
+    )
+    .not.toBe(facesBefore)
+
+  await expect(page.locator('.LoadingOverlay')).toHaveCount(0, { timeout: 60_000 })
+
+  // the room map of the level before it is not a layer of the scene any more
+  expect(await roomMapsInScene()).toBe(1)
+})

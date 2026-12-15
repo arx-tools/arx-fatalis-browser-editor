@@ -153,10 +153,11 @@ const props = withDefaults(
      * Whether the undo and the redo of the text are the history of the host, and not one of the field.
      *
      * @remarks
-     * A script field undoes its own text. The source of the `.rooms` editor is a step of the history of the level: its
-     * undo and redo are the buttons of the host, and a history of the field of its own would run beside them, out of
-     * step with what the buttons show (2026-12-12, the owner). The field keeps no history then, and `Ctrl+Z` asks the
-     * host through the `undo` and `redo` events.
+     * The source of the `.rooms` editor is a step of the history of the level, and the script panels keep the history
+     * of the script: the undo and redo are the buttons of the host, and a history of the field of its own would run
+     * beside them, out of step with what the buttons show (2026-12-12, the owner; the script panels followed it with
+     * their own history on 2026-12-14). The field keeps no history then, and `Ctrl+Z` asks the host through the `undo`
+     * and `redo` events.
      */
     readonly hostHistory?: boolean
   }>(),
@@ -187,11 +188,11 @@ const emit = defineEmits<{
    */
   'update:folds': [folds: readonly FoldMark[]]
   /**
-   * The author pressed the undo of the field, which is the undo of the host (a `.rooms` source).
+   * The author pressed the undo of the field, which is the undo of the host (a `.rooms` source or a script panel).
    */
   undo: []
   /**
-   * The author pressed the redo of the field, which is the redo of the host (a `.rooms` source).
+   * The author pressed the redo of the field, which is the redo of the host (a `.rooms` source or a script panel).
    */
   redo: []
 }>()
@@ -1579,6 +1580,38 @@ defineExpose({ caretOffset, replaceRange, revealLine, revealPosition })
 
   :deep(.segment-asl-flow) {
     color: $syntax-flow;
+  }
+
+  :deep(.segment-asl-variable) {
+    color: $syntax-variable;
+  }
+
+  :deep(.segment-asl-string) {
+    color: $syntax-string;
+  }
+
+  :deep(.segment-asl-number) {
+    color: $syntax-number;
+  }
+
+  :deep(.segment-asl-label) {
+    color: $syntax-label;
+  }
+
+  :deep(.segment-asl-flag) {
+    color: $syntax-flag;
+  }
+
+  :deep(.segment-asl-operator) {
+    color: $syntax-operator;
+  }
+
+  :deep(.segment-asl-punctuation) {
+    color: $syntax-punctuation;
+  }
+
+  :deep(.segment-asl-interpolation) {
+    color: $syntax-interpolation;
   }
 
   // the word a problem marks: the color of its token stays, and a wavy line goes under it, red for an error and orange

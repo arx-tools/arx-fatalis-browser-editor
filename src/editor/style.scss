@@ -291,6 +291,46 @@ body .cm-tooltip.cm-tooltip-hover .cm-tooltip-section {
   color: $text-muted;
 }
 
+// the tooltip of a command: the description and the link to the wiki catalogue, under the name of the command
+.asl-command-popup {
+  max-width: 360px;
+}
+
+.asl-command-popup .asl-symbol-popup-value code {
+  color: $syntax-command;
+}
+
+.asl-command-popup-summary {
+  margin: 4px 0 0;
+  color: $text;
+  white-space: normal;
+
+  code,
+  a {
+    font-family: monospace;
+  }
+
+  code {
+    color: $syntax-command;
+  }
+}
+
+.asl-command-popup-link-line {
+  margin: 4px 0 0;
+}
+
+.asl-command-popup a {
+  color: $syntax-command;
+  text-decoration-line: underline;
+  text-decoration-skip-ink: none;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+
+  &:hover {
+    color: $accent;
+  }
+}
+
 // the turning room of a definition: the box of the preview in the page body, the way the preview of a texture is,
 // because it stands over the widgets of the dock (2026-12-12, the owner, 444)
 .rooms-define-preview {

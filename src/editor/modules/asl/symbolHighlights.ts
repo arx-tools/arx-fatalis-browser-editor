@@ -141,11 +141,15 @@ export function occurrenceHighlightsOf(): Extension {
  * A `Ctrl` (or `Cmd`) click jumps to the assignment above a variable and to the label of a `goto` or `gosub`, and the
  * editor says which names are links while the key is held: the name under the pointer takes an underline, the way the
  * VS Code shows a link (2026-12-14, the owner). The plugin follows the key on the window, because the pointer may
- * stand over the field while the keyboard is elsewhere, and it marks the name under the pointer only.
+ * stand over the field while the keyboard is elsewhere, and it marks the name under the pointer only. A panel that has
+ * no definition of its own asks the other panel of the dialog: the instance script of an entity can use the names the
+ * main script defines.
+ *
+ * @param otherTargetOf Reads the definition of a name in the other panel, when the field has one.
  *
  * @returns The extension of the editor.
  */
-export function jumpTargetHighlightsOf(): Extension {
+export function jumpTargetHighlightsOf(otherTargetOf?: (symbol: AslSymbol) => AslSymbol | undefined): Extension {
   return ViewPlugin.fromClass(
     class {
       /**
@@ -327,7 +331,28 @@ export function jumpTargetHighlightsOf(): Extension {
           return undefined
         }
 
-        return jumpTargetAt(aslSymbolsOf(this.view.state.doc.toString()), place)?.symbol
+        const symbols = aslSymbolsOf(this.view.state.doc.toString())
+        const target = jumpTargetAt(symbols, place)
+
+        if (target !== undefined) {
+          return target.symbol
+        }
+
+        if (otherTargetOf === undefined) {
+          return undefined
+        }
+
+        const symbol = symbolAt(symbols, place)
+
+        if (symbol === undefined) {
+          return undefined
+        }
+
+        if (otherTargetOf(symbol) === undefined) {
+          return undefined
+        }
+
+        return symbol
       }
     },
     {

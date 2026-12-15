@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { RotateCcw } from 'lucide-vue-next'
+import { Redo2, Undo2, UndoDot } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import Modal from '../../Modal.vue'
 import RowActionButton from '../../RowActionButton.vue'
@@ -17,12 +17,25 @@ import {
   normalizeScriptTextOf,
   scriptEditKeyOf,
   scriptEditStore,
-  scriptMarkOf,
-  type ScriptEdit,
   type ScriptEditWriter,
-  type ScriptMark,
 } from '../../../modules/asl/scriptEdits.ts'
+import { aslCompletionSourceOf, commandTooltipsOf } from '../../../modules/asl/commandActions.ts'
+import {
+  canRedoOf,
+  canUndoOf,
+  createScriptHistory,
+  createScriptHistoryWriter,
+  redoOf,
+  scriptHistoryKeyOf,
+  scriptHistoryStore,
+  stateOf,
+  undoOf,
+  withScriptState,
+  type ScriptHistory,
+  type ScriptHistoryWriter,
+} from '../../../modules/asl/scriptHistory.ts'
 import { aslSegmentsOf, type AslSegment } from '../../../modules/asl/segments.ts'
+import { aslSymbolsOf, definitionInOf, type AslSymbol } from '../../../modules/asl/sourceSymbols.ts'
 import {
   definitionJumpsOf,
   renamesOf,
@@ -40,10 +53,11 @@ import { jumpTargetHighlightsOf, occurrenceHighlightsOf } from '../../../modules
  * panel of its own that scrolls, so the author reads the ASL of an entity without leaving the editor (2026-12-03, the
  * owner).
  *
- * The panels are **editors**: a `textarea` holds the text, and the browser keeps its own undo (`Ctrl+Z`), so the undo of
- * the field is the undo of the text and not the undo of the level (2026-12-04, the owner: the two must not be mixed).
- * The text of the field is transparent, and the shared editor of the sources draws the colors of the language under it,
- * piece by piece, from the tokens of {@link aslSegmentsOf} (2026-12-06, the owner: the one editor of the two).
+ * The panels are **editors**: the shared editor of the sources holds the text and draws the colors of the language
+ * under it, piece by piece, from the tokens of {@link aslSegmentsOf} (2026-12-06, the owner: the one editor of the two).
+ * The undo and the redo of a panel are the history of the script, not the history of the level (2026-12-04, the owner:
+ * the two must not be mixed): the dialog keeps it per panel, with its buttons and its keys, and the browser storage keeps
+ * it across the close of the dialog and a reload (2026-12-14, the owner).
  *
  * The text goes into the browser storage as the author types it ({@link scriptEditStore}), a record for the level and
  * the path, so a reload of the page does not lose the work. The file of the data directory is the baseline of the
@@ -82,7 +96,7 @@ const props = defineProps<{
    *
    * @remarks
    * A dialog of a level that is not loaded has no fingerprint, and then nothing is stored: the panels still edit the
-   * text of the session, the marks compare it to the file.
+   * text of the session, the reset button compares it to the file.
    */
   readonly levelFingerprint: string | undefined
 }>()
@@ -121,6 +135,10 @@ type Panel = {
    * The text of the editor.
    */
   readonly text: string
+  /**
+   * The states of the editor, and the place of the author in them.
+   */
+  readonly history: ScriptHistory
 }
 
 /**
@@ -174,9 +192,35 @@ const records = computed<{ readonly main: string; readonly instance: string | un
 })
 
 /**
+ * The key of the history of each panel, when the level has a fingerprint.
+ */
+const historyKeys = computed<{ readonly main: string; readonly instance: string | undefined } | undefined>(() => {
+  const fingerprint = props.levelFingerprint
+
+  if (fingerprint === undefined) {
+    return undefined
+  }
+
+  const { instancePath } = props
+  let instance: string | undefined
+
+  if (instancePath !== undefined) {
+    instance = scriptHistoryKeyOf(fingerprint, instancePath)
+  }
+
+  return { main: scriptHistoryKeyOf(fingerprint, props.mainPath), instance }
+})
+
+/**
  * The panel of a script the dialog does not show: the player has no instance script.
  */
-const EMPTY_PANEL: Panel = { fileText: '', found: false, source: undefined, text: '' }
+const EMPTY_PANEL: Panel = {
+  fileText: '',
+  found: false,
+  source: undefined,
+  text: '',
+  history: createScriptHistory(''),
+}
 
 /**
  * The text of the editor, the file behind it and the export, by the panel.
@@ -203,13 +247,19 @@ const state = shallowRef<'loading' | 'ready'>('loading')
 const writer: ScriptEditWriter = createScriptEditWriter(scriptEditStore)
 
 /**
- * The tooltip of the mark of an edited script.
- *
- * @remarks
- * The file of the data directory is the original of the game: the mark says the text of the panel is not that one any
- * more, so the export of the level is the way the text goes back to the game (2026-12-05, the owner).
+ * The writer of the histories of the panels, with the same quiet window as the edits.
  */
-const EDITED_TOOLTIP = 'The code differs from the original script that can be found in the pak files'
+const historyWriter: ScriptHistoryWriter = createScriptHistoryWriter(scriptHistoryStore)
+
+/**
+ * The time of the last typing of each panel, so a run of typing is one undo step.
+ */
+const lastTypedAt: Record<PanelKey, number> = { main: 0, instance: 0 }
+
+/**
+ * How long a typing run is one step, in milliseconds: the quiet window of the history of the code mirror.
+ */
+const HISTORY_GROUP_WINDOW_IN_MS = 500
 
 /**
  * The files of the zip of the level, while it is the one of the screen.
@@ -291,35 +341,71 @@ async function readScriptOf(path: string): Promise<ScriptFile> {
 }
 
 /**
- * Builds the state of a panel from its file and its record.
+ * Reads the history of a panel: the stored one when it shows the text the panel opens with, or a history that starts
+ * from the file (the author has no history of it yet).
+ *
+ * @param fileText The text of the file of the data directory.
+ * @param text The text the panel opens with.
+ * @param historyKey The key of the history of the panel, when the level has a fingerprint.
+ *
+ * @returns The stored history that shows the text, or a fresh one from the file.
+ */
+function historyOfPanelOf(fileText: string, text: string, historyKey: string | undefined): ScriptHistory {
+  let stored: ScriptHistory | undefined
+
+  if (historyKey !== undefined) {
+    stored = scriptHistoryStore.readOf(historyKey)
+  }
+
+  // a history whose cursor is not on the text of the panel belongs to another build of the text: the file and the text
+  // of the edit are the two states the panel can be sure of
+  if (stored !== undefined && stateOf(stored) === text) {
+    return stored
+  }
+
+  if (text === fileText) {
+    return createScriptHistory(fileText)
+  }
+
+  return withScriptState(createScriptHistory(fileText), text, false)
+}
+
+/**
+ * Builds the state of a panel from its file, its record and its history.
  *
  * @remarks
  * A record that holds the text of the file says nothing (the author typed and undid the whole of it): it is dropped, so
- * the entity list does not mark a row the dialog shows the file for.
+ * the entity list does not mark a row the dialog shows the file for. The history is a record of its own and stays, so
+ * the redo side of an undo all the way back to the file survives the close of the dialog.
  *
  * @param file The file of the data directory.
  * @param recordKey The key of the record of the panel, when the level has a fingerprint.
+ * @param historyKey The key of the history of the panel, when the level has a fingerprint.
  *
  * @returns The state of the panel.
  */
-function panelOf(file: ScriptFile, recordKey: string | undefined): Panel {
-  if (recordKey === undefined) {
-    return { fileText: file.text, found: file.found, source: file.source, text: file.text }
+function panelOf(file: ScriptFile, recordKey: string | undefined, historyKey: string | undefined): Panel {
+  let { text } = file
+
+  if (recordKey !== undefined) {
+    const edit = scriptEditStore.readOf(recordKey)
+
+    if (edit !== undefined) {
+      if (edit.text === file.text) {
+        writer.forgetOf(recordKey)
+      } else {
+        text = edit.text
+      }
+    }
   }
 
-  const edit = scriptEditStore.readOf(recordKey)
-
-  if (edit === undefined) {
-    return { fileText: file.text, found: file.found, source: file.source, text: file.text }
+  return {
+    fileText: file.text,
+    found: file.found,
+    source: file.source,
+    text,
+    history: historyOfPanelOf(file.text, text, historyKey),
   }
-
-  if (edit.text === file.text) {
-    writer.forgetOf(recordKey)
-
-    return { fileText: file.text, found: file.found, source: file.source, text: file.text }
-  }
-
-  return { fileText: file.text, found: file.found, source: file.source, text: edit.text }
 }
 
 /**
@@ -328,7 +414,10 @@ function panelOf(file: ScriptFile, recordKey: string | undefined): Panel {
 async function load(): Promise<void> {
   // a target that changes while the dialog is open writes what the panel before it waited on
   writer.flush()
+  historyWriter.flush()
   state.value = 'loading'
+  lastTypedAt.main = 0
+  lastTypedAt.instance = 0
 
   const main = await readScriptOf(props.mainPath)
   const { instancePath } = props
@@ -341,10 +430,13 @@ async function load(): Promise<void> {
   let instancePanel = EMPTY_PANEL
 
   if (instance !== undefined) {
-    instancePanel = panelOf(instance, records.value?.instance)
+    instancePanel = panelOf(instance, records.value?.instance, historyKeys.value?.instance)
   }
 
-  panels.value = { main: panelOf(main, records.value?.main), instance: instancePanel }
+  panels.value = {
+    main: panelOf(main, records.value?.main, historyKeys.value?.main),
+    instance: instancePanel,
+  }
   state.value = 'ready'
 }
 
@@ -359,36 +451,6 @@ watch(
   },
   { immediate: true },
 )
-
-/**
- * Says what a panel marks.
- *
- * @param panel The state of the panel.
- *
- * @returns The marks of the panel.
- */
-function markOf(panel: Panel): ScriptMark {
-  let edit: ScriptEdit | undefined
-
-  if (panel.text !== panel.fileText) {
-    edit = { text: panel.text }
-  }
-
-  let fileText: string | undefined
-
-  if (panel.found) {
-    fileText = panel.fileText
-  }
-
-  return scriptMarkOf(edit, fileText)
-}
-
-/**
- * The marks of the two panels.
- */
-const marks = computed<{ readonly main: ScriptMark; readonly instance: ScriptMark }>(() => {
-  return { main: markOf(panels.value.main), instance: markOf(panels.value.instance) }
-})
 
 /**
  * The title of the first panel: the player has one script, and it is not the main one of an entity.
@@ -499,15 +561,41 @@ function applyRename(): void {
 }
 
 /**
+ * Reads the definition of a name of the instance script in the main script.
+ *
+ * @remarks
+ * The instance script of an entity can use the variables and the labels the main script defines. The panels are two
+ * texts with two models: when the instance panel has no definition of its own, the name is looked up in the main text
+ * with the same model (2026-12-14, the owner).
+ *
+ * @param symbol The name of the instance script.
+ *
+ * @returns The definition of the name in the main script, or `undefined` when the main script defines it nowhere.
+ */
+function mainDefinitionOf(symbol: AslSymbol): AslSymbol | undefined {
+  return definitionInOf(aslSymbolsOf(panels.value.main.text), symbol)
+}
+
+/**
+ * Opens the main panel on a definition of it.
+ *
+ * @param target The definition in the main script.
+ */
+function jumpToMainOf(target: AslSymbol): void {
+  mainCore.value?.revealPosition(target.line, target.column)
+}
+
+/**
  * The extensions of the names of the two panels: the boxes of the places of the name of the caret, the link of the
  * control key, the jump to the assignment above or to the label, the tooltip of the scope and the type, and the rename
- * of a name (2026-12-14, the owner).
+ * of a name (2026-12-14, the owner). The instance panel asks the main script for a name it defines nowhere of its own.
  */
 const mainSymbolExtensions = [
   occurrenceHighlightsOf(),
   jumpTargetHighlightsOf(),
   definitionJumpsOf(),
   variableTooltipsOf(),
+  commandTooltipsOf(),
   renamesOf((request) => {
     openRename('main', request)
   }),
@@ -515,13 +603,20 @@ const mainSymbolExtensions = [
 
 const instanceSymbolExtensions = [
   occurrenceHighlightsOf(),
-  jumpTargetHighlightsOf(),
-  definitionJumpsOf(),
+  jumpTargetHighlightsOf(mainDefinitionOf),
+  definitionJumpsOf({ targetOf: mainDefinitionOf, jumpTo: jumpToMainOf }),
   variableTooltipsOf(),
+  commandTooltipsOf(),
   renamesOf((request) => {
     openRename('instance', request)
   }),
 ]
+
+/**
+ * The source of the completion of the two panels: the commands of the engine, their subcommands and the fixed values of
+ * their operands (2026-12-14, the owner).
+ */
+const completionSource = aslCompletionSourceOf()
 
 /**
  * Tells whether a panel can be reverted to its file.
@@ -535,31 +630,49 @@ function canRevertOf(key: PanelKey): boolean {
 }
 
 /**
- * Writes the record of a panel, or forgets it when the text is the file's.
+ * Saves the record and the history of a panel.
+ *
+ * @remarks
+ * The edit record goes when the text is back at the file of the game (the entity list marks the rows from the records).
+ * The history is separate: a redo side that follows an undo back to the file stays, and so does a history of a script
+ * that has no edit any more. A history with the single state of the file has nothing to keep.
  *
  * @param key The panel to save.
  * @param text The text of the editor.
+ * @param history The history of the panel.
  */
-function saveOf(key: PanelKey, text: string): void {
-  const recordKey = records.value?.[key]
-
-  if (recordKey === undefined) {
-    return
-  }
-
+function saveOf(key: PanelKey, text: string, history: ScriptHistory): void {
   const panel = panels.value[key]
+  const recordKey = records.value?.[key]
+  const historyKey = historyKeys.value?.[key]
 
-  if (panel.found && text === panel.fileText) {
-    writer.forgetOf(recordKey)
+  if (recordKey !== undefined) {
+    if (panel.found && text === panel.fileText) {
+      writer.forgetOf(recordKey)
+    } else {
+      writer.saveOf(recordKey, { text })
+    }
+  }
+
+  if (historyKey === undefined) {
+    return
+  }
+
+  if (text === panel.fileText && history.states.length === 1) {
+    historyWriter.forgetOf(historyKey)
 
     return
   }
 
-  writer.saveOf(recordKey, { text })
+  historyWriter.saveOf(historyKey, history)
 }
 
 /**
  * Takes the text of a panel from the field of the shared editor.
+ *
+ * @remarks
+ * A run of typing is one step of the history: the state of the last pause is replaced while the author types on. The
+ * first edit of a panel starts from the text the dialog opened with (the file, or the saved edit).
  *
  * @param key The panel to write.
  * @param text The text of the field.
@@ -571,8 +684,15 @@ function updateTextOf(key: PanelKey, text: string): void {
     return
   }
 
-  panels.value = { ...panels.value, [key]: { ...panel, text } }
-  saveOf(key, text)
+  const now = Date.now()
+  const coalesce = now - lastTypedAt[key] <= HISTORY_GROUP_WINDOW_IN_MS
+
+  lastTypedAt[key] = now
+
+  const history = withScriptState(panel.history, text, coalesce)
+
+  panels.value = { ...panels.value, [key]: { ...panel, text, history } }
+  saveOf(key, text, history)
 }
 
 /**
@@ -592,12 +712,81 @@ function revertOf(key: PanelKey): void {
   }
 
   const recordKey = records.value?.[key]
+  const historyKey = historyKeys.value?.[key]
 
   if (recordKey !== undefined) {
     writer.forgetOf(recordKey)
   }
 
-  panels.value = { ...panels.value, [key]: { ...panel, text: panel.fileText } }
+  if (historyKey !== undefined) {
+    historyWriter.forgetOf(historyKey)
+  }
+
+  lastTypedAt[key] = 0
+  panels.value = {
+    ...panels.value,
+    [key]: { ...panel, text: panel.fileText, history: createScriptHistory(panel.fileText) },
+  }
+}
+
+/**
+ * Puts a state of the history of a panel on the screen.
+ *
+ * @param key The panel to change.
+ * @param history The history with the state to show.
+ */
+function applyHistoryOf(key: PanelKey, history: ScriptHistory): void {
+  const panel = panels.value[key]
+
+  if (history === panel.history) {
+    return
+  }
+
+  const text = stateOf(history)
+
+  lastTypedAt[key] = 0
+  panels.value = { ...panels.value, [key]: { ...panel, text, history } }
+  saveOf(key, text, history)
+}
+
+/**
+ * Takes a panel one state back.
+ *
+ * @param key The panel to step back.
+ */
+function undoInPanel(key: PanelKey): void {
+  applyHistoryOf(key, undoOf(panels.value[key].history))
+}
+
+/**
+ * Makes the next state of a panel again.
+ *
+ * @param key The panel to step forward.
+ */
+function redoInPanel(key: PanelKey): void {
+  applyHistoryOf(key, redoOf(panels.value[key].history))
+}
+
+/**
+ * Tells whether a panel has a step to take back.
+ *
+ * @param key The panel to read.
+ *
+ * @returns True when the panel has an undo step and the dialog has opened the text.
+ */
+function canUndoOfPanel(key: PanelKey): boolean {
+  return state.value === 'ready' && canUndoOf(panels.value[key].history)
+}
+
+/**
+ * Tells whether a panel has a step to make again.
+ *
+ * @param key The panel to read.
+ *
+ * @returns True when the panel has a redo step and the dialog has opened the text.
+ */
+function canRedoOfPanel(key: PanelKey): boolean {
+  return state.value === 'ready' && canRedoOf(panels.value[key].history)
 }
 
 /**
@@ -605,6 +794,7 @@ function revertOf(key: PanelKey): void {
  */
 function flush(): void {
   writer.flush()
+  historyWriter.flush()
 }
 
 /**
@@ -660,6 +850,7 @@ onBeforeUnmount(() => {
   globalThis.removeEventListener('beforeunload', flush)
 
   writer.stop()
+  historyWriter.stop()
 })
 </script>
 
@@ -681,19 +872,37 @@ onBeforeUnmount(() => {
             <p class="path" data-script-path="main">{{ paths.main }}</p>
           </div>
           <div class="marks">
-            <span v-if="marks.main.edited" class="mark is-edited" data-mark="edited" v-tooltip="EDITED_TOOLTIP">
-              Edited
-            </span>
             <span v-if="!panels.main.found" class="mark is-missing" data-mark="missing">Not in the data directory</span>
-            <RowActionButton
-              class="revert"
-              label="Revert to the data directory"
-              :disabled="!canRevertOf('main')"
-              muted
-              @click="revertOf('main')"
-            >
-              <RotateCcw :size="14" />
-            </RowActionButton>
+            <div class="panel-actions">
+              <RowActionButton
+                class="revert"
+                label="Revert to the data directory"
+                :disabled="!canRevertOf('main')"
+                @click="revertOf('main')"
+              >
+                <UndoDot :size="14" />
+              </RowActionButton>
+              <RowActionButton
+                class="history-undo"
+                data-history="undo"
+                label="Undo the main script"
+                tooltip="Undo the main script (Ctrl+Z)"
+                :disabled="!canUndoOfPanel('main')"
+                @click="undoInPanel('main')"
+              >
+                <Undo2 :size="14" />
+              </RowActionButton>
+              <RowActionButton
+                class="history-redo"
+                data-history="redo"
+                label="Redo the main script"
+                tooltip="Redo the main script (Ctrl+Y)"
+                :disabled="!canRedoOfPanel('main')"
+                @click="redoInPanel('main')"
+              >
+                <Redo2 :size="14" />
+              </RowActionButton>
+            </div>
           </div>
         </header>
         <CodeMirrorEditor
@@ -703,13 +912,17 @@ onBeforeUnmount(() => {
           language="asl"
           :text="panels.main.text"
           :segments="mainSegments"
+          :completion-source="completionSource"
           field-label="The main script"
           :extra-extensions="mainSymbolExtensions"
           :gutter-min-digits="4"
           :whitespace-visible="aslWhitespace.main"
           guides-visible
+          host-history
           :read-only="state !== 'ready'"
           @update:text="updateTextOf('main', $event)"
+          @undo="undoInPanel('main')"
+          @redo="redoInPanel('main')"
         />
         <CodeEditorFooter
           :summary="footerSummaryOf(panels.main.text)"
@@ -729,21 +942,39 @@ onBeforeUnmount(() => {
             <p class="path" data-script-path="instance">{{ paths.instance }}</p>
           </div>
           <div class="marks">
-            <span v-if="marks.instance.edited" class="mark is-edited" data-mark="edited" v-tooltip="EDITED_TOOLTIP">
-              Edited
-            </span>
             <span v-if="!panels.instance.found" class="mark is-missing" data-mark="missing">
               Not in the data directory
             </span>
-            <RowActionButton
-              class="revert"
-              label="Revert to the data directory"
-              :disabled="!canRevertOf('instance')"
-              muted
-              @click="revertOf('instance')"
-            >
-              <RotateCcw :size="14" />
-            </RowActionButton>
+            <div class="panel-actions">
+              <RowActionButton
+                class="revert"
+                label="Revert to the data directory"
+                :disabled="!canRevertOf('instance')"
+                @click="revertOf('instance')"
+              >
+                <UndoDot :size="14" />
+              </RowActionButton>
+              <RowActionButton
+                class="history-undo"
+                data-history="undo"
+                label="Undo the instance script"
+                tooltip="Undo the instance script (Ctrl+Z)"
+                :disabled="!canUndoOfPanel('instance')"
+                @click="undoInPanel('instance')"
+              >
+                <Undo2 :size="14" />
+              </RowActionButton>
+              <RowActionButton
+                class="history-redo"
+                data-history="redo"
+                label="Redo the instance script"
+                tooltip="Redo the instance script (Ctrl+Y)"
+                :disabled="!canRedoOfPanel('instance')"
+                @click="redoInPanel('instance')"
+              >
+                <Redo2 :size="14" />
+              </RowActionButton>
+            </div>
           </div>
         </header>
         <CodeMirrorEditor
@@ -753,13 +984,17 @@ onBeforeUnmount(() => {
           language="asl"
           :text="panels.instance.text"
           :segments="instanceSegments"
+          :completion-source="completionSource"
           field-label="The instance script"
           :extra-extensions="instanceSymbolExtensions"
           :gutter-min-digits="4"
           :whitespace-visible="aslWhitespace.instance"
           guides-visible
+          host-history
           :read-only="state !== 'ready'"
           @update:text="updateTextOf('instance', $event)"
+          @undo="undoInPanel('instance')"
+          @redo="redoInPanel('instance')"
         />
         <CodeEditorFooter
           :summary="footerSummaryOf(panels.instance.text)"
@@ -869,7 +1104,8 @@ onBeforeUnmount(() => {
     overflow-wrap: anywhere;
   }
 
-  // the marks and the revert of the panel: the author sees what the dialog holds, and the way back to the file
+  // the actions of the panel over the editor: the reset, the undo and the redo of the script in one row, and the badge
+  // of a file the data directory does not have
   .marks {
     display: flex;
     flex: none;
@@ -888,11 +1124,6 @@ onBeforeUnmount(() => {
     border-radius: 999px;
   }
 
-  .is-edited {
-    color: $accent;
-    border-color: rgba($accent, 0.45);
-  }
-
   .is-pending {
     color: $danger-muted;
     border-color: rgba($danger-muted, 0.45);
@@ -901,6 +1132,27 @@ onBeforeUnmount(() => {
   .is-missing {
     color: $text-muted;
     border-color: $border-dark;
+  }
+
+  // the reset and the two steps of the script: one row over the editor, with the missing badge of a file the data
+  // directory does not have (2026-12-14, the owner)
+  .panel-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+  }
+
+  // the actions of the panel that take a step back: the same bright icon as the reset of the undo widget when they have
+  // something to do, and the muted one when they have not (2026-12-14, the owner)
+  .revert,
+  .history-undo,
+  .history-redo {
+    color: $text-icon;
+
+    &:disabled {
+      color: $text-subtle;
+    }
   }
 
   // the script: the shared editor of the sources (the text, the numbers of the lines, the colors and the aids)

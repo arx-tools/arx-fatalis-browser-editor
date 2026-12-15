@@ -82,30 +82,14 @@ type ScriptRig = {
 }
 
 /**
- * Opens level 8, searches the npcs of the fixture, and opens the scripts of one of them.
- *
- * @remarks
- * The main script of the `human_base` model is in the fixture data dir (2196 lines), and the instance script is not: the
- * second panel is the empty panel of a file the directory does not have.
+ * Searches the npcs of the fixture in the list, and opens the scripts of one of them.
  *
  * @param page The page to drive.
+ * @param list The entity list widget of the page.
  *
  * @returns The dialog, the row and the two panels.
  */
-async function openTheScripts(page: Page): Promise<ScriptRig> {
-  test.setTimeout(120_000)
-  await page.setViewportSize({ width: 1631, height: 850 })
-  await seedLayout(page, SCRIPT_LAYOUT)
-  await page.goto(editorUrlForLevel(8))
-
-  const list = page.locator('[data-widget-kind="entity-list"]')
-
-  await expect(list).toBeVisible()
-
-  // the list fills as the level arrives: the five folders of the DLF are the signal (the player, and the four
-  // categories of the entities). The rows are under the folders, and a folder starts closed
-  await expect(list.locator('.AccordionRow')).toHaveCount(5, { timeout: 90_000 })
-
+async function openTheScriptsOfList(page: Page, list: Locator): Promise<ScriptRig> {
   // the search opens every folder, and leaves the rows of the npcs of the fixture
   await list.locator('input[aria-label="Search entities"]').fill('human_base')
 
@@ -131,6 +115,52 @@ async function openTheScripts(page: Page): Promise<ScriptRig> {
   await expect(dialog.locator('[data-panel="main"] .ScriptSourceBadge')).toHaveText('arx')
 
   return { dialog, list, row, index, main, instance }
+}
+
+/**
+ * Opens level 8, searches the npcs of the fixture, and opens the scripts of one of them.
+ *
+ * @remarks
+ * The main script of the `human_base` model is in the fixture data dir (2196 lines), and the instance script is not: the
+ * second panel is the empty panel of a file the directory does not have.
+ *
+ * @param page The page to drive.
+ *
+ * @returns The dialog, the row and the two panels.
+ */
+async function openTheScripts(page: Page): Promise<ScriptRig> {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 1631, height: 850 })
+  await seedLayout(page, SCRIPT_LAYOUT)
+  await page.goto(editorUrlForLevel(8))
+
+  const list = page.locator('[data-widget-kind="entity-list"]')
+
+  await expect(list).toBeVisible()
+
+  // the list fills as the level arrives: the five folders of the DLF are the signal (the player, and the four
+  // categories of the entities). The rows are under the folders, and a folder starts closed
+  await expect(list.locator('.AccordionRow')).toHaveCount(5, { timeout: 90_000 })
+
+  return await openTheScriptsOfList(page, list)
+}
+
+/**
+ * Reloads the page of the scripts, and opens the scripts of the same entity again.
+ *
+ * @param page The page to drive.
+ *
+ * @returns The dialog, the row and the two panels.
+ */
+async function openTheScriptsAfterReload(page: Page): Promise<ScriptRig> {
+  await page.reload()
+
+  const list = page.locator('[data-widget-kind="entity-list"]')
+
+  await expect(list).toBeVisible()
+  await expect(list.locator('.AccordionRow')).toHaveCount(5, { timeout: 90_000 })
+
+  return await openTheScriptsOfList(page, list)
 }
 
 /**
@@ -296,7 +326,7 @@ function lineIndentedOf(lines: readonly string[], line: number, indent: number):
   return `${' '.repeat(indent)}${content.slice(1)}`
 }
 
-test('the panel of a script edits with the colors of the language and the undo of the browser', async ({ page }) => {
+test('the panel of a script edits with the colors of the language and the undo of the script', async ({ page }) => {
   const { dialog, main } = await openTheScripts(page)
 
   // the panel holds the file of the fixture, line for line
@@ -313,12 +343,12 @@ test('the panel of a script edits with the colors of the language and the undo o
     })
     .toBe(true)
 
-  // the colors of the language are the marks of the pieces of the source: the field keeps its own text and the browser
-  // its own undo (2026-12-06, the owner: the one editor of the two)
+  // the colors of the language are the marks of the pieces of the source: the field keeps its own text and the panel
+  // keeps the undo of the script (2026-12-06, the owner: the one editor of the two)
   await expect(dialog.locator('[data-script="main"] .segment-asl-command').first()).toBeVisible()
   await expect(dialog.locator('[data-script="main"] .segment-asl-comment').first()).toBeVisible()
   await expect(dialog.locator('[data-script="main"] .segment-asl-variable').first()).toBeVisible()
-  await expect(dialog.locator('[data-panel="main"] [data-mark="edited"]')).toHaveCount(0)
+  await expect(dialog.locator('[data-panel="main"] .revert')).toBeDisabled()
 
   // the aids of the reading (2026-12-04, the owner): a dot for every space, an arrow for every tab, and a line at every
   // tab stop below the indentation of a line. The file of the fixture has both spaces and tabs, and the language reads
@@ -437,8 +467,8 @@ test('the panel of a script edits with the colors of the language and the undo o
   expect(Math.abs(scrolledRows.numberTop - scrolledRows.lineTop)).toBeLessThanOrEqual(1)
   expect(Math.abs(scrolledRows.gutterLeft - scrolledRows.scrollerLeft)).toBeLessThanOrEqual(1)
 
-  // a character typed at the end of the script is an edit: the panel marks it, and it is not in the archive of an
-  // export yet
+  // a character typed at the end of the script is an edit: the reset of the panel is enabled, and it is not in the
+  // archive of an export yet
   await putCaretAtEndOf(main)
 
   const before = await textOf(main)
@@ -453,15 +483,16 @@ test('the panel of a script edits with the colors of the language and the undo o
     })
     .toBe(true)
 
-  await expect(dialog.locator('[data-panel="main"] [data-mark="edited"]')).toBeVisible()
+  await expect(dialog.locator('[data-panel="main"] .revert')).toBeEnabled()
 
-  // the mark says what it means on the pointer: the code is not the file of the data directory (2026-12-05, the owner)
-  await dialog.locator('[data-panel="main"] [data-mark="edited"]').hover()
-  await expect(page.locator('.v-popper--theme-tooltip .v-popper__inner:visible')).toContainText(
-    'The code differs from the original script that can be found in the pak files',
-  )
+  // the reset, the undo and the redo of the panel stand in one row in its header (2026-12-14, the owner)
+  const header = dialog.locator('[data-panel="main"] header')
 
-  // the undo of the field is the undo of the text, not the undo of the level: the character goes, and the marks with it
+  await expect(header.locator('.revert')).toBeVisible()
+  await expect(header.locator('.history-undo')).toBeVisible()
+  await expect(header.locator('.history-redo')).toBeVisible()
+
+  // the undo of the field is the undo of the text, not the undo of the level: the character goes, and the reset goes off
   await page.keyboard.press('Control+z')
 
   await expect
@@ -469,7 +500,7 @@ test('the panel of a script edits with the colors of the language and the undo o
       return (await textOf(main)) === before
     })
     .toBe(true)
-  await expect(dialog.locator('[data-panel="main"] [data-mark="edited"]')).toHaveCount(0)
+  await expect(dialog.locator('[data-panel="main"] .revert')).toBeDisabled()
 })
 
 test('a pasted text keeps its line ends as newlines', async ({ page }) => {
@@ -505,7 +536,7 @@ test('a pasted text keeps its line ends as newlines', async ({ page }) => {
   const afterPaste = await textOf(main)
 
   expect(afterPaste.includes('\r')).toBe(false)
-  await expect(dialog.locator('[data-panel="main"] [data-mark="edited"]')).toBeVisible()
+  await expect(dialog.locator('[data-panel="main"] .revert')).toBeEnabled()
 })
 
 test('an edit of a script survives a reload, and the revert of the panel takes it back', async ({ page }) => {
@@ -522,7 +553,7 @@ test('an edit of a script survives a reload, and the revert of the panel takes i
       return text.includes(MARKER)
     })
     .toBe(true)
-  await expect(dialog.locator('[data-panel="main"] [data-mark="edited"]')).toBeVisible()
+  await expect(dialog.locator('[data-panel="main"] .revert')).toBeEnabled()
 
   // the close writes what the dialog waited on, and the row of the entity marks the script it has an edit of
   await dialog.locator('button[aria-label="Close"]').click()
@@ -557,7 +588,7 @@ test('an edit of a script survives a reload, and the revert of the panel takes i
       return text.includes(MARKER)
     })
     .toBe(true)
-  await expect(reopened.locator('[data-panel="main"] [data-mark="edited"]')).toBeVisible()
+  await expect(reopened.locator('[data-panel="main"] .revert')).toBeEnabled()
 
   // the revert forgets the record: the panel shows the file again, and the row loses its dot
   await reopened.locator('[data-panel="main"] button[aria-label="Revert to the data directory"]').click()
@@ -569,7 +600,7 @@ test('an edit of a script survives a reload, and the revert of the panel takes i
       return text.includes(MARKER)
     })
     .toBe(false)
-  await expect(reopened.locator('[data-panel="main"] [data-mark="edited"]')).toHaveCount(0)
+  await expect(reopened.locator('[data-panel="main"] .revert')).toBeDisabled()
 
   await reopened.locator('button[aria-label="Close"]').click()
 
@@ -610,7 +641,7 @@ test('a script the data directory does not have starts empty, and its edit is ke
       return await numberedLinesOf(dialog, 'instance')
     })
     .toBe(2)
-  await expect(dialog.locator('[data-panel="instance"] [data-mark="edited"]')).toBeVisible()
+  await expect(dialog.locator('[data-panel="instance"] .revert')).toBeEnabled()
 
   await dialog.locator('button[aria-label="Close"]').click()
   await expect(rig.row).toHaveAttribute('data-scripts-edited', 'true')
@@ -644,7 +675,7 @@ test('a script the data directory does not have starts empty, and its edit is ke
     })
     .toBe(2)
   await expect(reopened.locator('[data-panel="instance"] [data-mark="missing"]')).toBeVisible()
-  await expect(reopened.locator('[data-panel="instance"] [data-mark="edited"]')).toBeVisible()
+  await expect(reopened.locator('[data-panel="instance"] .revert')).toBeEnabled()
 })
 
 test('Tab indents the selected lines by a level, and Shift+Tab takes it back', async ({ page }) => {
@@ -1185,4 +1216,311 @@ test('F2 renames the places of one sigil, and the sigil of the new word takes th
     .toBe('set #count 0\nset #total "a"\nherosay "~#count~ ~#total~"\n')
 
   await expect(panel).toHaveCount(0)
+})
+
+test('the kinds of a script take the colors of the language', async ({ page }) => {
+  const { main } = await openTheScripts(page)
+  const source = `ON INIT {
+>>done
+SET #count 1
+IF (#count == 1) HEROSAY "a ~#count~"
+SPELLCAST -smdf 20000 1.5
+~#count~
+GOTO done
+// the note
+}
+`
+
+  await setSourceOf(main, source)
+
+  const colors = await main.evaluate((node) => {
+    const kinds = [
+      'command',
+      'event',
+      'flow',
+      'variable',
+      'string',
+      'number',
+      'label',
+      'flag',
+      'operator',
+      'punctuation',
+      'interpolation',
+      'comment',
+    ]
+    const read: Record<string, string> = {}
+
+    for (const kind of kinds) {
+      const element = node.querySelector(`.segment-asl-${kind}`)
+
+      if (element === null) {
+        read[kind] = ''
+      } else {
+        read[kind] = globalThis.getComputedStyle(element).color
+      }
+    }
+
+    return read
+  })
+
+  for (const color of Object.values(colors)) {
+    expect(color).not.toBe('')
+  }
+
+  // the kinds the editor colored the same before (the default text color) are told apart now: a variable, a string, a
+  // number, a label, a flag, an operator, an interpolation and a comment
+  const plain = colors.command
+
+  for (const kind of ['variable', 'string', 'number', 'label', 'flag', 'operator', 'interpolation', 'comment']) {
+    expect(colors[kind]).not.toBe(plain)
+  }
+})
+
+test('a command says what it does, and its fixed operands are offered', async ({ page }) => {
+  const { main } = await openTheScripts(page)
+  const source = '  set_shop yes\n'
+
+  await setSourceOf(main, source)
+
+  const box = await boxOfWordOf(main, offsetIn(source, 'set_shop'))
+
+  await page.mouse.move(box.x, box.y)
+
+  const popup = page.locator('.asl-command-popup')
+
+  await expect(popup).toBeVisible({ timeout: 10_000 })
+  await expect(popup).toContainText('set_shop')
+  await expect(popup).toContainText("Whether the entity's inventory functions as a")
+  await expect(popup).toContainText('items can only be taken out for gold')
+  await expect(popup.locator('a[href="https://wiki.arx-libertatis.org/Script:shopmultiply"]')).toHaveText(
+    'SHOP_MULTIPLY',
+  )
+  await expect(popup.locator('a[href="https://wiki.arx-libertatis.org/Script:shopcategory"]')).toHaveText(
+    'SHOP_CATEGORY',
+  )
+  await expect(popup.locator('a[href="https://wiki.arx-libertatis.org/Script:Commands"]')).toBeVisible()
+
+  // the completion of the operand offers the two values of the command, and Enter writes the choice
+  await setSourceOf(main, 'SET_SHOP ')
+  await putCaretAtEndOf(main)
+  await page.keyboard.press('Control+Space')
+
+  const list = page.locator('.cm-tooltip-autocomplete')
+
+  await expect(list).toBeVisible()
+  await expect(list.locator('.cm-completionLabel', { hasText: /^YES$/u })).toBeVisible()
+  await expect(list.locator('.cm-completionLabel', { hasText: /^NO$/u })).toBeVisible()
+
+  // the list of the script is pending for a moment after the typing (the debounce of the code mirror): the click takes
+  // the choice only when it is active
+  await page.waitForTimeout(300)
+  await list.locator('.cm-completionLabel', { hasText: /^YES$/u }).click()
+
+  await expect
+    .poll(async () => {
+      return await textOf(main)
+    })
+    .toBe('SET_SHOP YES')
+})
+
+test('the completion follows the underscores of a command, and Escape closes only the list', async ({ page }) => {
+  const { dialog, main } = await openTheScripts(page)
+
+  await setSourceOf(main, '')
+  await putCaretAtEndOf(main)
+  await page.keyboard.type('set_')
+
+  const list = page.locator('.cm-tooltip-autocomplete')
+
+  // the engine strips the underscores, and the list follows the typed variant: set_ offers set_shop
+  await expect(list).toBeVisible()
+  await expect(list.locator('.cm-completionLabel', { hasText: /^set_shop$/u })).toBeVisible()
+
+  await page.keyboard.type('s')
+
+  await expect(list.locator('.cm-completionLabel', { hasText: /^set_shop$/u })).toBeVisible()
+
+  // the Escape of the list closes the list only, and the dialog stays open
+  await page.keyboard.press('Escape')
+  await expect(list).toHaveCount(0)
+  await expect(dialog).toBeVisible()
+
+  // the list opens again on the word, and the choice writes the command with the underscore of the typed variant
+  await page.keyboard.press('Control+Space')
+  await expect(list).toBeVisible()
+  await expect(list.locator('.cm-completionLabel', { hasText: /^set_shop$/u })).toBeVisible()
+
+  // the list of the script is pending for a moment after the typing (the debounce of the code mirror): the click takes
+  // the choice only when it is active
+  await page.waitForTimeout(300)
+  await list.locator('.cm-completionLabel', { hasText: /^set_shop$/u }).click()
+
+  await expect
+    .poll(async () => {
+      return await textOf(main)
+    })
+    .toBe('set_shop')
+
+  // without a list the Escape closes the dialog again
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+})
+
+test('a command tooltip shows on the instance panel too', async ({ page }) => {
+  const { instance } = await openTheScripts(page)
+  const source = 'ON CUSTOM {\n  SET_SHOP NO\n}\n'
+
+  await setSourceOf(instance, source)
+
+  const box = await boxOfWordOf(instance, offsetIn(source, 'SET_SHOP'))
+
+  await page.mouse.move(box.x, box.y)
+
+  const popup = page.locator('.asl-command-popup')
+
+  await expect(popup).toBeVisible({ timeout: 10_000 })
+  await expect(popup).toContainText('SET_SHOP')
+  await expect(popup).toContainText("Whether the entity's inventory functions as a")
+  await expect(popup).toContainText('items can only be taken out for gold')
+})
+
+test('a name of the instance script jumps to its definition in the main script', async ({ page }) => {
+  const { main, instance } = await openTheScripts(page)
+  const mainSource = 'SET §is_active 1\n>>done\n'
+  const instanceSource = `ON INIT {
+  IF (§is_active == 1) HEROSAY "on"
+  GOTO done
+}
+`
+
+  await setSourceOf(main, mainSource)
+  await setSourceOf(instance, instanceSource)
+
+  // the name has no definition of its own in the instance: the control key makes a link of it
+  const use = offsetIn(instanceSource, '§is_active', offsetIn(instanceSource, 'IF'))
+  const useBox = await boxOfWordOf(instance, use)
+
+  await page.mouse.move(useBox.x, useBox.y)
+  await page.keyboard.down('Control')
+  await page.mouse.move(useBox.x + 1, useBox.y)
+
+  await expect
+    .poll(async () => {
+      return await instance.locator('.asl-jump-target').count()
+    })
+    .toBe(1)
+
+  await page.keyboard.up('Control')
+
+  await page.keyboard.down('Control')
+  await page.mouse.click(useBox.x, useBox.y)
+  await page.keyboard.up('Control')
+
+  await expect
+    .poll(async () => {
+      return await caretLineOf(main)
+    })
+    .toBe('SET §is_active 1')
+
+  // a goto to a label the instance does not define goes to the mark of the main script
+  const label = offsetIn(instanceSource, 'done', offsetIn(instanceSource, 'GOTO'))
+  const labelBox = await boxOfWordOf(instance, label)
+
+  await page.keyboard.down('Control')
+  await page.mouse.click(labelBox.x, labelBox.y)
+  await page.keyboard.up('Control')
+
+  await expect
+    .poll(async () => {
+      return await caretLineOf(main)
+    })
+    .toBe('>>done')
+})
+
+test('the undo and the redo of a script stay with the panel across a close and a reload', async ({ page }) => {
+  const { dialog, list, main } = await openTheScripts(page)
+  const first = 'SET #count 1\n'
+  const second = 'SET #count 2\n'
+
+  // the two states are two separate steps: the second edit waits more than the quiet window of the typing
+  await setSourceOf(main, first)
+  await page.waitForTimeout(600)
+  await setSourceOf(main, second)
+
+  test.setTimeout(180_000)
+
+  const undo = dialog.locator('[data-panel="main"] .history-undo')
+  const redo = dialog.locator('[data-panel="main"] .history-redo')
+
+  await expect(undo).toBeEnabled()
+  await expect(redo).toBeDisabled()
+
+  // the keys of the script undo and redo its own states
+  await main.focus()
+  await page.keyboard.press('Control+z')
+
+  await expect
+    .poll(async () => {
+      return await textOf(main)
+    })
+    .toBe(first)
+  await expect(redo).toBeEnabled()
+
+  await page.keyboard.press('Control+y')
+
+  await expect
+    .poll(async () => {
+      return await textOf(main)
+    })
+    .toBe(second)
+
+  // the buttons of the footer do the same two steps
+  await undo.click()
+
+  await expect
+    .poll(async () => {
+      return await textOf(main)
+    })
+    .toBe(first)
+
+  await redo.click()
+
+  await expect
+    .poll(async () => {
+      return await textOf(main)
+    })
+    .toBe(second)
+
+  // the close of the dialog writes the history, and the next open shows the same text and the same steps
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+
+  const reopened = await openTheScriptsOfList(page, list)
+
+  await expect
+    .poll(async () => {
+      return await textOf(reopened.main)
+    })
+    .toBe(second)
+  await expect(reopened.dialog.locator('[data-panel="main"] .history-undo')).toBeEnabled()
+
+  // a reload of the page reads the history of the browser storage back
+  await page.keyboard.press('Escape')
+  await expect(reopened.dialog).toHaveCount(0)
+
+  const reloaded = await openTheScriptsAfterReload(page)
+
+  await expect
+    .poll(async () => {
+      return await textOf(reloaded.main)
+    })
+    .toBe(second)
+
+  await reloaded.dialog.locator('[data-panel="main"] .history-undo').click()
+
+  await expect
+    .poll(async () => {
+      return await textOf(reloaded.main)
+    })
+    .toBe(first)
 })

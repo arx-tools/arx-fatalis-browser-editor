@@ -587,6 +587,35 @@ export function assignmentTargetOf(symbols: AslSymbols, symbol: AslSymbol): AslS
 }
 
 /**
+ * Reads the definition of a name in another script: the first assignment of a variable, or the `>>name` mark of a label.
+ *
+ * @remarks
+ * The two panels of the script dialog are two texts: an instance script can use a variable or jump to a label the main
+ * script defines. The jump inside the panel is the assignment above the name; the definition in the other panel is the
+ * first assignment of the variable, because the names of the two scripts are not in one order (2026-12-14, the owner).
+ *
+ * @param symbols The names of the other script.
+ * @param symbol The name of the script of the caret.
+ *
+ * @returns The place the other script defines the name at, or `undefined` when it defines it nowhere.
+ */
+export function definitionInOf(symbols: AslSymbols, symbol: AslSymbol): AslSymbol | undefined {
+  if (symbol.group === 'label') {
+    if (symbol.kind !== 'label-reference') {
+      return undefined
+    }
+
+    return labelDefinitionOf(symbols, symbol)
+  }
+
+  if (symbol.sigil === SYSTEM_SIGIL || symbol.kind === 'variable-assignment') {
+    return undefined
+  }
+
+  return symbols.assignments.get(keyOf(symbol))?.[0]
+}
+
+/**
  * Reads the place a name at a place of the script jumps to, when the editor makes a link of it.
  *
  * @param symbols The names of the script.

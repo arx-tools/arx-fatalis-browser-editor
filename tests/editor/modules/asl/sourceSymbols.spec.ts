@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 import {
   aslSymbolsOf,
   assignmentTargetOf,
+  definitionInOf,
   describeVariableOf,
   isRenameable,
   jumpTargetAt,
@@ -212,6 +213,23 @@ SET GROUP §friend
 
     assert.strictEqual(wordIn(source, target), '§x')
     assert.strictEqual(target?.line, 2)
+  })
+
+  void it('reads the definition of a name in the other script', () => {
+    const main = aslSymbolsOf('set §x 1\n>>done\n')
+    const instance = aslSymbolsOf('if (§x == 1) {\n  goto done\n}\n')
+    const use = instance.symbols.find((symbol) => {
+      return symbol.kind === 'variable'
+    })
+    const reference = instance.symbols.find((symbol) => {
+      return symbol.kind === 'label-reference'
+    })
+    const system = aslSymbolsOf('herosay "~^amount~"\n')
+
+    assert.strictEqual(definitionInOf(main, use!)?.line, 1)
+    assert.strictEqual(definitionInOf(main, reference!)?.line, 2)
+    assert.strictEqual(definitionInOf(main, main.symbols[0]), undefined)
+    assert.strictEqual(definitionInOf(main, system.symbols[0]), undefined)
   })
 
   void it('has no jump from an assignment, a system variable or a label mark', () => {

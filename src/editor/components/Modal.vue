@@ -30,22 +30,47 @@ const emit = defineEmits<{
 }>()
 
 /**
- * Closes the dialog on Escape.
+ * Tells whether a completion list of a code field is open.
+ *
+ * @remarks
+ * The list is a tooltip in the body, and the Escape of the list is the opposite of the keys that open it (`Ctrl+Space`).
+ * The list takes the key first: a dialog around the field closes on the next Escape only (2026-12-14, the owner).
+ *
+ * @returns True while a completion list is visible.
+ */
+function hasCompletionOfOpen(): boolean {
+  const tooltip = document.querySelector('.cm-tooltip.cm-tooltip-autocomplete')
+
+  if (tooltip === null) {
+    return false
+  }
+
+  return tooltip.getClientRects().length > 0
+}
+
+/**
+ * Closes the dialog on Escape, when the completion list of the field is not open.
+ *
+ * @remarks
+ * The listener runs in the capture phase, before the keymap of the code mirror: the list is still on the screen when the
+ * dialog reads the key, and its own Escape closes only the list.
  *
  * @param event The key press of the window.
  */
 function onKey(event: KeyboardEvent): void {
-  if (event.key === 'Escape') {
-    emit('close')
+  if (event.key !== 'Escape' || hasCompletionOfOpen()) {
+    return
   }
+
+  emit('close')
 }
 
 onMounted(() => {
-  globalThis.addEventListener('keydown', onKey)
+  globalThis.addEventListener('keydown', onKey, { capture: true })
 })
 
 onBeforeUnmount(() => {
-  globalThis.removeEventListener('keydown', onKey)
+  globalThis.removeEventListener('keydown', onKey, { capture: true })
 })
 </script>
 

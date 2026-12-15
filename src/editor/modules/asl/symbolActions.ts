@@ -116,16 +116,44 @@ function changesOfRename(places: readonly AslSymbol[], next: string): ChangeOfRe
 }
 
 /**
+ * The other panel a name of the script can jump to, when the panel of the name defines it nowhere.
+ *
+ * @remarks
+ * The dialog of the scripts shows two texts: the main script and the instance script. An instance script can use a
+ * variable or jump to a label the main script defines, and the host of the editors is what reads the other text
+ * (2026-12-14, the owner).
+ */
+export type AslCrossPanelJump = {
+  /**
+   * Reads the definition of a name in the other panel.
+   *
+   * @param symbol The name of the panel of the caret.
+   *
+   * @returns The name of the definition in the other panel, or `undefined` when it has none.
+   */
+  readonly targetOf: (symbol: AslSymbol) => AslSymbol | undefined
+  /**
+   * Opens the panel of the other text, on the definition.
+   *
+   * @param target The name of the definition in the other panel.
+   */
+  readonly jumpTo: (target: AslSymbol) => void
+}
+
+/**
  * The editor that jumps from a name to the place of its definition, on a `Ctrl` (or `Cmd`) click.
  *
  * @remarks
  * A variable of a script is declared by its first `set` and assigned wherever the script needs it: the click goes to
  * the **assignment above** the name, and a `goto` or `gosub` goes to its `>>label` (2026-12-14, the owner). The jump
- * puts the caret on the name and scrolls the line into the middle of the field.
+ * puts the caret on the name and scrolls the line into the middle of the field. A panel that has no definition of its
+ * own asks the other panel of the dialog: the instance script of an entity can use the names the main script defines.
+ *
+ * @param otherPanel The other panel of the dialog, when the field has one.
  *
  * @returns The extension of the editor.
  */
-export function definitionJumpsOf(): Extension {
+export function definitionJumpsOf(otherPanel?: AslCrossPanelJump): Extension {
   return EditorView.domEventHandlers({
     mousedown(event, view) {
       // the `Mod` of the editor: the control on a window, the command on a mac
@@ -139,19 +167,39 @@ export function definitionJumpsOf(): Extension {
         return false
       }
 
-      const target = jumpTargetAt(aslSymbolsOf(view.state.doc.toString()), place)
+      const symbols = aslSymbolsOf(view.state.doc.toString())
+      const target = jumpTargetAt(symbols, place)
+
+      if (target !== undefined) {
+        event.preventDefault()
+        view.dispatch({
+          selection: { anchor: target.target.from + target.target.sigil.length },
+          effects: EditorView.scrollIntoView(target.target.from, { y: 'center' }),
+        })
+        view.focus()
+
+        return true
+      }
 
       // a system variable, a name without a definition and the definition itself have no place to jump to
-      if (target === undefined) {
+      if (otherPanel === undefined) {
+        return false
+      }
+
+      const symbol = symbolAt(symbols, place)
+
+      if (symbol === undefined) {
+        return false
+      }
+
+      const otherTarget = otherPanel.targetOf(symbol)
+
+      if (otherTarget === undefined) {
         return false
       }
 
       event.preventDefault()
-      view.dispatch({
-        selection: { anchor: target.target.from + target.target.sigil.length },
-        effects: EditorView.scrollIntoView(target.target.from, { y: 'center' }),
-      })
-      view.focus()
+      otherPanel.jumpTo(otherTarget)
 
       return true
     },

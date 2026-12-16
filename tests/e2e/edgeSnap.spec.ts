@@ -7,6 +7,7 @@ import { testLayout } from '../support/layouts.ts'
 import { ArxMap } from '../../src/generator/ArxMap.ts'
 import { Settings } from '../../src/generator/Settings.ts'
 import {
+  gizmoPivotPoint,
   lockPointer,
   nextFrames,
   openZip,
@@ -49,17 +50,16 @@ const CAMERA_POSE = {
  *
  * @remarks
  * The pose above puts it there (913x765 canvas, the `Editor` layout of the suite): a 3D gizmo is not in the DOM, so a
- * test presses its pixels. The same numbers are the middle of the selection, where the translate gizmo stands.
+ * test presses its pixels. The gizmo of the face stands at the center of the box of the selection.
  */
 const SELECT_AT = { x: 481, y: 423 }
 
 /**
- * Where the red arrow of the X axis is, from the middle of the canvas, and how far the drag goes along it.
+ * Where the red arrow of the X axis is, from the pivot of the gizmo, and how far the drag goes along it.
  *
  * @remarks
- * The handle of the gizmo stands on the surface of the selection, at the point under the crosshair, which is the middle
- * of the canvas (2026-11-27): the arrow is a steady offset of it, so the test reads the place of the crosshair and
- * presses that far from it.
+ * The handle of the gizmo stands at the center of the box of the selection (2026-12-16): the arrow is a steady offset of
+ * it, so the test reads the pivot and presses that far from it.
  *
  * The arrow is the game's X: the drag moves the face toward the hole edge that stands 12.068 units to its right. Nine
  * pixels are about eight units, so the raw end of the drag is 4 units short of the edge, inside the 12 pixel threshold:
@@ -258,11 +258,6 @@ test('the edge rail snaps the face of the hole onto the edge of the hole along X
     .toBe(118)
 
   const view = page.locator('[data-widget-kind="3d-view"] canvas').first()
-  const box = await view.boundingBox()
-
-  if (box === null) {
-    throw new Error('the view has no box')
-  }
 
   // the pointer lock comes from a real click, and that click turns the camera: the form writes the pose back
   await lockPointer(page, view)
@@ -292,11 +287,10 @@ test('the edge rail snaps the face of the hole onto the edge of the hole along X
   await magnet.click()
   await expect(magnet).toHaveAttribute('aria-pressed', 'true')
 
-  // the red arrow of the gizmo: the drag runs along it, toward the edge of the hole. The handle stands at the point
-  // under the crosshair, the middle of the canvas, and the arrow is the offset of it
-  const halfWidth = box.width / 2
-  const halfHeight = box.height / 2
-  const arrow = { x: box.x + halfWidth + ARROW_FROM_MIDDLE.x, y: box.y + halfHeight + ARROW_FROM_MIDDLE.y }
+  // the red arrow of the gizmo: the drag runs along it, toward the edge of the hole. The handle stands at the center of
+  // the box of the selection, and the arrow is the offset of it
+  const pivot = await gizmoPivotPoint(view)
+  const arrow = { x: pivot.x + ARROW_FROM_MIDDLE.x, y: pivot.y + ARROW_FROM_MIDDLE.y }
 
   await page.mouse.move(arrow.x, arrow.y)
   await page.mouse.down()

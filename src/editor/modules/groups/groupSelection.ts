@@ -15,7 +15,7 @@ import { activeFaceGroups, presentPolygons } from './groupState.ts'
  */
 export const selectedFaceGroups: ComputedRef<ReadonlySet<number>> = computed(() => {
   const map = levelStore.map.value
-  const selection = selectionStore.polygons.value
+  const selection = selectionStore.faces.value
   const present = presentPolygons.value
   const ids = new Set<number>()
 
@@ -112,11 +112,15 @@ export function isFaceGroupPicked(groupId: number): boolean {
 export function pickFaceGroup(groupId: number, event: SelectionModifiers): void {
   const mode = selectionModeOf(event)
 
-  if (mode === 'replace' && isFaceGroupPicked(groupId)) {
+  if (
+    mode === 'replace' &&
+    isFaceGroupPicked(groupId) &&
+    selectionStore.count.value === selectionStore.faces.value.size
+  ) {
     selectionStore.clear()
 
     return
   }
 
-  selectionStore.selectMany(faceIndicesOfGroup(groupId), mode)
+  selectionStore.selectFaces(faceIndicesOfGroup(groupId), mode)
 }

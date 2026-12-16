@@ -104,7 +104,7 @@ export function pickRoom(room: number | undefined, mode: SelectionMode = 'replac
     return
   }
 
-  selectionStore.selectMany(faces, mode)
+  selectionStore.selectFaces(faces, mode)
 }
 
 /**
@@ -165,7 +165,7 @@ export function startRoomSelection(): void {
   watch(
     [
       (): ReadonlySet<number> => {
-        return selectionStore.polygons.value
+        return selectionStore.faces.value
       },
       roomRevision,
     ],

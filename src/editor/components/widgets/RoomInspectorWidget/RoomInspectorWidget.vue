@@ -135,7 +135,7 @@ const shown = computed(() => {
  * How many faces are selected.
  */
 const selected = computed(() => {
-  return selectionStore.polygons.value.size
+  return selectionStore.faces.value.size
 })
 
 /**
@@ -321,7 +321,7 @@ function rebuild(): void {
 
   rows.value = roomRowsOf(map)
   problems.value = roomProblemsOf(map)
-  selectionRooms.value = roomsOfFaces(map, selectionStore.polygons.value)
+  selectionRooms.value = roomsOfFaces(map, selectionStore.faces.value)
 
   const picked = moveTarget.value
 
@@ -341,7 +341,7 @@ watch(
     levelRevision,
     portalRevision,
     (): ReadonlySet<number> => {
-      return selectionStore.polygons.value
+      return selectionStore.faces.value
     },
   ],
   () => {
@@ -354,7 +354,7 @@ watch(
 // owner)
 watch(
   () => {
-    return selectionStore.polygons.value
+    return selectionStore.faces.value
   },
   () => {
     moveTarget.value = undefined
@@ -493,7 +493,7 @@ function cancelRename(): void {
 function pick(room: number, event: MouseEvent): void {
   const mode = selectionModeOf(event)
 
-  if (mode === 'replace' && isPicked(room)) {
+  if (mode === 'replace' && isPicked(room) && selectionStore.count.value === selectionStore.faces.value.size) {
     pickRoom(undefined)
 
     return

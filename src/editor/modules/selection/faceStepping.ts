@@ -79,7 +79,7 @@ export function stepSelectedFace(step: FaceStep): void {
     return
   }
 
-  const faces = [...selectionStore.polygons.value].toSorted((left, right) => {
+  const faces = [...selectionStore.faces.value].toSorted((left, right) => {
     return left - right
   })
   const face = steppedFaceOf(faces, steppedFace, step)

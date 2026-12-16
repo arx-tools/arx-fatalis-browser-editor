@@ -16,7 +16,6 @@ import { currentMapId } from '../../../modules/level/source/maps.ts'
 import { pickFaceGroup, selectedFaceGroups } from '../../../modules/groups/groupSelection.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { faceCountLabelOf } from '../../../modules/rooms/roomList.ts'
-import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import InspectorRow from '../../InspectorRow.vue'
 import IconButton from '../../IconButton.vue'
@@ -40,7 +39,7 @@ const rows = computed<readonly FaceGroupRow[]>(() => {
  * How many faces are selected: the input of the button that makes a group.
  */
 const selected = computed<number>(() => {
-  return selectionStore.polygons.value.size
+  return selectionStore.faces.value.size
 })
 
 /**
@@ -208,8 +207,7 @@ function jumpTo(row: FaceGroupRow): void {
     return
   }
 
-  lightSelectionStore.clear()
-  selectionStore.selectMany(indices, 'replace')
+  selectionStore.selectFaces(indices, 'replace')
   cameraStore.moveCamera(faceGroupJumpPoseOf(pose, extent))
 }
 

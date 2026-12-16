@@ -7,8 +7,8 @@ import { disposeModelGroups } from '../../../modules/level/entities/interactiveM
 import { zipFilesWithAssetsOf } from '../../../modules/level/assets/assetFiles.ts'
 import { zipFilesOf, type ZipFiles } from '../../../modules/level/source/zipFiles.ts'
 import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
-import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
-import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
+import { entityHoverStore } from '../../../modules/selection/entityHoverStore.ts'
+import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { isScriptPreviewOn, scriptPreview } from '../../../modules/roomsDsl/scriptPreview.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
 import {
@@ -39,8 +39,6 @@ import type { ViewScene } from '../shared/viewScene.ts'
 import { CameraControls } from './cameraControls.ts'
 import { editedLightOf } from './editedLight.ts'
 import type { FrameLoop } from './frameLoop.ts'
-import type { EntityGizmo } from './entityGizmo.ts'
-import type { LightGizmo } from './lightGizmo.ts'
 import {
   applyRoomHighlight,
   cancelNormalsRebuild,
@@ -52,7 +50,6 @@ import {
 import { createEntityOutline, type EntityOutline } from './entityOutline.ts'
 import { createPolygonSelectionOverlay, type PolygonSelectionOverlay } from './polygonSelection.ts'
 import type { SelectionGizmo } from './selectionGizmo.ts'
-import type { SpawnGizmo } from './spawnGizmo.ts'
 import type { SelectionDrag } from './useSelectionDrag.ts'
 
 export type LevelHandles = {
@@ -79,11 +76,8 @@ export type LevelHandles = {
 export type LevelContext = {
   readonly canvas: HTMLCanvasElement
   readonly dragSelection: SelectionDrag
-  readonly entityGizmo: () => EntityGizmo | undefined
-  readonly lightGizmo: () => LightGizmo | undefined
   readonly loop: FrameLoop
   readonly selectionGizmo: () => SelectionGizmo | undefined
-  readonly spawnGizmo: () => SpawnGizmo | undefined
   readonly view: ViewScene<PerspectiveCamera>
 }
 
@@ -187,7 +181,7 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
   const lightSelection = createLightSelectionOverlay()
 
   lightSelection.group.visible = isLightsVisible.value
-  lightSelection.update(map.lights, lightSelectionStore.lights.value, lightHoverStore.light.value)
+  lightSelection.update(map.lights, selectionStore.lights.value, lightHoverStore.light.value)
   view.scene.add(lightSelection.group)
 
   // the entities of the DLF: the outline of the picked and of the selected model, in the frame of the canvas. The
@@ -280,18 +274,10 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
       loop.requestRender()
     },
     canLock: (): boolean => {
-      return (
-        (context.selectionGizmo()?.canLock() ?? true) &&
-        (context.entityGizmo()?.canLock() ?? true) &&
-        (context.lightGizmo()?.canLock() ?? true) &&
-        (context.spawnGizmo()?.canLock() ?? true)
-      )
+      return context.selectionGizmo()?.canLock() ?? true
     },
     onLockChange: (locked: boolean): void => {
       context.selectionGizmo()?.setEnabled(!locked)
-      context.entityGizmo()?.setEnabled(!locked)
-      context.lightGizmo()?.setEnabled(!locked)
-      context.spawnGizmo()?.setEnabled(!locked)
 
       if (locked) {
         loop.startLoop()
@@ -386,14 +372,14 @@ function detachLightsAndEntity(handles: LevelHandles, view: ViewScene<Perspectiv
   }
 
   // the selected lights are indices of the level that went: a new level has a list of its own
-  lightSelectionStore.clear()
+  selectionStore.clearLights()
   lightHoverStore.set(undefined)
 
   entityOutline?.dispose()
 
   // the selected entity is an index of the level that went: a new level has a list of its own
-  entitySelectionStore.clear()
-  entitySelectionStore.setHover(undefined)
+  selectionStore.clearEntities()
+  entityHoverStore.set(undefined)
   // the model of the player went with the level: the crosshair has nothing to hover over any more
   isPlayerHovered.value = false
 

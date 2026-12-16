@@ -11,10 +11,11 @@ import { accordionValueOf, editorUrlForLevel, nextFrames, seedLayout, waitForLay
  * The gizmo of an entity: the move and the turn of the model of the DLF, and the step each drag leaves.
  *
  * @remarks
- * The gizmo is a `TransformControls` on the selected entities: one entity stands at its place, more stand at the middle
- * of the box around their models. Its handles are meshes of the scene and not in the DOM, so the tests read them through
- * the scene seams and project them to the canvas. The jump of the row puts the entity in the middle of the view; the box
- * of a group can stand higher, so the group tests find a point of the ring of the rotate. The place and the angles the
+ * The gizmo is the common `TransformControls` of the selection, at the center of the box of the whole selection: one
+ * entity stands at the center of its model box, more stand at the middle of the box around their models. Its handles
+ * are meshes of the scene and not in the DOM, so the tests read them through the scene seams and project them to the
+ * canvas. The jump of the row puts the entity in the middle of the view; the box of a group can stand higher, so the
+ * group tests find a point of the ring of the rotate. The place and the angles the
  * drag writes are read from the **export** of the level, the way the entity editor reads the drop: the DLF is what the
  * author takes out of the editor.
  */
@@ -132,6 +133,15 @@ type GizmoObject = {
    * The place of the object, in the world of the view.
    */
   readonly position: GizmoVector
+  /**
+   * The turn of the object, when it has one.
+   */
+  readonly quaternion?: {
+    readonly x: number
+    readonly y: number
+    readonly z: number
+    readonly w: number
+  }
   readonly matrixWorld?: unknown
   readonly geometry?: {
     readonly attributes: {
@@ -253,7 +263,7 @@ async function openTheEntity(page: Page): Promise<{
   await row.locator('.name').click()
   await expect(row).toHaveAttribute('data-selected', 'true')
 
-  // the jump keeps the angles of the camera and looks at the feet of the entity: the gizmo is at the middle of the view
+  // the jump keeps the angles of the camera and looks at the feet of the entity: the gizmo is near the middle of the view
   await row.locator('.jump').click()
   await nextFrames(page, 3)
 
@@ -476,8 +486,8 @@ async function selectionBoxStateOf(
   const state = await view.evaluate((node) => {
     const canvas = node as GizmoCanvas
     const scene = canvas.__arxViewScene
-    const proxy = scene?.getObjectByName('entity-gizmo-proxy')
-    const box = scene?.getObjectByName('entity-selection-box')
+    const proxy = scene?.getObjectByName('selection-gizmo-proxy')
+    const box = scene?.getObjectByName('selection-gizmo-box')
 
     if (proxy === undefined) {
       return undefined
@@ -515,7 +525,7 @@ async function selectionBoxPointOf(
 
   const point = await view.evaluate((node) => {
     const canvas = node as GizmoCanvas
-    const proxy = canvas.__arxViewScene?.getObjectByName('entity-gizmo-proxy')
+    const proxy = canvas.__arxViewScene?.getObjectByName('selection-gizmo-proxy')
 
     if (proxy === undefined) {
       return undefined
@@ -534,6 +544,37 @@ async function selectionBoxPointOf(
   }
 
   return { x: box.x + point.x, y: box.y + point.y }
+}
+
+/**
+ * Reads the turn of the proxy of the selection gizmo.
+ *
+ * @param view The canvas of the view.
+ *
+ * @returns The quaternion of the proxy.
+ */
+async function gizmoQuaternionOf(view: ReturnType<Page['locator']>): Promise<{
+  readonly x: number
+  readonly y: number
+  readonly z: number
+  readonly w: number
+}> {
+  const quaternion = await view.evaluate((node) => {
+    const canvas = node as GizmoCanvas
+    const found = canvas.__arxViewScene?.getObjectByName('selection-gizmo-proxy')?.quaternion
+
+    if (found === undefined) {
+      return undefined
+    }
+
+    return { w: found.w, x: found.x, y: found.y, z: found.z }
+  })
+
+  if (quaternion === undefined) {
+    throw new TypeError('the view has no selection gizmo')
+  }
+
+  return quaternion
 }
 
 /**
@@ -563,7 +604,7 @@ async function rotateRingDragOf(view: ReturnType<Page['locator']>): Promise<{
 
   const ring = await view.evaluate((node) => {
     const canvas = node as GizmoCanvas
-    const helper = canvas.__arxViewScene?.getObjectByName('entity-gizmo-helper')
+    const helper = canvas.__arxViewScene?.getObjectByName('selection-gizmo-helper')
     const camera = canvas.__arxViewCamera
 
     if (helper === undefined || camera === undefined) {
@@ -692,7 +733,7 @@ async function rotateRingDragOf(view: ReturnType<Page['locator']>): Promise<{
 async function visibleGizmoMeshesOf(view: ReturnType<Page['locator']>): Promise<string[]> {
   return await view.evaluate((node) => {
     const canvas = node as GizmoCanvas
-    const helper = canvas.__arxViewScene?.getObjectByName('entity-gizmo-helper')
+    const helper = canvas.__arxViewScene?.getObjectByName('selection-gizmo-helper')
 
     if (helper === undefined) {
       return []
@@ -992,13 +1033,13 @@ test('the gizmo moves every selected entity, with one undo and redo for the grou
     }),
   )
 
-  // one entity left: the box of the group is taken away
+  // one entity left: the box stays, now around the one entity
   await list.locator(`[data-entity-index="${String(SECOND_NPC_ENTITY_INDEX)}"] .name`).click()
   await nextFrames(page, 2)
 
   const single = await selectionBoxStateOf(view)
 
-  expect(single.visible).toBe(false)
+  expect(single.visible).toBe(true)
 })
 
 test('the gizmo turns every selected entity around the center of the box, with one undo and redo for the group', async ({
@@ -1115,6 +1156,95 @@ test('the gizmo turns every selected entity around the center of the box, with o
     }),
   ).toEqual(
     after.map((entity) => {
+      return entity.orientation
+    }),
+  )
+})
+
+test('a turn that goes out and comes back in one drag leaves every entity where it was', async ({ page }) => {
+  test.setTimeout(180_000)
+
+  const { view } = await openTwoEntities(page)
+  const before = await exportedEntitiesOf(page, MULTI_ENTITY_INDICES)
+
+  await page.keyboard.press('2')
+  await nextFrames(page, 2)
+
+  // the turn of one drag works, and the undo takes it back (the gesture of the owner's report)
+  const ring = await rotateRingDragOf(view)
+  const step = { x: ring.tangent.x * 80, y: ring.tangent.y * 80 }
+
+  await page.mouse.move(ring.point.x, ring.point.y)
+  await page.mouse.down()
+  await page.mouse.move(ring.point.x + step.x, ring.point.y + step.y, { steps: 10 })
+  await page.mouse.up()
+  await nextFrames(page, 2)
+
+  const turned = await exportedEntitiesOf(page, MULTI_ENTITY_INDICES)
+
+  expect(
+    turned.map((entity) => {
+      return entity.orientation
+    }),
+  ).not.toEqual(
+    before.map((entity) => {
+      return entity.orientation
+    }),
+  )
+
+  await page.keyboard.press('ControlOrMeta+z')
+  await nextFrames(page, 2)
+
+  const afterUndo = await exportedEntitiesOf(page, MULTI_ENTITY_INDICES)
+
+  expect(
+    afterUndo.map((entity) => {
+      return entity.orientation
+    }),
+  ).toEqual(
+    before.map((entity) => {
+      return entity.orientation
+    }),
+  )
+
+  // one gesture that turns out and comes back to the press leaves the entities where they started: on the way back
+  // the total turn is the identity, and every kind has to follow it instead of keeping the turn of the frame before
+  const again = await rotateRingDragOf(view)
+  const out = { x: again.tangent.x * 80, y: again.tangent.y * 80 }
+  const beforeQuaternion = await gizmoQuaternionOf(view)
+
+  await page.mouse.move(again.point.x, again.point.y)
+  await page.mouse.down()
+  await page.mouse.move(again.point.x + out.x, again.point.y + out.y, { steps: 10 })
+
+  const midQuaternion = await gizmoQuaternionOf(view)
+
+  expect(midQuaternion).not.toEqual(beforeQuaternion)
+
+  // Shift snaps the turn of the drag to the 45 degree step, so coming back to the press lands on the start pose
+  await page.keyboard.down('Shift')
+  await page.mouse.move(again.point.x, again.point.y, { steps: 10 })
+  await page.mouse.up()
+  await page.keyboard.up('Shift')
+  await nextFrames(page, 2)
+
+  const after = await exportedEntitiesOf(page, MULTI_ENTITY_INDICES)
+
+  expect(
+    after.map((entity) => {
+      return entity.position
+    }),
+  ).toEqual(
+    before.map((entity) => {
+      return entity.position
+    }),
+  )
+  expect(
+    after.map((entity) => {
+      return entity.orientation
+    }),
+  ).toEqual(
+    before.map((entity) => {
       return entity.orientation
     }),
   )

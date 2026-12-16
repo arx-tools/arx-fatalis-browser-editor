@@ -428,7 +428,7 @@ export async function rebuildLevelFromRooms(
   }
 
   // the faces are new: the selection, the room pick and the steps of the history point at the old ones
-  selectionStore.clear()
+  selectionStore.clearFaces()
   selectRoom(undefined)
   // the polygons are new: the level steps of the history point at faces that are gone; the names, the planes and the
   // source of the editor stay (2026-12-07, the owner)

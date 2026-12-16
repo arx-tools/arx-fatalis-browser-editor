@@ -153,32 +153,32 @@ void describe('pickRoom', () => {
 
   void it('replaces the selection with the faces of the room', () => {
     levelStore.map.value = twoRoomMap()
-    selectionStore.selectMany([10], 'replace')
+    selectionStore.selectFaces([10], 'replace')
 
     pickRoom(2)
 
-    assert.deepEqual(selectionStore.polygons.value, new Set([0, 1, 2]))
+    assert.deepEqual(selectionStore.faces.value, new Set([0, 1, 2]))
     assert.deepEqual(selectedRooms.value, new Set([2]))
   })
 
   void it('adds the faces of the room to the selection', () => {
     levelStore.map.value = twoRoomMap()
-    selectionStore.selectMany([10], 'replace')
+    selectionStore.selectFaces([10], 'replace')
 
     pickRoom(2, 'add')
 
-    assert.deepEqual(selectionStore.polygons.value, new Set([10, 0, 1, 2]))
+    assert.deepEqual(selectionStore.faces.value, new Set([10, 0, 1, 2]))
     assert.deepEqual(selectedRooms.value, new Set([2]))
   })
 
   void it('takes the faces of the room out of the selection', () => {
     levelStore.map.value = twoRoomMap()
-    selectionStore.selectMany([10, 0, 1, 2], 'replace')
+    selectionStore.selectFaces([10, 0, 1, 2], 'replace')
     selectRooms(new Set([2]))
 
     pickRoom(2, 'remove')
 
-    assert.deepEqual(selectionStore.polygons.value, new Set([10]))
+    assert.deepEqual(selectionStore.faces.value, new Set([10]))
     assert.deepEqual(selectedRooms.value, new Set())
   })
 })

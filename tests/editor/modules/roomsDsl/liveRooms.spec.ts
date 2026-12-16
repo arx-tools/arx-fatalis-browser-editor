@@ -197,13 +197,13 @@ room add 500 500 500 plane
   void it('clears the selection and the room pick the faces were on', async (t: TestContext) => {
     const map = mapOf()
 
-    selectionStore.selectMany([0, 1], 'replace')
+    selectionStore.selectFaces([0, 1], 'replace')
     selectRoom(1)
-    t.assert.strictEqual(selectionStore.polygons.value.size, 2)
+    t.assert.strictEqual(selectionStore.faces.value.size, 2)
 
     await rebuildLevelFromRooms(map, SMALL_SOURCE)
 
-    t.assert.strictEqual(selectionStore.polygons.value.size, 0)
+    t.assert.strictEqual(selectionStore.faces.value.size, 0)
     t.assert.strictEqual(selectedRooms.value.size, 0)
   })
 

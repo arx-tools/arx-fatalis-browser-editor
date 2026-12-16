@@ -47,7 +47,7 @@ export function faceGroupOfFace(index: number): FaceGroup | undefined {
  */
 export function faceGroupOfSelection(): FaceGroup | undefined {
   const map = levelStore.map.value
-  const selection = selectionStore.polygons.value
+  const selection = selectionStore.faces.value
 
   if (map === undefined || selection.size === 0) {
     return undefined

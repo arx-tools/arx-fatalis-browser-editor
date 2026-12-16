@@ -1,4 +1,5 @@
 import type {
+  CompositeRecord,
   DeleteEntitiesRecord,
   DeleteFacesRecord,
   DeleteLightsRecord,
@@ -228,7 +229,7 @@ function pasteLabelOf(record: PasteFacesRecord): string {
 /**
  * The kinds the last read of {@link labelOf} names by what they touch.
  */
-type ContentRecord = DeleteEntitiesRecord | DeleteFacesRecord | DeleteLightsRecord | PasteFacesRecord
+type ContentRecord = CompositeRecord | DeleteEntitiesRecord | DeleteFacesRecord | DeleteLightsRecord | PasteFacesRecord
 
 /**
  * The caption of a step that takes objects out of the level, or puts them in.
@@ -242,6 +243,10 @@ type ContentRecord = DeleteEntitiesRecord | DeleteFacesRecord | DeleteLightsReco
  * @returns What the step does, like `Delete 3 lights` or `Paste 2 faces and 1 entity`.
  */
 function contentLabelOf(record: ContentRecord): string {
+  if (record.kind === 'composite') {
+    return 'Transform the selection'
+  }
+
   if (record.kind === 'deleteLights') {
     if (record.indices.length === 1) {
       return `Delete light ${record.indices[0]}`

@@ -26,7 +26,7 @@ import type { TextureEntry } from './textureEntry.ts'
  */
 export async function paintSelectedFaces(entry: TextureEntry): Promise<boolean> {
   const map = levelStore.map.value
-  const faces = [...selectionStore.polygons.value].toSorted((one, other) => {
+  const faces = [...selectionStore.faces.value].toSorted((one, other) => {
     return one - other
   })
 

@@ -20,6 +20,7 @@ import { bumpLightingCacheVersion } from '../level/edit/lightingCache.ts'
 import { setPlayerSpawn } from '../level/entities/playerSpawn.ts'
 import {
   HISTORY_RECORD_VERSION,
+  type CompositeRecord,
   type DeleteEntitiesRecord,
   type DeleteLightsRecord,
   type DeleteRoomsRecord,
@@ -899,9 +900,15 @@ function pasteFacesCommandOf(record: PasteFacesRecord, level: MutableLevel): His
  *
  * @returns The command, or undefined when the record can not be read by this build.
  */
+// eslint-disable-next-line complexity -- the command factory dispatches every record kind, so each new kind raises the count
 export function commandOf(record: HistoryRecord, level: MutableLevel): HistoryCommand | undefined {
   if (record.version !== HISTORY_RECORD_VERSION) {
     return undefined
+  }
+
+  if (record.kind === 'composite') {
+    // eslint-disable-next-line no-use-before-define -- the composite command builds its parts through commandOf
+    return compositeCommandOf(record, level)
   }
 
   // a record written by a build that knows more kinds carries one this build does not: the check is on the value of the
@@ -994,6 +1001,48 @@ export function commandOf(record: HistoryRecord, level: MutableLevel): HistoryCo
     },
     revert: (): void => {
       level.polygons.insert(insertions)
+    },
+  }
+}
+
+/**
+ * Builds the command of one gesture that touched more than one kind of the selection.
+ *
+ * @remarks
+ * The parts are the commands of the records of the gesture: the apply runs them in the order of the record, and the
+ * revert runs them the other way around. A part that no longer finds what it needs makes the whole step unreadable:
+ * the gesture is skipped rather than replayed half way.
+ *
+ * @param record The composite record of the gesture.
+ * @param level The level the step changes.
+ *
+ * @returns The command, or undefined when one of the parts can not be read.
+ */
+function compositeCommandOf(record: CompositeRecord, level: MutableLevel): HistoryCommand | undefined {
+  const commands: HistoryCommand[] = []
+
+  for (const part of record.records) {
+    const command = commandOf(part, level)
+
+    if (command === undefined) {
+      return undefined
+    }
+
+    commands.push(command)
+  }
+
+  return {
+    label: labelOf(record),
+    record,
+    apply: (): void => {
+      for (const command of commands) {
+        command.apply()
+      }
+    },
+    revert: (): void => {
+      for (const command of commands.toReversed()) {
+        command.revert()
+      }
     },
   }
 }

@@ -237,7 +237,7 @@ function showMessage(message: string, name: string | undefined): void {
  */
 function refresh(): void {
   const map = levelStore.map.value
-  const indices = [...selectionStore.polygons.value]
+  const indices = [...selectionStore.faces.value]
 
   if (map === undefined) {
     showMessage('Select one face to edit its texture coordinates.', undefined)
@@ -586,7 +586,7 @@ watch(
       return levelRevision.value
     },
     (): ReadonlySet<number> => {
-      return selectionStore.polygons.value
+      return selectionStore.faces.value
     },
     (): unknown => {
       return levelStore.map.value

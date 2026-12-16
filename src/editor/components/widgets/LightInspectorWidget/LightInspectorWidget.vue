@@ -5,7 +5,6 @@ import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
 import { deleteSelectedLights } from '../../../modules/level/edit/editing.ts'
 import { lightIndexLabelOf, lightsRevision } from '../../../modules/level/edit/lightEditing.ts'
-import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
 import { selectionModeOf, selectionStore } from '../../../modules/selection/selectionStore.ts'
 import type { LightMarkerShape } from '../shared/lightMarkers.ts'
 import { createRevealGate, revealRowIn } from '../shared/revealRow.ts'
@@ -234,7 +233,7 @@ const views = computed<LightSectionView[]>(() => {
  * How many lights are picked: the line above the list, which the list shows only when there is one.
  */
 const selectedCount = computed(() => {
-  return lightSelectionStore.lights.value.size
+  return selectionStore.lights.value.size
 })
 
 /**
@@ -388,7 +387,7 @@ async function revealSelected(): Promise<void> {
 
   revealToken = token
 
-  const selection = [...lightSelectionStore.lights.value]
+  const selection = [...selectionStore.lights.value]
 
   if (selection.length !== 1) {
     return
@@ -505,7 +504,7 @@ watch([query, shape], () => {
 // a pick of the walkable view, a row of the selection inspector, and a click in this list all write the same store
 watch(
   () => {
-    return lightSelectionStore.lights.value
+    return selectionStore.lights.value
   },
   () => {
     if (revealGate.take()) {
@@ -533,26 +532,15 @@ function pick(index: number, event: MouseEvent): void {
 
   revealGate.suppress()
 
-  // a plain click on the row that is the only pick takes the pick away, the way a row of the rooms does; a click with
-  // Shift or Ctrl keeps adding or taking away, so a few lights can be picked together
-  if (
-    mode === 'replace' &&
-    lightSelectionStore.lights.value.size === 1 &&
-    lightSelectionStore.lights.value.has(index)
-  ) {
-    lightSelectionStore.clear()
+  // a plain click on the row that is the whole selection takes the selection away, the way a row of the rooms does; a
+  // click with Shift or Ctrl keeps adding or taking away, so a few lights can be picked together
+  if (mode === 'replace' && selectionStore.count.value === 1 && selectionStore.lights.value.has(index)) {
     selectionStore.clear()
 
     return
   }
 
-  // a plain click is a new selection: the faces of the other kind go with it (the two stores are still separate; the
-  // unified selection is the 254)
-  if (mode === 'replace') {
-    selectionStore.clear()
-  }
-
-  lightSelectionStore.selectMany([index], mode)
+  selectionStore.selectLights([index], mode)
 }
 
 /**
@@ -563,7 +551,7 @@ function pick(index: number, event: MouseEvent): void {
  * @returns True when the selection holds the light.
  */
 function isSelected(index: number): boolean {
-  return lightSelectionStore.lights.value.has(index)
+  return selectionStore.lights.value.has(index)
 }
 
 /**
@@ -583,7 +571,7 @@ function jumpTo(row: LightRow): void {
   }
 
   revealGate.suppress()
-  lightSelectionStore.selectOnly(row.index)
+  selectionStore.selectLights([row.index], 'replace')
   cameraStore.moveCamera(lightJumpPoseOf(pose, row))
 }
 </script>

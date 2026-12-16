@@ -1,35 +1,53 @@
-import { MathUtils, Object3D, Quaternion, Vector2, Vector3, type Camera, type Scene } from 'three'
+import type { ArxLight, ArxRotation, ArxVector3 } from 'arx-convert/types'
+import { MathUtils, Object3D, Quaternion, Vector3, type Box3, type Camera, type Scene } from 'three'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { watch } from 'vue'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
-import { levelRevision } from '../../../modules/level/edit/editing.ts'
+import { commandOf } from '../../../modules/history/commands.ts'
+import { createCompositeRecord } from '../../../modules/history/records/composite.ts'
+import { createSetEntityTransformRecord } from '../../../modules/history/records/entities.ts'
+import { createSetEntityAndSpawnTransformRecord } from '../../../modules/history/records/entitySpawn.ts'
+import { createSetLightRecord } from '../../../modules/history/records/lights.ts'
+import { createSetSpawnRecord } from '../../../modules/history/records/spawn.ts'
+import type { HistoryRecord } from '../../../modules/history/records/types.ts'
+import { levelRevision, runStep } from '../../../modules/level/edit/editing.ts'
+import { entitiesRevision, touchEntities } from '../../../modules/level/edit/entityEditing.ts'
+import { cloneLightOf, lightsRevision, touchLights } from '../../../modules/level/edit/lightEditing.ts'
+import { refreshLightPalette, type LightPaletteChange } from '../../../modules/level/edit/lightPalette.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
+import {
+  playerSpawnOf,
+  setPlayerSpawn,
+  spawnRevision,
+  type PlayerSpawn,
+} from '../../../modules/level/entities/playerSpawn.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { rotateVisible, scaleVisible, transformVisible } from '../shared/editModes.ts'
-import { rotationSnapDegrees, rotationSnapFor, snapModifierHeld } from '../shared/snapping.ts'
+import {
+  COARSE_ROTATION_SNAP_DEGREES,
+  rotationSnapDegrees,
+  rotationSnapFor,
+  snapModifierHeld,
+} from '../shared/snapping.ts'
+import { movedEntityPoseOf, scaledEntityPoseOf, turnedEntityPoseOf, type EntityPose } from './entityTransform.ts'
+import { drawGizmoAsDifference } from './gizmo/difference.ts'
 import { GAME_TURN } from './gizmo/frame.ts'
 import { createPressGuard } from './gizmo/press.ts'
+import { steeredScaleOf } from './gizmo/scale.ts'
 import {
-  anchorOfPoint,
-  isOnView,
-  nearestSurfaceIndexOf,
-  pointOfAnchor,
-  surfaceOf,
-  type Surface,
-  type SurfaceAnchor,
-} from './gizmoPlace.ts'
-import type { SurfaceHit } from './polygonSelection.ts'
-import { createSelectionDrag } from './selectionDrag.ts'
-import { selectionCenterOf } from './selectionCenter.ts'
+  movedGamePositionOf,
+  scaledGamePositionAroundPivotOf,
+  scaledRadiiOf,
+  scaleFactorOf,
+  turnedGamePositionAroundPivotOf,
+} from './lightTransform.ts'
+import { createSelectionBox, displaySelectionBoxOf, selectionBoxOf } from './selectionBox.ts'
+import { createSelectionDrag, type SelectionDragTransform } from './selectionDrag.ts'
+import { movedSpawnOf, scaledSpawnOf, turnedSpawnAroundPivotOf } from './spawnTransform.ts'
 
 /**
- * The crosshair of the walkable view: the middle of it, in normalized device coordinates.
- */
-const CROSSHAIR = new Vector2(0, 0)
-
-/**
- * What the gizmo reads from the widget.
+ * What the common gizmo reads from the view.
  */
 export type SelectionGizmoOptions = {
   /**
@@ -45,32 +63,33 @@ export type SelectionGizmoOptions = {
    */
   readonly canvas: HTMLCanvasElement
   /**
-   * Asks the view for a frame, so a moved gizmo or a dragged selection is drawn.
+   * Asks the view for a frame, so a moved gizmo or a moved selection is drawn.
    */
   readonly onRender: () => void
   /**
-   * Reads the faces of the level under a point of the view, with the point of each, nearest first.
+   * Reads the local box of the model of an entity, when the view has it.
    *
    * @remarks
-   * The handle stands on the surface of the selection, and the place the author looks at is the point of the face under
-   * the crosshair: the handle takes the nearest face of that ray that is one of the selected ones, and falls back on the
-   * points of the selected faces when the ray meets none of them (see `place`). The ray is read to its end, so a mesh
-   * that covers the selection does not take the handle away from it.
+   * The box around the models gives the center the selection box stands on. The models arrive after the level, so the
+   * box may be missing when the selection is made; the view refreshes the gizmo when they arrive.
    *
-   * @returns The faces and the point of each, nearest first; empty when the ray meets nothing.
+   * @param index The index of the entity in the DLF.
+   *
+   * @returns The local box, or `undefined` while the model is not loaded.
    */
-  readonly surfaceAt?: (point: Vector2) => readonly SurfaceHit[]
+  readonly localBoundsOf: (index: number) => Box3 | undefined
+  /**
+   * Reads the local box of the model of the player, when the view has it.
+   *
+   * @returns The local box, or `undefined` while the model is not loaded.
+   */
+  readonly playerLocalBoundsOf: () => Box3 | undefined
 }
 
 /**
- * The move gizmo of the selection.
+ * The common gizmo of the selection: one handle for every kind of item.
  */
 export type SelectionGizmo = {
-  /**
-   * Puts the handle on its place again, on the camera of the frame: the place is read through the camera, so a camera
-   * that turns moves it.
-   */
-  readonly place: () => void
   /**
    * Turns the pointer of the gizmo on or off.
    *
@@ -80,10 +99,13 @@ export type SelectionGizmo = {
   /**
    * Whether a click of the canvas may lock the camera.
    *
-   * @returns False just after a drag of the gizmo, so the click that ends it does not lock the camera. A plain click
-   * on the gizmo (one that moved nothing) is a click of the view, and it locks.
+   * @returns False just after a drag of the gizmo, so the click that ends it does not lock the camera.
    */
   readonly canLock: () => boolean
+  /**
+   * Reads the selection and the models again: a model arrived or went, and the box and the pivot follow it.
+   */
+  readonly refresh: () => void
   /**
    * Frees the gizmo and takes it out of the scene.
    */
@@ -91,124 +113,240 @@ export type SelectionGizmo = {
 }
 
 /**
- * Builds the gizmo that moves the selected faces along the three axes of the scene.
+ * The pose an entity has in the level.
+ *
+ * @param map The level to read.
+ * @param index The entity, by its index in the DLF.
+ *
+ * @returns The pose, with vectors and angles of its own, or `undefined` when the level has no such entity.
+ */
+function entityPoseOf(map: ArxMap, index: number): EntityPose | undefined {
+  const entity = map.entities[index]
+
+  if (entity === undefined) {
+    return undefined
+  }
+
+  return {
+    position: { x: entity.position.x, y: entity.position.y, z: entity.position.z },
+    orientation: { a: entity.orientation.a, b: entity.orientation.b, g: entity.orientation.g },
+  }
+}
+
+/**
+ * Tells whether two angles are the same on the circle.
+ *
+ * @param one The first angle, in degrees.
+ * @param other The second angle, in degrees.
+ *
+ * @returns True when the two angles point the same way.
+ */
+function sameAngleOf(one: number, other: number): boolean {
+  return Math.abs(((one - other + 540) % 360) - 180) < 1e-9
+}
+
+/**
+ * Tells whether two poses hold the same place and the same angles.
+ *
+ * @param one The first pose.
+ * @param other The second pose.
+ *
+ * @returns True when the two poses are the same.
+ */
+function sameEntityPoseOf(one: EntityPose, other: EntityPose): boolean {
+  return (
+    one.position.x === other.position.x &&
+    one.position.y === other.position.y &&
+    one.position.z === other.position.z &&
+    sameAngleOf(one.orientation.a, other.orientation.a) &&
+    sameAngleOf(one.orientation.b, other.orientation.b) &&
+    sameAngleOf(one.orientation.g, other.orientation.g)
+  )
+}
+
+/**
+ * Tells whether two spawns hold the same place and the same yaw.
+ *
+ * @param one The first spawn.
+ * @param other The second spawn.
+ *
+ * @returns True when the two spawns are the same.
+ */
+function sameSpawnOf(one: PlayerSpawn, other: PlayerSpawn): boolean {
+  return (
+    one.position.x === other.position.x &&
+    one.position.y === other.position.y &&
+    one.position.z === other.position.z &&
+    sameAngleOf(one.yaw, other.yaw)
+  )
+}
+
+/**
+ * Tells whether the gesture has come back to where it started.
+ *
+ * @param mode What the gizmo does now.
+ * @param transform The transform of the gesture since the press.
+ *
+ * @returns True when the transform of the gesture is the identity.
+ */
+function identityTransformOf(
+  mode: 'rotate' | 'scale' | 'translate' | undefined,
+  transform: SelectionDragTransform,
+): boolean {
+  if (mode === undefined) {
+    return false
+  }
+
+  if (mode === 'rotate') {
+    return Math.abs(transform.turn.w) > 1 - 1e-9
+  }
+
+  if (mode === 'scale') {
+    return transform.scale.x === 1 && transform.scale.y === 1 && transform.scale.z === 1
+  }
+
+  return transform.translation.x === 0 && transform.translation.y === 0 && transform.translation.z === 0
+}
+
+/**
+ * Tells whether a light changed the place or the two radii the gizmo writes.
+ *
+ * @param before The light before the drag.
+ * @param after The light after the drag.
+ *
+ * @returns True when the two lights differ in what the gizmo moves.
+ */
+function lightMovedOf(before: ArxLight, after: ArxLight): boolean {
+  return (
+    before.position.x !== after.position.x ||
+    before.position.y !== after.position.y ||
+    before.position.z !== after.position.z ||
+    before.fallStart !== after.fallStart ||
+    before.fallEnd !== after.fallEnd
+  )
+}
+
+/**
+ * Builds the common gizmo of the selection: one handle and one yellow box for every kind of item.
  *
  * @remarks
- * The gizmo of three (`TransformControls`) is attached to a proxy that **stands on the surface of the selection**; the
- * proxy is the only object it moves, and the drag writes the corners of the selected faces from it. The axes are the
- * **game's**, the same frame the compass of the corner shows: the proxy stands turned by {@link GAME_TURN}, so the
- * arrows point where the readout and the url say (the green Y down the game's Y), and a drag moves the level the way
- * the arrow points.
+ * The gizmo stands in the **center of the box of the whole selection** (the faces, the lights, the entities and the
+ * spawn of the player together), and the box is the axis-aligned box of the whole selection. The four kinds have one
+ * `TransformControls`, one proxy and one step of the history: a drag of the translate, the rotate or the scale mode
+ * moves, turns or scales every selected item together.
  *
- * The drag writes the model on every frame (the view follows it), and the step of the history goes on the stack when
- * the pointer is let go: the model is taken back to the start of the drag first, so the one command adds the whole
- * offset once. The surface the handle stands on is read again when the selection or the level changes, and every frame
- * of the camera puts the handle where the camera looks at (see `place`); the gizmo is hidden while nothing is selected
- * or while the author hid it with `E` (`transformVisible`), and it can not be grabbed while the camera holds the
- * pointer (Escape releases it).
+ * The turn of the whole selection is a rigid turn around the pivot. The faces turn their corners, the entities turn
+ * their place and their orientation, the lights turn their place, and the spawn turns its place and its yaw (the player
+ * has a yaw only, so a selection with the spawn shows the vertical ring only). The scale moves the places of the
+ * entities, of the lights and of the spawn away from the pivot, scales the corners of the faces, and scales the two
+ * radii of the lights: the models of an entity and of the player keep their own size.
  *
- * @param options What the gizmo reads from the widget.
+ * The **snaps of the translate** are the ones of the faces: when the selection holds faces, the corners of the faces
+ * snap to the vertices, the edges and the planes of the level, and the whole selection follows the snapped offset. The
+ * rotate keeps the snap step of the rotate gizmo (the setting, or 45 degrees while Shift is held).
  *
- * @returns The handle of the gizmo: the lock switch, the lock guard and the dispose.
+ * The yellow box is drawn whenever the selection holds something, even when the author put the modes away: it is the
+ * frame of what the selection is. The gizmo can not be grabbed while the camera holds the pointer.
+ *
+ * @param options What the gizmo reads from the view.
+ *
+ * @returns The handle of the gizmo: the lock switch, the lock guard, the refresh and the dispose.
  */
 export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionGizmo {
   const controls = new TransformControls(options.camera, options.canvas)
   const proxy = new Object3D()
+  const selectionBox = createSelectionBox()
   const helper = controls.getHelper()
 
+  proxy.name = 'selection-gizmo-proxy'
+  proxy.add(selectionBox.object)
+  helper.name = 'selection-gizmo-helper'
+
   controls.setMode('translate')
-  // the proxy carries the frame of the game, so the gizmo of every mode turns with it
+  // the proxy carries the frame of the game, so the arrows point the way the compass and the readout do
   controls.setSpace('local')
 
-  // the step of the turn is a setting: 15 degrees by default, 45 while Shift is held. The gizmo reads it on every
-  // press, so a change of the setting (or the key) needs no rebuild of the controls.
+  // the arrows are the difference of their color and the picture under them: over a white flame or a bright texture
+  // the line keeps itself visible (the same rendering the light gizmo had)
+  drawGizmoAsDifference(helper)
+
   /**
-   * Writes the snap the gizmo uses now.
+   * Writes the snap the rings use now.
+   *
+   * @remarks
+   * The faces keep the snap setting of the rotate gizmo (and the 45 degree step of Shift). A selection of the point-like
+   * kinds keeps the free turn of the entity gizmo, with the 45 degree step of Shift: these kinds had no snap step of
+   * their own before the common gizmo (2026-12-06, the owner).
    */
   function applyRotationSnap(): void {
-    controls.setRotationSnap(MathUtils.degToRad(rotationSnapFor(snapModifierHeld.value)))
+    if (selectionStore.faces.value.size > 0) {
+      controls.setRotationSnap(MathUtils.degToRad(rotationSnapFor(snapModifierHeld.value)))
+
+      return
+    }
+
+    if (snapModifierHeld.value) {
+      controls.setRotationSnap(MathUtils.degToRad(COARSE_ROTATION_SNAP_DEGREES))
+
+      return
+    }
+
+    controls.setRotationSnap(null)
   }
 
   applyRotationSnap()
-  const stopSnapSetting = watch([rotationSnapDegrees, snapModifierHeld], applyRotationSnap)
+  const stopSnapSetting = watch([rotationSnapDegrees, snapModifierHeld, selectionStore.faces], applyRotationSnap)
 
   options.scene.add(helper)
   options.scene.add(proxy)
 
+  let dragging = false
   const pressGuard = createPressGuard()
-  let map: ArxMap | undefined
-  let faces: number[] = []
   /**
-   * Which gizmo the selection carries, or `undefined` when the author put both of them away with `E` and `Q`.
+   * What the gizmo does now, or `undefined` when the author put every mode away.
    */
   let mode: 'rotate' | 'scale' | 'translate' | undefined
   /**
-   * The points of the selection the handle may stand on, sampled when the selection is read.
-   *
-   * @remarks
-   * A camera that moves reads the place of the handle again, and a big selection has too many faces to project them
-   * all: the points are sampled here (see `surfaceOf`), and the frames of the camera walk the samples. A still camera
-   * reads nothing.
+   * The faces of the selection, in the order the store keeps them.
    */
-  let surface: Surface | undefined
+  let faces: number[] = []
   /**
-   * The point of the selection the handle stands on.
-   *
-   * @remarks
-   * The handle is a point of the mesh: the drag, the step of the history and its undo move the corners of the face, and
-   * the handle goes with them. It stays that point until the camera moves or the selection changes, which is when a new
-   * point is read (2026-11-27, the owner).
+   * The center of the box in the coordinates of the level, for the faces.
    */
-  let anchor: SurfaceAnchor | undefined
-  /**
-   * The camera the anchor was read through.
-   *
-   * @remarks
-   * A still camera leaves the handle on the point it has, whatever the step of an edit does under it: only a camera
-   * that moved (or a new selection) reads a new point. The position and the turn of it are the read of a frame.
-   */
-  const placedCamera = { position: new Vector3(), quaternion: new Quaternion(), known: false }
-  /**
-   * The selection the anchor was read from, by the set the store keeps it in: a new set is a new selection.
-   */
-  let placedSelection: ReadonlySet<number> | undefined
-  /**
-   * How many faces the level had when the anchor was read: a delete or an insert moves the faces of the list.
-   */
-  let placedPolygonCount: number | undefined
+  let facePivot: ArxVector3 | undefined
+  const startWorld = new Vector3()
+  const startQuaternion = new Quaternion()
+  let startLights: Array<{ readonly index: number; readonly light: ArxLight }> = []
+  let startEntities: Array<{ readonly index: number; readonly pose: EntityPose }> = []
+  let startSpawn: PlayerSpawn | undefined
 
-  const drag = createSelectionDrag({
+  const faceDrag = createSelectionDrag({
     scene: options.scene,
     camera: options.camera,
     canvas: options.canvas,
     controls,
     proxy,
     pressGuard,
-    level: (): ArxMap | undefined => {
-      return map
+    level: () => {
+      return levelStore.map.value
     },
-    faces: (): readonly number[] => {
+    faces: () => {
       return faces
     },
-    mode: (): 'rotate' | 'scale' | 'translate' | undefined => {
+    mode: () => {
       return mode
     },
-    // eslint-disable-next-line no-use-before-define -- the drag calls it only at a release, long after the setup
-    onStep: sync,
+    pivotOf: () => {
+      return facePivot
+    },
   })
 
   /**
-   * The gizmo the switches of the edit modes ask for, or `undefined` when neither is on.
-   *
-   * @remarks
-   * The two modes are exclusive: `editModes.ts` puts the other one away when one comes on, so the order here only
-   * decides which one a state with both of them on (a stored value of an older build) shows.
+   * The mode the switches of the edit ask for, or `undefined` when every one of them is off.
    *
    * @returns The mode of the gizmo.
    */
   function wantedMode(): 'rotate' | 'scale' | 'translate' | undefined {
-    // the store keeps two of them apart, so a state with two of them on is not one this build makes: the order is what
-    // an old value would fall back on
     if (rotateVisible.value) {
       return 'rotate'
     }
@@ -225,228 +363,72 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
   }
 
   /**
-   * Tells whether the camera stands where the anchor of the handle was read.
-   *
-   * @returns True when the handle has the camera it was placed through.
-   */
-  function cameraIsStill(): boolean {
-    return (
-      placedCamera.known &&
-      options.camera.position.equals(placedCamera.position) &&
-      options.camera.quaternion.equals(placedCamera.quaternion)
-    )
-  }
-
-  /**
-   * Reads the camera the handle was placed through.
-   */
-  function rememberCamera(): void {
-    placedCamera.position.copy(options.camera.position)
-    placedCamera.quaternion.copy(options.camera.quaternion)
-    placedCamera.known = true
-  }
-
-  /**
-   * Holds the proxy in the gizmo.
-   */
-  function attachProxy(): void {
-    if (controls.object !== proxy) {
-      controls.attach(proxy)
-    }
-  }
-
-  /**
-   * Puts the handle on a point of the selection, and reads the anchor of it.
-   *
-   * @param point The point, in the world.
-   * @param face The face of the point in the level.
-   * @param offset The scene position of the level, which the world subtracts.
-   *
-   * @returns True when the handle stands on the point; false when the face is not one this build reads.
-   */
-  function placeOn(point: Vector3, face: number, offset: Vector3): boolean {
-    const polygon = map?.polygons[face]
-
-    if (polygon === undefined) {
-      return false
-    }
-
-    const read = anchorOfPoint(point, polygon, face, offset)
-
-    if (read === undefined) {
-      return false
-    }
-
-    anchor = read
-    attachProxy()
-    proxy.position.copy(point)
-    rememberCamera()
-
-    return true
-  }
-
-  /**
-   * Keeps the handle on the point of the mesh it has, while the camera stands.
-   *
-   * @param level The level of the face of the handle.
-   * @param offset The scene position of the level, which the world subtracts.
-   *
-   * @returns True when the handle stands on that point.
-   */
-  function placeKept(level: ArxMap, offset: Vector3): boolean {
-    if (anchor === undefined || !cameraIsStill()) {
-      return false
-    }
-
-    const kept = pointOfAnchor(anchor, level, offset)
-
-    if (kept === undefined || !isOnView(kept, options.camera)) {
-      return false
-    }
-
-    attachProxy()
-    proxy.position.copy(kept)
-
-    return true
-  }
-
-  /**
-   * Puts the handle on the nearest point of the selection under the crosshair.
+   * Puts the gizmo and the box on the selection, or takes them away when nothing is selected.
    *
    * @remarks
-   * The ray of the crosshair is read to its end, and the nearest face of it that is **selected** is the answer: a mesh
-   * that is not selected (a tree over a floor) is not a place of the handle, and it does not take the handle away from
-   * the art either (2026-11-27, the owner).
-   *
-   * @param offset The scene position of the level, which the world subtracts.
-   *
-   * @returns True when the handle stands on a point of the selection.
-   */
-  function placeOnTheCrosshair(offset: Vector3): boolean {
-    for (const hit of options.surfaceAt?.(CROSSHAIR) ?? []) {
-      if (selectionStore.polygons.value.has(hit.polygon) && placeOn(hit.point, hit.polygon, offset)) {
-        return true
-      }
-    }
-
-    return false
-  }
-
-  /**
-   * Puts the handle on the nearest point of the selection, whether the camera sees it or not.
-   */
-  function placeOnNearest(): void {
-    if (surface === undefined) {
-      return
-    }
-
-    const index = nearestSurfaceIndexOf(surface.points, options.camera)
-
-    // nothing of the selection is on the view: nothing under the arrows would say what they move
-    if (index === undefined) {
-      anchor = undefined
-      controls.detach()
-
-      return
-    }
-
-    const base = index * 3
-
-    anchor = surface.anchors[index]
-    attachProxy()
-    proxy.position.set(surface.points[base] ?? 0, surface.points[base + 1] ?? 0, surface.points[base + 2] ?? 0)
-    rememberCamera()
-  }
-
-  /**
-   * Puts the handle on its place again, on the camera of the frame.
-   *
-   * @remarks
-   * The handle stands **on the surface of the selection**, and it is a point of the mesh: a step of the history (the
-   * drag that has just been let go, a turn, a scale, an undo) moves the corners of its face, and the handle goes with
-   * them, at the same place of the selection it had before (2026-11-27, the owner: the handle jumped to an other point
-   * of the selection when the drag was let go).
-   *
-   * A new point is read only when the camera moved: the nearest face of the selection under the crosshair when the ray
-   * of it meets one, and otherwise a point of the selection nearest to the line of the crosshair (see
-   * `surfaceCandidatesOf`). Every point of it is a point of the mesh, so the arrows ride on the art the author reads,
-   * and a face that is not selected does not move it either (2026-11-27, the owner). A selection that left the view has
-   * no candidate at all: the handle is hidden, and it comes back with the mesh.
-   *
-   * The drag reads the same world units wherever the handle stands (a move of the handle along an axis is one length,
-   * whatever the place of it is), so a selection moves the same way from a placed handle. A drag owns the place of the
-   * proxy (its position is the start of the gesture), so it waits for the release.
-   */
-  function place(): void {
-    if (mode === undefined || map === undefined || surface === undefined || drag.isDragging()) {
-      return
-    }
-
-    const offset = arxVector3toVector3(map.scenePosition)
-
-    if (placeKept(map, offset)) {
-      return
-    }
-
-    if (placeOnTheCrosshair(offset)) {
-      return
-    }
-
-    placeOnNearest()
-  }
-
-  /**
-   * Puts the handle away, and forgets the place of it.
-   *
-   * @remarks
-   * Nothing is selected, or the author hid the gizmo of the mode with `E` and `Q`. The place of the handle is kept for
-   * the frames that follow the camera, so a hide drops it too: the frame of the camera would put the handle back on the
-   * selection (2026-11-27, the `1` of the e2e).
-   */
-  function hide(): void {
-    controls.detach()
-    mode = undefined
-    surface = undefined
-    anchor = undefined
-    placedCamera.known = false
-  }
-
-  /**
-   * Reads the selection and puts the gizmo on the surface of it, at the point the camera looks at.
+   * The box is the whole selection and is drawn whenever the selection is not empty, whatever the edit mode is. The
+   * handle stands in the center of the box, and the modes of the edit decide whether it is attached to the proxy.
    */
   function sync(): void {
-    if (drag.isDragging()) {
+    if (dragging) {
       return
     }
 
-    map = levelStore.map.value
-    const selection = selectionStore.polygons.value
+    const map = levelStore.map.value
+    faces = [...selectionStore.faces.value]
 
-    faces = [...selection]
+    if (map === undefined) {
+      controls.detach()
+      selectionBox.object.visible = false
+      facePivot = undefined
+      mode = undefined
+      options.onRender()
 
-    // a new selection takes the handle to a point of it (the point of the old one may not be in the new selection at
-    // all), and so does a level with another number of faces: a delete or an insert moves the faces of the list, and the
-    // face of the anchor would not be the one it was read from (2026-11-27)
-    if (selection !== placedSelection || map?.polygons.length !== placedPolygonCount) {
-      anchor = undefined
+      return
     }
 
-    placedSelection = selection
-    placedPolygonCount = map?.polygons.length
+    const selection = selectionBoxOf({
+      entities: selectionStore.entities.value,
+      faces: selectionStore.faces.value,
+      lights: selectionStore.lights.value,
+      localBoundsOf: options.localBoundsOf,
+      map,
+      playerLocalBoundsOf: options.playerLocalBoundsOf(),
+      spawn: selectionStore.spawn.value,
+    })
 
-    // the gizmos are tools of an edit: the author hides them with `E` and `Q`, and the selection stays as it is
+    if (selection === undefined) {
+      controls.detach()
+      selectionBox.object.visible = false
+      facePivot = undefined
+      mode = undefined
+      options.onRender()
+
+      return
+    }
+
+    const center = selection.box.getCenter(new Vector3())
+    const displayed = displaySelectionBoxOf(selection.box)
+
+    facePivot = {
+      x: map.scenePosition.x - center.x,
+      y: map.scenePosition.y - center.y,
+      z: map.scenePosition.z + center.z,
+    }
+
+    proxy.position.copy(center)
+    proxy.quaternion.copy(GAME_TURN)
+    proxy.scale.set(1, 1, 1)
+
+    selectionBox.object.visible = true
+    selectionBox.object.scale.copy(displayed.getSize(new Vector3()))
+
     const wanted = wantedMode()
 
-    if (wanted === undefined || map === undefined || faces.length === 0) {
-      hide()
-
-      return
-    }
-
-    const center = selectionCenterOf(map, faces)
-
-    if (center === undefined) {
-      hide()
+    if (wanted === undefined) {
+      controls.detach()
+      mode = undefined
+      options.onRender()
 
       return
     }
@@ -456,50 +438,470 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
       mode = wanted
     }
 
-    const offset = arxVector3toVector3(map.scenePosition)
+    const spawnSelected = selectionStore.spawn.value
 
-    // a turn or a scale of the last drag left the proxy turned or sized, and the gizmo of the next one is read from it:
-    // the proxy stands in the game's frame and in its own size between two drags
-    proxy.quaternion.copy(GAME_TURN)
-    proxy.scale.set(1, 1, 1)
+    // the player has no pitch nor roll: the turn of a selection with the spawn is around the vertical axis only
+    const yOnly = wanted === 'rotate' && spawnSelected
 
-    // the points of the surface are read here, once per selection or level change, and a camera that moved walks them:
-    // the handle stands on the art, at the point the camera looks at, and the author grabs the arrows without zooming
-    // out (2026-11-27)
-    surface = surfaceOf(map, faces, offset)
-    place()
+    controls.showX = !yOnly
+    controls.showY = true
+    controls.showZ = !yOnly
+
+    if (controls.object !== proxy) {
+      controls.attach(proxy)
+    }
+
     options.onRender()
   }
 
+  /**
+   * Reads the transform of the gesture from the faces or, when there are none, from the proxy.
+   *
+   * @returns The whole transform of the gesture, or `undefined` when nothing decides it.
+   */
+  function transformOfDrag(): SelectionDragTransform | undefined {
+    if (faces.length > 0) {
+      return faceDrag.update()
+    }
+
+    const identityScale = { x: 1, y: 1, z: 1 }
+    const noTranslation = { x: 0, y: 0, z: 0 }
+
+    if (mode === 'rotate') {
+      const turn = proxy.quaternion.clone().multiply(startQuaternion.clone().invert())
+
+      return { scale: identityScale, translation: noTranslation, turn }
+    }
+
+    if (mode === 'scale') {
+      const total = steeredScaleOf({ x: proxy.scale.x, y: proxy.scale.y, z: proxy.scale.z }, controls.axis === 'XYZ')
+
+      proxy.scale.set(total.x, total.y, total.z)
+
+      return { scale: total, translation: noTranslation, turn: new Quaternion() }
+    }
+
+    const offset = new Vector3().subVectors(proxy.position, startWorld)
+
+    return { scale: identityScale, translation: arxVector3toVector3(offset), turn: new Quaternion() }
+  }
+
+  /**
+   * Writes the selected lights for the frame of the drag.
+   *
+   * @param map The level of the selection.
+   * @param transform The transform of the gesture.
+   */
+  function applyLightsOf(map: ArxMap, transform: SelectionDragTransform): void {
+    const changes: LightPaletteChange[] = []
+    const identity = identityTransformOf(mode, transform)
+    let factor = 1
+
+    if (mode === 'scale') {
+      factor = scaleFactorOf(new Vector3(transform.scale.x, transform.scale.y, transform.scale.z))
+    }
+
+    for (const entry of startLights) {
+      const light = map.lights[entry.index]
+
+      if (light === undefined) {
+        continue
+      }
+
+      const before = cloneLightOf(light)
+
+      if (identity) {
+        light.position = { x: entry.light.position.x, y: entry.light.position.y, z: entry.light.position.z }
+        light.fallStart = entry.light.fallStart
+        light.fallEnd = entry.light.fallEnd
+      } else if (mode === 'rotate') {
+        light.position = turnedGamePositionAroundPivotOf(entry.light.position, startWorld, transform.turn)
+      } else if (mode === 'scale') {
+        light.position = scaledGamePositionAroundPivotOf(
+          entry.light.position,
+          startWorld,
+          new Vector3(transform.scale.x, transform.scale.y, transform.scale.z),
+        )
+        const radii = scaledRadiiOf(entry.light.fallStart, entry.light.fallEnd, factor)
+
+        light.fallStart = radii.fallStart
+        light.fallEnd = radii.fallEnd
+      } else {
+        light.position = movedGamePositionOf(entry.light.position, arxVector3toVector3(transform.translation))
+      }
+
+      changes.push({ after: light, before })
+    }
+
+    if (changes.length > 0) {
+      refreshLightPalette(map, changes)
+    }
+
+    touchLights()
+  }
+
+  /**
+   * Writes the selected entities for the frame of the drag.
+   *
+   * @param map The level of the selection.
+   * @param transform The transform of the gesture.
+   */
+  function applyEntitiesOf(map: ArxMap, transform: SelectionDragTransform): void {
+    const changes: Array<{ readonly index: number; readonly position: ArxVector3; readonly orientation: ArxRotation }> =
+      []
+    const identity = identityTransformOf(mode, transform)
+
+    for (const entry of startEntities) {
+      if (map.entities[entry.index] === undefined) {
+        continue
+      }
+
+      let pose: EntityPose
+
+      if (identity) {
+        pose = {
+          position: { x: entry.pose.position.x, y: entry.pose.position.y, z: entry.pose.position.z },
+          orientation: {
+            a: entry.pose.orientation.a,
+            b: entry.pose.orientation.b,
+            g: entry.pose.orientation.g,
+          },
+        }
+      } else if (mode === 'rotate') {
+        pose = turnedEntityPoseOf(entry.pose, startWorld, transform.turn)
+      } else if (mode === 'scale') {
+        pose = scaledEntityPoseOf(
+          entry.pose,
+          startWorld,
+          new Vector3(transform.scale.x, transform.scale.y, transform.scale.z),
+        )
+      } else {
+        pose = movedEntityPoseOf(entry.pose, arxVector3toVector3(transform.translation))
+      }
+
+      changes.push({ index: entry.index, orientation: pose.orientation, position: pose.position })
+    }
+
+    if (changes.length > 0) {
+      map.setEntityTransforms(changes)
+    }
+
+    touchEntities()
+  }
+
+  /**
+   * Writes the spawn of the player for the frame of the drag.
+   *
+   * @param map The level of the selection.
+   * @param transform The transform of the gesture.
+   */
+  function applySpawnOf(map: ArxMap, transform: SelectionDragTransform): void {
+    if (startSpawn === undefined) {
+      return
+    }
+
+    if (identityTransformOf(mode, transform)) {
+      setPlayerSpawn(map, startSpawn)
+
+      return
+    }
+
+    if (mode === 'rotate') {
+      setPlayerSpawn(map, turnedSpawnAroundPivotOf(startSpawn, startWorld, transform.turn))
+
+      return
+    }
+
+    if (mode === 'scale') {
+      setPlayerSpawn(
+        map,
+        scaledSpawnOf(startSpawn, startWorld, new Vector3(transform.scale.x, transform.scale.y, transform.scale.z)),
+      )
+
+      return
+    }
+
+    setPlayerSpawn(map, movedSpawnOf(startSpawn, arxVector3toVector3(transform.translation)))
+  }
+
+  /**
+   * Writes every kind that is not a face for the frame of the drag.
+   *
+   * @param transform The transform of the gesture.
+   */
+  function applyOtherKindsOf(transform: SelectionDragTransform): void {
+    const map = levelStore.map.value
+
+    if (map === undefined || mode === undefined) {
+      return
+    }
+
+    if (startSpawn === undefined && startLights.length === 0 && startEntities.length === 0) {
+      return
+    }
+
+    pressGuard.touch()
+
+    if (startLights.length > 0) {
+      applyLightsOf(map, transform)
+    }
+
+    if (startEntities.length > 0) {
+      applyEntitiesOf(map, transform)
+    }
+
+    if (startSpawn !== undefined) {
+      applySpawnOf(map, transform)
+    }
+  }
+
+  /**
+   * Starts a drag: the poses, the places and the frame of the selection at the press.
+   */
+  function onMouseDown(): void {
+    const map = levelStore.map.value
+
+    if (map === undefined || mode === undefined) {
+      return
+    }
+
+    dragging = true
+    startWorld.copy(proxy.position)
+    startQuaternion.copy(proxy.quaternion)
+
+    if (faces.length > 0) {
+      faceDrag.start()
+    }
+
+    const lights: Array<{ readonly index: number; readonly light: ArxLight }> = []
+
+    for (const index of [...selectionStore.lights.value].toSorted((one, other) => {
+      return one - other
+    })) {
+      const light = map.lights[index]
+
+      if (light !== undefined) {
+        lights.push({ index, light: cloneLightOf(light) })
+      }
+    }
+
+    startLights = lights
+
+    const entities: Array<{ readonly index: number; readonly pose: EntityPose }> = []
+
+    for (const index of [...selectionStore.entities.value].toSorted((one, other) => {
+      return one - other
+    })) {
+      const pose = entityPoseOf(map, index)
+
+      if (pose !== undefined) {
+        entities.push({ index, pose })
+      }
+    }
+
+    startEntities = entities
+    startSpawn = undefined
+
+    if (selectionStore.spawn.value) {
+      startSpawn = playerSpawnOf(map)
+    }
+  }
+
+  /**
+   * Writes the selection on every frame of the drag, so the faces, the lights, the entities and the spawn follow the
+   * handle together.
+   */
+  function onObjectChange(): void {
+    if (!dragging || mode === undefined) {
+      return
+    }
+
+    const transform = transformOfDrag()
+
+    if (transform === undefined) {
+      return
+    }
+
+    applyOtherKindsOf(transform)
+    options.onRender()
+  }
+
+  /**
+   * Builds the record of the drag from the kinds it moved.
+   *
+   * @param faceRecord The record of the faces, when the drag had faces.
+   * @param lights The lights of the press.
+   * @param entities The entities of the press.
+   * @param spawnBefore The spawn of the press, when the player was in the selection.
+   *
+   * @returns The one record of the drag, or `undefined` when nothing changed.
+   */
+  function recordOfDragOf(
+    faceRecord: HistoryRecord | undefined,
+    lights: ReadonlyArray<{ readonly index: number; readonly light: ArxLight }>,
+    entities: ReadonlyArray<{ readonly index: number; readonly pose: EntityPose }>,
+    spawnBefore: PlayerSpawn | undefined,
+  ): HistoryRecord | undefined {
+    const map = levelStore.map.value
+
+    if (map === undefined) {
+      return undefined
+    }
+
+    const lightEdits: Array<{ readonly index: number; readonly before: ArxLight; readonly after: ArxLight }> = []
+
+    for (const entry of lights) {
+      const light = map.lights[entry.index]
+
+      if (light !== undefined && lightMovedOf(entry.light, light)) {
+        lightEdits.push({ after: light, before: entry.light, index: entry.index })
+      }
+    }
+
+    let lightRecord: HistoryRecord | undefined
+
+    if (lightEdits.length > 0) {
+      lightRecord = createSetLightRecord(lightEdits)
+    }
+
+    const entityEdits: Array<{ readonly index: number; readonly before: EntityPose; readonly after: EntityPose }> = []
+
+    for (const entry of entities) {
+      const after = entityPoseOf(map, entry.index)
+
+      if (after !== undefined && !sameEntityPoseOf(entry.pose, after)) {
+        entityEdits.push({ after, before: entry.pose, index: entry.index })
+      }
+    }
+
+    let spawnAfter: PlayerSpawn | undefined
+    let spawnChanged = false
+
+    if (spawnBefore !== undefined) {
+      spawnAfter = playerSpawnOf(map)
+      spawnChanged = !sameSpawnOf(spawnBefore, spawnAfter)
+    }
+
+    let entityRecord: HistoryRecord | undefined
+
+    if (entityEdits.length > 0) {
+      if (spawnChanged && spawnBefore !== undefined && spawnAfter !== undefined) {
+        entityRecord = createSetEntityAndSpawnTransformRecord(entityEdits, spawnBefore, spawnAfter)
+      } else {
+        entityRecord = createSetEntityTransformRecord(entityEdits)
+      }
+    } else if (spawnChanged && spawnBefore !== undefined && spawnAfter !== undefined) {
+      entityRecord = createSetSpawnRecord(spawnBefore, spawnAfter)
+    }
+
+    const records: HistoryRecord[] = [faceRecord, lightRecord, entityRecord].filter((part): part is HistoryRecord => {
+      return part !== undefined
+    })
+
+    if (records.length === 1) {
+      return records[0]
+    }
+
+    if (records.length > 1) {
+      return createCompositeRecord(records)
+    }
+
+    return undefined
+  }
+
+  /**
+   * Ends a drag: one step holds the move, the turn or the scale of the whole selection.
+   *
+   * @remarks
+   * The record of the step is the face record of the face drag and the records of the lights, the entities and the
+   * spawn. A gesture that touched one kind gets its own record, the way it always did; a gesture that touched more than
+   * one kind gets a composite record, so one undo takes the whole drag back.
+   */
+  function onMouseUp(): void {
+    pressGuard.touch()
+
+    if (!dragging) {
+      return
+    }
+
+    dragging = false
+
+    const map = levelStore.map.value
+    const faceRecord = faceDrag.end()
+    const lights = startLights
+    const entities = startEntities
+    const spawnBefore = startSpawn
+
+    startLights = []
+    startEntities = []
+    startSpawn = undefined
+
+    if (map === undefined) {
+      sync()
+
+      return
+    }
+
+    const record = recordOfDragOf(faceRecord, lights, entities, spawnBefore)
+
+    if (record !== undefined) {
+      const command = commandOf(record, map)
+
+      if (command !== undefined) {
+        pressGuard.touch()
+        runStep(command)
+      }
+    }
+
+    sync()
+  }
+
   const stop = watch(
-    [levelStore.map, selectionStore.polygons, levelRevision, transformVisible, rotateVisible, scaleVisible],
+    [
+      levelStore.map,
+      selectionStore.faces,
+      selectionStore.lights,
+      selectionStore.entities,
+      selectionStore.spawn,
+      levelRevision,
+      lightsRevision,
+      entitiesRevision,
+      spawnRevision,
+      transformVisible,
+      rotateVisible,
+      scaleVisible,
+    ],
     sync,
     { immediate: true },
   )
 
   controls.addEventListener('change', options.onRender)
-  controls.addEventListener('objectChange', drag.update)
-  controls.addEventListener('mouseDown', drag.start)
-  controls.addEventListener('mouseUp', drag.end)
+  controls.addEventListener('objectChange', onObjectChange)
+  controls.addEventListener('mouseDown', onMouseDown)
+  controls.addEventListener('mouseUp', onMouseUp)
 
   return {
-    place,
     setEnabled: (enabled: boolean): void => {
       controls.enabled = enabled
     },
     canLock: (): boolean => {
       return pressGuard.isGizmoClick()
     },
+    refresh: (): void => {
+      sync()
+    },
     dispose: (): void => {
       stop()
       stopSnapSetting()
-      drag.dispose()
+      faceDrag.dispose()
       controls.removeEventListener('change', options.onRender)
-      controls.removeEventListener('objectChange', drag.update)
-      controls.removeEventListener('mouseDown', drag.start)
-      controls.removeEventListener('mouseUp', drag.end)
+      controls.removeEventListener('objectChange', onObjectChange)
+      controls.removeEventListener('mouseDown', onMouseDown)
+      controls.removeEventListener('mouseUp', onMouseUp)
       controls.detach()
       controls.dispose()
+      proxy.remove(selectionBox.object)
+      selectionBox.dispose()
       options.scene.remove(helper)
       options.scene.remove(proxy)
     },

@@ -4,13 +4,13 @@ import type { TransformControls } from 'three/addons/controls/TransformControls.
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { accelerateRaycast } from '../../../../generator/meshes/bvh.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
-import { commandOf } from '../../../modules/history/commands.ts'
 import {
   createRotateFacesRecord,
   createScaleFacesRecord,
   createTranslateFacesRecord,
 } from '../../../modules/history/records/faces.ts'
-import { bumpLevelRevision, runStep } from '../../../modules/level/edit/editing.ts'
+import type { HistoryRecord } from '../../../modules/history/records/types.ts'
+import { bumpLevelRevision } from '../../../modules/level/edit/editing.ts'
 import {
   bakeDragOf,
   footprintOfFaces,
@@ -80,9 +80,13 @@ export type SelectionDragOptions = {
    */
   readonly mode: () => 'rotate' | 'scale' | 'translate' | undefined
   /**
-   * Writes the selection after the release: the step adds the whole drag once.
+   * Reads the pivot of the turn and the scale, in the coordinates of the level, when the drag sets it.
+   *
+   * @remarks
+   * The common gizmo stands in the center of the box of the whole selection, which is not the center of the faces alone
+   * when other kinds are selected. Without it the drag keeps the center of the faces, the way it always did.
    */
-  readonly onStep: () => void
+  readonly pivotOf?: () => ArxVector3 | undefined
 }
 
 /**
@@ -93,6 +97,21 @@ export type SelectionDragOptions = {
  * step of the history goes on the stack at the release, after the model is taken back to the place the press found it.
  * The frame is the synchronous write (the view follows the mouse), the step is one command.
  */
+export type SelectionDragTransform = {
+  /**
+   * The translation the faces have taken since the press, in the coordinates of the level (with the snaps).
+   */
+  readonly translation: ArxVector3
+  /**
+   * The turn the faces have taken since the press, in the world of the view.
+   */
+  readonly turn: Quaternion
+  /**
+   * The scale the faces have taken since the press.
+   */
+  readonly scale: ArxVector3
+}
+
 export type SelectionDrag = {
   /**
    * Starts a drag: the faces, the point the gizmo stood on, and the state a turn is measured from.
@@ -101,11 +120,11 @@ export type SelectionDrag = {
   /**
    * Moves or turns the selected faces by what the gizmo did since the press.
    */
-  readonly update: () => void
+  readonly update: () => SelectionDragTransform | undefined
   /**
-   * Ends a drag: the model goes back to where the drag started, and the step adds the whole move or turn once.
+   * Ends a drag: the model goes back to where the drag started, and gives the record of the whole move or turn.
    */
-  readonly end: () => void
+  readonly end: () => HistoryRecord | undefined
   /**
    * Whether a drag is on.
    *
@@ -520,13 +539,13 @@ export function createSelectionDrag(options: SelectionDragOptions): SelectionDra
    * @param level The level of the selection.
    * @param faces The faces the drag moves.
    */
-  function endScaleDrag(level: ArxMap, faces: readonly number[]): void {
+  function endScaleDrag(level: ArxMap, faces: readonly number[]): HistoryRecord | undefined {
     if (pivot === undefined) {
-      return
+      return undefined
     }
 
     if (appliedScale.x === 1 && appliedScale.y === 1 && appliedScale.z === 1) {
-      return
+      return undefined
     }
 
     options.pressGuard.touch()
@@ -535,14 +554,10 @@ export function createSelectionDrag(options: SelectionDragOptions): SelectionDra
 
     level.polygons.scale(faces, pivot, inverse)
 
-    const command = commandOf(createScaleFacesRecord(faces, pivot, appliedScale), level)
-
-    if (command !== undefined) {
-      runStep(command)
-    }
-
+    const record = createScaleFacesRecord(faces, pivot, appliedScale)
     appliedScale = { x: 1, y: 1, z: 1 }
-    options.onStep()
+
+    return record
   }
 
   /**
@@ -556,15 +571,15 @@ export function createSelectionDrag(options: SelectionDragOptions): SelectionDra
    * @param level The level of the selection.
    * @param faces The faces the drag moves.
    */
-  function endTurnDrag(level: ArxMap, faces: readonly number[]): void {
+  function endTurnDrag(level: ArxMap, faces: readonly number[]): HistoryRecord | undefined {
     if (pivot === undefined) {
-      return
+      return undefined
     }
 
     const turn = turnAxisAngleOf(appliedTurn)
 
     if (turn.angle === 0) {
-      return
+      return undefined
     }
 
     options.pressGuard.touch()
@@ -574,14 +589,10 @@ export function createSelectionDrag(options: SelectionDragOptions): SelectionDra
 
     level.polygons.rotate(faces, { angle: -turn.angle, axis: levelAxis, pivot })
 
-    const command = commandOf(createRotateFacesRecord(faces, pivot, levelAxis, turn.angle), level)
-
-    if (command !== undefined) {
-      runStep(command)
-    }
-
+    const record = createRotateFacesRecord(faces, pivot, levelAxis, turn.angle)
     appliedTurn = new Quaternion()
-    options.onStep()
+
+    return record
   }
 
   /**
@@ -595,10 +606,10 @@ export function createSelectionDrag(options: SelectionDragOptions): SelectionDra
    * @param level The level of the selection.
    * @param faces The faces the drag moves.
    */
-  function endTranslateDrag(level: ArxMap, faces: readonly number[]): void {
+  function endTranslateDrag(level: ArxMap, faces: readonly number[]): HistoryRecord | undefined {
     if (applied.x === 0 && applied.y === 0 && applied.z === 0) {
       // a click on the gizmo that moved nothing is a click of the view: it may lock the camera
-      return
+      return undefined
     }
 
     options.pressGuard.touch()
@@ -608,14 +619,10 @@ export function createSelectionDrag(options: SelectionDragOptions): SelectionDra
 
     level.polygons.translate(faces, back)
 
-    const command = commandOf(createTranslateFacesRecord(faces, total), level)
-
-    if (command !== undefined) {
-      runStep(command)
-    }
-
+    const record = createTranslateFacesRecord(faces, total)
     applied = { x: 0, y: 0, z: 0 }
-    options.onStep()
+
+    return record
   }
 
   return {
@@ -638,34 +645,34 @@ export function createSelectionDrag(options: SelectionDragOptions): SelectionDra
       appliedTurn = new Quaternion()
       appliedScale = { x: 1, y: 1, z: 1 }
       dragFootprint = undefined
-      pivot = selectionCenterOf(level, faces)
+      pivot = options.pivotOf?.() ?? selectionCenterOf(level, faces)
     },
-    update: (): void => {
+    update: (): SelectionDragTransform | undefined => {
       if (!dragging) {
-        return
+        return undefined
       }
 
       const mode = options.mode()
 
       if (mode === 'rotate') {
         turnSelection()
-
-        return
-      }
-
-      if (mode === 'scale') {
+      } else if (mode === 'scale') {
         scaleSelection()
-
-        return
+      } else {
+        translateSelection()
       }
 
-      translateSelection()
+      return {
+        scale: appliedScale,
+        translation: applied,
+        turn: appliedTurn.clone(),
+      }
     },
-    end: (): void => {
+    end: (): HistoryRecord | undefined => {
       options.pressGuard.touch()
 
       if (!dragging) {
-        return
+        return undefined
       }
 
       dragging = false
@@ -675,24 +682,20 @@ export function createSelectionDrag(options: SelectionDragOptions): SelectionDra
       const faces = options.faces()
 
       if (level === undefined) {
-        return
+        return undefined
       }
 
       const mode = options.mode()
 
       if (mode === 'rotate') {
-        endTurnDrag(level, faces)
-
-        return
+        return endTurnDrag(level, faces)
       }
 
       if (mode === 'scale') {
-        endScaleDrag(level, faces)
-
-        return
+        return endScaleDrag(level, faces)
       }
 
-      endTranslateDrag(level, faces)
+      return endTranslateDrag(level, faces)
     },
     isDragging: (): boolean => {
       return dragging

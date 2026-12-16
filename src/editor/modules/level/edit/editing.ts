@@ -10,9 +10,8 @@ import { createDeleteFacesRecord } from '../../history/records/faces.ts'
 import { createDeleteLightsRecord } from '../../history/records/lights.ts'
 import type { HistoryRecord, ImportMeshRecord, PasteFacesRecord, SetLightRecord } from '../../history/records/types.ts'
 import { onKeyboardAction } from '../../keyboard/keyboard.ts'
-import { entitySelectionStore } from '../../selection/entitySelectionStore.ts'
+import { entityHoverStore } from '../../selection/entityHoverStore.ts'
 import { lightHoverStore } from '../../selection/lightHoverStore.ts'
-import { lightSelectionStore } from '../../selection/lightSelectionStore.ts'
 import { selectionStore } from '../../selection/selectionStore.ts'
 import { currentMapId } from '../source/maps.ts'
 import { refreshLightPalette, refreshLightPaletteOfFaces, type LightPaletteChange } from './lightPalette.ts'
@@ -190,6 +189,12 @@ const PAINT_KEEPING_STEPS = new Set<HistoryRecord['kind']>([
  * @returns True when the step leaves the paint of the level as it is.
  */
 function keepsThePaint(record: HistoryRecord): boolean {
+  if (record.kind === 'composite') {
+    return record.records.every((part) => {
+      return keepsThePaint(part)
+    })
+  }
+
   return PAINT_KEEPING_STEPS.has(record.kind)
 }
 
@@ -231,6 +236,12 @@ const OCCLUDER_STEPS = new Set<HistoryRecord['kind']>([
  * @returns True when the bake of the palette has to run again for the shadows.
  */
 function changesOccluders(record: HistoryRecord): boolean {
+  if (record.kind === 'composite') {
+    return record.records.some((part) => {
+      return changesOccluders(part)
+    })
+  }
+
   return OCCLUDER_STEPS.has(record.kind)
 }
 
@@ -290,6 +301,14 @@ function bakePastedObjectsOf(record: PasteFacesRecord): void {
  * @param record The record of the step.
  */
 function bakeLightsOf(record: HistoryRecord): void {
+  if (record.kind === 'composite') {
+    for (const part of record.records) {
+      bakeLightsOf(part)
+    }
+
+    return
+  }
+
   if (LIGHT_KEEPING_STEPS.has(record.kind)) {
     return
   }
@@ -425,7 +444,7 @@ export function runStep(command: HistoryCommand): void {
  */
 export function deleteSelectedPolygons(): void {
   const map = levelStore.map.value
-  const indices = [...selectionStore.polygons.value].toSorted((one, other) => {
+  const indices = [...selectionStore.faces.value].toSorted((one, other) => {
     return one - other
   })
 
@@ -440,7 +459,7 @@ export function deleteSelectedPolygons(): void {
   }
 
   runStep(command)
-  selectionStore.clear()
+  selectionStore.clearFaces()
 }
 
 /**
@@ -454,7 +473,7 @@ export function deleteSelectedPolygons(): void {
  */
 export function deleteSelectedEntities(): void {
   const map = levelStore.map.value
-  const indices = [...entitySelectionStore.entities.value].toSorted((one, other) => {
+  const indices = [...selectionStore.entities.value].toSorted((one, other) => {
     return one - other
   })
 
@@ -479,8 +498,8 @@ export function deleteSelectedEntities(): void {
   }
 
   runStep(command)
-  entitySelectionStore.clear()
-  entitySelectionStore.setHover(undefined)
+  selectionStore.clearEntities()
+  entityHoverStore.set(undefined)
 }
 
 /**
@@ -493,7 +512,7 @@ export function deleteSelectedEntities(): void {
  */
 export function deleteSelectedLights(): void {
   const map = levelStore.map.value
-  const indices = [...lightSelectionStore.lights.value].toSorted((one, other) => {
+  const indices = [...selectionStore.lights.value].toSorted((one, other) => {
     return one - other
   })
 
@@ -518,7 +537,7 @@ export function deleteSelectedLights(): void {
   }
 
   runStep(command)
-  lightSelectionStore.clear()
+  selectionStore.clearLights()
   lightHoverStore.set(undefined)
 }
 
@@ -534,36 +553,36 @@ export function deleteSelectedLights(): void {
  */
 function dropSelectionsOf(record: HistoryRecord): void {
   if (record.kind === 'deleteFaces' || record.kind === 'importMesh') {
-    selectionStore.clear()
+    selectionStore.clearFaces()
 
     return
   }
 
   if (record.kind === 'deleteLights') {
-    lightSelectionStore.clear()
+    selectionStore.clearLights()
     lightHoverStore.set(undefined)
 
     return
   }
 
   if (record.kind === 'deleteEntities') {
-    entitySelectionStore.clear()
-    entitySelectionStore.setHover(undefined)
+    selectionStore.clearEntities()
+    entityHoverStore.set(undefined)
 
     return
   }
 
   if (record.kind === 'pasteFaces') {
-    selectionStore.clear()
+    selectionStore.clearFaces()
 
     if ((record.lights?.length ?? 0) > 0) {
-      lightSelectionStore.clear()
+      selectionStore.clearLights()
       lightHoverStore.set(undefined)
     }
 
     if ((record.entities?.length ?? 0) > 0) {
-      entitySelectionStore.clear()
-      entitySelectionStore.setHover(undefined)
+      selectionStore.clearEntities()
+      entityHoverStore.set(undefined)
     }
   }
 }

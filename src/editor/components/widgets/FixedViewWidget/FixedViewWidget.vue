@@ -626,7 +626,7 @@ function disposeLevel(): void {
 function selectedPolygonsOf(map: ArxMap): ArxPolygon[] {
   const polygons: ArxPolygon[] = []
 
-  for (const index of selectionStore.polygons.value) {
+  for (const index of selectionStore.faces.value) {
     const polygon = map.polygons[index]
 
     if (polygon !== undefined) {
@@ -905,7 +905,7 @@ function writeScriptPreview(): void {
 
 const stopWatchingScriptPreview = watch([scriptPreview, isScriptPreviewOn, isLightsVisible], writeScriptPreview)
 
-const stopWatchingSelection = watch(selectionStore.polygons, writeSelection)
+const stopWatchingSelection = watch(selectionStore.faces, writeSelection)
 const stopWatchingGroups = watch(activeFaceGroups, writeSelection)
 
 onBeforeUnmount(() => {

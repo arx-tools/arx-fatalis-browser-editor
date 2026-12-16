@@ -15,7 +15,7 @@ import {
 } from '../../../modules/level/edit/lightEditing.ts'
 import { fallEndSphereVisible, fallStartSphereVisible } from '../../../modules/level/edit/lightSpheres.ts'
 import { refreshLightPalette, type LightPaletteChange } from '../../../modules/level/edit/lightPalette.ts'
-import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
+import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import Notice from '../../Notice.vue'
 import ToggleButton from '../../ToggleButton.vue'
 import NumberField from '../../NumberField.vue'
@@ -153,7 +153,7 @@ function readSelection(): LightSelection {
     return { kind: 'empty' }
   }
 
-  return lightSelectionOf(map.lights, lightSelectionStore.lights.value)
+  return lightSelectionOf(map.lights, selectionStore.lights.value)
 }
 
 /**
@@ -172,7 +172,7 @@ const selection: ComputedRef<LightSelection> = computed(() => {
  * editor can not show together (the mismatch): the names are what tells which ones they are.
  */
 const lightLabels = computed(() => {
-  return [...lightSelectionStore.lights.value]
+  return [...selectionStore.lights.value]
     .toSorted((one, other) => {
       return one - other
     })

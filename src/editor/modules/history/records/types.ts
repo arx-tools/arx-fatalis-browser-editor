@@ -764,6 +764,23 @@ export type SetEntityAndSpawnTransformRecord = {
 }
 
 /**
+ * One gesture of the selection as one step: the records of the kinds it moved, turned or scaled.
+ *
+ * @remarks
+ * A drag of the common gizmo can move faces, lights, entities and the spawn together, and the author expects one undo
+ * for the whole drag. The wrapper keeps the records of each kind as they are, so the replay and the labels of the parts
+ * stay the same: the command applies them in order and reverts them in the reverse order.
+ */
+export type CompositeRecord = {
+  readonly version: number
+  readonly kind: 'composite'
+  /**
+   * The records of the gesture, in the order they are applied.
+   */
+  readonly records: readonly HistoryRecord[]
+}
+
+/**
  * A step the way a JSON can hold it.
  *
  * @remarks
@@ -776,6 +793,7 @@ export type SetEntityAndSpawnTransformRecord = {
  * rest as they arrive.
  */
 export type HistoryRecord =
+  | CompositeRecord
   | CreateFaceGroupRecord
   | DeleteEntitiesRecord
   | DeleteFaceGroupsRecord

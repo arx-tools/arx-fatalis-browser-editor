@@ -1,13 +1,28 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
+import { arxVector3toVector3 } from '../../../../../src/generator/meshes.ts'
 import {
   gamePositionOf,
   movedGamePositionOf,
+  scaledGamePositionAroundPivotOf,
   scaledRadiiOf,
   scaleFactorOf,
+  turnedGamePositionAroundPivotOf,
   worldPositionOf,
-} from '../../../../../src/editor/components/widgets/View3DWidget/lightGizmo.ts'
+} from '../../../../../src/editor/components/widgets/View3DWidget/lightTransform.ts'
+
+/**
+ * Tells whether two numbers are the same up to a small tolerance.
+ *
+ * @param one The first number.
+ * @param other The second number.
+ *
+ * @returns True when the two numbers are close.
+ */
+function closeEnough(one: number, other: number): boolean {
+  return Math.abs(one - other) <= 1e-9
+}
 
 void describe('worldPositionOf', () => {
   void it('mirrors the two first axes of the game, the way the mesh does', () => {
@@ -95,5 +110,47 @@ void describe('movedGamePositionOf', () => {
     const second = movedGamePositionOf(first, { x: 5, y: 0, z: 0 })
 
     assert.deepEqual(second, movedGamePositionOf({ x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 }))
+  })
+})
+
+void describe('turnedGamePositionAroundPivotOf', () => {
+  void it('turns the place around the pivot, in the axes of the game', () => {
+    const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2)
+    const turned = turnedGamePositionAroundPivotOf({ x: 10, y: 0, z: 0 }, new Vector3(0, 0, 0), turn)
+
+    // the game's X is the scene's -X: the place (10, 0, 0) turns to (0, 0, 10) around the origin
+    assert.ok(closeEnough(turned.x, 0))
+    assert.ok(closeEnough(turned.y, 0))
+    assert.ok(closeEnough(turned.z, 10))
+  })
+
+  void it('keeps the place of a light that stands at the pivot', () => {
+    const position = { x: 10, y: 20, z: 30 }
+    const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2)
+    const turned = turnedGamePositionAroundPivotOf(position, arxVector3toVector3(position), turn)
+
+    assert.ok(closeEnough(turned.x, position.x))
+    assert.ok(closeEnough(turned.y, position.y))
+    assert.ok(closeEnough(turned.z, position.z))
+  })
+})
+
+void describe('scaledGamePositionAroundPivotOf', () => {
+  void it('moves the place away from the pivot along the three axes', () => {
+    const scaled = scaledGamePositionAroundPivotOf({ x: 10, y: 0, z: 0 }, new Vector3(0, 0, 0), new Vector3(2, 1, 3))
+
+    // the game's X is the scene's -X: the place (10, 0, 0) doubles to (20, 0, 0) around the origin
+    assert.ok(closeEnough(scaled.x, 20))
+    assert.ok(closeEnough(scaled.y, 0))
+    assert.ok(closeEnough(scaled.z, 0))
+  })
+
+  void it('keeps the place of a light that stands at the pivot', () => {
+    const position = { x: 10, y: 20, z: 30 }
+    const scaled = scaledGamePositionAroundPivotOf(position, arxVector3toVector3(position), new Vector3(2, 1, 3))
+
+    assert.ok(closeEnough(scaled.x, position.x))
+    assert.ok(closeEnough(scaled.y, position.y))
+    assert.ok(closeEnough(scaled.z, position.z))
   })
 })

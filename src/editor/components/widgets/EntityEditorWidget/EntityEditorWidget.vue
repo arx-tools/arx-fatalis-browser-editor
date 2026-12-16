@@ -9,10 +9,10 @@ import { createSetEntityPositionRecord } from '../../../modules/history/records/
 import { createSetSpawnRecord } from '../../../modules/history/records/spawn.ts'
 import { floorBelow } from '../../../../generator/meshes.ts'
 import { entityNameOf } from '../../../../generator/arxMap/entityNames.ts'
-import { isPlayerSelected, playerSpawnOf } from '../../../modules/level/entities/playerSpawn.ts'
+import { playerSpawnOf } from '../../../modules/level/entities/playerSpawn.ts'
 import { runStep } from '../../../modules/level/edit/editing.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
-import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
+import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 
 /**
  * The editor of the picked entity, and of the spawn of the player.
@@ -35,8 +35,8 @@ const props = defineProps<{
  * The entity the level has selected, or the one of the player.
  *
  * @remarks
- * The two picks of the list exclude each other (the store and the row of the player keep it so), so the widget reads one
- * of them: the spawn when the player is picked, the entity otherwise.
+ * The spawn and an entity can be selected together (a `Shift` pick keeps the other kind beside the picked item), so the
+ * widget reads one of them: the spawn when it is picked, the focused entity otherwise.
  */
 const picked = computed(() => {
   const map = levelStore.map.value
@@ -45,11 +45,11 @@ const picked = computed(() => {
     return undefined
   }
 
-  if (isPlayerSelected.value) {
+  if (selectionStore.spawn.value) {
     return { kind: 'player' as const }
   }
 
-  const index = entitySelectionStore.entity.value
+  const index = selectionStore.entityFocus.value
 
   if (index === undefined) {
     return undefined

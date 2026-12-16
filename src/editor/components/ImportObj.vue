@@ -182,7 +182,7 @@ async function importMesh(): Promise<void> {
     }
 
     runStep(command)
-    selectionStore.selectMany(
+    selectionStore.selectFaces(
       Array.from({ length: polygons.length }, (_unused, position) => {
         return first + position
       }),

@@ -38,8 +38,9 @@ import {
 } from '../shared/viewScene.ts'
 import ToggleButton from '../../ToggleButton.vue'
 import { localBoundsOfEntityModel } from '../../../modules/level/entities/entityModels.ts'
-import { isPlayerHovered, isPlayerSelected, spawnRevision } from '../../../modules/level/entities/playerSpawn.ts'
-import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
+import { isPlayerHovered, spawnRevision } from '../../../modules/level/entities/playerSpawn.ts'
+import { entityHoverStore } from '../../../modules/selection/entityHoverStore.ts'
+import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { isEntitiesVisible, isFogsVisible } from '../shared/levelDisplay.ts'
 import {
   disposeModelGroups,
@@ -49,10 +50,7 @@ import type { CameraControls } from './cameraControls.ts'
 import { createFrameLoop } from './frameLoop.ts'
 import { useSelectionDrag } from './useSelectionDrag.ts'
 import { createOrientationGizmo, type OrientationGizmo } from './orientationGizmo.ts'
-import { pickSurfacePointsAt, type PolygonSelectionOverlay } from './polygonSelection.ts'
-import { createLightGizmo, type LightGizmo } from './lightGizmo.ts'
-import { createEntityGizmo, type EntityGizmo } from './entityGizmo.ts'
-import { createSpawnGizmo, type SpawnGizmo } from './spawnGizmo.ts'
+import type { PolygonSelectionOverlay } from './polygonSelection.ts'
 import { createParticleField, type ParticleField } from './particleField.ts'
 import { createFlareField, type FlareField } from './flareField.ts'
 import { createSelectionGizmo, type SelectionGizmo } from './selectionGizmo.ts'
@@ -69,19 +67,10 @@ const gizmoCanvas = useTemplateRef<HTMLCanvasElement>('gizmoCanvas')
 
 let view: ViewScene<PerspectiveCamera> | undefined
 let gizmo: OrientationGizmo | undefined
+/**
+ * The common gizmo of the selection, or `undefined` before the view is built.
+ */
 let selectionGizmo: SelectionGizmo | undefined
-/**
- * The move gizmo of the selected lights, or `undefined` before the view is built.
- */
-let lightGizmo: LightGizmo | undefined
-/**
- * The gizmo of the spawn of the player, or `undefined` before the view is built.
- */
-let spawnGizmo: SpawnGizmo | undefined
-/**
- * The gizmo of the selected entity, or `undefined` before the view is built.
- */
-let entityGizmo: EntityGizmo | undefined
 /**
  * The particles of the level in this view, or `undefined` before the view is built.
  */
@@ -193,13 +182,13 @@ function syncEntityOutline(force = false): void {
   let player: PlayerOutline | undefined
 
   if (playerModel !== undefined) {
-    player = { group: playerModel.group, selected: isPlayerSelected.value, hover: isPlayerHovered.value }
+    player = { group: playerModel.group, selected: selectionStore.spawn.value, hover: isPlayerHovered.value }
   }
 
   entityOutline?.set({
     models: entityModels,
-    selected: [...entitySelectionStore.entities.value],
-    hover: entitySelectionStore.hover.value,
+    selected: [...selectionStore.entities.value],
+    hover: entityHoverStore.entity.value,
     player,
     force,
   })
@@ -316,10 +305,6 @@ const loop = createFrameLoop({
   updateDrag: dragSelection.updateDrag,
   gizmo: () => {
     return gizmo
-  },
-  follow: () => {
-    // the handle of the selection is read through the camera: a camera that turns moves the middle of the view with it
-    selectionGizmo?.place()
   },
   afterRender: () => {
     // the contour of the crosshair and the outline of the entities are screen-space passes, and they go over the scene
@@ -574,44 +559,6 @@ function createScene(): void {
     onRender: (): void => {
       loop.requestRender()
     },
-    surfaceAt: (point) => {
-      const scene = view
-      const level = loadedMap
-
-      if (scene === undefined || level === undefined) {
-        return []
-      }
-
-      return pickSurfacePointsAt(scene.camera, point, shown, level.triangleToPolygon)
-    },
-  })
-  // the lights move with a gizmo of their own: a point light has no direction, so it has the translate mode only
-  lightGizmo = createLightGizmo({
-    scene: view.scene,
-    camera: view.camera,
-    canvas: target,
-    onRender: (): void => {
-      loop.requestRender()
-    },
-  })
-  // the spawn moves and turns with a gizmo of its own while the player is selected alone; with entities selected the
-  // entity gizmo takes it into the group
-  spawnGizmo = createSpawnGizmo({
-    scene: view.scene,
-    camera: view.camera,
-    canvas: target,
-    onRender: (): void => {
-      loop.requestRender()
-    },
-  })
-  // the selected entities (and the spawn of the player, when it is in the group) move and turn with a gizmo of their own
-  entityGizmo = createEntityGizmo({
-    scene: view.scene,
-    camera: view.camera,
-    canvas: target,
-    onRender: (): void => {
-      loop.requestRender()
-    },
     localBoundsOf: (index) => {
       return localBoundsOfEntityModel(entityModels, index)
     },
@@ -776,7 +723,7 @@ function loadEntityModelsFor(map: ArxMap, dropped: boolean): void {
     missingModelCount.value = 0
     // the outline stands on the models of the moment: without them it would keep the lines of the entities that are gone
     syncEntityOutline(true)
-    entityGizmo?.refresh()
+    selectionGizmo?.refresh()
   }
 
   loadEntityModelsOf(
@@ -807,7 +754,7 @@ function loadEntityModelsFor(map: ArxMap, dropped: boolean): void {
       // the selection may already be on an entity of the level: the outline and the selection box of the group wait
       // for the models
       syncEntityOutline(true)
-      entityGizmo?.refresh()
+      selectionGizmo?.refresh()
       loop.requestRender()
 
       // the list moved on while the models were read (a delete or a paste came in the middle): the group is of the list
@@ -886,7 +833,7 @@ function loadModelsOf(map: ArxMap): void {
       hasPlayerModel.value = model !== undefined
       // the model may already be selected or under the crosshair: the outline of the player waits for the group
       syncEntityOutline(true)
-      entityGizmo?.refresh()
+      selectionGizmo?.refresh()
       loop.requestRender()
     })
     .catch(() => {
@@ -914,15 +861,6 @@ function showMap(map: ArxMap): void {
   const handles = attachLevel(map, {
     canvas: target,
     dragSelection,
-    lightGizmo: () => {
-      return lightGizmo
-    },
-    spawnGizmo: () => {
-      return spawnGizmo
-    },
-    entityGizmo: () => {
-      return entityGizmo
-    },
     loop,
     selectionGizmo: () => {
       return selectionGizmo
@@ -1119,7 +1057,7 @@ onMounted(() => {
       playerModel = undefined
       hasPlayerModel.value = false
       syncEntityOutline(true)
-      entityGizmo?.refresh()
+      selectionGizmo?.refresh()
 
       loadModelsOf(map)
     }),
@@ -1169,12 +1107,6 @@ onBeforeUnmount(() => {
 
   selectionGizmo?.dispose()
   selectionGizmo = undefined
-  lightGizmo?.dispose()
-  lightGizmo = undefined
-  spawnGizmo?.dispose()
-  spawnGizmo = undefined
-  entityGizmo?.dispose()
-  entityGizmo = undefined
   particleField?.dispose()
   particleField = undefined
   flareField?.dispose()

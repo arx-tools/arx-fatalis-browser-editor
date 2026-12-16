@@ -266,7 +266,7 @@ const roomLines = ref<ReadonlyArray<number | undefined>>([])
  */
 watch(
   () => {
-    return selectionStore.polygons.value
+    return selectionStore.faces.value
   },
   (polygons) => {
     if (polygons.size === 0) {

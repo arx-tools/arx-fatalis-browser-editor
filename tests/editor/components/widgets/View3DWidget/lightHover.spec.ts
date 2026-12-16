@@ -5,7 +5,6 @@ import type { ArxLight, ArxPolygon } from 'arx-convert/types'
 import type { ArxMap } from '../../../../../src/generator/ArxMap.ts'
 import { crosshairStore } from '../../../../../src/editor/modules/crosshair/crosshairStore.ts'
 import { lightHoverStore } from '../../../../../src/editor/modules/selection/lightHoverStore.ts'
-import { lightSelectionStore } from '../../../../../src/editor/modules/selection/lightSelectionStore.ts'
 import { selectionStore } from '../../../../../src/editor/modules/selection/selectionStore.ts'
 import { isLightsVisible } from '../../../../../src/editor/components/widgets/shared/levelDisplay.ts'
 import { lightingProfile } from '../../../../../src/editor/modules/level/edit/lightingProfile.ts'
@@ -76,7 +75,6 @@ beforeEach(() => {
   crosshairStore.set(undefined)
   lightHoverStore.set(undefined)
   selectionStore.clear()
-  lightSelectionStore.clear()
 
   // the markers are the target of the pick only while the Lights switch shows them
   isLightsVisible.value = true
@@ -199,7 +197,7 @@ void describe('useSelectionDrag.pickUnderCrosshair', () => {
     const markers = createLightMarkers([light()], textures)
 
     markers.updateMatrixWorld(true)
-    selectionStore.add(3)
+    selectionStore.selectFaces([3], 'add')
 
     const drag = useSelectionDrag({
       view: () => {
@@ -237,8 +235,8 @@ void describe('useSelectionDrag.pickUnderCrosshair', () => {
 
     drag.onMouseDown({ button: 0 } as MouseEvent)
 
-    assert.equal(lightSelectionStore.lights.value.size, 1)
-    assert.equal(selectionStore.polygons.value.size, 0)
+    assert.equal(selectionStore.lights.value.size, 1)
+    assert.equal(selectionStore.faces.value.size, 0)
 
     for (const texture of Object.values(textures)) {
       texture.dispose()
@@ -251,7 +249,7 @@ void describe('useSelectionDrag.pickUnderCrosshair', () => {
     const markers = createLightMarkers([light()], textures)
 
     markers.updateMatrixWorld(true)
-    selectionStore.add(3)
+    selectionStore.selectFaces([3], 'add')
 
     const drag = useSelectionDrag({
       view: () => {
@@ -289,8 +287,8 @@ void describe('useSelectionDrag.pickUnderCrosshair', () => {
 
     drag.onMouseDown({ button: 0, shiftKey: true } as MouseEvent)
 
-    assert.equal(lightSelectionStore.lights.value.size, 1)
-    assert.equal(selectionStore.polygons.value.size, 1)
+    assert.equal(selectionStore.lights.value.size, 1)
+    assert.equal(selectionStore.faces.value.size, 1)
 
     for (const texture of Object.values(textures)) {
       texture.dispose()
@@ -340,7 +338,7 @@ void describe('useSelectionDrag.pickUnderCrosshair', () => {
 
     drag.onDoubleClick({ button: 0 } as MouseEvent)
 
-    assert.equal(selectionStore.polygons.value.size, 0)
+    assert.equal(selectionStore.faces.value.size, 0)
 
     for (const texture of Object.values(textures)) {
       texture.dispose()

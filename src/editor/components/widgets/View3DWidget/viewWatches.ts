@@ -16,9 +16,8 @@ import { portalRevision } from '../../../modules/rooms/portalSync.ts'
 import { roomRevision } from '../../../modules/rooms/roomRevision.ts'
 import { hoveredRoom, litRooms, renamingRoom } from '../../../modules/rooms/roomStore.ts'
 import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
-import { isPlayerHovered, isPlayerSelected } from '../../../modules/level/entities/playerSpawn.ts'
-import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
-import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
+import { isPlayerHovered } from '../../../modules/level/entities/playerSpawn.ts'
+import { entityHoverStore } from '../../../modules/selection/entityHoverStore.ts'
 import { isScriptPreviewOn, scriptPreview } from '../../../modules/roomsDsl/scriptPreview.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import {
@@ -92,7 +91,7 @@ function playerOutlineOf(host: ViewWatchesHost): PlayerOutline | undefined {
     return undefined
   }
 
-  return { group: model.group, selected: isPlayerSelected.value, hover: isPlayerHovered.value }
+  return { group: model.group, selected: selectionStore.spawn.value, hover: isPlayerHovered.value }
 }
 
 /**
@@ -162,7 +161,7 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
     [
       isLightsVisible,
       lightsRevision,
-      lightSelectionStore.lights,
+      selectionStore.lights,
       lightHoverStore.light,
       isStaticLightsVisible,
       isDynamicLightsVisible,
@@ -187,7 +186,7 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
 
       if (selection !== undefined && map !== undefined) {
         selection.group.visible = visible
-        selection.update(map.lights, lightSelectionStore.lights.value, lightHoverStore.light.value)
+        selection.update(map.lights, selectionStore.lights.value, lightHoverStore.light.value)
       }
 
       const spheres = host.lightRadiusSpheres()
@@ -204,7 +203,7 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
   // the frame. The pick and the selection mark them with the outline of the model (TODO 306)
 
   const stopEntities = watch(
-    [isEntitiesVisible, entitySelectionStore.entities, entitySelectionStore.hover, isPlayerSelected, isPlayerHovered],
+    [isEntitiesVisible, selectionStore.entities, entityHoverStore.entity, selectionStore.spawn, isPlayerHovered],
     ([visible, selected, hover]) => {
       const models = host.entityModels()
       const player = host.playerModel()
@@ -243,8 +242,8 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
       // the outline stands on the model: a moved model leaves the outline of the moment behind without this
       host.entityOutline()?.set({
         models,
-        selected: [...entitySelectionStore.entities.value],
-        hover: entitySelectionStore.hover.value,
+        selected: [...selectionStore.entities.value],
+        hover: entityHoverStore.entity.value,
         player: playerOutlineOf(host),
       })
     }
@@ -344,7 +343,7 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
     host.loop().requestRender()
   })
 
-  const stopSelection = watch(selectionStore.polygons, () => {
+  const stopSelection = watch(selectionStore.faces, () => {
     host.dragSelection().updateHighlight()
     scheduleNormals(host.overlays)
     host.loop().requestRender()

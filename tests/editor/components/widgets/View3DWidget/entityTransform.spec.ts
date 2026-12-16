@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { Box3, MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
 import {
-  entitySelectionBoxOf,
   movedEntityPoseOf,
-  playerSelectionBoxPartOf,
+  scaledEntityPoseOf,
   turnedEntityPoseOf,
   type EntityPose,
-} from '../../../../../src/editor/components/widgets/View3DWidget/entityGizmo.ts'
+} from '../../../../../src/editor/components/widgets/View3DWidget/entityTransform.ts'
 import { arxVector3toVector3 } from '../../../../../src/generator/meshes.ts'
 
 /**
@@ -115,79 +114,27 @@ void describe('turnedEntityPoseOf', () => {
   })
 })
 
-void describe('playerSelectionBoxPartOf', () => {
-  void it('turns the box of the player the way the model stands in the view', () => {
-    const local = new Box3(new Vector3(-1, 0, -2), new Vector3(1, 4, 3))
-    const spawn = { position: { x: 10, y: 0, z: 20 }, yaw: 90 }
-    const selection = entitySelectionBoxOf([playerSelectionBoxPartOf(spawn, local)])
-    const scene = arxVector3toVector3(spawn.position)
-    const quaternion = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), MathUtils.degToRad(spawn.yaw - 180))
-    const expected = local.clone().applyMatrix4(new Matrix4().compose(scene, quaternion, new Vector3(1, 1, 1)))
+void describe('scaledEntityPoseOf', () => {
+  void it('moves the place away from the pivot, and keeps the orientation', () => {
+    const pose: EntityPose = {
+      position: { x: 10, y: 0, z: 0 },
+      orientation: { a: 0, b: 270, g: 0 },
+    }
+    const scaled = scaledEntityPoseOf(pose, new Vector3(0, 0, 0), new Vector3(2, 1, 3))
 
-    assert.notEqual(selection, undefined)
-    assert.ok(closeEnough(selection?.box.min.x ?? 0, expected.min.x))
-    assert.ok(closeEnough(selection?.box.min.y ?? 0, expected.min.y))
-    assert.ok(closeEnough(selection?.box.min.z ?? 0, expected.min.z))
-    assert.ok(closeEnough(selection?.box.max.x ?? 0, expected.max.x))
-    assert.ok(closeEnough(selection?.box.max.y ?? 0, expected.max.y))
-    assert.ok(closeEnough(selection?.box.max.z ?? 0, expected.max.z))
+    // the game's X is the scene's -X: the place (10, 0, 0) doubles to (20, 0, 0) around the origin
+    assertPlaceCloseTo(scaled.position, { x: 20, y: 0, z: 0 })
+    assert.deepEqual(scaled.orientation, pose.orientation)
   })
 
-  void it('marks the box incomplete while the model of the player is missing', () => {
-    const selection = entitySelectionBoxOf([playerSelectionBoxPartOf({ position: { x: 0, y: 0, z: 0 }, yaw: 0 })])
+  void it('keeps the place of an entity that stands at the pivot', () => {
+    const pose: EntityPose = {
+      position: { x: 10, y: 20, z: 30 },
+      orientation: { a: 0, b: 270, g: 0 },
+    }
+    const scaled = scaledEntityPoseOf(pose, arxVector3toVector3(pose.position), new Vector3(2, 1, 3))
 
-    assert.notEqual(selection, undefined)
-    assert.equal(selection?.complete, false)
-  })
-})
-
-void describe('entitySelectionBoxOf', () => {
-  void it('takes the box of every model into the box of the group', () => {
-    const local = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1))
-    const selection = entitySelectionBoxOf([
-      { position: { x: 0, y: 0, z: 0 }, orientation: { a: 0, b: 270, g: 0 }, localBounds: local },
-      { position: { x: 10, y: 0, z: 0 }, orientation: { a: 0, b: 270, g: 0 }, localBounds: local },
-    ])
-
-    assert.notEqual(selection, undefined)
-    assert.equal(selection?.complete, true)
-    // the two models stand 10 apart along the X of the game, which is -X in the scene
-    assert.ok(closeEnough(selection?.box.min.x ?? 0, -11))
-    assert.ok(closeEnough(selection?.box.min.y ?? 0, -1))
-    assert.ok(closeEnough(selection?.box.min.z ?? 0, -1))
-    assert.ok(closeEnough(selection?.box.max.x ?? 0, 1))
-    assert.ok(closeEnough(selection?.box.max.y ?? 0, 1))
-    assert.ok(closeEnough(selection?.box.max.z ?? 0, 1))
-  })
-
-  void it('reads the middle of the box of the group', () => {
-    const local = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1))
-    const selection = entitySelectionBoxOf([
-      { position: { x: 0, y: 0, z: 0 }, orientation: { a: 0, b: 270, g: 0 }, localBounds: local },
-      { position: { x: 10, y: 0, z: 0 }, orientation: { a: 0, b: 270, g: 0 }, localBounds: local },
-    ])
-    const center = selection?.box.getCenter(new Vector3())
-
-    // the middle of the two places is the X 5 of the game, which is -5 in the scene
-    assert.ok(closeEnough(center?.x ?? 0, -5))
-    assert.ok(closeEnough(center?.y ?? 0, 0))
-    assert.ok(closeEnough(center?.z ?? 0, 0))
-  })
-
-  void it('marks the box incomplete while a model box is missing', () => {
-    const selection = entitySelectionBoxOf([
-      { position: { x: 0, y: 0, z: 0 }, orientation: { a: 0, b: 270, g: 0 } },
-      { position: { x: 10, y: 0, z: 0 }, orientation: { a: 0, b: 270, g: 0 } },
-    ])
-
-    assert.notEqual(selection, undefined)
-    assert.equal(selection?.complete, false)
-    // the places stand in the box while the models are on their way
-    assert.ok(closeEnough(selection?.box.min.x ?? 0, -10))
-    assert.ok(closeEnough(selection?.box.max.x ?? 0, 0))
-  })
-
-  void it('gives nothing for an empty selection', () => {
-    assert.equal(entitySelectionBoxOf([]), undefined)
+    assertPlaceCloseTo(scaled.position, pose.position)
+    assert.ok(closeEnough(scaled.position.x, pose.position.x))
   })
 })

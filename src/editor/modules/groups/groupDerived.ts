@@ -209,7 +209,7 @@ export function applyHiddenPolygons(): void {
   }
 
   // a hidden face can not be picked, so it leaves the selection: the gizmo would move a face that is not on the screen
-  if (hidden.size > 0 && selectionStore.polygons.value.size > 0) {
+  if (hidden.size > 0 && selectionStore.faces.value.size > 0) {
     const indexOf = indexMapOf(map)
     const taken: number[] = []
 
@@ -222,7 +222,7 @@ export function applyHiddenPolygons(): void {
     }
 
     if (taken.length > 0) {
-      selectionStore.selectMany(taken, 'remove')
+      selectionStore.selectFaces(taken, 'remove')
     }
   }
 

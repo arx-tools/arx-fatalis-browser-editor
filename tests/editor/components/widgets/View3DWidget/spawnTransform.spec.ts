@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { MathUtils, Quaternion, Vector3 } from 'three'
+import { arxVector3toVector3 } from '../../../../../src/generator/meshes.ts'
 import {
   movedSpawnOf,
+  scaledSpawnOf,
   turnedSpawnAroundPivotOf,
   turnedSpawnOf,
-} from '../../../../../src/editor/components/widgets/View3DWidget/spawnGizmo.ts'
+} from '../../../../../src/editor/components/widgets/View3DWidget/spawnTransform.ts'
 
 /**
  * The spawn of the test, with the feet on the floor and facing north.
@@ -101,5 +103,26 @@ void describe('turnedSpawnAroundPivotOf', () => {
     const turned = turnedSpawnAroundPivotOf(SPAWN, new Vector3(0, 0, 0), turnOf(90))
 
     assert.ok(closeEnough(turned.position.y, 0))
+  })
+})
+
+void describe('scaledSpawnOf', () => {
+  void it('moves the place away from the pivot, and keeps the yaw', () => {
+    const scaled = scaledSpawnOf({ ...SPAWN, yaw: 45 }, new Vector3(0, 0, 0), new Vector3(2, 1, 3))
+
+    // the game's X is the scene's -X: the place (100, 0, 200) scales to (200, 0, 600) around the origin
+    assert.ok(closeEnough(scaled.position.x, 200))
+    assert.ok(closeEnough(scaled.position.y, 0))
+    assert.ok(closeEnough(scaled.position.z, 600))
+    assert.equal(scaled.yaw, 45)
+  })
+
+  void it('keeps the feet where they are when the pivot is the spawn', () => {
+    const scene = arxVector3toVector3(SPAWN.position)
+    const scaled = scaledSpawnOf(SPAWN, scene, new Vector3(2, 1, 3))
+
+    assert.ok(closeEnough(scaled.position.x, SPAWN.position.x))
+    assert.ok(closeEnough(scaled.position.y, SPAWN.position.y))
+    assert.ok(closeEnough(scaled.position.z, SPAWN.position.z))
   })
 })

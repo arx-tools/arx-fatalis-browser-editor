@@ -34,17 +34,6 @@ export type PlayerSpawn = {
 export const spawnRevision: ShallowRef<number> = shallowRef(0)
 
 /**
- * Whether the player model is selected.
- *
- * @remarks
- * The spawn is not a polygon of the level and not an entity of the DLF, so it has no index in the selection store: this
- * flag is the pick of it, and the row of the player in the entity list, the model of the view and the Selection
- * Inspector read it. While no entity is selected the spawn has a gizmo of its own; with entities selected the entity
- * gizmo takes the spawn into the group (2026-12-16, the owner).
- */
-export const isPlayerSelected: ShallowRef<boolean> = shallowRef(false)
-
-/**
  * Whether the model of the player is under the crosshair.
  *
  * @remarks

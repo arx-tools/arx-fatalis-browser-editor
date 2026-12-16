@@ -15,9 +15,7 @@ import { levelZipData } from '../level/source/levelZip.ts'
 import { currentMapId } from '../level/source/maps.ts'
 import type { ArxMap } from '../../../generator/ArxMap.ts'
 import { textureGroupsOf, type TextureGroupReader, type TextureListGroup } from '../textures/textureGroups.ts'
-import { entitySelectionStore } from './entitySelectionStore.ts'
-import { lightSelectionStore } from './lightSelectionStore.ts'
-import { selectionStore } from './selectionStore.ts'
+import { selectionStore, type SelectionItem } from './selectionStore.ts'
 import { pasteEntitiesOf, type ClipboardSourceFiles } from './clipboardEntities.ts'
 
 /**
@@ -427,7 +425,7 @@ export function copySelection(): void {
   const colors: ArxColor[] = []
   const containerIds = new Set<number>()
 
-  for (const index of [...selectionStore.polygons.value].toSorted((one, other) => {
+  for (const index of [...selectionStore.faces.value].toSorted((one, other) => {
     return one - other
   })) {
     const polygon = map.polygons[index]
@@ -454,7 +452,7 @@ export function copySelection(): void {
   const lights: ArxLight[] = []
   const entities: ArxInteractiveObject[] = []
 
-  for (const index of [...lightSelectionStore.lights.value].toSorted((one, other) => {
+  for (const index of [...selectionStore.lights.value].toSorted((one, other) => {
     return one - other
   })) {
     const light = map.lights[index]
@@ -464,7 +462,7 @@ export function copySelection(): void {
     }
   }
 
-  for (const index of [...entitySelectionStore.entities.value].toSorted((one, other) => {
+  for (const index of [...selectionStore.entities.value].toSorted((one, other) => {
     return one - other
   })) {
     const entity = map.entities[index]
@@ -948,16 +946,20 @@ async function pasteSelectionWhenReadyOf(): Promise<void> {
 
   runStep(command)
 
-  if (polygons.length > 0) {
-    selectionStore.selectMany(appendedIndicesOf(firstFace, polygons.length), 'replace')
-  }
+  const items: SelectionItem[] = [
+    ...Array.from(appendedIndicesOf(firstFace, polygons.length), (index) => {
+      return { index, kind: 'face' as const }
+    }),
+    ...Array.from(appendedIndicesOf(firstLight, lights.length), (index) => {
+      return { index, kind: 'light' as const }
+    }),
+    ...Array.from(appendedIndicesOf(firstEntity, entities.length), (index) => {
+      return { index, kind: 'entity' as const }
+    }),
+  ]
 
-  if (lights.length > 0) {
-    lightSelectionStore.selectMany(appendedIndicesOf(firstLight, lights.length), 'replace')
-  }
-
-  if (entities.length > 0) {
-    entitySelectionStore.selectMany(appendedIndicesOf(firstEntity, entities.length), 'replace')
+  if (items.length > 0) {
+    selectionStore.selectMany(items, 'replace')
   }
 
   // a copy of a group is a new group of the copies, named after the source: the step of the paste is one, and the group

@@ -89,7 +89,7 @@ const shown = computed(() => {
  * How many faces are selected: the info of the widget, and the switch of the tiles.
  */
 const selected = computed(() => {
-  return selectionStore.count.value
+  return selectionStore.faces.value.size
 })
 
 /**
@@ -108,7 +108,7 @@ const usedKeys = computed<ReadonlySet<string>>(() => {
     return keys
   }
 
-  for (const index of selectionStore.polygons.value) {
+  for (const index of selectionStore.faces.value) {
     const polygon = map.polygons[index]
 
     if (polygon === undefined) {

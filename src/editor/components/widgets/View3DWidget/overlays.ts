@@ -176,7 +176,7 @@ export function applyRoomHighlight(host: OverlayHost): void {
 export function selectedPolygonsOf(map: ArxMap): Set<ArxPolygon> {
   const selected = new Set<ArxPolygon>()
 
-  for (const index of selectionStore.polygons.value) {
+  for (const index of selectionStore.faces.value) {
     const polygon = map.polygons[index]
 
     if (polygon !== undefined) {

@@ -82,7 +82,7 @@ export function nextRoomIdOf(map: ArxMap): number | undefined {
  */
 export function moveSelectionToRoom(room: number): boolean {
   const map = levelStore.map.value
-  const faces = [...selectionStore.polygons.value].toSorted((one, other) => {
+  const faces = [...selectionStore.faces.value].toSorted((one, other) => {
     return one - other
   })
 
@@ -116,7 +116,7 @@ export function moveSelectionToRoom(room: number): boolean {
 export function createRoomWithSelection(): number | undefined {
   const map = levelStore.map.value
 
-  if (map === undefined || selectionStore.polygons.value.size === 0) {
+  if (map === undefined || selectionStore.faces.value.size === 0) {
     return undefined
   }
 

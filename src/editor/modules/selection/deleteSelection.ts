@@ -6,8 +6,7 @@ import { WIDGET_KINDS } from '../layout/widgetKinds.ts'
 import { deleteSelectedEntities, deleteSelectedLights, deleteSelectedPolygons } from '../level/edit/editing.ts'
 import { deleteRooms } from '../rooms/roomDeletion.ts'
 import { selectedRooms } from '../rooms/roomStore.ts'
-import { entitySelectionStore } from './entitySelectionStore.ts'
-import { lightSelectionStore } from './lightSelectionStore.ts'
+import { selectionStore } from './selectionStore.ts'
 
 /**
  * Tells whether the keyboard belongs to a widget of the given kind.
@@ -70,13 +69,13 @@ export function deleteSelectionInContext(): void {
     }
   }
 
-  if (entitySelectionStore.entities.value.size > 0) {
+  if (selectionStore.entities.value.size > 0) {
     deleteSelectedEntities()
 
     return
   }
 
-  if (lightSelectionStore.lights.value.size > 0) {
+  if (selectionStore.lights.value.size > 0) {
     deleteSelectedLights()
 
     return

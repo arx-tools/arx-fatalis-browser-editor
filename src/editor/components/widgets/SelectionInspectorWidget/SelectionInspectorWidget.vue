@@ -3,9 +3,6 @@ import { computed, reactive, shallowRef, watch } from 'vue'
 import { formatCount } from '../../../modules/format.ts'
 import { levelRevision } from '../../../modules/level/edit/editing.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
-import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
-import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
-import { isPlayerSelected } from '../../../modules/level/entities/playerSpawn.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { lightIndexLabelOf } from '../../../modules/level/edit/lightEditing.ts'
 import { lightRowsOf, lightSectionsOf } from '../LightInspectorWidget/lightInspector.ts'
@@ -22,6 +19,13 @@ const props = defineProps<{
 }>()
 
 /**
+ * Whether the spawn of the player is in the selection.
+ */
+const playerSelected = computed<boolean>(() => {
+  return selectionStore.spawn.value
+})
+
+/**
  * The numbers of the selection: the faces, and the textures they draw with, grouped by where they come from.
  *
  * @remarks
@@ -34,7 +38,7 @@ const props = defineProps<{
  */
 function summaryOfLevel(): SelectionSummary {
   const map = levelStore.map.value
-  const faces = [...selectionStore.polygons.value]
+  const faces = [...selectionStore.faces.value]
 
   if (map === undefined) {
     return selectionSummaryOf({
@@ -88,7 +92,7 @@ const selectedFaces = computed<number[]>(() => {
   const map = levelStore.map.value
   const polygons = map?.polygons
 
-  return [...selectionStore.polygons.value]
+  return [...selectionStore.faces.value]
     .filter((index) => {
       return polygons === undefined || polygons[index] !== undefined
     })
@@ -107,7 +111,7 @@ const selectedFaces = computed<number[]>(() => {
  */
 const selectedLightGroups = computed(() => {
   const map = levelStore.map.value
-  const lights = lightSelectionStore.lights.value
+  const lights = selectionStore.lights.value
 
   if (map === undefined || lights.size === 0) {
     return []
@@ -141,7 +145,7 @@ const selectedLightGroups = computed(() => {
  */
 const selectedEntityGroups = computed(() => {
   const map = levelStore.map.value
-  const selected = entitySelectionStore.entities.value
+  const selected = selectionStore.entities.value
 
   if (map === undefined || selected.size === 0) {
     return []
@@ -168,7 +172,7 @@ const selectedEntityGroups = computed(() => {
  * How many lights the selection holds.
  */
 const selectedLightCount = computed(() => {
-  return lightSelectionStore.lights.value.size
+  return selectionStore.lights.value.size
 })
 
 /**
@@ -179,7 +183,7 @@ const selectedEntityCount = computed(() => {
     return total + group.rows.length
   }, 0)
 
-  if (isPlayerSelected.value) {
+  if (playerSelected.value) {
     count = count + 1
   }
 
@@ -192,7 +196,7 @@ const selectedEntityCount = computed(() => {
  * @param index The index of the light in `map.lights`.
  */
 function selectLight(index: number): void {
-  lightSelectionStore.selectOnly(index)
+  selectionStore.selectLights([index], 'replace')
 }
 
 /**
@@ -201,7 +205,7 @@ function selectLight(index: number): void {
  * @param index The index of the entity in the DLF list.
  */
 function selectEntity(index: number): void {
-  entitySelectionStore.select(index)
+  selectionStore.selectEntities([index], 'replace')
 }
 
 /**
@@ -280,13 +284,13 @@ function toggleRow(label: string): void {
 // a pick of the view opens the fold that lists it (2026-11-25, the owner): the lights and the entities are what the
 // author looks at, so the rows of them are on the screen. The faces stay closed: their indices are a debug read, and a
 // room selection is thousands of them.
-watch(lightSelectionStore.lights, (lights) => {
+watch(selectionStore.lights, (lights) => {
   if (lights.size > 0) {
     openRows.add('Lights')
   }
 })
 
-watch(isPlayerSelected, (selected) => {
+watch(playerSelected, (selected) => {
   if (selected) {
     openRows.add('Entities')
   }
@@ -294,7 +298,7 @@ watch(isPlayerSelected, (selected) => {
 
 watch(
   () => {
-    return entitySelectionStore.entity.value
+    return selectionStore.entityFocus.value
   },
   (entity) => {
     if (entity !== undefined) {
@@ -309,7 +313,7 @@ watch(
       return levelRevision.value
     },
     (): ReadonlySet<number> => {
-      return selectionStore.polygons.value
+      return selectionStore.faces.value
     },
     (): unknown => {
       return levelStore.map.value
@@ -354,7 +358,7 @@ watch(
         </div>
 
         <div v-else-if="row.kind === 'entities'" class="groups">
-          <section v-if="isPlayerSelected" class="group">
+          <section v-if="playerSelected" class="group">
             <SectionTitle :value="`${formatCount(1)} entity`">Player</SectionTitle>
             <ul class="faces">
               <li>spawn</li>

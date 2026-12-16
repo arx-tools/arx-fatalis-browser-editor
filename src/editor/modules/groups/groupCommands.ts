@@ -238,7 +238,7 @@ export function createFaceGroupOf(faces: readonly number[], name: string): numbe
  * @returns The id of the new group, or `undefined` when no face is selected.
  */
 export function createFaceGroupFromSelection(): number | undefined {
-  return createFaceGroupOf([...selectionStore.polygons.value], '')
+  return createFaceGroupOf([...selectionStore.faces.value], '')
 }
 
 /**

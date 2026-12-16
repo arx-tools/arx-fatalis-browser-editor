@@ -10,14 +10,8 @@ import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
 import { worldPositionToGame } from '../camera/cameraPose.ts'
 import { jumpPoseOf } from '../camera/jumpPose.ts'
-import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
-import { selectionModeOf } from '../../../modules/selection/selectionStore.ts'
-import {
-  isPlayerSelected,
-  playerEyeOf,
-  playerSpawnOf,
-  spawnFromCameraOf,
-} from '../../../modules/level/entities/playerSpawn.ts'
+import { selectionModeOf, SPAWN_ITEM, selectionStore } from '../../../modules/selection/selectionStore.ts'
+import { playerEyeOf, playerSpawnOf, spawnFromCameraOf } from '../../../modules/level/entities/playerSpawn.ts'
 import { createSetSpawnRecord } from '../../../modules/history/records/spawn.ts'
 import { commandOf } from '../../../modules/history/commands.ts'
 import { deleteSelectedEntities, runStep } from '../../../modules/level/edit/editing.ts'
@@ -68,7 +62,14 @@ const query = shallowRef('')
  * How many entities are picked: the input of the delete of the heading.
  */
 const selectedCount = computed(() => {
-  return entitySelectionStore.entities.value.size
+  return selectionStore.entities.value.size
+})
+
+/**
+ * Whether the spawn of the player is in the selection.
+ */
+const playerSelected = computed<boolean>(() => {
+  return selectionStore.spawn.value
 })
 
 /**
@@ -199,18 +200,13 @@ function selectRow(row: EntityRow, event: MouseEvent): void {
 
   revealGate.suppress()
 
-  if (
-    mode === 'replace' &&
-    !isPlayerSelected.value &&
-    entitySelectionStore.entities.value.size === 1 &&
-    entitySelectionStore.entities.value.has(row.index)
-  ) {
-    entitySelectionStore.clear()
+  if (mode === 'replace' && selectionStore.count.value === 1 && selectionStore.entities.value.has(row.index)) {
+    selectionStore.clear()
 
     return
   }
 
-  entitySelectionStore.selectMany([row.index], mode)
+  selectionStore.selectEntities([row.index], mode)
 }
 
 /**
@@ -279,28 +275,13 @@ function selectPlayer(event: MouseEvent): void {
 
   const mode = selectionModeOf(event)
 
-  if (mode === 'replace') {
-    if (isPlayerSelected.value && entitySelectionStore.entities.value.size === 0) {
-      isPlayerSelected.value = false
-
-      return
-    }
-
-    entitySelectionStore.clear()
-    isPlayerSelected.value = true
+  if (mode === 'replace' && selectionStore.count.value === 1 && selectionStore.spawn.value) {
+    selectionStore.clear()
 
     return
   }
 
-  if (mode === 'add') {
-    isPlayerSelected.value = true
-
-    return
-  }
-
-  if (mode === 'remove') {
-    isPlayerSelected.value = false
-  }
+  selectionStore.selectMany([SPAWN_ITEM], mode)
 }
 
 /**
@@ -414,7 +395,7 @@ function stickyInsetOf(element: HTMLElement | null): number {
  * Scrolls the box of the accordions to the picked entity, reading the geometry of the moment.
  */
 function revealPickedEntity(): void {
-  const selected = entitySelectionStore.entity.value
+  const selected = selectionStore.entityFocus.value
 
   if (selected === undefined) {
     return
@@ -427,7 +408,7 @@ function revealPickedEntity(): void {
  * Scrolls the box of the accordions to the row of the player, if the player is picked.
  */
 function revealPickedPlayer(): void {
-  if (!isPlayerSelected.value) {
+  if (!playerSelected.value) {
     return
   }
 
@@ -449,7 +430,7 @@ async function revealSelectedEntity(): Promise<void> {
 
   entityRevealToken = token
 
-  const selected = entitySelectionStore.entity.value
+  const selected = selectionStore.entityFocus.value
 
   if (selected === undefined) {
     return
@@ -495,7 +476,7 @@ async function revealSelectedPlayer(): Promise<void> {
 
   playerRevealToken = token
 
-  if (!isPlayerSelected.value) {
+  if (!playerSelected.value) {
     return
   }
 
@@ -517,7 +498,7 @@ async function revealSelectedPlayer(): Promise<void> {
 // a pick of the walkable view, a row of the selection inspector and a click in this list all write the same store
 watch(
   () => {
-    return entitySelectionStore.entity.value
+    return selectionStore.entityFocus.value
   },
   () => {
     if (revealGate.take()) {
@@ -530,7 +511,7 @@ watch(
   },
 )
 
-watch(isPlayerSelected, (selected) => {
+watch(playerSelected, (selected) => {
   if (!selected || revealGate.take()) {
     return
   }
@@ -576,8 +557,8 @@ onMounted(() => {
           <li
             ref="playerRow"
             class="row player-row"
-            :class="{ 'is-selected': isPlayerSelected }"
-            :data-selected="isPlayerSelected"
+            :class="{ 'is-selected': playerSelected }"
+            :data-selected="playerSelected"
             @click="selectPlayer"
           >
             <span class="name">spawn</span>
@@ -610,8 +591,8 @@ onMounted(() => {
               v-for="row in section.rows"
               :key="row.index"
               class="row"
-              :class="{ 'is-selected': entitySelectionStore.entities.value.has(row.index) }"
-              :data-selected="entitySelectionStore.entities.value.has(row.index)"
+              :class="{ 'is-selected': selectionStore.entities.value.has(row.index) }"
+              :data-selected="selectionStore.entities.value.has(row.index)"
               :data-entity-index="row.index"
               :data-scripts-edited="isScriptEdited(row) ? 'true' : undefined"
               @click="selectRow(row, $event)"

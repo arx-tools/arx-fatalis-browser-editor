@@ -18,8 +18,8 @@ import {
  * The move gizmo of the walkable view: the drag of an axis, the step it leaves and the undo of it.
  *
  * @remarks
- * The gizmo is a `TransformControls` on the surface of the selection, at the point under the crosshair, so its arrows are
- * at a place of the view, not in the DOM: the test presses the green one above the middle of the canvas (see
+ * The gizmo is the common `TransformControls` of the selection, at the center of the box of the whole selection, so its
+ * arrows are at a place of the view, not in the DOM: the test presses the green one above the projected pivot (see
  * `gizmoArrowPoint`). The pointer has to be free to grab it, so the test releases the lock the way the browser does
  * (Escape is the user's way, the page's is the same event). The firefox of the suite does not keep a pointer lock, so the
  * test runs in chromium.
@@ -65,7 +65,7 @@ test('the gizmo moves the selected face, and the undo takes it back', async ({ p
     })
     .toBe(true)
 
-  // the green arrow of the gizmo, from the middle of the view up: the handle stands on the surface of the selection
+  // the green arrow of the gizmo, from the pivot up: the handle stands at the center of the box of the selection
   const arrow = await gizmoArrowPoint(view)
 
   await page.mouse.move(arrow.x, arrow.y)
@@ -328,7 +328,7 @@ test('a move and its undo leave the red fill of a group on the fixed views', asy
 
   const before = await top.screenshot()
 
-  // the green arrow of the gizmo, from the middle of the view up, as the drag test above does it
+  // the green arrow of the gizmo, from the pivot up, as the drag test above does it
   await page.evaluate(() => {
     globalThis.document.exitPointerLock()
   })

@@ -23,12 +23,12 @@ import { inGroupOf, selectedGroupPolygons } from '../../../modules/groups/groupS
 import { isEditableTarget } from '../../../modules/keyboard/functions.ts'
 import { isKeyDown } from '../../../modules/keyboard/keyboard.ts'
 import { fillAreaOf, type SelectionFill } from '../../../modules/selection/fillArea.ts'
-import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
-import { isPlayerHovered, isPlayerSelected } from '../../../modules/level/entities/playerSpawn.ts'
+import { entityHoverStore } from '../../../modules/selection/entityHoverStore.ts'
+import { isPlayerHovered } from '../../../modules/level/entities/playerSpawn.ts'
 import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
-import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
 import {
   heldModeOf,
+  SPAWN_ITEM,
   selectionModeOf,
   selectionStore,
   type SelectionMode,
@@ -297,7 +297,7 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
     return faceToSweep({
       candidates,
       polygons: level.polygons,
-      selected: selectionStore.polygons.value,
+      selected: selectionStore.faces.value,
       vertices: dragVertices,
       mode: dragMode,
     })
@@ -360,21 +360,21 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
 
     if (replacePending) {
       replacePending = false
-      selectionStore.selectMany(faces, 'replace')
+      selectionStore.selectFaces(faces, 'replace')
       dragVertices = [...dragVertices, ...vertices]
 
       return
     }
 
     if (dragMode === 'remove') {
-      selectionStore.selectMany(faces, 'remove')
+      selectionStore.selectFaces(faces, 'remove')
 
       return
     }
 
     // the pencil ran into faces the gesture already holds: nothing changes, but the drawing goes on from here
     const holds = faces.every((face) => {
-      return selectionStore.polygons.value.has(face)
+      return selectionStore.faces.value.has(face)
     })
 
     if (holds || sweep.kind === 'cross') {
@@ -383,7 +383,7 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       return
     }
 
-    selectionStore.selectMany(faces, 'add')
+    selectionStore.selectFaces(faces, 'add')
     dragVertices = [...dragVertices, ...vertices]
   }
 
@@ -400,7 +400,7 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       return polygons
     }
 
-    for (const index of selectionStore.polygons.value) {
+    for (const index of selectionStore.faces.value) {
       const polygon = level.polygons[index]
 
       if (polygon !== undefined) {
@@ -521,68 +521,29 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       const pick = objectPickUnderCrosshair()
 
       if (pick?.kind === 'light') {
-        const mode = selectionModeOf(event)
-
-        // a plain click is a new selection, whatever it took before: the faces of the other kind go with it. The
-        // Shift and the Ctrl keep the other kind, so a light and a face can be gathered together (the two stores are
-        // still separate; the unified selection is the 254)
-        if (mode === 'replace') {
-          selectionStore.clear()
-          entitySelectionStore.clear()
-        }
-
-        lightSelectionStore.selectMany([pick.index], mode)
+        selectionStore.selectLights([pick.index], selectionModeOf(event))
 
         return
       }
 
       if (pick?.kind === 'entity') {
-        const mode = selectionModeOf(event)
-
-        if (mode === 'replace') {
-          selectionStore.clear()
-          lightSelectionStore.clear()
-        }
-
-        entitySelectionStore.selectMany([pick.index], mode)
+        selectionStore.selectEntities([pick.index], selectionModeOf(event))
 
         return
       }
 
-      // the model of the player: the spawn is a target like the markers, and the modifiers add it to the entities or
-      // take it out of them (2026-12-16, the owner)
+      // the model of the player: the spawn is a target like the markers, and the modifiers add it to the selection or
+      // take it out of it (2026-12-16, the owner)
       if (pick?.kind === 'player') {
-        const mode = selectionModeOf(event)
-
-        if (mode === 'replace') {
-          entitySelectionStore.clear()
-          selectionStore.clear()
-          lightSelectionStore.clear()
-          isPlayerSelected.value = true
-
-          return
-        }
-
-        if (mode === 'add') {
-          isPlayerSelected.value = true
-
-          return
-        }
-
-        if (mode === 'remove') {
-          isPlayerSelected.value = false
-        }
+        selectionStore.selectMany([SPAWN_ITEM], selectionModeOf(event))
 
         return
       }
-
-      entitySelectionStore.clear()
 
       dragMode = selectionModeOf(event)
       dragVertices = []
 
       if (dragMode === 'replace') {
-        lightSelectionStore.clear()
         replacePending = true
       }
 
@@ -649,12 +610,8 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       const area = fillAreaOf(fill, level.polygons, level.vertexToPolygons, index)
       const mode = selectionModeOf(event)
 
-      if (mode === 'replace') {
-        lightSelectionStore.clear()
-      }
-
       // the fill brings the group of every face it reaches
-      selectionStore.selectMany(faceIndicesWithGroupsOf(area), mode)
+      selectionStore.selectFaces(faceIndicesWithGroupsOf(area), mode)
     },
     pickUnderCrosshair: (): void => {
       const scene = view()
@@ -675,7 +632,7 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       const pick = objectPickUnderCrosshair()
 
       lightHoverStore.set(undefined)
-      entitySelectionStore.setHover(undefined)
+      entityHoverStore.set(undefined)
       isPlayerHovered.value = false
 
       if (pick?.kind === 'light') {
@@ -683,7 +640,7 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       }
 
       if (pick?.kind === 'entity') {
-        entitySelectionStore.setHover(pick.index)
+        entityHoverStore.set(pick.index)
       }
 
       if (pick?.kind === 'player') {

@@ -5,6 +5,7 @@ import { history, metadataCommandOf, type HistoryCommand } from '../../history/h
 import { historyOfMap, rememberMapHistory, type HistorySnapshot } from '../../history/mapHistory.ts'
 import { dropStoredHistory, readStoredHistory } from '../../history/mapHistoryStorage.ts'
 import { commandOf } from '../../history/commands.ts'
+import { createDeleteSelectionRecord } from '../../history/records/deleteSelection.ts'
 import { createDeleteEntitiesRecord } from '../../history/records/entities.ts'
 import { createDeleteFacesRecord } from '../../history/records/faces.ts'
 import { createDeleteLightsRecord } from '../../history/records/lights.ts'
@@ -542,6 +543,56 @@ export function deleteSelectedLights(): void {
 }
 
 /**
+ * Takes every kind of the selection out of the level, except the player spawn, in one step of the history.
+ *
+ * @remarks
+ * The faces, the lights and the entities are separate lists, and the Delete key takes all of the selected kinds
+ * together (TODO 254). A mixed selection becomes one composite record, so one undo puts every kind back; a selection of
+ * one kind keeps its own record and label. The player spawn is not deleted, but it is dropped from the selection with
+ * the step; the whole selection is emptied, so a spawn that was beside the deleted items is not selected any more.
+ *
+ * A selection that holds only the spawn has no step and still loses its selection: the key took what it could, and
+ * nothing of the level changed.
+ */
+export function deleteSelectedItems(): void {
+  const map = levelStore.map.value
+
+  if (map === undefined) {
+    return
+  }
+
+  const selected = {
+    entities: [...selectionStore.entities.value],
+    faces: [...selectionStore.faces.value],
+    lights: [...selectionStore.lights.value],
+  }
+  const record = createDeleteSelectionRecord(map, selected)
+
+  if (record === undefined) {
+    selectionStore.clear()
+
+    return
+  }
+
+  const command = commandOf(record, map)
+
+  if (command === undefined) {
+    return
+  }
+
+  runStep(command)
+  selectionStore.clear()
+
+  if (selected.entities.length > 0) {
+    entityHoverStore.set(undefined)
+  }
+
+  if (selected.lights.length > 0) {
+    lightHoverStore.set(undefined)
+  }
+}
+
+/**
  * Drops the selections a step moved the indices of.
  *
  * @remarks
@@ -552,6 +603,14 @@ export function deleteSelectedLights(): void {
  * @param record The record of the step.
  */
 function dropSelectionsOf(record: HistoryRecord): void {
+  if (record.kind === 'composite') {
+    for (const part of record.records) {
+      dropSelectionsOf(part)
+    }
+
+    return
+  }
+
   if (record.kind === 'deleteFaces' || record.kind === 'importMesh') {
     selectionStore.clearFaces()
 
@@ -822,7 +881,7 @@ export function restoreMapHistory(id: string, map: ArxMap): void {
  */
 export function startLevelEditing(): void {
   // the `Delete` is bound by the selection context (`deleteSelection.ts`): it takes the picked rooms or groups when an
-  // inspector holds the keyboard, and the faces otherwise
+  // inspector holds the keyboard, and every other picked kind otherwise
   onKeyboardAction('undo', undoLastStep)
   onKeyboardAction('redo', redoLastStep)
 

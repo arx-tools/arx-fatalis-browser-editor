@@ -226,6 +226,19 @@ function pasteLabelOf(record: PasteFacesRecord): string {
   return `Paste ${parts.slice(0, -1).join(', ')} and ${parts.at(-1) ?? ''}`
 }
 
+const DELETE_RECORD_KINDS = new Set<HistoryRecord['kind']>(['deleteFaces', 'deleteLights', 'deleteEntities'])
+
+/**
+ * Tells whether a record of a composite takes objects out of the level.
+ *
+ * @param record The record to test.
+ *
+ * @returns True when the record is a delete.
+ */
+function isDeleteRecordOf(record: HistoryRecord): boolean {
+  return DELETE_RECORD_KINDS.has(record.kind)
+}
+
 /**
  * The kinds the last read of {@link labelOf} names by what they touch.
  */
@@ -244,6 +257,10 @@ type ContentRecord = CompositeRecord | DeleteEntitiesRecord | DeleteFacesRecord 
  */
 function contentLabelOf(record: ContentRecord): string {
   if (record.kind === 'composite') {
+    if (record.records.length > 0 && record.records.every(isDeleteRecordOf)) {
+      return 'Delete the selection'
+    }
+
     return 'Transform the selection'
   }
 

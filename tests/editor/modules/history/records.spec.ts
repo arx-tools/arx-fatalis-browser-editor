@@ -124,14 +124,13 @@ void describe('createPasteFacesRecord', () => {
   })
 
   void it('keeps the colors of the corners when the clipboard has them', () => {
-    const record = createPasteFacesRecord(
-      [triangle(1)],
-      [
+    const record = createPasteFacesRecord([triangle(1)], {
+      colors: [
         { r: 10, g: 0, b: 0, a: 255 },
         { r: 11, g: 0, b: 0, a: 255 },
         { r: 12, g: 0, b: 0, a: 255 },
       ],
-    )
+    })
 
     assert.deepEqual(
       record.colors?.map((color) => {
@@ -188,14 +187,13 @@ void describe('commandOf', () => {
 
   void it('moves the colors of the pasted faces into a block of their own', () => {
     const { level, polygons, lighting } = fakeLevel(2)
-    const record = createPasteFacesRecord(
-      [triangle(9)],
-      [
+    const record = createPasteFacesRecord([triangle(9)], {
+      colors: [
         { r: 10, g: 0, b: 0, a: 255 },
         { r: 11, g: 0, b: 0, a: 255 },
         { r: 12, g: 0, b: 0, a: 255 },
       ],
-    )
+    })
     const command = commandOf(record, level)
 
     command?.apply()
@@ -1291,7 +1289,7 @@ void describe('a paste of the clipboard with the three kinds in it', () => {
 
     const pastedLight = light({ intensity: 8, position: { x: 100, y: 200, z: 300 } })
     const pastedEntity = entity(9)
-    const record = createPasteFacesRecord([triangle(7)], undefined, [pastedLight], [pastedEntity])
+    const record = createPasteFacesRecord([triangle(7)], { entities: [pastedEntity], lights: [pastedLight] })
     const command = commandOf(record, level)
 
     assert.notEqual(command, undefined)
@@ -1322,8 +1320,67 @@ void describe('a paste of the clipboard with the three kinds in it', () => {
   })
 
   void it('says what a paste of the clipboard puts in', () => {
-    const lights = createPasteFacesRecord([], undefined, [light(), light()])
+    const lights = createPasteFacesRecord([], { lights: [light(), light()] })
 
     assert.equal(labelOf(lights), 'Paste 2 lights')
+  })
+})
+
+void describe('a paste that adds a texture container', () => {
+  void it('writes the containers into the record, and copies them', () => {
+    const textures = [{ id: 5, name: 'missing.bmp' }]
+    const record = createPasteFacesRecord([triangle(1)], { textures })
+
+    textures[0] = { id: 6, name: 'changed.bmp' }
+
+    assert.deepEqual(record.textures, [{ id: 5, name: 'missing.bmp' }])
+  })
+
+  void it('adds the container on apply and takes it out again on revert', () => {
+    const { level, polygons, containers } = fakeLevel(1)
+    const polygon = triangle(7)
+
+    polygon.textureContainerId = 5
+
+    const record = createPasteFacesRecord([polygon], { textures: [{ id: 5, name: '[wood]_floor.bmp' }] })
+    const command = commandOf(record, level)
+
+    command?.apply()
+    assert.equal(containers.get(5), '[wood]_floor.bmp')
+    assert.equal(polygons.at(-1)?.textureContainerId, 5)
+
+    command?.revert()
+    assert.equal(containers.has(5), false)
+    assert.equal(polygons.length, 1)
+  })
+})
+
+void describe('a paste that adds assets', () => {
+  void it('writes the assets into the record, and copies them', () => {
+    const assets = [{ base64: 'AQID', path: 'graph/obj3d/interactive/npc/goblin_base/goblin_base.asl' }]
+    const record = createPasteFacesRecord([triangle(1)], { assets })
+
+    assets[0] = { base64: 'BAUG', path: 'other' }
+
+    assert.deepEqual(record.assets, [
+      { base64: 'AQID', path: 'graph/obj3d/interactive/npc/goblin_base/goblin_base.asl' },
+    ])
+  })
+
+  void it('adds the assets on apply, decodes their bytes, and takes them out on revert', () => {
+    const { assets, level } = fakeLevel(1)
+    const path = 'graph/obj3d/textures/new_skin.bmp'
+    const command = commandOf(createPasteFacesRecord([triangle(1)], { assets: [{ base64: 'AQID', path }] }), level)
+
+    command?.apply()
+
+    const bytes = assets.get(path)
+
+    assert.notEqual(bytes, undefined)
+    assert.deepEqual([...new Uint8Array(bytes ?? new ArrayBuffer(0))], [1, 2, 3])
+
+    command?.revert()
+
+    assert.equal(assets.has(path), false)
   })
 })

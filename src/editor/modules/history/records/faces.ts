@@ -2,9 +2,11 @@ import type { ArxColor, ArxInteractiveObject, ArxLight, ArxPolygon, ArxVector3 }
 import {
   HISTORY_RECORD_VERSION,
   type DeleteFacesRecord,
+  type PasteAsset,
   type PasteFacesRecord,
   type RotateFacesRecord,
   type ScaleFacesRecord,
+  type TextureReference,
   type TranslateFacesRecord,
 } from './types.ts'
 
@@ -28,26 +30,50 @@ export function createDeleteFacesRecord(faces: Iterable<number>): DeleteFacesRec
 }
 
 /**
+ * The content of a paste beyond its faces: the lights, the entities, the colors, the texture containers and the assets.
+ */
+export type PasteFacesContent = {
+  /**
+   * The colors of the corners, when the clipboard has them.
+   */
+  readonly colors?: readonly ArxColor[]
+  /**
+   * The lights the clipboard holds.
+   */
+  readonly lights?: readonly ArxLight[]
+  /**
+   * The entities the clipboard holds.
+   */
+  readonly entities?: readonly ArxInteractiveObject[]
+  /**
+   * The texture containers the target level lacks, when the paste adds any.
+   */
+  readonly textures?: readonly TextureReference[]
+  /**
+   * The files the paste adds to the assets of the target level.
+   */
+  readonly assets?: readonly PasteAsset[]
+}
+
+/**
  * Builds the record of a paste, the way a step writes it down.
  *
  * @remarks
  * The content is copied: the record is the pasted state, and a later edit of the clipboard (or of the faces, the lights
  * and the entities in the level) must not move it. The clipboard is one for the whole editor, so a paste may hold the
- * three kinds at once (TODO 372): the lights and the entities are left out of the record when the clipboard has none.
+ * three kinds at once (TODO 372): the lights and the entities are left out of the record when the clipboard has none. A
+ * copied entity brings its model and its scripts as assets (TODO 463).
  *
  * @param polygons The faces the clipboard holds.
- * @param colors The colors of the corners, when the clipboard has them.
- * @param lights The lights the clipboard holds.
- * @param entities The entities the clipboard holds.
+ * @param content The rest of the content of the paste.
  *
  * @returns The record of the step.
  */
 export function createPasteFacesRecord(
   polygons: readonly ArxPolygon[],
-  colors?: readonly ArxColor[],
-  lights: readonly ArxLight[] = [],
-  entities: readonly ArxInteractiveObject[] = [],
+  content: PasteFacesContent = {},
 ): PasteFacesRecord {
+  const { assets = [], colors, entities = [], lights = [], textures = [] } = content
   let record: PasteFacesRecord = {
     version: HISTORY_RECORD_VERSION,
     kind: 'pasteFaces',
@@ -79,6 +105,24 @@ export function createPasteFacesRecord(
       ...record,
       entities: entities.map((entity) => {
         return structuredClone(entity)
+      }),
+    }
+  }
+
+  if (textures.length > 0) {
+    record = {
+      ...record,
+      textures: textures.map((texture) => {
+        return { id: texture.id, name: texture.name }
+      }),
+    }
+  }
+
+  if (assets.length > 0) {
+    record = {
+      ...record,
+      assets: assets.map((asset) => {
+        return { path: asset.path, base64: asset.base64 }
       }),
     }
   }

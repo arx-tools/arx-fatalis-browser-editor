@@ -261,6 +261,17 @@ export class ArxMap {
   readonly source: { readonly dlf: ArrayBuffer; readonly fts: ArrayBuffer; readonly llf: ArrayBuffer }
 
   /**
+   * The files the level has beside its three level files, by their lower case path in the data directory.
+   *
+   * @remarks
+   * The assets of a level are its models, scripts, textures and other files that the level does not carry in its three
+   * level files. A level loaded from a zip has them in the zip; the editor can add more to a level (a copied entity
+   * brings its model and its scripts, TODO 463), and the export writes them beside the level. The map holds the decoded
+   * bytes, so a reader of the level does not go to the browser storage for them.
+   */
+  readonly assets = new Map<string, ArrayBuffer>()
+
+  /**
    * The fingerprint of the file the level was loaded from.
    *
    * @remarks
@@ -778,6 +789,33 @@ export class ArxMap {
     this.fts.textureContainers = this.fts.textureContainers.filter((container) => {
       return container.id !== id
     })
+  }
+
+  /**
+   * Adds a file to the assets of the level.
+   *
+   * @remarks
+   * The path is the one of the file in the data directory, and it is stored in lower case, the way the data directory and
+   * the zip reader look files up. A file the level already has by that path is replaced: the step that adds it is the
+   * one that brings its bytes, and a replay has to leave the same bytes on the level.
+   *
+   * @param path The path of the file inside the data directory, like `graph/obj3d/interactive/npc/goblin_base/goblin_base.ftl`.
+   * @param bytes The bytes of the file.
+   */
+  addAsset(path: string, bytes: ArrayBuffer): void {
+    this.assets.set(path.toLowerCase(), bytes)
+  }
+
+  /**
+   * Takes a file out of the assets of the level.
+   *
+   * @remarks
+   * It is the inverse of {@link ArxMap.addAsset}: the step that added the file takes it back when it is undone.
+   *
+   * @param path The path of the file inside the data directory.
+   */
+  removeAsset(path: string): void {
+    this.assets.delete(path.toLowerCase())
   }
 
   /**

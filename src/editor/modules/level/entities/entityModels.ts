@@ -88,7 +88,7 @@ export async function loadEntityModels(
   // their way writes the level, and the group is about the list of the moment the read began (the view reads the models
   // again if the list moved on, see `View3DWidget`)
   for (const [index, entity] of [...map.dlf.interactiveObjects].entries()) {
-    const modelPath = await modelPathOf(entity, fetchImpl)
+    const modelPath = await modelPathOf(entity, fetchImpl, zipFiles)
 
     if (!templates.has(modelPath)) {
       const model = await loadInteractiveModel(modelPath, fetchImpl, zipFiles)

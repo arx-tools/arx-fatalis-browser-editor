@@ -351,6 +351,38 @@ function writeTexturesOf(archive: JSZip, textures: readonly ExportTexture[] | un
 }
 
 /**
+ * Writes the assets of the level into the archive.
+ *
+ * @remarks
+ * The assets of a level are its copied models and scripts and the textures of those models (TODO 463). A file the archive
+ * already has (a texture the dialog wrote, or a file of the level) is left as it is. The path is the one the data
+ * directory keeps the file at, and the manifest names it.
+ *
+ * @param archive The archive to write into.
+ * @param assets The assets of the level, by their lower case path.
+ * @param written The list of the paths the archive holds, which the manifest lists.
+ */
+function writeAssetsOf(archive: JSZip, assets: ReadonlyMap<string, ArrayBuffer>, written: string[]): void {
+  const known = new Set(
+    written.map((path) => {
+      return path.toLowerCase()
+    }),
+  )
+
+  for (const [path, bytes] of assets) {
+    const lower = path.toLowerCase()
+
+    if (known.has(lower)) {
+      continue
+    }
+
+    archive.file(path, bytes)
+    written.push(path)
+    known.add(lower)
+  }
+}
+
+/**
  * Reads the files of the copies the split of the texture batches made.
  *
  * @remarks
@@ -490,6 +522,7 @@ export async function exportLevelZip(
 
   writeTexturesOf(archive, options.textures, written)
   writeTexturesOf(archive, copies.textures, written)
+  writeAssetsOf(archive, map.assets, written)
 
   // the state of the editor: the pose of the camera, which is not the spawn of the level, and the steps of the level when
   // it has some. A level with steps is also a save of itself: the steps are indices of the level they were made on, so

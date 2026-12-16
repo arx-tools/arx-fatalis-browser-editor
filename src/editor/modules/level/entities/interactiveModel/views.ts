@@ -240,6 +240,30 @@ export async function loadInteractiveModel(
 }
 
 /**
+ * Reads the names of the textures a model draws with.
+ *
+ * @remarks
+ * A copied entity brings its model, and the model names its textures in its containers: the textures of the source level
+ * go with the model when the entity is copied to another level (TODO 463). The files are read from the zip of the source
+ * level, so only the textures the source itself has are copied; a texture of the game stays with the game.
+ *
+ * @param bytes The bytes of the model, as the data directory or the zip has them.
+ *
+ * @returns The names of the texture containers, each once.
+ */
+export function textureNamesOfModelOf(bytes: ArrayBuffer): readonly string[] {
+  const ftl = FTL.load(unpackedFtlOf(bytes))
+
+  return [
+    ...new Set(
+      ftl.textureContainers.map((container) => {
+        return container.filename
+      }),
+    ),
+  ]
+}
+
+/**
  * The degrees of an angle, kept in the range the game's `MAKEANGLE` keeps.
  *
  * @param angle The value to keep in the range of the game.
@@ -317,15 +341,18 @@ export function placeByEntityAngles(group: Group, orientation: ArxRotation): voi
  *
  * @param entity The interactive object of the DLF.
  * @param fetchImpl The fetch to read the data directory with.
+ * @param zipFiles The files of the zip the level came from, when it came from one: its scripts and models win over the
+ * game's own.
  *
- * @returns The group of the model, or `undefined` when the data directory has no such model.
+ * @returns The group of the model, or `undefined` when neither the zip nor the data directory has it.
  */
 export async function loadEntityModelOf(
   entity: ArxInteractiveObject,
   fetchImpl: typeof fetch = fetch,
+  zipFiles?: ZipFiles,
 ): Promise<Group | undefined> {
-  const modelPath = await modelPathOf(entity, fetchImpl)
-  const group = await loadInteractiveModel(modelPath, fetchImpl)
+  const modelPath = await modelPathOf(entity, fetchImpl, zipFiles)
+  const group = await loadInteractiveModel(modelPath, fetchImpl, zipFiles)
 
   if (group === undefined) {
     return undefined

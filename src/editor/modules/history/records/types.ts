@@ -76,6 +76,38 @@ export type PasteFacesRecord = {
    * The entities the paste puts at the end of the DLF list, in the order of the clipboard.
    */
   readonly entities?: readonly ArxInteractiveObject[]
+  /**
+   * The texture containers the paste adds to the level.
+   *
+   * @remarks
+   * A cross-level paste maps the textures of the clipboard by name: the ones the level has are used by their own id, and
+   * the missing ones are added with a new id. The polygons already name those ids; this list holds the containers to
+   * add, so the undo can take them out and the redo can put them back. A same-level paste holds none.
+   */
+  readonly textures?: readonly TextureReference[]
+  /**
+   * The files the paste adds to the assets of the level.
+   *
+   * @remarks
+   * A copied entity brings its model, its main and instance scripts and the textures of its model when they are not in
+   * the target level (TODO 463). The record holds their bytes in base64, so the undo can take them out and a reload can
+   * replay the step with the files again.
+   */
+  readonly assets?: readonly PasteAsset[]
+}
+
+/**
+ * A file the paste adds to the assets of the level.
+ */
+export type PasteAsset = {
+  /**
+   * The path of the file inside the data directory, in lower case.
+   */
+  readonly path: string
+  /**
+   * The bytes of the file, in base64.
+   */
+  readonly base64: string
 }
 
 /**
@@ -830,6 +862,27 @@ export type MutableLevel = {
   addLightingColors(colors: readonly ArxColor[]): void
   removeLightingColors(count: number): void
   setFaceUvs(faceIndex: number, uvs: readonly FaceUv[]): void
+  /**
+   * The files the level has beside its three level files, by their lower case path in the data directory.
+   *
+   * @remarks
+   * A step that adds the model or the scripts of a copied entity puts their bytes here; the readers of the view and of
+   * the script dialog read the files from this map before the zip and the data directory (TODO 463).
+   */
+  readonly assets: ReadonlyMap<string, ArrayBuffer>
+  /**
+   * Adds a file to the assets of the level.
+   *
+   * @param path The path of the file inside the data directory.
+   * @param bytes The bytes of the file.
+   */
+  addAsset(path: string, bytes: ArrayBuffer): void
+  /**
+   * Takes a file out of the assets of the level.
+   *
+   * @param path The path of the file inside the data directory.
+   */
+  removeAsset(path: string): void
   /**
    * The lights of the level, as the LLF holds them.
    */

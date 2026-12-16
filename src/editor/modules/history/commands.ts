@@ -12,6 +12,7 @@ import type { ArxColor, ArxPolygon } from 'arx-convert/types'
 import { isQuad } from 'arx-convert/utils'
 import type { FaceRoom, FaceTexture } from '../../../generator/ArxMap.ts'
 import type { PolygonInsertion } from '../../../generator/arxMap/removal.ts'
+import { bytesOfBase64 } from '../level/assets/assetFiles.ts'
 import { forgetRoomNames, renameRoom } from '../rooms/roomNames.ts'
 import { NO_ROOM } from '../rooms/roomList.ts'
 import { bumpRoomRevision } from '../rooms/roomRevision.ts'
@@ -791,6 +792,18 @@ function pasteFacesCommandOf(record: PasteFacesRecord, level: MutableLevel): His
     label: labelOf(record),
     record,
     apply: (): void => {
+      // a copied entity brings its model and its scripts in the assets of the level, and the files win over the zip and
+      // the data directory (TODO 463)
+      for (const asset of record.assets ?? []) {
+        level.addAsset(asset.path, bytesOfBase64(asset.base64))
+      }
+
+      // a cross-level paste adds the containers of the textures the level did not have, so the faces it puts in can name
+      // them (the undo takes both out together)
+      for (const texture of record.textures ?? []) {
+        level.addTextureContainer(texture.id, texture.name)
+      }
+
       // the paste makes a new face of the level, and it is in no room yet: the room of the source is a fact of the faces
       // it was cut from, and a pasted face that kept it takes the flat color of that room in the room map, so it
       // disappears over a floor of the same room (the carpet of the throne room lifted over its own floor, 2026-11-24)
@@ -826,6 +839,14 @@ function pasteFacesCommandOf(record: PasteFacesRecord, level: MutableLevel): His
       level.removeLights(pastedLightIndices())
       level.polygons.remove(inserted)
       level.removeLightingColors(appended)
+
+      for (const texture of record.textures ?? []) {
+        level.removeTextureContainer(texture.id)
+      }
+
+      for (const asset of record.assets ?? []) {
+        level.removeAsset(asset.path)
+      }
     },
   }
 }

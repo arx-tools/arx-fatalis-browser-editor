@@ -7,7 +7,11 @@ import {
   type ArxPolygon,
   type ArxVertex,
 } from 'arx-convert/types'
-import { clipboardInfoOf, type ClipboardContent } from '../../../../src/editor/modules/selection/clipboard.ts'
+import {
+  clipboardInfoOf,
+  crossLevelPasteOf,
+  type ClipboardContent,
+} from '../../../../src/editor/modules/selection/clipboard.ts'
 
 /**
  * A corner of a face, at a place.
@@ -271,5 +275,120 @@ void describe('clipboardInfoOf', () => {
     assert.equal(info.faceCount, 0)
     assert.equal(info.lightCount, 1)
     assert.equal(info.box, undefined)
+  })
+})
+
+void describe('crossLevelPasteOf', () => {
+  void it('puts the center of the faces at the spawn and moves the lights and entities with them', () => {
+    const polygon = polygonOf()
+    const light = lightOf({ position: { x: 1, y: 2, z: 3 } })
+    const entity: ArxInteractiveObject = {
+      identifier: 1,
+      name: 'items/movable/mug',
+      orientation: { a: 0, b: 0, g: 0 },
+      position: { x: 4, y: 5, z: 6 },
+    }
+    const content: ClipboardContent = {
+      ...clipboardOf([polygon], new Map(), 'arx:1', { entities: [entity], lights: [light] }),
+      sourceScenePosition: { x: 1000, y: 0, z: 1000 },
+    }
+    const pasted = crossLevelPasteOf(content, {
+      nextTextureContainerId: (): number => {
+        return 50
+      },
+      scenePosition: { x: 2000, y: 0, z: 2000 },
+      spawn: { x: 10, y: 0, z: 20 },
+      textureContainerIdOfName: (): number | undefined => {
+        return undefined
+      },
+    })
+
+    // the face box is 0..10 on x and z, so its center is (5, 0, 5); the target spawn is the absolute (2010, 0, 2020),
+    // and the content moves by (2005, 0, 2015)
+    assert.equal(pasted.polygons[0]?.vertices[0]?.x, 2005)
+    assert.equal(pasted.polygons[0]?.vertices[0]?.y, 0)
+    assert.equal(pasted.polygons[0]?.vertices[0]?.z, 2015)
+    assert.equal(pasted.polygons[0]?.vertices[2]?.x, 2015)
+    assert.equal(pasted.polygons[0]?.vertices[2]?.z, 2025)
+
+    // the light and the entity keep their sides: their absolute place in the source moves with the faces, and the target
+    // scene position is taken out again
+    assert.deepEqual(pasted.lights[0]?.position, { x: 1006, y: 2, z: 1018 })
+    assert.deepEqual(pasted.entities[0]?.position, { x: 1009, y: 5, z: 1021 })
+
+    // the source snapshot stays as it was
+    assert.equal(polygon.vertices[0]?.x, 0)
+    assert.deepEqual(light.position, { x: 1, y: 2, z: 3 })
+    assert.deepEqual(entity.position, { x: 4, y: 5, z: 6 })
+  })
+
+  void it('uses the target id of a texture it already has, and adds the missing ones', () => {
+    const content = {
+      ...clipboardOf(
+        [
+          polygonOf({ textureContainerId: 1 }),
+          polygonOf({ textureContainerId: 2 }),
+          polygonOf({ textureContainerId: 3 }),
+          polygonOf({ textureContainerId: 4 }),
+        ],
+        new Map([
+          [1, 'wood.bmp'],
+          [2, 'missing.bmp'],
+          [3, 'other.bmp'],
+          [4, 'wood.bmp'],
+        ]),
+      ),
+      sourceScenePosition: { x: 0, y: 0, z: 0 },
+    }
+    const pasted = crossLevelPasteOf(content, {
+      nextTextureContainerId: (): number => {
+        return 10
+      },
+      scenePosition: { x: 0, y: 0, z: 0 },
+      spawn: { x: 0, y: 0, z: 0 },
+      textureContainerIdOfName: (name: string): number | undefined => {
+        if (name === 'wood.bmp') {
+          return 7
+        }
+
+        return undefined
+      },
+    })
+
+    assert.deepEqual(
+      pasted.polygons.map((polygon) => {
+        return polygon.textureContainerId
+      }),
+      [7, 10, 11, 7],
+    )
+    assert.deepEqual(pasted.textures, [
+      { id: 10, name: 'missing.bmp' },
+      { id: 11, name: 'other.bmp' },
+    ])
+    assert.deepEqual(
+      content.polygons.map((polygon) => {
+        return polygon.textureContainerId
+      }),
+      [1, 2, 3, 4],
+    )
+  })
+
+  void it('uses the center of the lights and entities when the clipboard has no face', () => {
+    const content = {
+      ...clipboardOf([], new Map(), 'arx:1', { lights: [lightOf({ position: { x: 10, y: 0, z: 10 } })] }),
+      sourceScenePosition: { x: 100, y: 0, z: 100 },
+    }
+    const pasted = crossLevelPasteOf(content, {
+      nextTextureContainerId: (): number => {
+        return 1
+      },
+      scenePosition: { x: 0, y: 0, z: 0 },
+      spawn: { x: 0, y: 0, z: 0 },
+      textureContainerIdOfName: (): number | undefined => {
+        return undefined
+      },
+    })
+
+    assert.deepEqual(pasted.lights[0]?.position, { x: 0, y: 0, z: 0 })
   })
 })

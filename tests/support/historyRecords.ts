@@ -21,8 +21,8 @@ import type { MutableLevel, MutablePolygons } from '../../src/editor/modules/his
  *
  * @remarks
  * The steps of the history write a level, and most of them do not need the real one: this module holds the small
- * `MutableLevel` the tests of the records build, with the polygons of a level, its palette, its lights and its
- * interactive objects. The specs of the records import them from here, so the fake is spelled once (TODO 372 split the
+ * `MutableLevel` the tests of the records build, with the polygons of a level, its palette, its assets, its lights and
+ * its interactive objects. The specs of the records import them from here, so the fake is spelled once (TODO 372 split the
  * file it used to live in).
  */
 
@@ -88,6 +88,7 @@ export function fakeLevel(
   level: MutableLevel
   polygons: ArxPolygon[]
   containers: Map<number, string>
+  assets: Map<string, ArrayBuffer>
   lighting: ArxColor[]
   portals: ArxPortal[]
   lights: ArxLight[]
@@ -98,6 +99,7 @@ export function fakeLevel(
     return triangle(index)
   }) as ArxPolygon[] & MutablePolygons
   const containers = new Map<number, string>([[1, '[stone]_wall1.bmp']])
+  const assets = new Map<string, ArrayBuffer>()
   const lighting: ArxColor[] = [{ r: 1, g: 2, b: 3, a: 1 }]
   const portals: ArxPortal[] = []
   const lights: ArxLight[] = []
@@ -217,6 +219,7 @@ export function fakeLevel(
     lighting,
     portals,
     lights,
+    assets,
     entities,
     level: {
       polygons,
@@ -266,6 +269,13 @@ export function fakeLevel(
             vertex.v = uv.v
           }
         }
+      },
+      assets,
+      addAsset: (path: string, bytes: ArrayBuffer): void => {
+        assets.set(path.toLowerCase(), bytes)
+      },
+      removeAsset: (path: string): void => {
+        assets.delete(path.toLowerCase())
       },
       lights,
       player: { position: { x: 100, y: -170, z: 200 }, orientation: { a: 0, b: 90, g: 0 } },

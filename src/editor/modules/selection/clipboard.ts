@@ -1,18 +1,24 @@
 import { computed, shallowRef } from 'vue'
-import type { ArxColor, ArxInteractiveObject, ArxLight, ArxPolygon, ArxVertex } from 'arx-convert/types'
+import type { ArxColor, ArxInteractiveObject, ArxLight, ArxPolygon, ArxVector3, ArxVertex } from 'arx-convert/types'
 import { isQuad } from 'arx-convert/utils'
 import { createFaceGroupOf } from '../groups/groupCommands.ts'
 import { faceGroupOfSelection, nextCopyNameOfGroup } from '../groups/groupQueries.ts'
 import { commandOf } from '../history/commands.ts'
 import { createPasteFacesRecord } from '../history/records/faces.ts'
+import type { PasteAsset, TextureReference } from '../history/records/types.ts'
 import { onKeyboardAction } from '../keyboard/keyboard.ts'
+import { base64OfBytes } from '../level/assets/assetFiles.ts'
 import { runStep } from '../level/edit/editing.ts'
+import { playerSpawnOf } from '../level/entities/playerSpawn.ts'
 import { levelStore } from '../level/edit/levelStore.ts'
+import { levelZipData } from '../level/source/levelZip.ts'
 import { currentMapId } from '../level/source/maps.ts'
+import type { ArxMap } from '../../../generator/ArxMap.ts'
 import { textureGroupsOf, type TextureGroupReader, type TextureListGroup } from '../textures/textureGroups.ts'
 import { entitySelectionStore } from './entitySelectionStore.ts'
 import { lightSelectionStore } from './lightSelectionStore.ts'
 import { selectionStore } from './selectionStore.ts'
+import { pasteEntitiesOf, type ClipboardSourceFiles } from './clipboardEntities.ts'
 
 /**
  * The faces the last copy took, as the clipboard holds them.
@@ -44,6 +50,24 @@ export type ClipboardContent = {
    * The id of the level the faces were copied from, like `arx:11`, or `undefined` before the first copy.
    */
   readonly source: string | undefined
+  /**
+   * The scene position of the level the faces were copied from.
+   *
+   * @remarks
+   * The polygons of a level are absolute, while its lights and entities are relative to the scene position: a paste on
+   * another level uses the two scene positions to move the lights and entities with the faces. The field is absent
+   * before the first copy.
+   */
+  readonly sourceScenePosition?: ArxVector3
+  /**
+   * The files of the source level a copy of an entity may need.
+   *
+   * @remarks
+   * The zip the source level came from and the assets it had are kept with the copy, so an entity of a custom level can
+   * carry its own model and its scripts to another level (TODO 463). The field is absent when the copy took no entity, or
+   * when the source level has neither a zip nor an asset.
+   */
+  readonly sourceFiles?: ClipboardSourceFiles
   /**
    * The name of the texture of every container the faces draw with, the way the source level calls it.
    */
@@ -231,6 +255,37 @@ function stretchedBoxOf(box: ClipboardBox | undefined, vertex: ArxVertex): Clipb
 }
 
 /**
+ * Reads the box the faces of a clipboard take.
+ *
+ * @param polygons The faces of the clipboard.
+ *
+ * @returns The box of their corners, or `undefined` when the clipboard holds no face.
+ */
+function faceBoxOf(polygons: readonly ArxPolygon[]): ClipboardBox | undefined {
+  let box: ClipboardBox | undefined
+
+  for (const polygon of polygons) {
+    let corners = 3
+
+    if (isQuad(polygon)) {
+      corners = 4
+    }
+
+    for (let index = 0; index < corners; index = index + 1) {
+      const corner = polygon.vertices[index]
+
+      if (corner === undefined) {
+        continue
+      }
+
+      box = stretchedBoxOf(box, corner)
+    }
+  }
+
+  return box
+}
+
+/**
  * The textures the faces of the clipboard draw with.
  *
  * @remarks
@@ -278,7 +333,6 @@ function texturesOf(content: ClipboardContent): readonly ClipboardTexture[] {
 export function clipboardInfoOf(content: ClipboardContent, groupOfName?: TextureGroupReader): ClipboardInfo {
   const textures = texturesOf(content)
   const rooms = new Set<number>()
-  let box: ClipboardBox | undefined
   let quadCount = 0
 
   for (const polygon of content.polygons) {
@@ -289,26 +343,10 @@ export function clipboardInfoOf(content: ClipboardContent, groupOfName?: Texture
     if (polygon.room >= 0) {
       rooms.add(polygon.room)
     }
-
-    let corners = 3
-
-    if (isQuad(polygon)) {
-      corners = 4
-    }
-
-    for (let index = 0; index < corners; index = index + 1) {
-      const corner = polygon.vertices[index]
-
-      if (corner === undefined) {
-        continue
-      }
-
-      box = stretchedBoxOf(box, corner)
-    }
   }
 
   return {
-    box,
+    box: faceBoxOf(content.polygons),
     faceCount: content.polygons.length,
     entityCount: content.entities.length,
     group: content.group,
@@ -450,7 +488,22 @@ export function copySelection(): void {
     }
   }
 
-  let content: ClipboardContent = { colors, entities, lights, polygons, source: currentMapId.value, textureNames }
+  let content: ClipboardContent = {
+    colors,
+    entities,
+    lights,
+    polygons,
+    source: currentMapId.value,
+    sourceScenePosition: { ...map.scenePosition },
+    textureNames,
+  }
+
+  if (entities.length > 0 && (levelZipData.value !== undefined || map.assets.size > 0)) {
+    content = {
+      ...content,
+      sourceFiles: { assets: new Map(map.assets), zipData: levelZipData.value },
+    }
+  }
 
   // the selection of exactly one group is a copy of the group: the paste makes a new group of the copies
   const group = copiedGroupOf(lights, entities)
@@ -474,6 +527,346 @@ export function clearClipboard(): void {
 }
 
 /**
+ * Where a cross-level paste puts its content, and the textures the target level has.
+ */
+export type CrossLevelPasteTarget = {
+  /**
+   * The spawn of the target level, relative to its scene position: the feet of the player, the way the map's player
+   * holds it.
+   */
+  readonly spawn: ArxVector3
+  /**
+   * The scene position of the target level.
+   */
+  readonly scenePosition: ArxVector3
+  /**
+   * The id of the container of a texture name in the target level, when the level has one.
+   *
+   * @param name The name of the texture, relative to `graph/obj3d/textures`.
+   *
+   * @returns The id of the container, or `undefined` when the level does not have the texture.
+   */
+  readonly textureContainerIdOfName: (name: string) => number | undefined
+  /**
+   * The id a new texture container of the target level takes.
+   *
+   * @returns The id of the next texture container.
+   */
+  readonly nextTextureContainerId: () => number
+}
+
+/**
+ * The content of a cross-level paste: the faces, the lights and the entities moved into the target level, and the
+ * texture containers the target level has to add.
+ */
+export type CrossLevelPaste = {
+  /**
+   * The faces, with the target's texture container ids and at the spawn.
+   */
+  readonly polygons: readonly ArxPolygon[]
+  /**
+   * The lights, moved to the spawn and relative to the target scene position.
+   */
+  readonly lights: readonly ArxLight[]
+  /**
+   * The entities, moved to the spawn and relative to the target scene position.
+   */
+  readonly entities: readonly ArxInteractiveObject[]
+  /**
+   * The texture containers the target level does not have yet, with the new ids the faces use.
+   */
+  readonly textures: readonly TextureReference[]
+}
+
+/**
+ * Reads the center of the box of the faces of a clipboard.
+ *
+ * @param content The content of the clipboard.
+ *
+ * @returns The center of the face box, or `undefined` when the clipboard holds no face.
+ */
+function centerOfFaceBoxOf(content: ClipboardContent): ArxVector3 | undefined {
+  const box = faceBoxOf(content.polygons)
+
+  if (box === undefined) {
+    return undefined
+  }
+
+  return {
+    x: (box.maxX + box.minX) / 2,
+    y: (box.maxY + box.minY) / 2,
+    z: (box.maxZ + box.minZ) / 2,
+  }
+}
+
+/**
+ * Reads the center of the box of a list of points.
+ *
+ * @param points The points to box.
+ *
+ * @returns The center of their box, or `undefined` when the list is empty.
+ */
+function centerOfPointsOf(points: readonly ArxVector3[]): ArxVector3 | undefined {
+  const first = points[0]
+
+  if (first === undefined) {
+    return undefined
+  }
+
+  let minX = first.x
+  let minY = first.y
+  let minZ = first.z
+  let maxX = first.x
+  let maxY = first.y
+  let maxZ = first.z
+
+  for (const point of points) {
+    minX = Math.min(minX, point.x)
+    minY = Math.min(minY, point.y)
+    minZ = Math.min(minZ, point.z)
+    maxX = Math.max(maxX, point.x)
+    maxY = Math.max(maxY, point.y)
+    maxZ = Math.max(maxZ, point.z)
+  }
+
+  return { x: (minX + maxX) / 2, y: (minY + maxY) / 2, z: (minZ + maxZ) / 2 }
+}
+
+/**
+ * Reads the point a cross-level paste puts at the spawn of the target level.
+ *
+ * @remarks
+ * The center of the face box is the anchor when the clipboard holds faces. A clipboard of lights and entities only uses
+ * the center of their absolute positions. The anchor is absolute, the way the polygons are; the lights and the
+ * entities are made absolute with the source scene position.
+ *
+ * @param content The clipboard snapshot whose anchor is read.
+ * @param sourceScene The scene position of the source level.
+ *
+ * @returns The absolute anchor of the content, or `undefined` when it holds nothing.
+ */
+function clipboardAnchorOf(content: ClipboardContent, sourceScene: ArxVector3): ArxVector3 | undefined {
+  const faceCenter = centerOfFaceBoxOf(content)
+
+  if (faceCenter !== undefined) {
+    return faceCenter
+  }
+
+  const positions = [
+    ...content.lights.map((light) => {
+      return {
+        x: sourceScene.x + light.position.x,
+        y: sourceScene.y + light.position.y,
+        z: sourceScene.z + light.position.z,
+      }
+    }),
+    ...content.entities.map((entity) => {
+      return {
+        x: sourceScene.x + entity.position.x,
+        y: sourceScene.y + entity.position.y,
+        z: sourceScene.z + entity.position.z,
+      }
+    }),
+  ]
+
+  return centerOfPointsOf(positions)
+}
+
+/**
+ * Moves the corners of a polygon by an offset.
+ *
+ * @param polygon The polygon to move.
+ * @param delta The offset, in the coordinates of the level.
+ */
+function translatePolygonOf(polygon: ArxPolygon, delta: ArxVector3): void {
+  let corners = 3
+
+  if (isQuad(polygon)) {
+    corners = 4
+  }
+
+  for (let index = 0; index < corners; index = index + 1) {
+    const corner = polygon.vertices[index]
+
+    if (corner === undefined) {
+      continue
+    }
+
+    corner.x = corner.x + delta.x
+    corner.y = corner.y + delta.y
+    corner.z = corner.z + delta.z
+  }
+}
+
+/**
+ * Reads the target position of a light or an entity of a cross-level paste.
+ *
+ * @remarks
+ * The source position is relative to the source scene, and the target position is relative to the target scene: the two
+ * scene positions are what keeps the objects at the side of the faces when the levels stand at different places in the
+ * game's map.
+ *
+ * @param position The position in the source level.
+ * @param sourceScene The scene position of the source level.
+ * @param targetScene The scene position of the target level.
+ * @param delta The offset of the content, in absolute coordinates.
+ *
+ * @returns The position in the target level, relative to its scene position.
+ */
+function translatedObjectPositionOf(
+  position: ArxVector3,
+  sourceScene: ArxVector3,
+  targetScene: ArxVector3,
+  delta: ArxVector3,
+): ArxVector3 {
+  return {
+    x: sourceScene.x + position.x + delta.x - targetScene.x,
+    y: sourceScene.y + position.y + delta.y - targetScene.y,
+    z: sourceScene.z + position.z + delta.z - targetScene.z,
+  }
+}
+
+/**
+ * Reads the target ids of the textures of a cross-level paste, and the containers the target level lacks.
+ *
+ * @remarks
+ * A texture the target level already has is used by its own id, whatever the id of the source level was. A missing one
+ * gets a new id, and its container is left to the caller to add; the polygons point at the new id. A face whose source
+ * container has no name keeps its id: the snapshot has nothing to look it up with.
+ *
+ * @param content The clipboard snapshot whose texture names are read.
+ * @param target The level the texture names are looked up in.
+ *
+ * @returns The id of every source texture in the target, and the missing containers with their new ids.
+ */
+function crossLevelTextureMapOf(
+  content: ClipboardContent,
+  target: CrossLevelPasteTarget,
+): { readonly ids: ReadonlyMap<number, number>; readonly textures: readonly TextureReference[] } {
+  const ids = new Map<number, number>()
+  const textures: TextureReference[] = []
+  const known = new Map<string, number>()
+  let nextId = target.nextTextureContainerId()
+  const sourceIds = [
+    ...new Set(
+      content.polygons.map((polygon) => {
+        return polygon.textureContainerId
+      }),
+    ),
+  ].toSorted((one, other) => {
+    return one - other
+  })
+
+  for (const sourceId of sourceIds) {
+    const name = content.textureNames.get(sourceId)
+
+    if (name === undefined) {
+      ids.set(sourceId, sourceId)
+
+      continue
+    }
+
+    let targetId = known.get(name)
+
+    if (targetId === undefined) {
+      targetId = target.textureContainerIdOfName(name)
+
+      if (targetId === undefined) {
+        targetId = nextId
+        nextId = nextId + 1
+        textures.push({ id: targetId, name })
+      }
+
+      known.set(name, targetId)
+    }
+
+    ids.set(sourceId, targetId)
+  }
+
+  return { ids, textures }
+}
+
+/**
+ * Moves the content of the clipboard to another level for a paste.
+ *
+ * @remarks
+ * The patch moves the center of the face box to the spawn of the target level (the feet of the player), together with
+ * the lights and the entities of the clipboard. A clipboard without a face puts the center of its lights and entities
+ * at the spawn. The polygons are absolute and the lights and entities relative to the scene position, so the source and
+ * the target scene positions are both used. A texture the target level already has is used by its id, and a missing one
+ * is added to the record, which takes it out again on undo.
+ *
+ * @param content The content of the clipboard.
+ * @param target The target level and the spawn where the content lands.
+ *
+ * @returns The moved content and the texture containers to add.
+ */
+export function crossLevelPasteOf(content: ClipboardContent, target: CrossLevelPasteTarget): CrossLevelPaste {
+  const sourceScene = content.sourceScenePosition ?? target.scenePosition
+  const spawn = {
+    x: target.scenePosition.x + target.spawn.x,
+    y: target.scenePosition.y + target.spawn.y,
+    z: target.scenePosition.z + target.spawn.z,
+  }
+  const anchor = clipboardAnchorOf(content, sourceScene)
+  let delta: ArxVector3 = { x: 0, y: 0, z: 0 }
+
+  if (anchor !== undefined) {
+    delta = { x: spawn.x - anchor.x, y: spawn.y - anchor.y, z: spawn.z - anchor.z }
+  }
+
+  const textureMap = crossLevelTextureMapOf(content, target)
+  const polygons = content.polygons.map((polygon) => {
+    const copy = structuredClone(polygon)
+    const targetId = textureMap.ids.get(polygon.textureContainerId)
+
+    if (targetId !== undefined) {
+      copy.textureContainerId = targetId
+    }
+
+    translatePolygonOf(copy, delta)
+
+    return copy
+  })
+  const lights = content.lights.map((light) => {
+    const copy = structuredClone(light)
+
+    copy.position = translatedObjectPositionOf(light.position, sourceScene, target.scenePosition, delta)
+
+    return copy
+  })
+  const entities = content.entities.map((entity) => {
+    const copy = structuredClone(entity)
+
+    copy.position = translatedObjectPositionOf(entity.position, sourceScene, target.scenePosition, delta)
+
+    return copy
+  })
+
+  return { entities, lights, polygons, textures: textureMap.textures }
+}
+
+/**
+ * Reads the target of a cross-level paste from the map of the level store.
+ *
+ * @param map The target level, with the spawn and the textures.
+ *
+ * @returns The target the paste reads the spawn, the scene position and the textures from.
+ */
+function crossLevelTargetOf(map: ArxMap): CrossLevelPasteTarget {
+  return {
+    nextTextureContainerId: (): number => {
+      return map.nextTextureContainerId()
+    },
+    scenePosition: map.scenePosition,
+    spawn: playerSpawnOf(map).position,
+    textureContainerIdOfName: (name: string): number | undefined => {
+      return map.textureContainerIdOfName(name)
+    },
+  }
+}
+
+/**
  * Builds the indices a paste put at the end of a list.
  *
  * @param start How long the list was before the paste.
@@ -487,31 +880,67 @@ function appendedIndicesOf(start: number, count: number): number[] {
   })
 }
 
-/**
- * Pastes the content of the clipboard at the end of the level, and selects the copies.
- *
- * @remarks
- * The step is a `pasteFaces` record, so the undo takes the pasted faces, lights and entities out and the redo puts them
- * back, in **one** step. The copies go at the end of their own lists (the polygons, the LLF and the DLF), at the place
- * they were copied from: the faces keep their corners, and a light or an entity lands on the very spot of its source, so
- * it stands on it until the author moves it (2026-12-03, the owner). The three selections take the indices of the copies:
- * the author can move them with the gizmo right after a paste.
- *
- * The faces keep the place they had in the level they were copied from (the first slice). A cross-level paste puts
- * them at the spawn, with no room and with the missing textures added; that is the next slice of the ticket.
- */
-export function pasteSelection(): void {
-  const map = levelStore.map.value
-  const { colors, entities, lights, polygons } = clipboard.value
+let pasting = false
 
-  if (map === undefined || (polygons.length === 0 && lights.length === 0 && entities.length === 0)) {
+/**
+ * Reads the files a copied entity brings, and applies the paste as one step of the history.
+ *
+ * @returns A promise that settles when the step is on the level.
+ */
+async function pasteSelectionWhenReadyOf(): Promise<void> {
+  const map = levelStore.map.value
+  const content = clipboard.value
+  const isEmpty = content.polygons.length === 0 && content.lights.length === 0 && content.entities.length === 0
+
+  if (map === undefined || isEmpty) {
+    return
+  }
+
+  let { entities, lights, polygons } = content
+  let textures: readonly TextureReference[] = []
+  const crossLevel = content.source !== undefined && content.source !== currentMapId.value
+
+  if (crossLevel) {
+    const pasted = crossLevelPasteOf(content, crossLevelTargetOf(map))
+
+    entities = pasted.entities
+    lights = pasted.lights
+    polygons = pasted.polygons
+    textures = pasted.textures
+  }
+
+  let assets: PasteAsset[] = []
+
+  if (entities.length > 0) {
+    const pasted = await pasteEntitiesOf(entities, content.sourceFiles, {
+      baseZipData: levelZipData.value,
+      map,
+    })
+
+    entities = pasted.entities
+    assets = pasted.assets.map((asset) => {
+      return { base64: base64OfBytes(asset.bytes), path: asset.path }
+    })
+  }
+
+  // a map switch while the files were read: the paste belongs to the level that was on the screen when it started
+  if (levelStore.map.value !== map) {
     return
   }
 
   const firstFace = map.polygons.length
   const firstLight = map.lights.length
   const firstEntity = map.entities.length
-  const command = commandOf(createPasteFacesRecord(polygons, colors, lights, entities), map)
+  const command = commandOf(
+    createPasteFacesRecord(polygons, {
+      assets,
+      colors: content.colors,
+      entities,
+      lights,
+      textures,
+    }),
+    map,
+  )
 
   if (command === undefined) {
     return
@@ -533,7 +962,7 @@ export function pasteSelection(): void {
 
   // a copy of a group is a new group of the copies, named after the source: the step of the paste is one, and the group
   // is a step of its own (a metadata step, so the undo takes the group away first, and the faces after it; TODO 379)
-  const { group } = clipboard.value
+  const { group } = content
 
   if (group !== undefined && polygons.length > 0) {
     let name = ''
@@ -544,6 +973,40 @@ export function pasteSelection(): void {
 
     createFaceGroupOf(appendedIndicesOf(firstFace, polygons.length), name)
   }
+}
+
+/**
+ * Pastes the content of the clipboard into the level, and selects the copies.
+ *
+ * @remarks
+ * The step is a `pasteFaces` record, so the undo takes the pasted faces, lights and entities out and the redo puts them
+ * back, in **one** step. The copies go at the end of their own lists (the polygons, the LLF and the DLF). On the level
+ * they were copied from, they stand at the place they were copied from: the faces keep their corners, and a light or an
+ * entity lands on the very spot of its source, so it stands on it until the author moves it (2026-12-03, the owner). On
+ * another level they land at the spawn: the center of the face box (or of the lights and entities when there is no
+ * face) goes to the feet of the player, the polygons are in no room, and a texture the level lacks is added with the
+ * record, so the undo takes that container out too.
+ *
+ * An entity brings its model, its main and instance scripts and the textures of its model when the source level has
+ * them in its own zip or assets (TODO 463). The paste reads those files before it applies the history step, so a second
+ * paste while the first one is reading is ignored.
+ *
+ * The three selections take the indices of the copies: the author can move them with the gizmo right after a paste.
+ */
+export function pasteSelection(): void {
+  if (pasting) {
+    return
+  }
+
+  pasting = true
+
+  void pasteSelectionWhenReadyOf()
+    .catch((error: unknown) => {
+      console.warn('[clipboard] the paste could not finish.', error)
+    })
+    .finally(() => {
+      pasting = false
+    })
 }
 
 /**

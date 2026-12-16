@@ -96,6 +96,19 @@ export const coverage: readonly SpecCoverage[] = [
     ],
   },
   {
+    spec: 'tests/e2e/entityCopyAssets.spec.ts',
+    covers: [
+      'src/editor/components/widgets/EntityListWidget/EntityScriptsModal.vue',
+      'src/editor/components/widgets/View3DWidget/levelAttach.ts',
+      'src/editor/modules/export/exportLevel.ts',
+      'src/editor/modules/level/assets/**',
+      'src/editor/modules/level/entities/entityModels.ts',
+      'src/editor/modules/level/entities/interactiveModel/**',
+      'src/editor/modules/selection/clipboard.ts',
+      'src/editor/modules/selection/clipboardEntities.ts',
+    ],
+  },
+  {
     spec: 'tests/e2e/export.spec.ts',
     covers: ['src/editor/components/ExportMap.vue', 'src/editor/modules/export/**', 'src/generator/manifest.ts'],
   },

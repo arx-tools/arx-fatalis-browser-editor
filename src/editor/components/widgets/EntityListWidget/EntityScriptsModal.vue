@@ -6,6 +6,8 @@ import RowActionButton from '../../RowActionButton.vue'
 import ScriptSourceBadge from '../../ScriptSourceBadge.vue'
 import CodeEditorFooter from '../../codeEditor/CodeEditorFooter.vue'
 import CodeMirrorEditor from '../../codeEditor/CodeMirrorEditor.vue'
+import { zipFilesWithAssetsOf } from '../../../modules/level/assets/assetFiles.ts'
+import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { readDataFile } from '../../../modules/level/source/dataDir.ts'
 import { levelZipData } from '../../../modules/level/source/levelZip.ts'
 import { zipFilesOf, type ZipFiles } from '../../../modules/level/source/zipFiles.ts'
@@ -64,9 +66,10 @@ import { jumpTargetHighlightsOf, occurrenceHighlightsOf } from '../../../modules
  * **Edited** mark: the mark says the text of the panel is not the one of the game any more. A panel can be reverted to
  * the file, which forgets the record.
  *
- * A panel reads its file from the **zip the level came from** first, and from the data directory after it: a level of
- * a zip carries the scripts of its own entities (a mod's `marker.asl` beside its model), and the game's own scripts are
- * in the data directory (2026-12-13, the owner: a level of a zip showed empty panels until the data directory arrived).
+ * A panel reads its file from the **assets of the level** first, and from the data directory after it: the assets are the
+ * files of the zip the level came from (a mod's `marker.asl` beside its model) and the files a copied entity brought
+ * (TODO 463), and the game's own scripts are in the data directory (2026-12-13, the owner: a level of a zip showed
+ * empty panels until the data directory arrived).
  * A session without either source, or without the file, says which path it looked for instead of showing an empty panel,
  * and the editor starts from an empty text (the file the export creates).
  */
@@ -277,6 +280,11 @@ let zipFiles: ZipFiles | undefined
 let zipFilesData: ArrayBuffer | undefined
 
 /**
+ * The assets of a level that has none, so a reader can still be built of the zip alone.
+ */
+const NO_ASSETS: ReadonlyMap<string, ArrayBuffer> = new Map()
+
+/**
  * Reads the files of the zip of the level, when the level came from one.
  *
  * @returns The reader of the files, or `undefined` when the level has no zip.
@@ -302,12 +310,12 @@ async function zipFilesOfLevel(): Promise<ZipFiles | undefined> {
 }
 
 /**
- * Reads the file of a script: the zip of the level first, the data directory after it.
+ * Reads the file of a script: the assets of the level first, the data directory after it.
  *
  * @remarks
- * The files of the level win over the files of the game: a zip carries the scripts of its own entities, and the data
- * directory has the ones the game ships (the player, `human_base`, the doors). A zip without the file falls back to the
- * data directory, so a level of the game opens as it did.
+ * The files of the level win over the files of the game: its assets carry the scripts of its own entities and the ones a
+ * copied entity brought, and the data directory has the ones the game ships (the player, `human_base`, the doors). A
+ * level without the file falls back to the data directory, so a level of the game opens as it did.
  *
  * @param path The path of the script, inside the level and inside the data directory.
  *
@@ -316,10 +324,11 @@ async function zipFilesOfLevel(): Promise<ZipFiles | undefined> {
 async function readScriptOf(path: string): Promise<ScriptFile> {
   try {
     const zip = await zipFilesOfLevel()
+    const reader = zipFilesWithAssetsOf(zip, levelStore.map.value?.assets ?? NO_ASSETS)
 
-    if (zip !== undefined) {
+    if (reader !== undefined) {
       // the path of the script, and not its name: the instance script of another entity is another file
-      const bytes = await zip.readByPath(path)
+      const bytes = await reader.readByPath(path)
 
       if (bytes !== undefined) {
         return { text: normalizeScriptTextOf(decoder.decode(bytes)), found: true, source: 'custom' }

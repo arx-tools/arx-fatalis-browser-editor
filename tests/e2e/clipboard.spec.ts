@@ -18,8 +18,8 @@ import {
  * @remarks
  * The first slice puts the pasted faces where they were copied from, and selects them. A second paste comes from the
  * clipboard, not from the selection, so the count grows without a new copy. The Clipboard Inspector (TODO 303) says
- * what the copy took, and its buttons are the other door of the same two steps. The cross-level paste (the spawn, no
- * room, the missing textures added) is the next slice of the ticket.
+ * what the copy took, and its buttons are the other door of the same two steps. A paste on another level puts the
+ * content at the spawn of that level, with the faces in no room and the textures the target level lacks added.
  *
  * It runs only in chromium: the walkable view selects with a pointer lock, and the headless firefox of the suite does
  * not keep one.
@@ -140,6 +140,158 @@ test('the copied face pastes at its place, is selected, and the undo takes it ba
       return await statOf(page, 'Total faces')
     })
     .toBe(faces + 2)
+})
+
+test('a face copied on another level pastes at the spawn of the target', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'the pointer lock of the walkable view needs chromium here')
+  test.setTimeout(120_000)
+
+  await seedLayout(page, layoutWithClipboard())
+  await page.goto('/?map=blank-flat&position=6000,-180,6000&rotation=35,180,0')
+
+  const view = page.locator('[data-widget-kind="3d-view"] canvas').first()
+
+  await expect(view).toBeVisible()
+  await waitForLevel(page)
+
+  const spawn = await readPose(page)
+
+  await lockPointer(page, view)
+
+  await expect
+    .poll(async () => {
+      return await page.evaluate(() => {
+        return globalThis.document.pointerLockElement !== null
+      })
+    })
+    .toBe(true)
+
+  await writePose(page, spawn)
+  await clickCrosshair(view)
+
+  await expect
+    .poll(async () => {
+      return await selectionCount(page)
+    })
+    .toBe(1)
+
+  await page.keyboard.press('Control+c')
+
+  const clipboard = page.locator('[data-widget-kind="clipboard"]')
+
+  await expect(clipboard.locator('[data-clipboard-source]')).toHaveText('Flat Plane')
+
+  // leave the pointer lock, and open the other blank level: the target has a single face
+  await page.evaluate(() => {
+    globalThis.document.exitPointerLock()
+  })
+  await page.getByRole('combobox', { name: /The maps the editor can open/u }).selectOption('blank:minimal')
+
+  await expect
+    .poll(
+      async () => {
+        return await statOf(page, 'Total faces')
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(1)
+  await expect(page.locator('.LoadingOverlay')).toHaveCount(0, { timeout: 60_000 })
+
+  // the clipboard still says where the face came from, and the button is the other door of the paste
+  await expect(clipboard.locator('[data-clipboard-source]')).toHaveText('Flat Plane')
+  await clipboard.locator('[data-action="paste-clipboard"]').click()
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(2)
+  await expect
+    .poll(async () => {
+      return await selectionCount(page)
+    })
+    .toBe(1)
+
+  // the step in the stored history of the target: the box center of the face is the spawn, and the target's own
+  // texture is used (the record adds no container)
+  await expect
+    .poll(async () => {
+      return await page.evaluate(() => {
+        const raw = localStorage.getItem('mapHistory:blank:minimal')
+
+        if (raw === null) {
+          return false
+        }
+
+        const history = JSON.parse(raw) as { records?: Array<{ kind?: string }> }
+
+        return (
+          history.records?.some((record) => {
+            return record.kind === 'pasteFaces'
+          }) ?? false
+        )
+      })
+    })
+    .toBe(true)
+
+  const stored = await page.evaluate(() => {
+    const raw = localStorage.getItem('mapHistory:blank:minimal')
+
+    if (raw === null) {
+      return undefined
+    }
+
+    const history = JSON.parse(raw) as {
+      records?: Array<{
+        kind?: string
+        polygons?: Array<{ room: number; vertices: Array<{ x: number; y: number; z: number }> }>
+        textures?: unknown[]
+      }>
+    }
+
+    return history.records?.find((record) => {
+      return record.kind === 'pasteFaces'
+    })
+  })
+
+  if (stored === undefined) {
+    throw new Error('the paste step is not in the stored history of the target map')
+  }
+
+  const polygon = stored.polygons?.[0]
+
+  if (polygon === undefined) {
+    throw new Error('the stored paste step has no face')
+  }
+
+  const xs = polygon.vertices.slice(0, 4).map((vertex) => {
+    return vertex.x
+  })
+  const ys = polygon.vertices.slice(0, 4).map((vertex) => {
+    return vertex.y
+  })
+  const zs = polygon.vertices.slice(0, 4).map((vertex) => {
+    return vertex.z
+  })
+  const center = {
+    x: (Math.min(...xs) + Math.max(...xs)) / 2,
+    y: (Math.min(...ys) + Math.max(...ys)) / 2,
+    z: (Math.min(...zs) + Math.max(...zs)) / 2,
+  }
+
+  expect(center.x).toBeCloseTo(6000, 5)
+  expect(center.y).toBeCloseTo(0, 5)
+  expect(center.z).toBeCloseTo(6000, 5)
+  expect(stored.textures ?? []).toHaveLength(0)
+
+  // the undo takes the pasted face back out
+  await page.keyboard.press('Control+z')
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(1)
 })
 
 test('a selected text of the page is what Ctrl+C copies, not the faces', async ({ page, browserName, context }) => {

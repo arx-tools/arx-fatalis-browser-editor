@@ -136,7 +136,7 @@ function clear(): void {
         label="Paste"
         data-action="paste-clipboard"
         :disabled="info.isEmpty"
-        v-tooltip="'Paste the content of the clipboard at the end of the level (Ctrl+V)'"
+        v-tooltip="'Paste the content of the clipboard (Ctrl+V); on another level it lands at the spawn'"
         @click="paste"
       />
       <Button

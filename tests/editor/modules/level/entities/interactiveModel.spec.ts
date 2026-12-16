@@ -9,8 +9,10 @@ import {
   modelSlotsOf,
 } from '../../../../../src/editor/modules/level/entities/interactiveModel/geometry.ts'
 import {
+  baseModelPathOf,
   entityPathsOf,
   entityScriptPathsOf,
+  modelPathOfUseMeshOf,
 } from '../../../../../src/editor/modules/level/entities/interactiveModel/paths.ts'
 
 /**
@@ -107,6 +109,25 @@ void describe('entityScriptPathsOf', () => {
       main: 'graph/obj3d/interactive/fix_inter/floor_bag/flour_bag.asl',
       instance: 'graph/obj3d/interactive/fix_inter/floor_bag/flour_bag_0003/flour_bag.asl',
     })
+  })
+})
+
+void describe('baseModelPathOf', () => {
+  void it('reads the model of the name of the entity', () => {
+    assert.equal(baseModelPathOf({ name: 'npc/human_base' }), 'graph/obj3d/interactive/npc/human_base/human_base.ftl')
+  })
+})
+
+void describe('modelPathOfUseMeshOf', () => {
+  void it('reads the mesh relative to the category, with the .teo of the script in lower case', () => {
+    assert.equal(
+      modelPathOfUseMeshOf({ name: 'npc/human_base' }, 'HUMAN_FEMALE_BASE\\TWEAKS\\human_female_villager.TEO'),
+      'graph/obj3d/interactive/npc/human_female_base/tweaks/human_female_villager.ftl',
+    )
+    assert.equal(
+      modelPathOfUseMeshOf({ name: 'fix_inter/light_door' }, 'door_double_throne\\door_double_throne.teo'),
+      'graph/obj3d/interactive/fix_inter/door_double_throne/door_double_throne.ftl',
+    )
   })
 })
 

@@ -86,3 +86,15 @@ export const GENERATOR_PARTICLE_TEXTURES: Readonly<Record<string, string>> = {
  * map of the generator look the same.
  */
 export const BLANK_LEVEL_TEXTURE = 'jorge-[stone].jpg'
+
+/**
+ * The icon of a copied entity that has no icon of its own.
+ *
+ * @remarks
+ * It is the question mark icon the vanilla game uses for an item without a picture (82 of the `[icon].bmp` files of
+ * the PAKs carry its bytes, for example `Bucket[Icon].bmp`). The engine places an item only when it has the
+ * `<model>[icon].bmp` file beside its model (`AddItem` in `Interactive.cpp`, 1.2.1): a copied entity of a source that
+ * carries no icon would be dropped from the level. The copy gives every copied entity this one when neither the source
+ * nor the data directory has an icon for it.
+ */
+export const MISSING_ENTITY_ICON = new URL('assets/missing[icon].bmp', import.meta.url).href

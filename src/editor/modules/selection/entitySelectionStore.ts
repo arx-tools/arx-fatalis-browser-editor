@@ -11,8 +11,10 @@ import type { SelectionMode } from './selectionStore.ts'
  * entities of a level can share it, so the place in the list is what tells them apart. The entity list and the markers
  * of the walkable view share this store, and a pick of a marker writes into it.
  *
- * The **set** of the selection is what the list highlights and what a delete or a copy walks; the `entity` is the
- * **focus** of the set, the one the editor and the gizmo show (2026-12-03, the owner: more entities at once).
+ * The **set** of the selection is what the list highlights and what a delete, a copy or the entity gizmo walks; the
+ * `entity` is the **focus** of the set, the one the editor shows (2026-12-03, the owner: more entities at once). The
+ * spawn of the player is a pick of its own (`isPlayerSelected`), and a Shift or Ctrl pick keeps it beside the entities:
+ * the entity gizmo then moves and turns the two together (2026-12-16, the owner).
  */
 export type EntitySelectionStore = {
   /**
@@ -71,9 +73,8 @@ export function createEntitySelectionStore(): EntitySelectionStore {
         store.entities.value = new Set([entity])
       }
 
-      // the player of the level is a pick of the list too (the row of the spawn), so the two cannot stand together: a pick
-      // of an entity takes the spawn away, the way a click on the entity list replaces what the crosshair had
-      // (2026-11-25, the owner)
+      // a single pick of an entity takes the spawn away, the way a click on the entity list replaces what the crosshair
+      // had; the Shift and Ctrl of `selectMany` can keep the spawn beside the entity (2026-12-16, the owner)
       if (entity !== undefined) {
         isPlayerSelected.value = false
       }
@@ -83,6 +84,7 @@ export function createEntitySelectionStore(): EntitySelectionStore {
         store.entities.value = new Set(group)
         store.entity.value = group.at(-1)
 
+        // a plain pick replaces the selection, the spawn with it; the Shift and Ctrl keep the spawn beside it
         if (group.length > 0) {
           isPlayerSelected.value = false
         }
@@ -105,7 +107,6 @@ export function createEntitySelectionStore(): EntitySelectionStore {
       if (mode === 'add' && group.length > 0) {
         // the focus goes to the last of the group: the author clicked it last, and the editor follows the click
         store.entity.value = group.at(-1)
-        isPlayerSelected.value = false
       }
 
       // on a remove the focus stays where it was while it is still selected, and goes to the first of what is left otherwise

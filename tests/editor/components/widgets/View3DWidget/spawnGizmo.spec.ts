@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { MathUtils, Quaternion, Vector3 } from 'three'
-import { movedSpawnOf, turnedSpawnOf } from '../../../../../src/editor/components/widgets/View3DWidget/spawnGizmo.ts'
+import {
+  movedSpawnOf,
+  turnedSpawnAroundPivotOf,
+  turnedSpawnOf,
+} from '../../../../../src/editor/components/widgets/View3DWidget/spawnGizmo.ts'
 
 /**
  * The spawn of the test, with the feet on the floor and facing north.
@@ -17,6 +21,18 @@ const SPAWN = { position: { x: 100, y: 0, z: 200 }, yaw: 0 }
  */
 function turnOf(degrees: number): Quaternion {
   return new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), MathUtils.degToRad(degrees))
+}
+
+/**
+ * Tells whether two numbers are the same up to a small tolerance.
+ *
+ * @param one The first number.
+ * @param other The second number.
+ *
+ * @returns True when the two numbers are close.
+ */
+function closeEnough(one: number, other: number): boolean {
+  return Math.abs(one - other) <= 1e-9
 }
 
 void describe('movedSpawnOf', () => {
@@ -56,5 +72,34 @@ void describe('turnedSpawnOf', () => {
     const sideways = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), MathUtils.degToRad(45))
 
     assert.equal(turnedSpawnOf(SPAWN, sideways).yaw, 0)
+  })
+})
+
+void describe('turnedSpawnAroundPivotOf', () => {
+  void it('turns the place around the pivot, and the yaw by the vertical part of the turn', () => {
+    const turned = turnedSpawnAroundPivotOf(SPAWN, new Vector3(0, 0, 0), turnOf(90))
+
+    // the game's X is the scene's -X: the place (100, 0, 200) turns to (-200, 0, 100) around the origin
+    assert.ok(closeEnough(turned.position.x, -200))
+    assert.ok(closeEnough(turned.position.y, 0))
+    assert.ok(closeEnough(turned.position.z, 100))
+    assert.equal(turned.yaw, 90)
+  })
+
+  void it('keeps the feet where they are when the pivot is the spawn', () => {
+    const turn = turnOf(90)
+    const scene = { x: -SPAWN.position.x, y: -SPAWN.position.y, z: SPAWN.position.z }
+    const turned = turnedSpawnAroundPivotOf(SPAWN, new Vector3(scene.x, scene.y, scene.z), turn)
+
+    assert.ok(closeEnough(turned.position.x, SPAWN.position.x))
+    assert.ok(closeEnough(turned.position.y, SPAWN.position.y))
+    assert.ok(closeEnough(turned.position.z, SPAWN.position.z))
+    assert.equal(turned.yaw, 90)
+  })
+
+  void it('keeps the height of the feet under a turn around the vertical', () => {
+    const turned = turnedSpawnAroundPivotOf(SPAWN, new Vector3(0, 0, 0), turnOf(90))
+
+    assert.ok(closeEnough(turned.position.y, 0))
   })
 })

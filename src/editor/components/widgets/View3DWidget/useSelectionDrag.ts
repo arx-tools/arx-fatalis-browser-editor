@@ -549,12 +549,29 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
         return
       }
 
-      // the model of the player: the spawn is a target like the markers
+      // the model of the player: the spawn is a target like the markers, and the modifiers add it to the entities or
+      // take it out of them (2026-12-16, the owner)
       if (pick?.kind === 'player') {
-        isPlayerSelected.value = true
-        entitySelectionStore.clear()
-        selectionStore.clear()
-        lightSelectionStore.clear()
+        const mode = selectionModeOf(event)
+
+        if (mode === 'replace') {
+          entitySelectionStore.clear()
+          selectionStore.clear()
+          lightSelectionStore.clear()
+          isPlayerSelected.value = true
+
+          return
+        }
+
+        if (mode === 'add') {
+          isPlayerSelected.value = true
+
+          return
+        }
+
+        if (mode === 'remove') {
+          isPlayerSelected.value = false
+        }
 
         return
       }

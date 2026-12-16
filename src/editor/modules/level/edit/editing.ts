@@ -307,7 +307,8 @@ function bakeLightsOf(record: HistoryRecord): void {
 
     // an entity that moves takes its marker and its row in the list with it (the undo puts them back the same way)
     case 'setEntityPosition':
-    case 'setEntityTransform': {
+    case 'setEntityTransform':
+    case 'setEntityAndSpawnTransform': {
       touchEntities()
       break
     }

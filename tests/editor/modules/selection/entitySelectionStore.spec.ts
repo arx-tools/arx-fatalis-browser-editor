@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import { isPlayerSelected } from '../../../../src/editor/modules/level/entities/playerSpawn.ts'
 import { createEntitySelectionStore } from '../../../../src/editor/modules/selection/entitySelectionStore.ts'
 
 void describe('createEntitySelectionStore', () => {
@@ -85,5 +86,25 @@ void describe('createEntitySelectionStore', () => {
 
     assert.equal(store.entities.value.size, 0)
     assert.equal(store.entity.value, undefined)
+  })
+
+  void it('keeps the spawn with an add or a remove, and takes it away with a replace', () => {
+    const store = createEntitySelectionStore()
+
+    isPlayerSelected.value = true
+    store.selectMany([1], 'add')
+    assert.equal(isPlayerSelected.value, true)
+
+    store.selectMany([1], 'remove')
+    assert.equal(isPlayerSelected.value, true)
+
+    store.selectMany([2], 'replace')
+    assert.equal(isPlayerSelected.value, false)
+
+    isPlayerSelected.value = true
+    store.select(3)
+    assert.equal(isPlayerSelected.value, false)
+
+    isPlayerSelected.value = false
   })
 })

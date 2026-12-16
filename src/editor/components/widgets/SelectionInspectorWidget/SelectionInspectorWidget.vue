@@ -5,6 +5,7 @@ import { levelRevision } from '../../../modules/level/edit/editing.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
 import { lightSelectionStore } from '../../../modules/selection/lightSelectionStore.ts'
+import { isPlayerSelected } from '../../../modules/level/entities/playerSpawn.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { lightIndexLabelOf } from '../../../modules/level/edit/lightEditing.ts'
 import { lightRowsOf, lightSectionsOf } from '../LightInspectorWidget/lightInspector.ts'
@@ -135,7 +136,8 @@ const selectedLightGroups = computed(() => {
  * `system` of a `marker_0098`), so a pick reads with the category it came from (2026-11-25, the owner).
  *
  * The whole **set** of the entity selection is listed, not only its focus (2026-12-03, the owner): a pick of the list and
- * a pick of the walkable view can gather a few entities with Shift or Ctrl, and the inspector says all of them.
+ * a pick of the walkable view can gather a few entities with Shift or Ctrl, and the inspector says all of them. The
+ * spawn of the player is a Player group of its own under the entities, not one of these categories.
  */
 const selectedEntityGroups = computed(() => {
   const map = levelStore.map.value
@@ -173,9 +175,15 @@ const selectedLightCount = computed(() => {
  * How many entities the selection holds, as the groups list them.
  */
 const selectedEntityCount = computed(() => {
-  return selectedEntityGroups.value.reduce((count, group) => {
-    return count + group.rows.length
+  let count = selectedEntityGroups.value.reduce((total, group) => {
+    return total + group.rows.length
   }, 0)
+
+  if (isPlayerSelected.value) {
+    count = count + 1
+  }
+
+  return count
 })
 
 /**
@@ -210,9 +218,11 @@ type InspectorRow = {
  * The rows of the inspector, in the order they are read.
  *
  * @remarks
- * The textures come first, then the two picks of the view (the lights and the entities), and the ids of the faces close
- * the list: the indices are the raw read the author compares with a face, not the head of the list (2026-11-24, the
- * owner). The labels carry no `selected` word, they follow the `Textures` row.
+ * The textures come first, then the picks of the view (the lights and the entities), and the ids of the faces close the
+ * list: the indices are the raw read the author compares with a face, not the head of the list (2026-11-24, the owner).
+ * The spawn of the player is not an entity of the DLF, so it is a Player group under the entities, the way the Player
+ * folder of the entity list stands before the entity categories (2026-12-16, the owner). The labels carry no `selected`
+ * word, they follow the `Textures` row.
  */
 const rows = computed<InspectorRow[]>(() => {
   return [
@@ -273,6 +283,12 @@ function toggleRow(label: string): void {
 watch(lightSelectionStore.lights, (lights) => {
   if (lights.size > 0) {
     openRows.add('Lights')
+  }
+})
+
+watch(isPlayerSelected, (selected) => {
+  if (selected) {
+    openRows.add('Entities')
   }
 })
 
@@ -338,6 +354,12 @@ watch(
         </div>
 
         <div v-else-if="row.kind === 'entities'" class="groups">
+          <section v-if="isPlayerSelected" class="group">
+            <SectionTitle :value="`${formatCount(1)} entity`">Player</SectionTitle>
+            <ul class="faces">
+              <li>spawn</li>
+            </ul>
+          </section>
           <section v-for="group in selectedEntityGroups" :key="group.category" class="group">
             <SectionTitle
               :value="`${formatCount(group.rows.length)} ${group.rows.length === 1 ? 'entity' : 'entities'}`"

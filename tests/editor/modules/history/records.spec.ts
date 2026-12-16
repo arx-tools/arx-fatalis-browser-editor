@@ -19,6 +19,8 @@ import {
   createSetLightRecord,
 } from '../../../../src/editor/modules/history/records/lights.ts'
 import { createSetSpawnRecord } from '../../../../src/editor/modules/history/records/spawn.ts'
+import { createSetEntityAndSpawnTransformRecord } from '../../../../src/editor/modules/history/records/entitySpawn.ts'
+import { PLAYER_EYE_HEIGHT } from '../../../../src/generator/Player.ts'
 import {
   createDeleteEntitiesRecord,
   createSetEntityPositionRecord,
@@ -836,6 +838,125 @@ void describe('a move of the spawn', () => {
   })
 })
 
+void describe('createSetEntityAndSpawnTransformRecord', () => {
+  void it('sorts and copies the entities and the two spawns', () => {
+    const still = { position: { x: 0, y: 0, z: 0 }, orientation: { a: 0, b: 0, g: 0 } }
+    const moved = { position: { x: 10, y: 0, z: 0 }, orientation: { a: 0, b: 0, g: 0 } }
+    const beforeSpawn = { position: { x: 1, y: 2, z: 3 }, yaw: 10 }
+    const afterSpawn = { position: { x: 4, y: 5, z: 6 }, yaw: 20 }
+    const record = createSetEntityAndSpawnTransformRecord(
+      [
+        { index: 3, before: still, after: moved },
+        { index: 1, before: still, after: moved },
+      ],
+      beforeSpawn,
+      afterSpawn,
+    )
+
+    assert.deepEqual(record.indices, [1, 3])
+    assert.equal(record.kind, 'setEntityAndSpawnTransform')
+    assert.equal(record.version, HISTORY_RECORD_VERSION)
+
+    beforeSpawn.position.x = 100
+    afterSpawn.yaw = 200
+
+    assert.deepEqual(record.spawnBefore, { position: { x: 1, y: 2, z: 3 }, yaw: 10 })
+    assert.deepEqual(record.spawnAfter, { position: { x: 4, y: 5, z: 6 }, yaw: 20 })
+  })
+
+  void it('writes the entities and the spawn on apply, and puts both back on revert', () => {
+    const { level, entities } = fakeLevel(2, 2)
+    const beforeSpawn = { position: { x: 100, y: 0, z: 200 }, yaw: 90 }
+    const afterSpawn = { position: { x: 150, y: 10, z: 250 }, yaw: 180 }
+    const record = createSetEntityAndSpawnTransformRecord(
+      [
+        {
+          index: 1,
+          before: { position: { x: 1, y: 0, z: 0 }, orientation: { a: 0, b: 0, g: 0 } },
+          after: { position: { x: 1, y: 0, z: 20 }, orientation: { a: 0, b: 90, g: 0 } },
+        },
+      ],
+      beforeSpawn,
+      afterSpawn,
+    )
+    const command = commandOf(record, level)
+
+    assert.notEqual(command, undefined)
+
+    command?.apply()
+    assert.deepEqual(entities[1]?.position, { x: 1, y: 0, z: 20 })
+    assert.deepEqual(entities[1]?.orientation, { a: 0, b: 90, g: 0 })
+    assert.deepEqual(level.player.position, {
+      x: 150,
+      y: 10 - PLAYER_EYE_HEIGHT,
+      z: 250,
+    })
+    assert.equal(level.player.orientation.b, 180)
+
+    command?.revert()
+    assert.deepEqual(entities[1]?.position, { x: 1, y: 0, z: 0 })
+    assert.deepEqual(entities[1]?.orientation, { a: 0, b: 0, g: 0 })
+    assert.deepEqual(level.player.position, {
+      x: 100,
+      y: 0 - PLAYER_EYE_HEIGHT,
+      z: 200,
+    })
+    assert.equal(level.player.orientation.b, 90)
+  })
+
+  void it('gives no command when an entity of the record is not in the level', () => {
+    const { level } = fakeLevel(2, 1)
+    const record = createSetEntityAndSpawnTransformRecord(
+      [
+        {
+          index: 4,
+          before: { position: { x: 0, y: 0, z: 0 }, orientation: { a: 0, b: 0, g: 0 } },
+          after: { position: { x: 0, y: 1, z: 0 }, orientation: { a: 0, b: 0, g: 0 } },
+        },
+      ],
+      { position: { x: 0, y: 0, z: 0 }, yaw: 0 },
+      { position: { x: 0, y: 0, z: 0 }, yaw: 90 },
+    )
+
+    assert.equal(commandOf(record, level), undefined)
+  })
+
+  void it('names the entities and the spawn, and says turn when an angle or the yaw changed', () => {
+    const still = { position: { x: 0, y: 0, z: 0 }, orientation: { a: 0, b: 0, g: 0 } }
+    const moved = { position: { x: 10, y: 0, z: 0 }, orientation: { a: 0, b: 0, g: 0 } }
+    const turned = { position: { x: 0, y: 0, z: 0 }, orientation: { a: 0, b: 90, g: 0 } }
+    const spawnBefore = { position: { x: 0, y: 0, z: 0 }, yaw: 0 }
+    const spawnMoved = { position: { x: 10, y: 0, z: 0 }, yaw: 0 }
+    const spawnTurned = { position: { x: 0, y: 0, z: 0 }, yaw: 90 }
+
+    assert.equal(
+      labelOf(
+        createSetEntityAndSpawnTransformRecord([{ index: 3, before: still, after: moved }], spawnBefore, spawnMoved),
+      ),
+      'Move entity 3 and the spawn',
+    )
+    assert.equal(
+      labelOf(
+        createSetEntityAndSpawnTransformRecord([{ index: 3, before: still, after: turned }], spawnBefore, spawnTurned),
+      ),
+      'Turn entity 3 and the spawn',
+    )
+    assert.equal(
+      labelOf(
+        createSetEntityAndSpawnTransformRecord(
+          [
+            { index: 1, before: still, after: turned },
+            { index: 2, before: still, after: turned },
+          ],
+          spawnBefore,
+          spawnTurned,
+        ),
+      ),
+      'Turn 2 entities and the spawn',
+    )
+  })
+})
+
 void describe('createSetEntityPositionRecord', () => {
   void it('sorts the entities by their index, and reads one twice once', () => {
     const record = createSetEntityPositionRecord([
@@ -972,6 +1093,29 @@ void describe('createSetEntityTransformRecord', () => {
         ]),
       ),
       'Turn 2 entities',
+    )
+
+    // a turn of a group around its center moves the places of the entities too, and it is still a turn
+    const groupTurned = { position: { x: 10, y: 0, z: 0 }, orientation: { a: 0, b: 90, g: 0 } }
+
+    assert.equal(
+      labelOf(
+        createSetEntityTransformRecord([
+          { index: 1, before: still, after: groupTurned },
+          { index: 2, before: still, after: groupTurned },
+        ]),
+      ),
+      'Turn 2 entities',
+    )
+
+    assert.equal(
+      labelOf(
+        createSetEntityTransformRecord([
+          { index: 1, before: still, after: moved },
+          { index: 2, before: still, after: moved },
+        ]),
+      ),
+      'Move 2 entities',
     )
   })
 })

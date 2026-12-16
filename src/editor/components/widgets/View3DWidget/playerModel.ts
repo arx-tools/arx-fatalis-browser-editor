@@ -1,4 +1,4 @@
-import { Vector3, type Box3, type Group, type Material, type Mesh, type MeshBasicMaterial, type Scene } from 'three'
+import { Box3, Vector3, type Group, type Material, type Mesh, type MeshBasicMaterial, type Scene } from 'three'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { GENERATOR_MODELS, GENERATOR_MODEL_TEXTURES } from '../../../../generator/assets.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
@@ -150,6 +150,10 @@ export type PlayerModel = {
    */
   readonly group: Group
   /**
+   * The box of the model in its own space, with the feet at the origin: the selection box of the group takes it.
+   */
+  readonly localBounds: Box3
+  /**
    * Puts the model to the spawn of the level, and turns it to its yaw.
    *
    * @param map The level to read the spawn of.
@@ -248,6 +252,9 @@ export async function loadPlayerModel(options: PlayerModelOptions): Promise<Play
 
   options.scene.add(group)
 
+  // the box of the model in its own space, before the spawn places it: the selection box of the group takes it
+  const localBounds = new Box3().setFromObject(group)
+
   /**
    * Gives every material of the model the same opacity.
    *
@@ -298,6 +305,7 @@ export async function loadPlayerModel(options: PlayerModelOptions): Promise<Play
 
   return {
     group,
+    localBounds,
     placeAt: (map: ArxMap): void => {
       const spawn = playerSpawnOf(map)
 

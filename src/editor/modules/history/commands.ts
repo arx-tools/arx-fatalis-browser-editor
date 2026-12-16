@@ -31,6 +31,7 @@ import {
   type PasteFacesRecord,
   type RotateFacesRecord,
   type ScaleFacesRecord,
+  type SetEntityAndSpawnTransformRecord,
   type SetEntityPositionRecord,
   type SetEntityTransformRecord,
   type SetLightRecord,
@@ -380,19 +381,36 @@ function entityPositionCommandOf(record: SetEntityPositionRecord, level: Mutable
 }
 
 /**
- * Builds the command of a move and a turn of an entity.
+ * Tells whether a record is a move and a turn of entities, with or without the spawn.
+ *
+ * @param record The record of the step.
+ *
+ * @returns True for the two kinds that move the entities, and the spawn beside them for the one of the group.
+ */
+function isEntityTransformRecord(
+  record: HistoryRecord,
+): record is SetEntityTransformRecord | SetEntityAndSpawnTransformRecord {
+  return record.kind === 'setEntityTransform' || record.kind === 'setEntityAndSpawnTransform'
+}
+
+/**
+ * Builds the command of a move and a turn of an entity, or of entities and the spawn together.
  *
  * @remarks
  * The two halves are the two poses of the record: the step writes the place and the angles after the drag, the undo the
  * ones of the press. The lists are aligned (the index and the two poses), and a record whose lists do not line up, or an
- * entity the level no longer has, gives no command instead of writing the wrong index.
+ * entity the level no longer has, gives no command instead of writing the wrong index. The record of a group with the
+ * spawn holds its two snapshots as well, and the command writes and puts them back with the entities.
  *
  * @param record The record of the step.
  * @param level The level the step changes.
  *
  * @returns The command, or undefined when an entity of the record is not in the level.
  */
-function entityTransformCommandOf(record: SetEntityTransformRecord, level: MutableLevel): HistoryCommand | undefined {
+function entityTransformCommandOf(
+  record: SetEntityTransformRecord | SetEntityAndSpawnTransformRecord,
+  level: MutableLevel,
+): HistoryCommand | undefined {
   if (record.before.length !== record.indices.length || record.after.length !== record.indices.length) {
     return undefined
   }
@@ -401,6 +419,12 @@ function entityTransformCommandOf(record: SetEntityTransformRecord, level: Mutab
     if (level.entities[index] === undefined) {
       return undefined
     }
+  }
+
+  let spawn: SetEntityAndSpawnTransformRecord | undefined
+
+  if (record.kind === 'setEntityAndSpawnTransform') {
+    spawn = record
   }
 
   return {
@@ -412,6 +436,10 @@ function entityTransformCommandOf(record: SetEntityTransformRecord, level: Mutab
           return { index: record.indices[at], position: transform.position, orientation: transform.orientation }
         }),
       )
+
+      if (spawn !== undefined) {
+        setPlayerSpawn(level, spawn.spawnAfter)
+      }
     },
     revert: (): void => {
       level.setEntityTransforms(
@@ -419,6 +447,10 @@ function entityTransformCommandOf(record: SetEntityTransformRecord, level: Mutab
           return { index: record.indices[at], position: transform.position, orientation: transform.orientation }
         }),
       )
+
+      if (spawn !== undefined) {
+        setPlayerSpawn(level, spawn.spawnBefore)
+      }
     },
   }
 }
@@ -902,7 +934,7 @@ export function commandOf(record: HistoryRecord, level: MutableLevel): HistoryCo
     return entityPositionCommandOf(record, level)
   }
 
-  if (record.kind === 'setEntityTransform') {
+  if (isEntityTransformRecord(record)) {
     return entityTransformCommandOf(record, level)
   }
 

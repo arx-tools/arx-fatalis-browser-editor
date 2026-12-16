@@ -7,6 +7,7 @@ import type {
   PasteFacesRecord,
   RotateFacesRecord,
   ScaleFacesRecord,
+  SetEntityAndSpawnTransformRecord,
   SetEntityPositionRecord,
   SetEntityTransformRecord,
   SetSpawnRecord,
@@ -34,6 +35,41 @@ function spawnLabelOf(record: SetSpawnRecord): string {
 }
 
 /**
+ * The caption of a move and a turn of entities and the spawn together.
+ *
+ * @remarks
+ * A drag that changed an entity angle or the yaw of the spawn is a turn; a drag that kept every angle is a move. The
+ * entity count is the count of the entities beside the spawn, and the caption names both.
+ *
+ * @param record The record of the step.
+ *
+ * @returns `Move entity 12 and the spawn`, `Turn 2 entities and the spawn`, and the plural of them.
+ */
+function entityAndSpawnLabelOf(record: SetEntityAndSpawnTransformRecord): string {
+  const turned =
+    record.before.some((before, at) => {
+      const after = record.after[at]
+
+      return (
+        before.orientation.a !== after?.orientation.a ||
+        before.orientation.b !== after?.orientation.b ||
+        before.orientation.g !== after?.orientation.g
+      )
+    }) || record.spawnBefore.yaw !== record.spawnAfter.yaw
+  let verb = 'Move'
+
+  if (turned) {
+    verb = 'Turn'
+  }
+
+  if (record.indices.length === 1) {
+    return `${verb} entity ${record.indices[0]} and the spawn`
+  }
+
+  return `${verb} ${record.indices.length} entities and the spawn`
+}
+
+/**
  * The caption of a move of an entity.
  *
  * @param record The record of the step.
@@ -51,24 +87,28 @@ function entityPositionLabelOf(record: SetEntityPositionRecord): string {
 /**
  * The caption of a move and a turn of an entity.
  *
+ * @remarks
+ * A drag that changed an angle is a turn, even when the places of the entities moved with it: a turn of a group around
+ * its center carries the places of the entities around the pivot, while a move keeps every angle.
+ *
  * @param record The record of the step.
  *
- * @returns `Move entity 12` when the drag moved it, `Turn entity 12` when it only turned, and the plural of them.
+ * @returns `Move entity 12` when the drag only moved it, `Turn entity 12` when it turned, and the plural of them.
  */
 function entityTransformLabelOf(record: SetEntityTransformRecord): string {
-  const moved = record.before.some((before, at) => {
+  const turned = record.before.some((before, at) => {
     const after = record.after[at]
 
     return (
-      before.position.x !== after?.position.x ||
-      before.position.y !== after?.position.y ||
-      before.position.z !== after?.position.z
+      before.orientation.a !== after?.orientation.a ||
+      before.orientation.b !== after?.orientation.b ||
+      before.orientation.g !== after?.orientation.g
     )
   })
-  let verb = 'Turn'
+  let verb = 'Move'
 
-  if (moved) {
-    verb = 'Move'
+  if (turned) {
+    verb = 'Turn'
   }
 
   if (record.indices.length === 1) {
@@ -287,6 +327,10 @@ export function labelOf(record: HistoryRecord): string {
 
   if (record.kind === 'setEntityTransform') {
     return entityTransformLabelOf(record)
+  }
+
+  if (record.kind === 'setEntityAndSpawnTransform') {
+    return entityAndSpawnLabelOf(record)
   }
 
   if (record.kind === 'importMesh') {

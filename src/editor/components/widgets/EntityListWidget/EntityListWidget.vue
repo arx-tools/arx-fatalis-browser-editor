@@ -201,6 +201,7 @@ function selectRow(row: EntityRow, event: MouseEvent): void {
 
   if (
     mode === 'replace' &&
+    !isPlayerSelected.value &&
     entitySelectionStore.entities.value.size === 1 &&
     entitySelectionStore.entities.value.has(row.index)
   ) {
@@ -265,17 +266,40 @@ function setSpawnToCamera(): void {
 
 /**
  * Picks the player of the level, or lets it go.
+ *
+ * @remarks
+ * A plain click replaces the selection with the spawn, or lets it go when the spawn is the only pick; Shift adds it to
+ * the entities, and Ctrl takes it out of them. The spawn is a pick of the same list as the entities, so the two can
+ * stand together for the gizmo (2026-12-16, the owner).
+ *
+ * @param event The click, for its modifiers.
  */
-function togglePlayerSelection(): void {
+function selectPlayer(event: MouseEvent): void {
   revealGate.suppress()
 
-  const selected = !isPlayerSelected.value
+  const mode = selectionModeOf(event)
 
-  isPlayerSelected.value = selected
+  if (mode === 'replace') {
+    if (isPlayerSelected.value && entitySelectionStore.entities.value.size === 0) {
+      isPlayerSelected.value = false
 
-  // the row of the spawn and the rows of the entities are the picks of the same list: one at a time
-  if (selected) {
+      return
+    }
+
     entitySelectionStore.clear()
+    isPlayerSelected.value = true
+
+    return
+  }
+
+  if (mode === 'add') {
+    isPlayerSelected.value = true
+
+    return
+  }
+
+  if (mode === 'remove') {
+    isPlayerSelected.value = false
   }
 }
 
@@ -554,7 +578,7 @@ onMounted(() => {
             class="row player-row"
             :class="{ 'is-selected': isPlayerSelected }"
             :data-selected="isPlayerSelected"
-            @click="togglePlayerSelection"
+            @click="selectPlayer"
           >
             <span class="name">spawn</span>
             <RowActionButton class="jump" label="Jump to the player" muted @click.stop="jumpToPlayer">

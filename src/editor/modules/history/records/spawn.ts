@@ -8,7 +8,7 @@ import { HISTORY_RECORD_VERSION, type SetSpawnRecord, type SpawnSnapshot } from 
  *
  * @returns The spawn with a position of its own.
  */
-function copySpawnOf(spawn: PlayerSpawn): SpawnSnapshot {
+export function spawnSnapshotOf(spawn: PlayerSpawn): SpawnSnapshot {
   return {
     position: { x: spawn.position.x, y: spawn.position.y, z: spawn.position.z },
     yaw: spawn.yaw,
@@ -30,7 +30,7 @@ export function createSetSpawnRecord(before: PlayerSpawn, after: PlayerSpawn): S
   return {
     version: HISTORY_RECORD_VERSION,
     kind: 'setSpawn',
-    before: copySpawnOf(before),
-    after: copySpawnOf(after),
+    before: spawnSnapshotOf(before),
+    after: spawnSnapshotOf(after),
   }
 }

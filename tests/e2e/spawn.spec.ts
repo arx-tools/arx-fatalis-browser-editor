@@ -7,6 +7,7 @@ import { jumpPoseOf } from '../../src/editor/components/widgets/camera/jumpPose.
 import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
 import { unpackArxFile } from '../../src/generator/files.ts'
 import {
+  clickCrosshair,
   editorUrlForLevel,
   lockPointer,
   sourceOf,
@@ -558,4 +559,46 @@ test('the entity switch takes the model of the spawn off with the entities', asy
   const restored = await screenshotDifference(page, shown, back)
 
   expect(restored.differing).toBe(0)
+})
+
+test('a Shift click of the player model adds the spawn beside the selected entity', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'the pointer lock of the walkable view needs chromium here')
+  test.setTimeout(120_000)
+
+  await seedLayout(page, PICK_LAYOUT)
+  await page.goto(editorUrlForLevel(8))
+
+  const list = page.locator('[data-widget-kind="entity-list"]')
+  const view = page.locator('[data-widget-kind="3d-view"] canvas.stage').first()
+
+  await expect(list.locator('.AccordionRow').first()).toContainText('Player')
+  await waitForLayoutSettled(page)
+
+  await list.locator('input[aria-label="Search entities"]').fill('human_base')
+
+  const row = list.locator('[data-entity-index="1"]')
+
+  await expect(row).toHaveCount(1)
+  await row.locator('.name').click()
+
+  // the player is folded away at the start: open its row, and jump the camera to the model without picking it
+  const playerSection = list.locator('.AccordionRow', { hasText: 'Player' }).first()
+
+  await playerSection.locator('.head').click()
+
+  const player = list.locator('.player-row')
+
+  await expect(player).toHaveAttribute('data-selected', 'false')
+  await player.locator('.jump').click()
+  await nextFrames(page, 3)
+  await expect(page.locator('[data-widget-kind="3d-view"] [data-player-model]')).toHaveAttribute(
+    'data-player-model',
+    'true',
+  )
+
+  await lockPointer(page, view)
+  await clickCrosshair(view, { shift: true })
+
+  await expect(player).toHaveAttribute('data-selected', 'true')
+  await expect(row).toHaveAttribute('data-selected', 'true')
 })

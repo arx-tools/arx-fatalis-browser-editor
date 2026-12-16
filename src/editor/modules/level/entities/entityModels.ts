@@ -25,8 +25,9 @@ const CROSSHAIR_POINT = new Vector2(0, 0)
  *
  * The pieces of the model are **not** the pieces of the level: they are not pickable, they do not take part in the
  * selection, and the group is drawn over the mesh of the level (the game draws its interactive objects over the scene
- * the same way). The group carries the index of the entity of every instance in `userData.entityIndex`, and the bounds
- * of the model in `userData.bounds`, so the pick and the outline can read them back.
+ * the same way). The group carries the index of the entity of every instance in `userData.entityIndex`, the sphere of
+ * the model in `userData.bounds` for the pick, and the local box of it in `userData.localBounds` for the selection box
+ * of the entities.
  */
 export type EntityModels = {
   /**
@@ -40,14 +41,30 @@ export type EntityModels = {
 }
 
 /**
+ * The bounds of the model of an entity, in the local space of the model.
+ */
+type ModelBounds = {
+  /**
+   * The box around the model, which is what the selection box of the entities reads.
+   */
+  readonly box: Box3
+  /**
+   * The sphere around the model, which is what the pick of the crosshair tests first.
+   */
+  readonly sphere: Sphere
+}
+
+/**
  * Reads the bounds of the model of an entity, in the local space of the model.
  *
  * @param template The group of the model the instance is a clone of.
  *
- * @returns The sphere around the model, which is what the pick of the crosshair tests first.
+ * @returns The box and the sphere around the model.
  */
-function boundingSphereOf(template: Group): Sphere {
-  return new Box3().setFromObject(template).getBoundingSphere(new Sphere())
+function boundsOfModelOf(template: Group): ModelBounds {
+  const box = new Box3().setFromObject(template)
+
+  return { box, sphere: box.getBoundingSphere(new Sphere()) }
 }
 
 /**
@@ -74,7 +91,7 @@ export async function loadEntityModels(
   group.name = 'entity-models'
 
   const templates = new Map<string, Group>()
-  const bounds = new Map<string, Sphere>()
+  const bounds = new Map<string, ModelBounds>()
   /**
    * The sign of the models the data directory does not have: one sprite, shared by every missing model of the level.
    *
@@ -104,7 +121,7 @@ export async function loadEntityModels(
       }
 
       templates.set(modelPath, template)
-      bounds.set(modelPath, boundingSphereOf(template))
+      bounds.set(modelPath, boundsOfModelOf(template))
     }
 
     const template = templates.get(modelPath)
@@ -118,7 +135,8 @@ export async function loadEntityModels(
     instance.position.copy(arxVector3toVector3(entity.position))
     placeByEntityAngles(instance, entity.orientation)
     instance.userData.entityIndex = index
-    instance.userData.bounds = bounds.get(modelPath)?.clone()
+    instance.userData.bounds = bounds.get(modelPath)?.sphere.clone()
+    instance.userData.localBounds = bounds.get(modelPath)?.box.clone()
     group.add(instance)
   }
 
@@ -276,4 +294,38 @@ export function entityModelIndexAt(
   level: readonly Mesh[],
 ): number | undefined {
   return entityModelHitAt(camera, models, level)?.index
+}
+
+/**
+ * Reads the local box of the model of an entity of the models group.
+ *
+ * @remarks
+ * The box is the one the model has in its own space, so the selection box of the entities transforms it by the place
+ * and the angles the entity has now. The box belongs to the group: the caller copies it before it changes it.
+ *
+ * @param models The group the view has.
+ * @param index The entity, by its index in the DLF.
+ *
+ * @returns The local box of the model, or `undefined` when the group has no model for the entity.
+ */
+export function localBoundsOfEntityModel(models: Group | undefined, index: number): Box3 | undefined {
+  if (models === undefined) {
+    return undefined
+  }
+
+  for (const instance of models.children) {
+    if (!(instance instanceof Group) || instance.userData.entityIndex !== index) {
+      continue
+    }
+
+    const bounds: unknown = instance.userData.localBounds
+
+    if (bounds instanceof Box3) {
+      return bounds
+    }
+
+    return undefined
+  }
+
+  return undefined
 }

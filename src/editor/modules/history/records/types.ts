@@ -731,6 +731,39 @@ export type SetSpawnRecord = {
 }
 
 /**
+ * The step that moves and turns entities and the spawn of the player together.
+ *
+ * @remarks
+ * The spawn is a pick of the same gizmo as the entities when the author added it with Shift, so the step holds both
+ * halves: the entities with their two poses, and the spawn with its two snapshots. One undo or redo moves the whole
+ * group, the way one drag did (2026-12-16, the owner).
+ */
+export type SetEntityAndSpawnTransformRecord = {
+  readonly version: number
+  readonly kind: 'setEntityAndSpawnTransform'
+  /**
+   * The entities, by their index in the DLF, sorted.
+   */
+  readonly indices: readonly number[]
+  /**
+   * The poses of the entities before the step, in the order of {@link indices}.
+   */
+  readonly before: readonly EntityTransformSnapshot[]
+  /**
+   * The poses of the entities after it, in the same order.
+   */
+  readonly after: readonly EntityTransformSnapshot[]
+  /**
+   * The spawn before the step.
+   */
+  readonly spawnBefore: SpawnSnapshot
+  /**
+   * The spawn after it.
+   */
+  readonly spawnAfter: SpawnSnapshot
+}
+
+/**
  * A step the way a JSON can hold it.
  *
  * @remarks
@@ -755,6 +788,7 @@ export type HistoryRecord =
   | RoomsSourceRecord
   | RotateFacesRecord
   | ScaleFacesRecord
+  | SetEntityAndSpawnTransformRecord
   | SetEntityPositionRecord
   | SetEntityTransformRecord
   | SetLightRecord

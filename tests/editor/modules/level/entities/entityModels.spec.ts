@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Sphere, Vector3 } from 'three'
+import { Box3, BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Sphere, Vector3 } from 'three'
 import type { ArxInteractiveObject, ArxVector3 } from 'arx-convert/types'
 import { placeByEntityAngles } from '../../../../../src/editor/modules/level/entities/interactiveModel/views.ts'
 import {
   entityModelHitAt,
   entityModelIndexAt,
+  localBoundsOfEntityModel,
   updateEntityModels,
 } from '../../../../../src/editor/modules/level/entities/entityModels.ts'
 
@@ -45,6 +46,7 @@ function instanceAt(index: number, place: ArxVector3 = ORIGIN): Group {
   instance.position.set(place.x, place.y, place.z)
   instance.userData.entityIndex = index
   instance.userData.bounds = new Sphere(new Vector3(0, 0, 0), 20)
+  instance.userData.localBounds = new Box3(new Vector3(-5, -5, -5), new Vector3(5, 5, 5))
   instance.add(new Mesh(new BoxGeometry(10, 10, 10), new MeshBasicMaterial()))
 
   return instance
@@ -138,6 +140,25 @@ void describe('updateEntityModels', () => {
     updateEntityModels(models, [entity()])
 
     assert.deepEqual(instance.position, new Vector3(1, 2, 3))
+  })
+})
+
+void describe('localBoundsOfEntityModel', () => {
+  void it('reads the local box of the model of the entity', () => {
+    const instance = instanceAt(2)
+    const models = modelsOf(instance)
+
+    assert.equal(localBoundsOfEntityModel(models, 2), instance.userData.localBounds)
+    assert.equal(localBoundsOfEntityModel(models, 3), undefined)
+    assert.equal(localBoundsOfEntityModel(undefined, 2), undefined)
+  })
+
+  void it('gives nothing for a model without a local box', () => {
+    const instance = instanceAt(0)
+
+    delete instance.userData.localBounds
+
+    assert.equal(localBoundsOfEntityModel(modelsOf(instance), 0), undefined)
   })
 })
 

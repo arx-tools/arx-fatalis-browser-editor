@@ -37,6 +37,7 @@ import {
   type ViewScene,
 } from '../shared/viewScene.ts'
 import ToggleButton from '../../ToggleButton.vue'
+import { localBoundsOfEntityModel } from '../../../modules/level/entities/entityModels.ts'
 import { isPlayerHovered, isPlayerSelected, spawnRevision } from '../../../modules/level/entities/playerSpawn.ts'
 import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
 import { isEntitiesVisible, isFogsVisible } from '../shared/levelDisplay.ts'
@@ -552,9 +553,12 @@ function createScene(): void {
 
   view = createViewScene(target, new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.1, 10_000))
 
-  // the scene of the widget, so a test reads the layers the view put into it: the code mirror keeps its view on the
-  // content of the field the same way (TODO 443)
-  ;(target as HTMLCanvasElement & { __arxViewScene?: unknown }).__arxViewScene = view.scene
+  // the scene and the camera of the widget, so a test reads the layers the view put into them and projects a place of
+  // the scene to the canvas: the code mirror keeps its view on the content of the field the same way (TODO 443)
+  const testCanvas = target as HTMLCanvasElement & { __arxViewScene?: unknown; __arxViewCamera?: unknown }
+
+  testCanvas.__arxViewScene = view.scene
+  testCanvas.__arxViewCamera = view.camera
 
   // the readout of the render performance asks this renderer, and the widget can not reach it another way
   renderPerformanceStore.setRenderer(view.renderer)
@@ -590,7 +594,8 @@ function createScene(): void {
       loop.requestRender()
     },
   })
-  // the spawn moves and turns with a gizmo of its own, while the player of the level is selected
+  // the spawn moves and turns with a gizmo of its own while the player is selected alone; with entities selected the
+  // entity gizmo takes it into the group
   spawnGizmo = createSpawnGizmo({
     scene: view.scene,
     camera: view.camera,
@@ -599,13 +604,19 @@ function createScene(): void {
       loop.requestRender()
     },
   })
-  // the selected entity moves and turns with a gizmo of its own, while its model is on the screen
+  // the selected entities (and the spawn of the player, when it is in the group) move and turn with a gizmo of their own
   entityGizmo = createEntityGizmo({
     scene: view.scene,
     camera: view.camera,
     canvas: target,
     onRender: (): void => {
       loop.requestRender()
+    },
+    localBoundsOf: (index) => {
+      return localBoundsOfEntityModel(entityModels, index)
+    },
+    playerLocalBoundsOf: () => {
+      return playerModel?.localBounds
     },
   })
   // the particles of the level: the fire of the lights, and the smoke it fades into
@@ -765,6 +776,7 @@ function loadEntityModelsFor(map: ArxMap, dropped: boolean): void {
     missingModelCount.value = 0
     // the outline stands on the models of the moment: without them it would keep the lines of the entities that are gone
     syncEntityOutline(true)
+    entityGizmo?.refresh()
   }
 
   loadEntityModelsOf(
@@ -792,8 +804,10 @@ function loadEntityModelsFor(map: ArxMap, dropped: boolean): void {
       missingModelCount.value = group.children.filter((child) => {
         return child.name === 'missing-model'
       }).length
-      // the selection may already be on an entity of the level: the outline of it waits for the models
+      // the selection may already be on an entity of the level: the outline and the selection box of the group wait
+      // for the models
       syncEntityOutline(true)
+      entityGizmo?.refresh()
       loop.requestRender()
 
       // the list moved on while the models were read (a delete or a paste came in the middle): the group is of the list
@@ -872,6 +886,7 @@ function loadModelsOf(map: ArxMap): void {
       hasPlayerModel.value = model !== undefined
       // the model may already be selected or under the crosshair: the outline of the player waits for the group
       syncEntityOutline(true)
+      entityGizmo?.refresh()
       loop.requestRender()
     })
     .catch(() => {
@@ -1104,6 +1119,7 @@ onMounted(() => {
       playerModel = undefined
       hasPlayerModel.value = false
       syncEntityOutline(true)
+      entityGizmo?.refresh()
 
       loadModelsOf(map)
     }),

@@ -5,6 +5,7 @@ import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
 import { commandOf } from '../../../modules/history/commands.ts'
 import { createSetSpawnRecord } from '../../../modules/history/records/spawn.ts'
 import { runStep } from '../../../modules/level/edit/editing.ts'
+import { entitySelectionStore } from '../../../modules/selection/entitySelectionStore.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { PLAYER_MODEL_HEIGHT } from '../../../../generator/Player.ts'
 import {
@@ -56,6 +57,30 @@ export function turnedSpawnOf(spawn: PlayerSpawn, turn: Quaternion): PlayerSpawn
   const degrees = MathUtils.radToDeg(axis.y * angle)
 
   return { position: { ...spawn.position }, yaw: spawn.yaw + degrees }
+}
+
+/**
+ * The spawn of a level, turned around a pivot by a rotation of the world of the view.
+ *
+ * @remarks
+ * The place of the spawn turns around the pivot the way the models of the entities do, and its yaw takes the vertical
+ * part of the turn: the player still turns around the vertical axis only, and its feet keep their height under a Y
+ * turn. The group of entities and the spawn shares the box center as the pivot (2026-12-16, the owner).
+ *
+ * @param spawn The spawn before the turn.
+ * @param pivot The center of the turn, in the world of the view.
+ * @param turn The rotation the gizmo applied to the proxy, in the world of the view.
+ *
+ * @returns The spawn after the turn.
+ */
+export function turnedSpawnAroundPivotOf(spawn: PlayerSpawn, pivot: Vector3, turn: Quaternion): PlayerSpawn {
+  const scene = arxVector3toVector3(spawn.position).sub(pivot).applyQuaternion(turn).add(pivot)
+  const turned = turnedSpawnOf(spawn, turn)
+
+  return {
+    position: { x: -scene.x, y: -scene.y, z: scene.z },
+    yaw: turned.yaw,
+  }
 }
 
 /**
@@ -119,8 +144,9 @@ export type SpawnGizmo = {
  *
  * The drag writes the spawn on every frame (the model of the player follows it), and the step of the history goes on
  * the stack when the pointer is let go: the step holds the spawn of the press and the one of the release, so the undo
- * puts the place and the yaw back together. The gizmo is hidden while the player is not selected or while the author
- * put the gizmos away, and it can not be grabbed while the camera holds the pointer.
+ * puts the place and the yaw back together. The gizmo is hidden while the player is not selected, while an entity is
+ * selected beside it (the entity gizmo takes the group then, 2026-12-16) or while the author put the gizmos away, and
+ * it can not be grabbed while the camera holds the pointer.
  *
  * @param options What the gizmo reads from the widget.
  *
@@ -180,7 +206,12 @@ export function createSpawnGizmo(options: SpawnGizmoOptions): SpawnGizmo {
     const map = levelStore.map.value
     const wanted = wantedMode()
 
-    if (map === undefined || wanted === undefined || !isPlayerSelected.value) {
+    if (
+      map === undefined ||
+      wanted === undefined ||
+      !isPlayerSelected.value ||
+      entitySelectionStore.entities.value.size > 0
+    ) {
       controls.detach()
 
       return
@@ -295,9 +326,11 @@ export function createSpawnGizmo(options: SpawnGizmoOptions): SpawnGizmo {
     sync()
   }
 
-  const stop = watch([levelStore.map, isPlayerSelected, spawnRevision, transformVisible, rotateVisible], sync, {
-    immediate: true,
-  })
+  const stop = watch(
+    [levelStore.map, isPlayerSelected, entitySelectionStore.entities, spawnRevision, transformVisible, rotateVisible],
+    sync,
+    { immediate: true },
+  )
 
   controls.addEventListener('change', options.onRender)
   controls.addEventListener('objectChange', onObjectChange)

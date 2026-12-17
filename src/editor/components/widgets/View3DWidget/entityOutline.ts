@@ -467,12 +467,22 @@ export function maskMeshesOf(instance: Object3D, paint: MaskPaint, includeHidden
  * Reads the places of the meshes of a state again, the way the scene draws them.
  *
  * @param pairs The clones of the state.
+ *
+ * @returns True when at least one of the models moved since the last read.
  */
-function syncMaskMatrices(pairs: readonly MaskMesh[]): void {
+function syncMaskMatrices(pairs: readonly MaskMesh[]): boolean {
+  let moved = false
+
   for (const { mesh, source } of pairs) {
+    if (!mesh.matrix.equals(source.matrixWorld)) {
+      moved = true
+    }
+
     mesh.matrix.copy(source.matrixWorld)
     mesh.matrixWorldNeedsUpdate = true
   }
+
+  return moved
 }
 
 /**
@@ -649,10 +659,27 @@ export function createEntityOutline(renderer: WebGLRenderer): EntityOutline {
         return
       }
 
-      // an entity the author moved takes its outline with it: the clones stand where the scene draws the models
-      syncMaskMatrices(hoverPairs)
-      syncMaskMatrices(focusPairs)
-      syncMaskMatrices(groupFocusPairs)
+      // an entity the author moved takes its outline with it: the clones stand where the scene draws the models, and a
+      // model that moved marks the mask dirty even when the states did not change (2026-12-17, the owner: the outline
+      // of a translated model stayed behind)
+      let moved = false
+
+      if (syncMaskMatrices(hoverPairs)) {
+        moved = true
+      }
+
+      if (syncMaskMatrices(focusPairs)) {
+        moved = true
+      }
+
+      if (syncMaskMatrices(groupFocusPairs)) {
+        moved = true
+      }
+
+      if (moved) {
+        pass.markDirty()
+      }
+
       pass.render(camera)
     },
     dispose: (): void => {

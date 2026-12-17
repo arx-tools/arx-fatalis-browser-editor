@@ -695,21 +695,6 @@ export function resetHistorySteps(): void {
 }
 
 /**
- * How the steps of the history are read for a snapshot.
- */
-export type HistorySnapshotOptions = {
-  /**
-   * Whether the steps of the `.rooms` source are part of the list, the default.
-   *
-   * @remarks
-   * The archive of an export leaves them out: the archive carries the steps of the level and not the text of the
-   * source, so a step of the source would be replayed onto a text that is not there (the draft of the author is not in
-   * the archive).
-   */
-  readonly withSourceSteps?: boolean
-}
-
-/**
  * The steps of the history as a snapshot: the line of the steps, and how many of them are on the level.
  *
  * @remarks
@@ -717,21 +702,15 @@ export type HistorySnapshotOptions = {
  * the author. A line of steps that is entirely taken back is still a line.
  *
  * The steps of the `.rooms` source are part of the line too: they are metadata (the text of the source comes back from
- * the draft), and their record is the change of the text and not the text, so a hundred of them stay small. A reload
- * that comes back to the level puts them on the stack with the other steps, in the order the author made them
- * (2026-12-12, the owner: the source steps were lost on a reload).
- *
- * @param options How the snapshot reads the steps.
+ * the draft, or from the archive of the export), and their record is the change of the text and not the text, so a
+ * hundred of them stay small. A reload that comes back to the level puts them on the stack with the other steps, in the
+ * order the author made them (2026-12-12, the owner: the source steps were lost on a reload).
  *
  * @returns The steps of the editor, oldest first, and the length of the applied part.
  */
-export function snapshotOfHistory(options: HistorySnapshotOptions = {}): HistorySnapshot {
-  function kept(command: HistoryCommand): boolean {
-    return options.withSourceSteps !== false || command.record.kind !== 'roomsSource'
-  }
-
-  const applied = history.undoStack.value.filter(kept)
-  const undone = history.redoStack.value.filter(kept)
+export function snapshotOfHistory(): HistorySnapshot {
+  const applied = history.undoStack.value
+  const undone = history.redoStack.value
 
   return {
     records: [

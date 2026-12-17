@@ -14,7 +14,7 @@ import { cameraAngle, cameraPosition } from '../../../components/widgets/camera/
 import { cameraStore } from '../../../components/widgets/camera/cameraStore.ts'
 import { history } from '../../history/history.ts'
 import { mapHistoryRecords, type HistorySnapshot } from '../../history/mapHistory.ts'
-import { readStoredHistory, writeStoredHistory } from '../../history/mapHistoryStorage.ts'
+import { readStoredHistory, withoutRoomsSourceSteps, writeStoredHistory } from '../../history/mapHistoryStorage.ts'
 import type { StorageLike } from '../../persistedRef/storage.ts'
 import { getUrlAdapter, writeUrlValue } from '../../persistedRef/url.ts'
 import { FLAT_PRESET, MINIMAL_PRESET, type NewLevelPreset } from '../blankLevel.ts'
@@ -25,6 +25,8 @@ import type { EditorGroup } from '../../editorFiles.ts'
 import { seedFaceGroupsOf } from '../../groups/groupStorage.ts'
 import { seedRoomNamesOf, type StoredRoomNames } from '../../rooms/roomNamesStorage.ts'
 import { loadRoomNamesOf } from '../../rooms/roomNamesStart.ts'
+import { readRoomsDraft, writeRoomsDraft } from '../../roomsDsl/roomsDraft.ts'
+import { rebuildLevelFromRooms } from '../../roomsDsl/liveRooms.ts'
 import type { LevelManifest } from '../../../../generator/manifest.ts'
 import type { EditorSettings } from './editorSettings.ts'
 import { clearDataDirScan, readDataFile, scanLevelNumbers } from './dataDir.ts'
@@ -173,6 +175,27 @@ export function roomsSourceOfMap(id: string): string | undefined {
   })
 
   return entry?.preset.source
+}
+
+/**
+ * Tells whether the `.rooms` source of a map adds to the level of its files.
+ *
+ * @remarks
+ * A blank level has a source of its own: the source is the whole level, and a build of it replaces the faces. A level
+ * of the game or of a zip takes the source on the faces of its files: the source adds to them. A zip of a blank level
+ * keeps its own source with the source mode the archive carries (TODO 451, 2026-12-17, the owner).
+ *
+ * @param id The value of the map.
+ * @param settings The settings the zip carried, when the map came from one.
+ *
+ * @returns True when the source adds to the level of the files; false when it is the whole level.
+ */
+export function isAdditiveRoomsSourceOf(id: string, settings: EditorSettings | undefined): boolean {
+  if (roomsSourceOfMap(id) !== undefined) {
+    return false
+  }
+
+  return settings?.roomsSourceMode !== 'own'
 }
 
 /**
@@ -327,6 +350,33 @@ export const currentMapSettings = shallowRef<EditorSettings | undefined>(undefin
 export const currentMapManifest = shallowRef<LevelManifest | undefined>(undefined)
 
 /**
+ * Builds the level from the draft of the source of the map on the screen.
+ *
+ * @remarks
+ * A zip import calls this before the history is replayed: the source is the level the steps of the history were made on,
+ * and a rebuild after the replay would drop the steps of the level (TODO 451, 2026-12-17, the owner). The rebuild keeps
+ * the signature of the source, so the rebuild the widgets start after the level opened finds it unchanged and leaves
+ * the steps alone.
+ */
+export async function applyRoomsDraftOfLevel(): Promise<void> {
+  const map = levelStore.map.value
+
+  if (map === undefined) {
+    return
+  }
+
+  const draft = readRoomsDraft(map.fingerprint)
+
+  if (draft === '') {
+    return
+  }
+
+  const additive = isAdditiveRoomsSourceOf(currentMapId.value, currentMapSettings.value)
+
+  await rebuildLevelFromRooms(map, draft, { additive })
+}
+
+/**
  * Reads the manifest a source carries, once it is loaded.
  *
  * @param source The source the map was opened from.
@@ -397,6 +447,10 @@ export function zipGroupsOf(source: LevelSource): readonly EditorGroup[] | undef
  * The files of the archive hold the indices and the room ids of the level the archive carries, so they are seeded under
  * the fingerprint of that level: a zip of another version of the same level number keeps its own names and groups.
  *
+ * The `.rooms` source the zip carries is seeded the same way, under the draft of the level: a local draft the author
+ * already has wins over the one of the archive, and the archive only fills an empty draft (TODO 451, 2026-12-17, the
+ * owner).
+ *
  * @param id The value of the map.
  * @param source The source the map came from.
  * @param fingerprint The fingerprint of the loaded level, or `undefined` when it did not load.
@@ -404,6 +458,12 @@ export function zipGroupsOf(source: LevelSource): readonly EditorGroup[] | undef
 export function adoptEditorFilesOf(id: string, source: LevelSource, fingerprint: string | undefined): void {
   if (fingerprint === undefined || !isZipLevelSource(source)) {
     return
+  }
+
+  const roomsSource = source.roomsSource()
+
+  if (roomsSource !== undefined && roomsSource !== '' && readRoomsDraft(fingerprint) === '') {
+    writeRoomsDraft(fingerprint, roomsSource)
   }
 
   // a zip of an older editor kept the names in its manifest; the file is the newer shape, and the two say the same
@@ -439,8 +499,9 @@ export function adoptEditorFilesOf(id: string, source: LevelSource, fingerprint:
  *
  * @param id The value of the map the source was opened as.
  * @param source The source the map came from.
+ * @param fingerprint The fingerprint of the loaded level, when it is known.
  */
-export function adoptHistoryOf(id: string, source: LevelSource): void {
+export function adoptHistoryOf(id: string, source: LevelSource, fingerprint?: string): void {
   if (!isZipLevelSource(source)) {
     return
   }
@@ -448,6 +509,14 @@ export function adoptHistoryOf(id: string, source: LevelSource): void {
   const history = source.settings()?.history
 
   if (history === undefined) {
+    return
+  }
+
+  // a local draft of the source wins over the source of the archive: the steps of the source of the archive no longer
+  // stand on that text, so they go with the source they came from (TODO 451, 2026-12-17, the owner)
+  if (fingerprint !== undefined && readRoomsDraft(fingerprint) !== '') {
+    writeStoredHistory(id, withoutRoomsSourceSteps(history))
+
     return
   }
 
@@ -867,7 +936,7 @@ export async function openMap(id: string, options: OpenMapOptions = {}): Promise
   currentMapId.value = id
   currentMapManifest.value = zipManifestOf(source)
   currentMapSettings.value = zipSettingsOf(source)
-  adoptHistoryOf(id, source)
+  adoptHistoryOf(id, source, levelStore.map.value?.fingerprint)
   adoptEditorFilesOf(id, source, levelStore.map.value?.fingerprint)
 
   // the names of the level are the room ids of the file it came from: they are read before the stored steps are
@@ -892,6 +961,10 @@ export async function openMap(id: string, options: OpenMapOptions = {}): Promise
   const map = levelStore.map.value
 
   if (map !== undefined) {
+    if (isZipLevelSource(source)) {
+      await applyRoomsDraftOfLevel()
+    }
+
     restoreMapHistory(id, map)
   }
 

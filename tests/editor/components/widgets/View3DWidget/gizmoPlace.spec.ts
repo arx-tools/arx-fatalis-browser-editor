@@ -81,22 +81,25 @@ void describe('gizmoPlaceOf', () => {
     assertPoint(placed, [0, 0, 0])
   })
 
-  void it('pulls a point off the view toward the middle, as far as the margin allows', () => {
+  void it('gives no place for a point off the view', () => {
     const camera = perspectiveOf(new Vector3(0, 0, 10), new Vector3())
     const placed = gizmoPlaceOf(camera, new Vector3(400, 0, 0))
-    const projected = placed.clone().project(camera)
 
-    assert.equal(Math.abs(projected.x) <= 0.55, true)
-    assert.equal(Math.abs(projected.y) <= 0.55, true)
+    assert.equal(placed, undefined)
   })
 
-  void it('keeps the handle of a point behind the camera in front of it', () => {
+  void it('gives no place for a point behind the camera', () => {
     const camera = perspectiveOf(new Vector3(0, 0, 10), new Vector3())
     const placed = gizmoPlaceOf(camera, new Vector3(0, 0, 40))
-    const projected = placed.clone().project(camera)
 
-    assert.ok(Math.abs(projected.x) < 0.01)
-    assert.ok(Math.abs(projected.y) < 0.01)
+    assert.equal(placed, undefined)
+  })
+
+  void it('gives no place for a point behind an orthographic camera', () => {
+    const camera = flatOf(new Vector3(0, 0, 10), new Vector3())
+    const placed = gizmoPlaceOf(camera, new Vector3(0, 0, 40))
+
+    assert.equal(placed, undefined)
   })
 })
 

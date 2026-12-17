@@ -42,6 +42,11 @@ void describe('editorSettingsJsonOf', () => {
     assert.equal(value.camera, undefined)
     assert.equal(value.history?.version, 2)
   })
+
+  void it('writes the mode of the .rooms source with the source', () => {
+    assert.deepEqual(editorSettingsJsonOf({ roomsSourceMode: 'additive' }), { roomsSourceMode: 'additive' })
+    assert.deepEqual(editorSettingsJsonOf({ roomsSourceMode: 'own' }), { roomsSourceMode: 'own' })
+  })
 })
 
 void describe('editorSettingsOfValue', () => {
@@ -80,5 +85,11 @@ void describe('editorSettingsOfValue', () => {
     assert.equal(editorSettingsOfValue(undefined), undefined)
     assert.equal(editorSettingsOfValue('a settings file'), undefined)
     assert.equal(editorSettingsOfValue([camera]), undefined)
+  })
+
+  void it('reads the mode of the .rooms source, and drops a mode it does not know', () => {
+    assert.equal(editorSettingsOfValue({ roomsSourceMode: 'additive' })?.roomsSourceMode, 'additive')
+    assert.equal(editorSettingsOfValue({ roomsSourceMode: 'own' })?.roomsSourceMode, 'own')
+    assert.equal(editorSettingsOfValue({ roomsSourceMode: 'replace' })?.roomsSourceMode, undefined)
   })
 })

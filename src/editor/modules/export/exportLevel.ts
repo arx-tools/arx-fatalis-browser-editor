@@ -20,7 +20,12 @@ import {
   spawnFloorProbeOf,
   spawnOutsideMapOf,
 } from '../../../generator/arxMap/spawnFloor.ts'
-import { editorSettingsJsonOf, SETTINGS_PATH, SOURCE_FOLDER } from '../level/source/editorSettings.ts'
+import {
+  editorSettingsJsonOf,
+  ROOMS_SOURCE_PATH,
+  SETTINGS_PATH,
+  SOURCE_FOLDER,
+} from '../level/source/editorSettings.ts'
 import type { LevelFiles } from '../level/source/levelSource.ts'
 import { packLevelFile, packWholeFile } from '../level/source/packedFile.ts'
 import { buildExportDlf } from './level/dlf.ts'
@@ -367,6 +372,59 @@ function writeSource(map: ArxMap, archive: JSZip): string[] {
 }
 
 /**
+ * The mode of the `.rooms` source of an archive, when it carries one.
+ *
+ * @param options The options of the export.
+ * @param source The source of the archive, empty when the level has none.
+ *
+ * @returns The mode of the source, or `undefined` when the archive carries none.
+ */
+function roomsSourceModeOf(options: ExportOptions, source: string): ExportOptions['roomsSourceMode'] {
+  if (source === '') {
+    return undefined
+  }
+
+  return options.roomsSourceMode
+}
+
+/**
+ * Tells whether the archive opens the level of the files of the source, and not its result.
+ *
+ * @remarks
+ * The steps of the history are indices of the level of the files, so a history opens it. An additive `.rooms` source
+ * adds to that level too, so it goes with the source even when the archive carries no steps.
+ *
+ * @param steps The number of the steps the archive carries.
+ * @param source The source of the archive, empty when the level has none.
+ * @param mode The mode of the source, when it has one.
+ *
+ * @returns True when the archive carries the level of the files beside the result.
+ */
+function usesSourceFilesOf(steps: number, source: string, mode: ExportOptions['roomsSourceMode']): boolean {
+  if (steps > 0) {
+    return true
+  }
+
+  return source !== '' && mode === 'additive'
+}
+
+/**
+ * Writes the `.rooms` source into the archive, when the level has one.
+ *
+ * @param archive The archive to write into.
+ * @param source The source of the level.
+ * @param written The list of the paths the archive holds, which the manifest lists.
+ */
+function writeRoomsSourceOf(archive: JSZip, source: string, written: string[]): void {
+  if (source === '') {
+    return
+  }
+
+  archive.file(ROOMS_SOURCE_PATH, source)
+  written.push(ROOMS_SOURCE_PATH)
+}
+
+/**
  * Writes the textures of the archive beside the level files.
  *
  * @param archive The zip the level is written into.
@@ -557,15 +615,18 @@ export async function exportLevelZip(
 
   // the state of the editor: the pose of the camera, which is not the spawn of the level, and the steps of the level when
   // it has some. A level with steps is also a save of itself: the steps are indices of the level they were made on, so
-  // that level goes beside the result, and only with them (the two are read together, or neither is)
+  // that level goes beside the result. An additive `.rooms` source is the same case: it adds to the level of its files,
+  // so that level goes beside the result too, even when the archive carries no steps
   const steps = options.history?.records ?? []
+  const roomsSource = options.roomsSource ?? ''
   let stepsOfTheArchive: { fingerprint: string; records: typeof steps; position: number } | undefined
 
   if (steps.length > 0) {
     stepsOfTheArchive = { fingerprint: map.fingerprint, records: steps, position: options.history?.position ?? 0 }
   }
 
-  const settings = { camera: options.camera, history: stepsOfTheArchive }
+  const roomsSourceMode = roomsSourceModeOf(options, roomsSource)
+  const settings = { camera: options.camera, history: stepsOfTheArchive, roomsSourceMode }
 
   // the settings carry the steps of the level when the archive has them, and a big import is hundreds of megabytes of
   // JSON: the archive writes it without the indentation, the editor is the only reader of it (2026-11-28, the owner)
@@ -581,7 +642,9 @@ export async function exportLevelZip(
   archive.file(EDITOR_GROUPS_PATH, JSON.stringify(editorGroupsJsonOf(options.groups), undefined, 2))
   written.push(EDITOR_GROUPS_PATH)
 
-  if (steps.length > 0) {
+  writeRoomsSourceOf(archive, roomsSource, written)
+
+  if (usesSourceFilesOf(steps.length, roomsSource, roomsSourceMode)) {
     written.push(...writeSource(map, archive))
   }
 

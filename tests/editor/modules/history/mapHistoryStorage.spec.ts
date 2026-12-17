@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { createDeleteFacesRecord } from '../../../../src/editor/modules/history/records/faces.ts'
+import { createRoomsSourceRecord } from '../../../../src/editor/modules/history/records/roomsSource.ts'
 import {
   dropStoredHistory,
   readStoredHistory,
   storedHistoryJsonOf,
   storedHistoryOfValue,
+  withoutRoomsSourceSteps,
   writeStoredHistory,
 } from '../../../../src/editor/modules/history/mapHistoryStorage.ts'
 import {
@@ -111,6 +113,25 @@ void describe('mapHistoryStorage', () => {
     assert.equal(read?.records[0]?.kind, 'deleteFaces')
     assert.equal(storage.values.has('mapHistory:arx:8'), true)
     assert.equal(storage.values.has('mapHistory:arx:2'), true)
+  })
+
+  void it('takes the steps of the .rooms source out and keeps the position of the other steps', () => {
+    const history = {
+      fingerprint: 'aaaa:1',
+      records: [
+        recordOf(1),
+        createRoomsSourceRecord('a\n', 'a\nb\n', 3),
+        recordOf(2),
+        createRoomsSourceRecord('a\nb\n', 'a\nb\nc\n', 5),
+      ],
+      position: 3,
+    }
+
+    assert.deepEqual(withoutRoomsSourceSteps(history), {
+      fingerprint: 'aaaa:1',
+      records: [recordOf(1), recordOf(2)],
+      position: 2,
+    })
   })
 
   void it('reads nothing for a map that was not written', () => {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue'
+import { computed, nextTick, onMounted, watch } from 'vue'
 import Cover from './components/Cover.vue'
 import HelpPopup from './components/HelpPopup.vue'
 import Dock from './components/Dock.vue'
@@ -42,6 +42,7 @@ import { starterLevelSource, zipUrlFromUrl } from './modules/level/source/levelS
 import {
   arxLevels,
   adoptEditorFilesOf,
+  applyRoomsDraftOfLevel,
   adoptHistoryOf,
   availableMapIdOf,
   currentMapId,
@@ -212,8 +213,10 @@ onMounted(async () => {
           currentMapId.value = rememberCustomMap(source.label, data)
           currentMapManifest.value = zipManifestOf(source)
           currentMapSettings.value = zipSettingsOf(source)
-          adoptHistoryOf(currentMapId.value, source)
+          adoptHistoryOf(currentMapId.value, source, levelStore.map.value?.fingerprint)
           adoptEditorFilesOf(currentMapId.value, source, levelStore.map.value?.fingerprint)
+          await nextTick()
+          await applyRoomsDraftOfLevel()
         }
       } else {
         // the blank level of the start is painted like any other: the containers it has draw with the placeholder (the

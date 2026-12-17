@@ -7,7 +7,12 @@ import ToggleButton from '../../ToggleButton.vue'
 import Button from '../../Button.vue'
 import Modal from '../../Modal.vue'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
-import { currentMapId, roomsSourceOfMap } from '../../../modules/level/source/maps.ts'
+import {
+  currentMapId,
+  currentMapSettings,
+  isAdditiveRoomsSourceOf,
+  roomsSourceOfMap,
+} from '../../../modules/level/source/maps.ts'
 import { DIAGNOSTIC_LANE_WIDTH, type CodeDiagnostic } from '../../../modules/editorText/diagnostics.ts'
 import { lineColumnOf } from '../../../modules/editorText/lines.ts'
 import { isRoomsWhitespaceVisible } from '../../../modules/roomsDsl/editorPrefs.ts'
@@ -203,6 +208,17 @@ const isReady = computed(() => {
  */
 const hasLevelSource = computed(() => {
   return levelSource.value !== ''
+})
+
+/**
+ * Whether the source adds to the level of its files, instead of replacing it.
+ *
+ * @remarks
+ * A blank level's own source replaces the level. A level of the game or of a zip adds to the faces of its files, and a
+ * zip of a blank level carries its own mode (TODO 451, 2026-12-17, the owner).
+ */
+const sourceAddsToLevel = computed(() => {
+  return isAdditiveRoomsSourceOf(currentMapId.value, currentMapSettings.value)
 })
 
 /**
@@ -687,8 +703,8 @@ function applySource(): void {
   const generation = applyCount
 
   // a level of the files has no source of its own: the text of the editor adds its rooms to the level, and the level's
-  // own geometry stays (2026-12-13, the owner)
-  rebuildLevelFromRooms(map, source, { additive: !hasLevelSource.value })
+  // own geometry stays (2026-12-13, the owner); a zip of a blank level keeps its own mode with the source
+  rebuildLevelFromRooms(map, source, { additive: sourceAddsToLevel.value })
     .then((result) => {
       if (generation !== applyCount) {
         return

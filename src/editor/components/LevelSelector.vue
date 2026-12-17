@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { FolderOpen } from 'lucide-vue-next'
-import { useTemplateRef } from 'vue'
+import { nextTick, useTemplateRef } from 'vue'
 import { prepareLoadedMap } from '../modules/level/edit/lighting.ts'
 import { levelStore } from '../modules/level/edit/levelStore.ts'
 import {
   adoptEditorFilesOf,
+  applyRoomsDraftOfLevel,
   adoptHistoryOf,
   currentMapId,
   currentMapManifest,
@@ -70,8 +71,10 @@ async function loadZip(event: Event): Promise<void> {
   currentMapId.value = rememberCustomMap(file.name, data)
   currentMapManifest.value = zipManifestOf(source)
   currentMapSettings.value = zipSettingsOf(source)
-  adoptHistoryOf(currentMapId.value, source)
+  adoptHistoryOf(currentMapId.value, source, levelStore.map.value?.fingerprint)
   adoptEditorFilesOf(currentMapId.value, source, levelStore.map.value?.fingerprint)
+  await nextTick()
+  await applyRoomsDraftOfLevel()
 
   // the names of the level are the room ids of its file: they are read before the stored steps come back, so a rename of
   // the history writes them under the version of the file this level was loaded as

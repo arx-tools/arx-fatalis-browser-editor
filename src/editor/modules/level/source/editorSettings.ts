@@ -22,6 +22,22 @@ export const SOURCE_FOLDER = `${EDITOR_FOLDER}source/`
 export const SETTINGS_PATH = `${EDITOR_FOLDER}settings.json`
 
 /**
+ * The path of the `.rooms` source of the level, when the archive carries one.
+ */
+export const ROOMS_SOURCE_PATH = `${EDITOR_FOLDER}source.rooms`
+
+/**
+ * How the `.rooms` source of an archive stands to the level of its files.
+ *
+ * @remarks
+ * A blank level has a source of its own: the source is the whole level, and a build of it replaces the level's faces.
+ * A level of the game or of a zip takes the source **on** the faces of its files: the source adds to them (2026-12-13,
+ * the owner). The archive records which one it holds, because an editor that opens the archive has to use the same
+ * build.
+ */
+export type RoomsSourceMode = 'additive' | 'own'
+
+/**
  * What the editor knows of a level, beside the level itself.
  */
 export type EditorSettings = {
@@ -41,6 +57,10 @@ export type EditorSettings = {
    * together, or neither is used.
    */
   readonly history?: StoredHistory
+  /**
+   * How the `.rooms` source of the archive stands to the level of its files, when it has one.
+   */
+  readonly roomsSourceMode?: RoomsSourceMode
 }
 
 /**
@@ -60,6 +80,10 @@ export type EditorSettingsJson = {
     readonly records: readonly unknown[]
     readonly position: number
   }
+  /**
+   * How the `.rooms` source of the archive stands to the level of its files, when it has one.
+   */
+  readonly roomsSourceMode?: RoomsSourceMode
 }
 
 /**
@@ -74,11 +98,23 @@ export type EditorSettingsJson = {
  * @returns The value to write as JSON; a half that is not there is not written at all.
  */
 export function editorSettingsJsonOf(settings: EditorSettings): EditorSettingsJson {
-  if (settings.history === undefined) {
-    return { camera: settings.camera }
+  let history: EditorSettingsJson['history'] | undefined
+
+  if (settings.history !== undefined) {
+    history = storedHistoryJsonOf(settings.history)
   }
 
-  return { camera: settings.camera, history: storedHistoryJsonOf(settings.history) }
+  const entries: Array<readonly [string, unknown]> = [
+    ['camera', settings.camera],
+    ['history', history],
+    ['roomsSourceMode', settings.roomsSourceMode],
+  ]
+
+  return Object.fromEntries(
+    entries.filter(([, value]) => {
+      return value !== undefined
+    }),
+  )
 }
 
 /**
@@ -98,12 +134,17 @@ export function editorSettingsOfValue(value: unknown): EditorSettings | undefine
     return undefined
   }
 
-  const { camera, history } = value as Record<string, unknown>
+  const { camera, history, roomsSourceMode } = value as Record<string, unknown>
   let pose: StoredPose | undefined
+  let mode: RoomsSourceMode | undefined
 
   if (isStoredPose(camera)) {
     pose = camera
   }
 
-  return { camera: pose, history: storedHistoryOfValue(history) }
+  if (roomsSourceMode === 'own' || roomsSourceMode === 'additive') {
+    mode = roomsSourceMode
+  }
+
+  return { camera: pose, history: storedHistoryOfValue(history), roomsSourceMode: mode }
 }

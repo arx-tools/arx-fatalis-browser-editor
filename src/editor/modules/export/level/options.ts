@@ -1,6 +1,7 @@
 import type { LevelManifest, ManifestAuthor, ManifestProject } from '../../../../generator/manifest.ts'
 import type { EditorGroup } from '../../editorFiles.ts'
 import type { HistorySnapshot } from '../../history/mapHistory.ts'
+import type { RoomsSourceMode } from '../../level/source/editorSettings.ts'
 import type { StoredPose } from '../../level/source/maps/mapPoses.ts'
 import type { ExportTexture } from '../exportTextures.ts'
 
@@ -131,6 +132,22 @@ export type ExportOptions = ExportLights & {
    * archive is only the result, as it always was.
    */
   readonly history?: HistorySnapshot
+  /**
+   * The `.rooms` source of the level, written to `editor/source.rooms`.
+   *
+   * @remarks
+   * The archive carries the source of the level whatever the history option says: the source is how the level was
+   * authored, and a zip of it can be opened and edited again on another machine (TODO 451, 2026-12-17, the owner).
+   */
+  readonly roomsSource?: string
+  /**
+   * How the `.rooms` source of the level stands to the level of its files, when the archive carries one.
+   *
+   * @remarks
+   * The archive records it, so the editor that opens the zip builds the source the same way: the source of a blank
+   * level replaces the level, the source of a level of the files adds to it.
+   */
+  readonly roomsSourceMode?: RoomsSourceMode
   /**
    * The textures the archive carries beside the level files.
    *

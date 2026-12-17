@@ -6,6 +6,7 @@ import {
   availableMapIdOf,
   editedMapIdsOf,
   hasChangesOf,
+  isAdditiveRoomsSourceOf,
   mapEntryOf,
   missingDataDirMapOf,
   pascalCaseOf,
@@ -52,6 +53,19 @@ void describe('roomsSourceOfMap', () => {
     assert.equal(roomsSourceOfMap('blank:minimal'), MINIMAL_PRESET.source)
     assert.equal(roomsSourceOfMap('arx:8'), undefined)
     assert.equal(roomsSourceOfMap('custom:0'), undefined)
+  })
+})
+
+void describe('isAdditiveRoomsSourceOf', () => {
+  void it('replaces the level of a blank level, and adds to a level of the game', () => {
+    assert.equal(isAdditiveRoomsSourceOf('blank:flat', undefined), false)
+    assert.equal(isAdditiveRoomsSourceOf('arx:8', undefined), true)
+  })
+
+  void it('follows the mode a zip recorded', () => {
+    assert.equal(isAdditiveRoomsSourceOf('custom:0', { roomsSourceMode: 'own' }), false)
+    assert.equal(isAdditiveRoomsSourceOf('custom:0', { roomsSourceMode: 'additive' }), true)
+    assert.equal(isAdditiveRoomsSourceOf('custom:0', undefined), true)
   })
 })
 

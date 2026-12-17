@@ -1,9 +1,7 @@
 import { watch } from 'vue'
 import type { ArxMap } from '../../../generator/ArxMap.ts'
 import { levelStore } from '../level/edit/levelStore.ts'
-import { levelOpened } from '../level/source/maps.ts'
-import { readRoomsDraft } from './roomsDraft.ts'
-import { rebuildLevelFromRooms } from './liveRooms.ts'
+import { applyRoomsDraftOfLevel, levelOpened } from '../level/source/maps.ts'
 
 /**
  * Builds the level of the `.rooms` draft the author left, when a level opens.
@@ -31,13 +29,7 @@ export function startRoomsDraft(): void {
         return
       }
 
-      const draft = readRoomsDraft(map.fingerprint)
-
-      if (draft === '') {
-        return
-      }
-
-      void rebuildLevelFromRooms(map, draft)
+      void applyRoomsDraftOfLevel()
     },
     { immediate: true },
   )

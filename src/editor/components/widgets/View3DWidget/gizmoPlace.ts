@@ -1,25 +1,12 @@
 import { Ray, Vector3, Vector4, type Box3, type Camera, type Vector2 } from 'three'
 
 /**
- * How far from the middle of the view the handle may stand, in the units of the clip space.
+ * Reads where the handle stands: on its point of the selection, when that point is on the view.
  *
  * @remarks
- * The handle is drawn over the selection, and its arrows reach a little farther than the middle of it: a place that
- * projects this close to the edge of the view is the last one whose handles are still inside the canvas. The margin
- * stays in the middle of the view on both axes: a handle pulled to the very edge of the canvas sits in a corner of it,
- * which the author has to look away from the mesh to find (2026-11-27, the owner).
- */
-const VIEW_MARGIN = 0.55
-
-/**
- * Reads where the handle stands: on its point of the selection, and as close to the middle of the view as the place
- * allows.
- *
- * @remarks
- * A point of a big selection (or a camera turned away from it) can leave the view: the author would have to zoom out to
- * reach the arrows, and lose the precision the zoom gave. So the handle keeps its point while that point is on the view,
- * and when it is not, the point is **pulled toward the middle** of the view, as far as the canvas allows (the margin
- * keeps the arrows inside it) (2026-11-27, the owner; the 330 kept the margin when the common gizmo took the handle).
+ * A point of a big selection (or a camera turned away from it) can leave the view. The handle never leaves the selected
+ * surface for the margin: when its point is off the view, or behind the camera, it has no place and is hidden
+ * (2026-12-17, the owner).
  *
  * The drag reads the same world units wherever the handle stands (a move of the handle along an axis is one length,
  * whatever the place of it is), so a selection moves the same way from a placed handle.
@@ -27,25 +14,17 @@ const VIEW_MARGIN = 0.55
  * @param camera The camera the view draws through.
  * @param point The point of the selection, in the world.
  *
- * @returns Where the handle stands: the point itself when it is on the view, or the nearest place to the middle.
+ * @returns The point itself when it is on the view, or `undefined` when it is off the view.
  */
-export function gizmoPlaceOf(camera: Camera, point: Vector3): Vector3 {
+export function gizmoPlaceOf(camera: Camera, point: Vector3): Vector3 | undefined {
   const projected = point.clone().project(camera)
-  const onView = Math.abs(projected.x) <= VIEW_MARGIN && Math.abs(projected.y) <= VIEW_MARGIN && projected.z <= 1
+  const onView = Math.abs(projected.x) <= 1 && Math.abs(projected.y) <= 1 && projected.z >= -1 && projected.z <= 1
 
-  if (onView) {
-    return point.clone()
+  if (!onView) {
+    return undefined
   }
 
-  // the nearest place to the middle of the view (a point behind the camera goes to the far plane, where the handle still
-  // stands in front of the level: the gizmo draws over it)
-  const pulled = new Vector3(
-    Math.max(-VIEW_MARGIN, Math.min(VIEW_MARGIN, projected.x)),
-    Math.max(-VIEW_MARGIN, Math.min(VIEW_MARGIN, projected.y)),
-    Math.min(projected.z, 0.9999),
-  )
-
-  return pulled.unproject(camera)
+  return point.clone()
 }
 
 /**

@@ -25,7 +25,11 @@ import { syncGeneratedPortals } from '../../../../src/editor/modules/level/edit/
 import { lightingProfile, paletteBakeOptionsOf } from '../../../../src/editor/modules/level/edit/lightingProfile.ts'
 import { litLlfOf } from '../../../../src/editor/modules/level/edit/lightingLights.ts'
 import { EDITOR_GROUPS_PATH, EDITOR_ROOMS_PATH } from '../../../../src/editor/modules/editorFiles.ts'
-import { SETTINGS_PATH, SOURCE_FOLDER } from '../../../../src/editor/modules/level/source/editorSettings.ts'
+import {
+  ROOMS_SOURCE_PATH,
+  SETTINGS_PATH,
+  SOURCE_FOLDER,
+} from '../../../../src/editor/modules/level/source/editorSettings.ts'
 import type { StoredPose } from '../../../../src/editor/modules/level/source/maps/mapPoses.ts'
 import {
   exportLevelFiles,
@@ -1177,6 +1181,57 @@ void describe('exportLevelZip', () => {
 
     assert.ok(description.byteLength > 0)
     assert.equal(DLF.load(unpackArxFile(description, 'dlf')).header.levelIdx, 13)
+  })
+
+  void it('writes the .rooms source of the level beside the archive, whatever the history says', async () => {
+    const { source } = FLAT_PRESET
+    const { data } = await exportLevelZip(flatMap(), undefined, { roomsSource: source, roomsSourceMode: 'own' })
+    const archive = await JSZip.loadAsync(data)
+    const entries = Object.values(archive.files).map((entry) => {
+      return entry.name
+    })
+    const manifest = JSON.parse((await archive.file('manifest.json')?.async('string')) ?? '{}') as {
+      readonly files?: readonly string[]
+    }
+    const settings = JSON.parse((await archive.file(SETTINGS_PATH)?.async('string')) ?? '{}') as {
+      readonly history?: unknown
+      readonly roomsSourceMode?: string
+    }
+
+    assert.equal(await archive.file(ROOMS_SOURCE_PATH)?.async('string'), source)
+    assert.equal(manifest.files?.includes(ROOMS_SOURCE_PATH), true)
+    assert.equal(settings.roomsSourceMode, 'own')
+    assert.equal(settings.history, undefined)
+    // the source of a blank level is the whole level: the result of the archive already carries it
+    assert.equal(
+      entries.some((entry) => {
+        return entry.startsWith(SOURCE_FOLDER)
+      }),
+      false,
+    )
+  })
+
+  void it('writes the level of the files of an additive source, so an import can add the source again', async () => {
+    const { source } = FLAT_PRESET
+    const { data } = await exportLevelZip(flatMap(), undefined, {
+      roomsSource: source,
+      roomsSourceMode: 'additive',
+    })
+    const archive = await JSZip.loadAsync(data)
+    const entries = Object.values(archive.files).map((entry) => {
+      return entry.name
+    })
+    const settings = JSON.parse((await archive.file(SETTINGS_PATH)?.async('string')) ?? '{}') as {
+      readonly roomsSourceMode?: string
+    }
+
+    assert.equal(settings.roomsSourceMode, 'additive')
+    assert.equal(
+      entries.some((entry) => {
+        return entry.startsWith(SOURCE_FOLDER)
+      }),
+      true,
+    )
   })
 })
 

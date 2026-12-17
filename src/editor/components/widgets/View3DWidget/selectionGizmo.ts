@@ -447,13 +447,13 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
   }
 
   /**
-   * Puts the handle on the point of its anchor, slid to the margin when the point left the view.
+   * Puts the handle on the point of its anchor, when that point is on the view.
    *
    * @remarks
    * The anchor is a point of the surface of the box of the selection, so a step of the history (a drag, a turn, a scale,
    * an undo) or a model that arrives moves the point with the box: the handle goes with it without reading a new point
-   * (2026-11-27, the owner). A point that left the view is pulled toward the middle of it instead of hiding the handle
-   * (2026-12-17, the owner), so the selection stays reachable on a big level.
+   * (2026-11-27, the owner). A point that left the view hides the handle instead of pulling it to the margin
+   * (2026-12-17, the owner).
    *
    * @returns True when the handle stands on a point.
    */
@@ -462,8 +462,14 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
       return false
     }
 
+    const place = gizmoPlaceOf(options.camera, pointOfBoxSurfaceAnchor(anchor, selectionAabb))
+
+    if (place === undefined) {
+      return false
+    }
+
     attachProxy()
-    proxy.position.copy(gizmoPlaceOf(options.camera, pointOfBoxSurfaceAnchor(anchor, selectionAabb)))
+    proxy.position.copy(place)
     rememberCamera()
 
     return true
@@ -504,9 +510,9 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
    * only when the camera moved or the selection changed: until then the handle goes with the point of the box it holds
    * (2026-11-27, the owner).
    *
-   * A box that is not in front of the camera keeps the handle on the margin of the view, over the pivot of the
-   * selection (2026-12-17, the owner). The drag owns the place of the proxy (its position is the start of the gesture),
-   * so the follow waits for the release of it.
+   * A box that is not in front of the camera, or whose surface point is off the view, hides the handle: it is not pulled
+   * to the margin (2026-12-17, the owner). The drag owns the place of the proxy (its position is the start of the
+   * gesture), so the follow waits for the release of it.
    */
   function place(): void {
     if (dragging || mode === undefined || selectionAabb === undefined || levelStore.map.value === undefined) {
@@ -523,9 +529,8 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
       return
     }
 
-    attachProxy()
-    proxy.position.copy(gizmoPlaceOf(options.camera, pivotWorld))
-    rememberCamera()
+    controls.detach()
+    placedCamera.known = false
   }
 
   /**

@@ -570,17 +570,14 @@ test('the handle follows the camera while the box and the pivot stay on the sele
   expect(after.size.z).toBeCloseTo(before.size.z, 3)
 })
 
-test('the handle slides to the margin of the view when the selection is behind the camera', async ({
-  page,
-  browserName,
-}) => {
+test('the handle hides when the selection is behind the camera', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'the pointer lock of the walkable view needs chromium here')
   test.setTimeout(120_000)
 
   const { pose, view } = await selectFaceAtCrosshair(page)
   const before = await gizmoStateOf(view)
 
-  // look the other way: the selected face has no point on the view, and the handle waits on the margin of it
+  // look the other way: the selected face has no point on the view, and the handle goes with it
   const yaw = ((Number(pose.yaw) + 180) % 360).toFixed(2)
 
   await writePose(page, { ...pose, yaw })
@@ -589,18 +586,25 @@ test('the handle slides to the margin of the view when the selection is behind t
     .poll(async () => {
       const state = await gizmoStateOf(view)
 
-      return Math.abs(state.projected.x) <= 0.56 && Math.abs(state.projected.y) <= 0.56 && state.projected.z <= 1
+      return state.helperVisible
     })
-    .toBe(true)
+    .toBe(false)
 
   const after = await gizmoStateOf(view)
 
-  // the handle is still drawn, and it left the place it had over the face; the box stayed on the selection
-  expect(after.helperVisible).toBe(true)
-  expect(
-    Math.hypot(after.handle.x - before.handle.x, after.handle.y - before.handle.y, after.handle.z - before.handle.z),
-  ).toBeGreaterThan(0.001)
+  // the handle is hidden, and the box stayed on the selection
+  expect(after.helperVisible).toBe(false)
   expect(after.box.x).toBeCloseTo(before.box.x, 3)
   expect(after.box.y).toBeCloseTo(before.box.y, 3)
   expect(after.box.z).toBeCloseTo(before.box.z, 3)
+
+  // looking back at the selection puts the handle on it again
+  await writePose(page, pose)
+  await expect
+    .poll(async () => {
+      const state = await gizmoStateOf(view)
+
+      return state.helperVisible
+    })
+    .toBe(true)
 })

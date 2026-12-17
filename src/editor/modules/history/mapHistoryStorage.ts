@@ -68,6 +68,42 @@ export type StoredHistory = {
 }
 
 /**
+ * Takes the steps of the `.rooms` source out of a stored history.
+ *
+ * @remarks
+ * The source steps are deltas of the source text, and the text of an imported archive is seeded from the archive (or
+ * from the local draft, which wins). A step that no longer stands on the text would be refused when the author undoes it
+ * (TODO 451, 2026-12-17, the owner). The position follows the kept steps, so the ones that were on the level stay on it.
+ *
+ * @param history The history of the level.
+ *
+ * @returns The history without its source steps.
+ */
+export function withoutRoomsSourceSteps(history: StoredHistory): StoredHistory {
+  const records: HistoryRecord[] = []
+  let position = 0
+  let index = 0
+
+  for (const record of history.records) {
+    const onLevel = index < history.position
+
+    index = index + 1
+
+    if (record.kind === 'roomsSource') {
+      continue
+    }
+
+    records.push(record)
+
+    if (onLevel) {
+      position = position + 1
+    }
+  }
+
+  return { fingerprint: history.fingerprint, records, position }
+}
+
+/**
  * Reads a value, without letting a blocked storage throw.
  *
  * @param storage The storage to read.

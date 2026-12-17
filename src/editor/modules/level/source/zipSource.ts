@@ -11,6 +11,7 @@ import { MANIFEST_NAME, manifestOf, type LevelManifest } from '../../../../gener
 import {
   EDITOR_FOLDER,
   editorSettingsOfValue,
+  ROOMS_SOURCE_PATH,
   SETTINGS_PATH,
   SOURCE_FOLDER,
   type EditorSettings,
@@ -56,6 +57,10 @@ export type ZipLevel = {
    * The groups of the faces the archive carried, when it carried them.
    */
   readonly groups: readonly EditorGroup[] | undefined
+  /**
+   * The `.rooms` source the archive carried, when it carried one.
+   */
+  readonly roomsSource: string | undefined
 }
 
 /**
@@ -347,6 +352,26 @@ async function readEditorJson(archive: JSZip, path: string): Promise<unknown> {
 }
 
 /**
+ * Reads one text file the editor keeps in the zip.
+ *
+ * @param archive The zip to read.
+ * @param path The path of the file inside the zip.
+ *
+ * @returns The text, or `undefined` when the file is not there.
+ */
+async function readEditorText(archive: JSZip, path: string): Promise<string | undefined> {
+  const entry = Object.values(archive.files).find((file) => {
+    return !file.dir && zipPathOf(file.name) === path
+  })
+
+  if (entry === undefined) {
+    return undefined
+  }
+
+  return await entry.async('string')
+}
+
+/**
  * Reads a level out of a zip.
  *
  * @remarks
@@ -380,16 +405,18 @@ export async function readLevelFromZip(data: ArrayBuffer, label: string): Promis
   const settings = await readSettings(archive)
   const rooms = roomNamesOfEditorFile(await readEditorJson(archive, EDITOR_ROOMS_PATH))
   const groups = groupsOfEditorFile(await readEditorJson(archive, EDITOR_GROUPS_PATH))
+  const roomsSource = await readEditorText(archive, ROOMS_SOURCE_PATH)
 
   // the source and the steps are one idea: the steps are indices of the source, so the editor opens the source only
-  // when the steps that belong to it are there. A zip of the game, or one of an older editor, has neither
+  // when the steps that belong to it are there. An additive `.rooms` source needs the level of its files the same way:
+  // the source adds to that level, so the archive carries it beside the result
   const source = await sourceFilesOf(Object.values(archive.files), label)
 
-  if (source === undefined || settings?.history === undefined) {
-    return { label: manifest?.name ?? label, files, manifest, settings, rooms, groups }
+  if (source !== undefined && (settings?.history !== undefined || settings?.roomsSourceMode === 'additive')) {
+    return { label: manifest?.name ?? label, files: source, manifest, settings, rooms, groups, roomsSource }
   }
 
-  return { label: manifest?.name ?? label, files: source, manifest, settings, rooms, groups }
+  return { label: manifest?.name ?? label, files, manifest, settings, rooms, groups, roomsSource }
 }
 
 /**
@@ -449,6 +476,12 @@ export type ZipLevelSource = LevelSource & {
    * @returns The groups, or `undefined` when the zip has no file of them (or has not been read yet).
    */
   readonly groups: () => readonly EditorGroup[] | undefined
+  /**
+   * The `.rooms` source the zip carried, once it is loaded.
+   *
+   * @returns The source, or `undefined` when the zip has no file of it (or has not been read yet).
+   */
+  readonly roomsSource: () => string | undefined
 }
 
 /**
@@ -464,6 +497,7 @@ export function createZipLevelSource(name: string, data: ArrayBuffer): ZipLevelS
   let settings: EditorSettings | undefined
   let rooms: StoredRoomNames | undefined
   let groups: readonly EditorGroup[] | undefined
+  let roomsSource: string | undefined
 
   return {
     label: name,
@@ -482,6 +516,9 @@ export function createZipLevelSource(name: string, data: ArrayBuffer): ZipLevelS
     groups: (): readonly EditorGroup[] | undefined => {
       return groups
     },
+    roomsSource: (): string | undefined => {
+      return roomsSource
+    },
     load: async (): Promise<LevelFiles> => {
       const level = await readLevelFromZip(data, name)
 
@@ -489,6 +526,7 @@ export function createZipLevelSource(name: string, data: ArrayBuffer): ZipLevelS
       settings = level.settings
       rooms = level.rooms
       groups = level.groups
+      roomsSource = level.roomsSource
 
       return level.files
     },
@@ -607,6 +645,7 @@ export function createZipUrlLevelSource(url: string, isDev = IS_DEVELOPMENT): Zi
   let settings: EditorSettings | undefined
   let rooms: StoredRoomNames | undefined
   let groups: readonly EditorGroup[] | undefined
+  let roomsSource: string | undefined
 
   const name = fileNameOf(url)
 
@@ -627,6 +666,9 @@ export function createZipUrlLevelSource(url: string, isDev = IS_DEVELOPMENT): Zi
     groups: (): readonly EditorGroup[] | undefined => {
       return groups
     },
+    roomsSource: (): string | undefined => {
+      return roomsSource
+    },
     load: async (fetchImpl: typeof fetch = fetch): Promise<LevelFiles> => {
       const response = await fetchImpl(zipFetchUrl(url, isDev))
 
@@ -642,6 +684,7 @@ export function createZipUrlLevelSource(url: string, isDev = IS_DEVELOPMENT): Zi
       settings = level.settings
       rooms = level.rooms
       groups = level.groups
+      roomsSource = level.roomsSource
 
       return level.files
     },

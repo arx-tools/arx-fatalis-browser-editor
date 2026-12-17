@@ -98,6 +98,20 @@ void describe('the editor files of a zip', () => {
     assert.deepEqual(source.rooms(), { '1': 'The yard' })
     assert.deepEqual(source.groups(), [{ id: 2, name: '', faces: [] }])
   })
+
+  void it('hands the .rooms source to the source once the zip is read', async () => {
+    const roomsSource = 'room add 500 350 500 room\n'
+    const source = createZipLevelSource(
+      'level8.zip',
+      await zipOf({ ...installedLevel('level8', 'a'), 'editor/source.rooms': roomsSource }),
+    )
+
+    assert.equal(source.roomsSource(), undefined)
+
+    await source.load()
+
+    assert.equal(source.roomsSource(), roomsSource)
+  })
 })
 
 void describe('readLevelFromZip', () => {
@@ -147,6 +161,58 @@ void describe('readLevelFromZip', () => {
 
     assert.equal(textOf(level.files.fts), 'fts-result')
     assert.equal(level.settings, undefined)
+  })
+
+  void it('reads the .rooms source of the archive', async () => {
+    const source = 'room add 500 350 500 room\n'
+    const level = await readLevelFromZip(
+      await zipOf({
+        ...installedLevel('level8', 'result'),
+        'editor/source.rooms': source,
+      }),
+      'level8.zip',
+    )
+
+    assert.equal(level.roomsSource, source)
+    // without a history or an additive mode, the source does not change which level the archive opens
+    assert.equal(textOf(level.files.fts), 'fts-result')
+  })
+
+  void it('opens the level of the files of an additive source, even when the archive carries no steps', async () => {
+    const level = await readLevelFromZip(
+      await zipOf({
+        ...installedLevel('level8', 'result'),
+        'editor/source/game/graph/levels/level8/fast.fts': 'fts-source',
+        'editor/source/graph/levels/level8/level8.dlf': 'dlf-source',
+        'editor/source/graph/levels/level8/level8.llf': 'llf-source',
+        'editor/source.rooms': 'room add 500 350 500 room\n',
+        'editor/settings.json': JSON.stringify({ roomsSourceMode: 'additive' }),
+      }),
+      'level8.zip',
+    )
+
+    // the additive source adds to this level, so it is what the editor opens, and not the result it made
+    assert.equal(textOf(level.files.fts), 'fts-source')
+    assert.equal(textOf(level.files.dlf), 'dlf-source')
+    assert.equal(textOf(level.files.llf), 'llf-source')
+    assert.equal(level.settings?.roomsSourceMode, 'additive')
+  })
+
+  void it('keeps the result of a blank level source, when the archive carries no steps', async () => {
+    const level = await readLevelFromZip(
+      await zipOf({
+        ...installedLevel('level8', 'result'),
+        'editor/source/game/graph/levels/level8/fast.fts': 'fts-source',
+        'editor/source/graph/levels/level8/level8.dlf': 'dlf-source',
+        'editor/source/graph/levels/level8/level8.llf': 'llf-source',
+        'editor/source.rooms': 'room add 500 350 500 room\n',
+        'editor/settings.json': JSON.stringify({ roomsSourceMode: 'own' }),
+      }),
+      'level8.zip',
+    )
+
+    assert.equal(textOf(level.files.fts), 'fts-result')
+    assert.equal(level.settings?.roomsSourceMode, 'own')
   })
 
   void it('reads the pose of the camera from the settings, with no steps and no source', async () => {

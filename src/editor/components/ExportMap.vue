@@ -13,7 +13,15 @@ import type { HistorySnapshot } from '../modules/history/mapHistory.ts'
 import { levelSeed } from '../modules/level/seed.ts'
 import { levelStore } from '../modules/level/edit/levelStore.ts'
 import { entitiesWithoutFloorOf, strandedTextOf } from '../../generator/meshes.ts'
-import { currentMapId, currentMapManifest, poseOfMap } from '../modules/level/source/maps.ts'
+import {
+  currentMapId,
+  currentMapManifest,
+  currentMapSettings,
+  poseOfMap,
+  roomsSourceOfMap,
+} from '../modules/level/source/maps.ts'
+import type { RoomsSourceMode } from '../modules/level/source/editorSettings.ts'
+import { readRoomsDraft } from '../modules/roomsDsl/roomsDraft.ts'
 import { exportTexturesFor } from '../modules/export/exportTextures.ts'
 import { bytesOf, entryOfName, levelTextureSources } from '../modules/textures/textureCatalog.ts'
 import { normaliseTextureOf } from '../modules/export/normaliseTexture.ts'
@@ -273,9 +281,9 @@ function historyOfArchive(): HistorySnapshot | undefined {
     return undefined
   }
 
-  // the archive carries the steps of the level and not the text of the source of the `.rooms` editor, so the steps of
-  // a change of that text can not be replayed on a load of the archive
-  return snapshotOfHistory({ withSourceSteps: false })
+  // the archive carries the steps of the source of the `.rooms` editor with the text they stand on (TODO 451): a load
+  // seeds the text from the archive, and the steps come back on the stack of the level
+  return snapshotOfHistory()
 }
 
 const label = computed(() => {
@@ -410,6 +418,23 @@ async function exportIt(): Promise<void> {
   // the steps of the level: an archive with them is a save of the level, not only its result, and the author decides
   // whether it is one
   const history = historyOfArchive()
+  const draft = readRoomsDraft(current.fingerprint)
+  const presetSource = roomsSourceOfMap(currentMapId.value) ?? ''
+  let roomsSource = presetSource
+
+  if (draft !== '') {
+    roomsSource = draft
+  }
+
+  let roomsSourceMode: RoomsSourceMode | undefined
+
+  if (roomsSource !== '') {
+    roomsSourceMode = 'additive'
+
+    if (presetSource !== '' || currentMapSettings.value?.roomsSourceMode === 'own') {
+      roomsSourceMode = 'own'
+    }
+  }
 
   try {
     // the textures the game does not have: the pictures of the level's zip and the placeholder of the generator. They
@@ -448,6 +473,8 @@ async function exportIt(): Promise<void> {
         roomNames: roomNamesJson(),
         groups: faceGroupsJsonOf(),
         history,
+        roomsSource,
+        roomsSourceMode,
         textures: textures.textures,
         // the names no source of the editor has: their containers take the placeholder of the generator, so the game
         // draws that instead of a hole (2026-12-09, the owner)

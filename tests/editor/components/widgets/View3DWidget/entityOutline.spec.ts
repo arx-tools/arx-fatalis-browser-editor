@@ -352,6 +352,34 @@ void describe('createEntityOutline', () => {
     assert.equal(groups[2]?.children.length, 0)
   })
 
+  void it('draws the mask again when a model moves, even when the states are the same', () => {
+    const { renderer, calls } = rendererOf()
+    const outline = createEntityOutline(renderer)
+    const camera = cameraOf()
+    const models = new Group()
+    const model = instanceOf(4)
+
+    models.add(model)
+
+    outline.set({ models, selected: [4], hover: undefined })
+    outline.render(camera)
+
+    const drawn = calls.scenes.length
+
+    // a still model draws the quad over the mask alone: the mask itself did not change
+    outline.render(camera)
+
+    assert.equal(calls.scenes.length, drawn + 1)
+
+    model.position.x = 10
+    model.updateMatrixWorld(true)
+
+    // a moved model is a new mask, even when the states did not ask for it
+    outline.render(camera)
+
+    assert.equal(calls.scenes.length, drawn + 3)
+  })
+
   void it('draws the hover of a state that is both picked and under the crosshair as the selection', () => {
     const { renderer, calls } = rendererOf()
     const outline = createEntityOutline(renderer)

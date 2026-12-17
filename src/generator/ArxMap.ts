@@ -330,6 +330,23 @@ export class ArxMap {
   private hiddenPolygons: ReadonlySet<ArxPolygon> = new Set()
 
   /**
+   * The lights of a hidden group.
+   *
+   * @remarks
+   * The level keeps them, and their light is left out of the palette bake, the dynamic layer and the export while they
+   * are hidden. The check is by object identity, the same way a group holds its lights.
+   */
+  private hiddenLights: ReadonlySet<ArxLight> = new Set()
+
+  /**
+   * The entities of a hidden group.
+   *
+   * @remarks
+   * The level keeps them, and their models, their marks and the export leave them out while they are hidden.
+   */
+  private hiddenEntities: ReadonlySet<ArxInteractiveObject> = new Set()
+
+  /**
    * The name of every texture the level uses, by the id a polygon points at.
    *
    * @remarks
@@ -1141,6 +1158,86 @@ export class ArxMap {
    */
   isHidden(polygon: ArxPolygon): boolean {
     return this.hiddenPolygons.has(polygon)
+  }
+
+  /**
+   * Takes the lights of the hidden groups out of the lit view, or puts them back.
+   *
+   * @param hidden The lights to hide; an empty set shows every light.
+   *
+   * @returns True when the hidden set changed; false when it already was this set.
+   */
+  setHiddenLights(hidden: ReadonlySet<ArxLight>): boolean {
+    if (hidden.size === this.hiddenLights.size) {
+      let same = true
+
+      for (const light of hidden) {
+        if (!this.hiddenLights.has(light)) {
+          same = false
+
+          break
+        }
+      }
+
+      if (same) {
+        return false
+      }
+    }
+
+    this.hiddenLights = new Set(hidden)
+
+    return true
+  }
+
+  /**
+   * Tells whether a light belongs to a hidden group.
+   *
+   * @param light The light to ask about.
+   *
+   * @returns True when a hidden group holds it.
+   */
+  isHiddenLight(light: ArxLight): boolean {
+    return this.hiddenLights.has(light)
+  }
+
+  /**
+   * Takes the entities of the hidden groups out of the view and the export, or puts them back.
+   *
+   * @param hidden The entities to hide; an empty set shows every entity.
+   *
+   * @returns True when the hidden set changed; false when it already was this set.
+   */
+  setHiddenEntities(hidden: ReadonlySet<ArxInteractiveObject>): boolean {
+    if (hidden.size === this.hiddenEntities.size) {
+      let same = true
+
+      for (const entity of hidden) {
+        if (!this.hiddenEntities.has(entity)) {
+          same = false
+
+          break
+        }
+      }
+
+      if (same) {
+        return false
+      }
+    }
+
+    this.hiddenEntities = new Set(hidden)
+
+    return true
+  }
+
+  /**
+   * Tells whether an entity belongs to a hidden group.
+   *
+   * @param entity The entity to ask about.
+   *
+   * @returns True when a hidden group holds it.
+   */
+  isHiddenEntity(entity: ArxInteractiveObject): boolean {
+    return this.hiddenEntities.has(entity)
   }
 
   /**

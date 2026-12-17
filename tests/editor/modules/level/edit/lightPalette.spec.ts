@@ -7,6 +7,7 @@ import {
   footprintOfFaces,
   footprintUnionOf,
   refreshLightPalette,
+  refreshLightPaletteOfHiddenLights,
 } from '../../../../../src/editor/modules/level/edit/lightPalette.ts'
 import { writeBakedColors } from '../../../../../src/editor/modules/level/edit/levelTextures/bakedColors.ts'
 import { lightingCacheVersion } from '../../../../../src/editor/modules/level/edit/lightingCache.ts'
@@ -236,6 +237,34 @@ void describe('refreshLightPalette', () => {
 
     // the sphere of the light before the edit is what takes the corners it no longer reaches back to the floor
     assert.deepEqual(map.llf.colors[2], { r: 23, g: 23, b: 23, a: 255 })
+  })
+
+  void it('bakes the corners back when a light is hidden, and lights them again when it is shown', () => {
+    const map = litFloor()
+    const light = lightAbove({ x: 0, y: 0, z: 0 })
+
+    map.llf.lights = [light]
+    bakeAndPaint(map)
+
+    // the light lights its corner before it is hidden
+    assert.ok((map.llf.colors[0]?.r ?? 0) > 23)
+
+    map.setHiddenLights(new Set([light]))
+    refreshLightPaletteOfHiddenLights(map, [light])
+
+    assert.deepEqual(map.llf.colors[0], { r: 23, g: 23, b: 23, a: 255 })
+    assert.deepEqual(cornerOf(colorsOf(map), 0), linearOfGray(23))
+
+    map.setHiddenLights(new Set())
+    refreshLightPaletteOfHiddenLights(map, [light])
+
+    const reference = litFloor()
+
+    reference.llf.lights = [light]
+    bakeAndPaint(reference)
+
+    assert.deepEqual(map.llf.colors[0], reference.llf.colors[0])
+    assert.deepEqual(cornerOf(colorsOf(map), 0), cornerOf(colorsOf(reference), 0))
   })
 
   void it('leaves the palette alone for a semidynamic light, which the layer of the torches draws', () => {

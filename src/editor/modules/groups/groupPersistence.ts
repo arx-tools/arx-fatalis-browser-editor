@@ -1,7 +1,7 @@
 import type { ArxInteractiveObject, ArxLight, ArxPolygon } from 'arx-convert/types'
 import type { ArxMap } from '../../../generator/ArxMap.ts'
 import {
-  applyHiddenPolygons,
+  applyGroupVisibility,
   indexMapOf,
   objectIndexMapOf,
   presentMembersOf,
@@ -59,6 +59,11 @@ export function faceGroupsJsonOf(): readonly StoredFaceGroup[] {
     const lights: number[] = []
 
     for (const member of group.lights) {
+      // the lights of a hidden group are out of the level the archive carries too
+      if (map.isHiddenLight(member)) {
+        continue
+      }
+
       const index = lightIndex.get(member)
 
       if (index !== undefined) {
@@ -69,6 +74,10 @@ export function faceGroupsJsonOf(): readonly StoredFaceGroup[] {
     const entities: number[] = []
 
     for (const member of group.entities) {
+      if (map.isHiddenEntity(member)) {
+        continue
+      }
+
       const index = entityIndex.get(member)
 
       if (index !== undefined) {
@@ -252,7 +261,7 @@ export function loadGroupsOf(id: string, map: ArxMap): void {
     activeFaceGroups.value = []
     groupState.nextGroupId = 1
     groupState.isLoaded = true
-    applyHiddenPolygons()
+    applyGroupVisibility()
 
     return
   }
@@ -304,5 +313,5 @@ export function loadGroupsOf(id: string, map: ArxMap): void {
   activeFaceGroups.value = withoutOverlapsOf(groups, presentMembersOf(map))
   groupState.isLoaded = true
 
-  applyHiddenPolygons()
+  applyGroupVisibility()
 }

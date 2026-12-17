@@ -134,6 +134,7 @@ export async function loadEntityModels(
 
     instance.position.copy(arxVector3toVector3(entity.position))
     placeByEntityAngles(instance, entity.orientation)
+    instance.visible = !map.isHiddenEntity(entity)
     instance.userData.entityIndex = index
     instance.userData.bounds = bounds.get(modelPath)?.sphere.clone()
     instance.userData.localBounds = bounds.get(modelPath)?.box.clone()
@@ -145,6 +146,35 @@ export async function loadEntityModels(
     dispose: (): void => {
       disposeModelGroups(group)
     },
+  }
+}
+
+/**
+ * Tells the models which entities of a hidden group are off the view.
+ *
+ * @remarks
+ * The models are built once for the list of the level: a group that is shown or hidden writes the visibility of the
+ * instances, so the picking and the renderer leave the hidden models out. The outline and the selection read the models
+ * through their own state, so a hidden entity selected from the list stays editable.
+ *
+ * @param models The group {@link loadEntityModels} built.
+ * @param map The level the models belong to.
+ */
+export function updateEntityModelVisibility(models: Group, map: ArxMap): void {
+  for (const instance of models.children) {
+    const index: unknown = instance.userData.entityIndex
+
+    if (typeof index !== 'number') {
+      continue
+    }
+
+    const entity = map.entities.at(index)
+
+    if (entity === undefined) {
+      continue
+    }
+
+    instance.visible = !map.isHiddenEntity(entity)
   }
 }
 
@@ -236,7 +266,7 @@ export function entityModelHitAt(
   for (const instance of models.children) {
     const { bounds, entityIndex } = instance.userData as { bounds?: unknown; entityIndex?: unknown }
 
-    if (typeof entityIndex !== 'number' || !(bounds instanceof Sphere)) {
+    if (typeof entityIndex !== 'number' || !(bounds instanceof Sphere) || !instance.visible) {
       continue
     }
 

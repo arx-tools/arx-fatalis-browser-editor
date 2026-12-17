@@ -25,8 +25,8 @@ import {
   faceIndicesWithGroupsOf,
   selectionItemsWithGroupsOf,
 } from '../../../modules/groups/groupQueries.ts'
-import { groupPreviewPolygons, hoveredViewGroup } from '../../../modules/groups/groupHighlight.ts'
-import { inGroupOf, selectedGroupPolygons } from '../../../modules/groups/groupSelection.ts'
+import { groupPreviewPolygons, hoveredFaceGroup, hoveredViewGroup } from '../../../modules/groups/groupHighlight.ts'
+import { inGroupOf, selectedGroupFaceOutlines, selectedGroupPolygons } from '../../../modules/groups/groupSelection.ts'
 import { isEditableTarget } from '../../../modules/keyboard/functions.ts'
 import { isKeyDown } from '../../../modules/keyboard/keyboard.ts'
 import { fillAreaOf, type SelectionFill } from '../../../modules/selection/fillArea.ts'
@@ -693,13 +693,25 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       // hover stays when the pointer is let go, the way it did: a crosshair that points at a light or an entity is a read
       // of the view, locked or not (2026-11-24, the owner: the phantom outline came back on the entity after the lock was
       // left)
-      const pick = objectPickUnderCrosshair()
       const mode = dragMode ?? selectionModeOfKeys()
 
       lightHoverStore.set(undefined)
       entityHoverStore.set(undefined)
       isPlayerHovered.value = false
       hoveredViewGroup.value = undefined
+
+      // the row of the group inspector under the pointer outlines the faces of the group, the way the crosshair does
+      // for a group it is on. The list hover has a ref of its own, and the frame loop reads it on every frame, so the
+      // outline stays while the pointer rests on the row (2026-12-17, the owner)
+      const listGroup = hoveredFaceGroup.value
+
+      if (listGroup !== undefined) {
+        paint.setCursor(facePolygonsOfGroup(level, listGroup), mode)
+
+        return
+      }
+
+      const pick = objectPickUnderCrosshair()
 
       if (pick?.kind === 'light') {
         lightHoverStore.set(pick.index)
@@ -819,6 +831,7 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       paint.setHighlight(polygons, tintOf, inGroupOf(selectedGroupPolygons.value), (polygon) => {
         return previews.get(polygon)
       })
+      paint.setGroupOutline([...selectedGroupFaceOutlines.value])
     },
   }
 }

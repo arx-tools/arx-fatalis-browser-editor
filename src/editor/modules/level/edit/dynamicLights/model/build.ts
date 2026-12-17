@@ -344,7 +344,7 @@ export function createDynamicLightModel(map: ArxMap): DynamicLightModel | undefi
   }
 
   const lights = map.lights.filter((light) => {
-    return isBurningLight(light)
+    return isBurningLight(light) && !map.isHiddenLight(light)
   })
   const pairs = lightPairsOf({
     lights,

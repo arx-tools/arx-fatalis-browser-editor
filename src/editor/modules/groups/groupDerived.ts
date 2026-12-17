@@ -2,36 +2,20 @@ import type { ArxInteractiveObject, ArxLight, ArxPolygon } from 'arx-convert/typ
 import { type ComputedRef, computed } from 'vue'
 import type { ArxMap } from '../../../generator/ArxMap.ts'
 import { levelStore } from '../level/edit/levelStore.ts'
+import { refreshLightPaletteOfHiddenLights } from '../level/edit/lightPalette.ts'
 import { repaintLevelView } from '../level/edit/levelTextures.ts'
 import { writeBakedColors } from '../level/edit/levelTextures/bakedColors.ts'
 import { MAP_GROUP_PREFIXES, mapEntryOf, mapGroups as mapEntries } from '../level/source/maps.ts'
 import { selectionStore } from '../selection/selectionStore.ts'
 import { activeFaceGroups, presentEntities, presentLights, presentPolygons, storedGroups } from './groupState.ts'
 import type { FaceGroup, FaceGroupRow, PresentGroupMembers } from './groupTypes.ts'
-
-/**
- * The polygons the hidden groups of the level take out of the mesh.
- *
- * @param groups The groups of the level.
- *
- * @returns The polygons no visible group leaves in the view; a group that holds a face of another hidden group takes it
- * out once.
- */
-function hiddenPolygonsOf(groups: readonly FaceGroup[]): Set<ArxPolygon> {
-  const hidden = new Set<ArxPolygon>()
-
-  for (const group of groups) {
-    if (group.visible) {
-      continue
-    }
-
-    for (const member of group.faces) {
-      hidden.add(member)
-    }
-  }
-
-  return hidden
-}
+import {
+  hiddenEntitiesOf,
+  hiddenEntitiesRevision,
+  hiddenLightsOf,
+  hiddenLightsRevision,
+  hiddenPolygonsOf,
+} from './groupVisibility.ts'
 
 /**
  * The groups of a level, with every member in the first group that holds it.
@@ -292,33 +276,85 @@ export function indexMapOf(map: ArxMap): Map<ArxPolygon, number> {
 }
 
 /**
- * Takes the faces of the hidden groups out of the mesh of the level on the screen, or puts them back.
+ * The hidden members of the groups a level showed the last time.
  *
  * @remarks
- * The hidden state is a view of the level, not a step: the level keeps the faces, the mesh leaves them out, and the
- * export skips them. The faces a group just hid leave the selection too (a hidden face could not be picked, and the
- * gizmo would move it unseen), and the paint of the level runs again, because the geometry under it is new.
+ * The map keeps the hidden sets, but the row of members that just went off the view is what the selection has to leave
+ * and what the palette bake has to read again: the set of the moment before the change answers both.
  */
-export function applyHiddenPolygons(): void {
+type HiddenGroupMembers = {
+  readonly faces: ReadonlySet<ArxPolygon>
+  readonly lights: ReadonlySet<ArxLight>
+  readonly entities: ReadonlySet<ArxInteractiveObject>
+}
+
+/**
+ * The hidden members of every map the groups applied to.
+ */
+const appliedHiddenMembers = new WeakMap<ArxMap, HiddenGroupMembers>()
+
+/**
+ * The hidden members of a map before any group applied to it.
+ */
+const emptyHiddenMembers: HiddenGroupMembers = { entities: new Set(), faces: new Set(), lights: new Set() }
+
+/**
+ * Applies the visibility of the groups to the level on the screen.
+ *
+ * @remarks
+ * The hidden state is a view of the level, not a step: the level keeps the faces, the lights and the entities, while the
+ * mesh leaves the faces out, the views and the export leave the lights and the entities out, and the lights of a hidden
+ * group do not light the palette or the dynamic layer (2026-12-17, the owner). A member that just became hidden leaves
+ * the selection: a hidden thing cannot be picked in a view, and the gizmo would move it unseen. A member shown again is
+ * not selected back, so the same rule as the faces holds for every kind. Members hidden earlier stay selectable through
+ * their lists, so the author can edit them while they are off the view.
+ *
+ * The polygons of the groups are the objects of the level, so the map keeps the hidden sets by object identity and the
+ * views read the hidden state of the map. The palette follows the static lights the groups hide or show: their corners
+ * are baked again at once, and the palette cache is dropped for the profile switch after the change.
+ */
+export function applyGroupVisibility(): void {
   const map = levelStore.map.value
 
   if (map === undefined) {
     return
   }
 
-  const hidden = hiddenPolygonsOf(activeFaceGroups.value)
+  const groups = activeFaceGroups.value
+  const faces = hiddenPolygonsOf(groups)
+  const lights = hiddenLightsOf(groups)
+  const entities = hiddenEntitiesOf(groups)
+  const previous = appliedHiddenMembers.get(map) ?? emptyHiddenMembers
+  const newlyHiddenFaces = [...faces].filter((face) => {
+    return !previous.faces.has(face)
+  })
+  const newlyHiddenLights = [...lights].filter((light) => {
+    return !previous.lights.has(light)
+  })
+  const newlyHiddenEntities = [...entities].filter((entity) => {
+    return !previous.entities.has(entity)
+  })
+  const changedLights = [
+    ...[...previous.lights].filter((light) => {
+      return !lights.has(light)
+    }),
+    ...[...lights].filter((light) => {
+      return !previous.lights.has(light)
+    }),
+  ]
 
-  if (!map.setHiddenPolygons(hidden)) {
-    return
-  }
+  const facesChanged = map.setHiddenPolygons(faces)
+  const lightsChanged = map.setHiddenLights(lights)
+  const entitiesChanged = map.setHiddenEntities(entities)
+  appliedHiddenMembers.set(map, { entities, faces, lights })
 
-  // a hidden face can not be picked, so it leaves the selection: the gizmo would move a face that is not on the screen
-  if (hidden.size > 0 && selectionStore.faces.value.size > 0) {
+  // a hidden face cannot be picked, so it leaves the selection: the gizmo would move a face that is not on the screen
+  if (newlyHiddenFaces.length > 0 && selectionStore.faces.value.size > 0) {
     const indexOf = indexMapOf(map)
     const taken: number[] = []
 
-    for (const polygon of hidden) {
-      const index = indexOf.get(polygon)
+    for (const face of newlyHiddenFaces) {
+      const index = indexOf.get(face)
 
       if (index !== undefined) {
         taken.push(index)
@@ -330,11 +366,65 @@ export function applyHiddenPolygons(): void {
     }
   }
 
+  if (newlyHiddenLights.length > 0 && selectionStore.lights.value.size > 0) {
+    const indexOf = objectIndexMapOf(map.lights)
+    const taken: number[] = []
+
+    for (const light of newlyHiddenLights) {
+      const index = indexOf.get(light)
+
+      if (index !== undefined) {
+        taken.push(index)
+      }
+    }
+
+    if (taken.length > 0) {
+      selectionStore.selectLights(taken, 'remove')
+    }
+  }
+
+  if (newlyHiddenEntities.length > 0 && selectionStore.entities.value.size > 0) {
+    const indexOf = objectIndexMapOf(map.entities)
+    const taken: number[] = []
+
+    for (const entity of newlyHiddenEntities) {
+      const index = indexOf.get(entity)
+
+      if (index !== undefined) {
+        taken.push(index)
+      }
+    }
+
+    if (taken.length > 0) {
+      selectionStore.selectEntities(taken, 'remove')
+    }
+  }
+
+  // the lights of a hidden group do not light: the corners their reach holds are baked again with the hidden set of the
+  // map above, and the cache of the palette is dropped even when the profile of the moment reads no lights
+  const presentLights = new Set(map.llf.lights)
+  refreshLightPaletteOfHiddenLights(
+    map,
+    changedLights.filter((light) => {
+      return presentLights.has(light)
+    }),
+  )
+
   // the index of the mesh is the visible faces now: the renderer needs the groups of the runs again, and a level that
   // was not painted yet gets the colors of the palette anyway
-  repaintLevelView()
+  if (facesChanged) {
+    repaintLevelView()
 
-  if (map.solidMeshes[0]?.geometry.getAttribute('color') === undefined) {
-    writeBakedColors(map)
+    if (map.solidMeshes[0]?.geometry.getAttribute('color') === undefined) {
+      writeBakedColors(map)
+    }
+  }
+
+  if (lightsChanged) {
+    hiddenLightsRevision.value = hiddenLightsRevision.value + 1
+  }
+
+  if (entitiesChanged) {
+    hiddenEntitiesRevision.value = hiddenEntitiesRevision.value + 1
   }
 }

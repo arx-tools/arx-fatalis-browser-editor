@@ -9,8 +9,9 @@ import { activeFaceGroups } from './groupState.ts'
  *
  * @remarks
  * The list is one window onto the level, and the 3D view is the other: a row under the pointer previews its group in the
- * view, with the faint red of the fill (2026-12-04, the owner, TODO 377). The value is the id of the group, and the
- * module is a singleton for the same reason as the groups: the two widgets are separate Vue apps.
+ * view, with the faint red of the fill (2026-12-04, the owner, TODO 377) and, since 2026-12-17, the green outline of
+ * the faces, the lights and the entities. The value is the id of the group, and the module is a singleton for the same
+ * reason as the groups: the two widgets are separate Vue apps.
  */
 export const hoveredFaceGroup: ShallowRef<number | undefined> = shallowRef(undefined)
 
@@ -29,7 +30,9 @@ export const renamingFaceGroup: ShallowRef<number | undefined> = shallowRef(unde
  * @remarks
  * The face, the light and the entity under the crosshair all name the group they belong to, so the green outline of
  * the hover goes around the whole group: the faces, the lights and the entities together (the owner, 2026-12-17,
- * TODO 379). It is not the hover of the group inspector's list: that one previews the group in the fill of the faces.
+ * TODO 379). The list hover of the group inspector is kept apart in {@link hoveredFaceGroup}: the frame loop of the
+ * view writes this ref on every frame it draws, so the list's hover would last one frame only. The group members that
+ * read the hover in the view take either ref.
  */
 export const hoveredViewGroup: ShallowRef<number | undefined> = shallowRef(undefined)
 

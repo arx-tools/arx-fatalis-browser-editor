@@ -308,12 +308,22 @@ function isModelMesh(object: Object3D): object is Mesh {
 /**
  * Tells whether an object of the scene is on the screen: it and every parent of it are visible.
  *
- * @param object The object to read.
+ * @remarks
+ * A model of a hidden group is turned off as a whole, while its parts stay on. The outline of the group still has to
+ * draw the model when the group is selected or under the pointer, so the root of the model can be left out of the check:
+ * the visibility of its parts still counts (2026-12-17, the owner).
  *
- * @returns True when the scene draws the object.
+ * @param object The object to read.
+ * @param ignored The object whose own visibility is left out, when the caller draws a hidden group member.
+ *
+ * @returns True when the scene draws the object, apart from the ignored root.
  */
-function isShown(object: Object3D): boolean {
+function isShown(object: Object3D, ignored?: Object3D): boolean {
   for (let node: Object3D | null = object; node !== null; node = node.parent) {
+    if (node === ignored) {
+      continue
+    }
+
     if (!node.visible) {
       return false
     }
@@ -414,14 +424,21 @@ export function createMaskPaint(color: Color): MaskPaint {
  *
  * @param instance The group of the model of one entity.
  * @param paint The paint of the state the mask draws.
+ * @param includeHiddenRoot Whether the visibility of the model root is left out: the outline of a selected or hovered
+ * entity of a hidden group still draws its model.
  *
  * @returns The clones, with the mesh of the scene each of them takes its place from.
  */
-export function maskMeshesOf(instance: Object3D, paint: MaskPaint): MaskMesh[] {
+export function maskMeshesOf(instance: Object3D, paint: MaskPaint, includeHiddenRoot = false): MaskMesh[] {
   const meshes: MaskMesh[] = []
+  let ignored: Object3D | undefined
+
+  if (includeHiddenRoot) {
+    ignored = instance
+  }
 
   instance.traverse((child) => {
-    if (!isModelMesh(child) || !isShown(child)) {
+    if (!isModelMesh(child) || !isShown(child, ignored)) {
       return
     }
 
@@ -610,16 +627,17 @@ export function createEntityOutline(renderer: WebGLRenderer): EntityOutline {
         hoverUniform.value.copy(HOVER_COLOR)
       }
 
+      // a hidden group keeps its models off the view, and the selected or hovered member of it is still outlined
       for (const model of nextHover) {
-        hoverPairs = [...hoverPairs, ...maskMeshesOf(model, hoverPaint)]
+        hoverPairs = [...hoverPairs, ...maskMeshesOf(model, hoverPaint, true)]
       }
 
       for (const model of nextFocus) {
-        focusPairs = [...focusPairs, ...maskMeshesOf(model, focusPaint)]
+        focusPairs = [...focusPairs, ...maskMeshesOf(model, focusPaint, true)]
       }
 
       for (const model of nextGroupFocus) {
-        groupFocusPairs = [...groupFocusPairs, ...maskMeshesOf(model, groupFocusPaint)]
+        groupFocusPairs = [...groupFocusPairs, ...maskMeshesOf(model, groupFocusPaint, true)]
       }
 
       fill(hoverMaskGroup, hoverPairs)

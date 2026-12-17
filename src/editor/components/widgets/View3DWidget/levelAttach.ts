@@ -173,7 +173,9 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
 
   // the lights of the LLF: a sparkle for each, at the place of the light, with the color and the fallStart of it
   const lightTextures = createLightMarkerTextures()
-  const lightMarkers = createLightMarkers(map.lights, lightTextures)
+  const lightMarkers = createLightMarkers(map.lights, lightTextures, (light) => {
+    return map.isHiddenLight(light)
+  })
 
   lightMarkers.visible = isLightsVisible.value
   view.scene.add(lightMarkers)

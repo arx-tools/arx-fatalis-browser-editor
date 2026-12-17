@@ -265,6 +265,15 @@ void describe('maskMeshesOf', () => {
     assert.equal(maskMeshesOf(instance, paintOf()).length, 1)
   })
 
+  void it('keeps the meshes of a hidden model root for the outline of a hidden group member', () => {
+    const instance = instanceOf(0)
+
+    instance.visible = false
+
+    assert.equal(maskMeshesOf(instance, paintOf()).length, 0)
+    assert.equal(maskMeshesOf(instance, paintOf(), true).length, 1)
+  })
+
   void it('keeps the place of the clone to the render that reads it', () => {
     const [pair] = maskMeshesOf(instanceOf(0), paintOf())
 
@@ -402,6 +411,24 @@ void describe('createEntityOutline', () => {
     const models = new Group()
 
     models.add(instanceOf(4))
+
+    outline.set({ models, selected: [4], selectedGroup: [4], hover: undefined, hoverGroup: [4] })
+    outline.render(cameraOf())
+
+    const groups = maskGroupsOf(calls)
+
+    assert.equal(groups[0]?.children.length, 1)
+    assert.equal(groups[2]?.children.length, 1)
+  })
+
+  void it('draws the selected and hovered members of a hidden group', () => {
+    const { renderer, calls } = rendererOf()
+    const outline = createEntityOutline(renderer)
+    const models = new Group()
+    const hidden = instanceOf(4)
+
+    hidden.visible = false
+    models.add(hidden)
 
     outline.set({ models, selected: [4], selectedGroup: [4], hover: undefined, hoverGroup: [4] })
     outline.render(cameraOf())

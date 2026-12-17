@@ -1,5 +1,5 @@
 import { DLF, FTS, LLF } from 'arx-convert'
-import type { ArxFTS, ArxPolygon } from 'arx-convert/types'
+import type { ArxDLF, ArxFTS, ArxPolygon } from 'arx-convert/types'
 import { MAP_WIDTH_IN_CELLS } from 'arx-convert/utils'
 import { getHeaderSize } from 'arx-header-size'
 import JSZip from 'jszip'
@@ -7,6 +7,7 @@ import type { ArxMap } from '../../../generator/ArxMap.ts'
 import { MANIFEST_NAME } from '../../../generator/manifest.ts'
 import { syncGeneratedPortals } from '../level/edit/generatedPortals.ts'
 import { guardPolygonsOf } from '../level/mapGuards.ts'
+import { litLlfOf } from '../level/edit/lightingLights.ts'
 import { EDITOR_GROUPS_PATH, EDITOR_ROOMS_PATH, editorGroupsJsonOf, editorRoomsJsonOf } from '../editorFiles.ts'
 import { NO_ROOM } from '../rooms/roomList.ts'
 import { BLANK_LEVEL_TEXTURE } from '../../../generator/assets.ts'
@@ -220,6 +221,34 @@ export type PreparedExport = {
 }
 
 /**
+ * The description of a level with the entities of its hidden groups left out.
+ *
+ * @remarks
+ * The description keeps the order of the rest: the lights and the entities of a hidden group are out of the level the
+ * archive writes, and their models and marks are out of the game's view (2026-12-17, the owner).
+ *
+ * @param map The level to write.
+ *
+ * @returns The description with the hidden entities filtered out.
+ */
+function exportedDlfOf(map: ArxMap): ArxDLF {
+  if (
+    map.entities.every((entity) => {
+      return !map.isHiddenEntity(entity)
+    })
+  ) {
+    return map.dlf
+  }
+
+  return {
+    ...map.dlf,
+    interactiveObjects: map.dlf.interactiveObjects.filter((entity) => {
+      return !map.isHiddenEntity(entity)
+    }),
+  }
+}
+
+/**
  * Prepares the faces and the scene of a level for the files of the archive.
  *
  * @remarks
@@ -277,8 +306,9 @@ export function exportLevelFiles(map: ArxMap, options: ExportOptions = {}): Leve
   const source = prepared.polygons
   const scene = FTS.save(buildExportFts(prepared.fts, source))
   const colors = freshPaletteOf(map, source, options)
-  const lighting = LLF.save(buildExportLlf({ ...map.llf, colors }, source, options))
-  const description = DLF.save(buildExportDlf(map.dlf, source.length, options.levelIndex))
+  const visibleLlf = litLlfOf(map)
+  const lighting = LLF.save(buildExportLlf({ ...visibleLlf, colors }, source, options))
+  const description = DLF.save(buildExportDlf(exportedDlfOf(map), source.length, options.levelIndex))
 
   return {
     dlf: packLevelFile(description, getHeaderSize(description, 'dlf').total),
@@ -491,7 +521,8 @@ export async function exportLevelZip(
 
   // the lighting: the palette is baked again from the scene the files hold, then the whole file compressed
   const colors = await freshPaletteInChunksOf(map, source, options)
-  const llf = packWholeFile(LLF.save(buildExportLlf({ ...map.llf, colors }, source, options)))
+  const visibleLlf = litLlfOf(map)
+  const llf = packWholeFile(LLF.save(buildExportLlf({ ...visibleLlf, colors }, source, options)))
 
   onProgress?.(EXPORT_PROGRESS.lightingPacked)
   await nextPaint()
@@ -500,7 +531,7 @@ export async function exportLevelZip(
   const levelIndex = options.levelIndex ?? map.dlf.header.levelIdx
 
   // the description: the entities of the level, the count of the polygons it names and the index it takes
-  const description = DLF.save(buildExportDlf(map.dlf, source.length, levelIndex))
+  const description = DLF.save(buildExportDlf(exportedDlfOf(map), source.length, levelIndex))
   const dlf = packLevelFile(description, getHeaderSize(description, 'dlf').total)
 
   onProgress?.(EXPORT_PROGRESS.descriptionPacked)

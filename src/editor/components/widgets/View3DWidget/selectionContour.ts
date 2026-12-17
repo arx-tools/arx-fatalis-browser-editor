@@ -90,10 +90,16 @@ function colorOf(mode: SelectionMode): readonly [number, number, number] {
  *
  * @param renderer The renderer of the view.
  * @param offset The scene position of the level, already mirrored.
+ * @param fixedColor The color of the contour, when the caller does not want the color of the click mode. The group of
+ * the selection reads red, like the selected lights and entities of a group.
  *
  * @returns The contour, with nothing outlined yet.
  */
-export function createSelectionContour(renderer: WebGLRenderer, offset: Vector3): SelectionContour {
+export function createSelectionContour(
+  renderer: WebGLRenderer,
+  offset: Vector3,
+  fixedColor?: readonly [number, number, number],
+): SelectionContour {
   const pass = createContourPass(renderer, CONTOUR_FRAGMENT_SHADER, { color: { value: new ThreeColor(0, 1, 0) } })
   const maskMaterial = new MeshBasicMaterial({ color: 0xff_ff_ff })
   const mask = new Mesh<BufferGeometry, MeshBasicMaterial>(new PlaneGeometry(1, 1), maskMaterial)
@@ -105,7 +111,7 @@ export function createSelectionContour(renderer: WebGLRenderer, offset: Vector3)
   return {
     set: (next: readonly ArxPolygon[], mode: SelectionMode): void => {
       // the color of the contour is read on every ask: the same faces under a remove are red, and the mask is the same
-      const color = colorOf(mode)
+      const color = fixedColor ?? colorOf(mode)
       const uniform = pass.material.uniforms.color as { value: ThreeColor }
 
       uniform.value.setRGB(color[0], color[1], color[2])

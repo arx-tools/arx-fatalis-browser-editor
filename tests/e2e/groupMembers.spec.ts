@@ -184,6 +184,37 @@ test('a group holds faces, a light and an entity, and its row picks them all', a
   await expect(player).toHaveAttribute('data-selected', 'false')
 })
 
+test('hiding a mixed group clears its selection, and its hidden light stays editable through the list', async ({
+  page,
+}) => {
+  const { entity, lights, row } = await openMixedGroup(page)
+  const eye = row.locator('button[aria-pressed]')
+
+  await expect(eye).toHaveAttribute('aria-pressed', 'true')
+  await expect(row).toHaveClass(/is-selected/)
+
+  await eye.click()
+  await expect(eye).toHaveAttribute('aria-pressed', 'false')
+
+  // the hidden members leave the selection with the group, and the row stops reading selected
+  await expect(row).not.toHaveClass(/is-selected/)
+  await expect(lights.locator('.light').first()).not.toHaveClass(/is-selected/)
+  await expect(entity).toHaveAttribute('data-selected', 'false')
+
+  // a hidden light can still be picked from its list: hiding keeps the members editable
+  await lights.locator('.light').first().click()
+  await expect(lights.locator('.light').first()).toHaveClass(/is-selected/)
+  await expect(entity).toHaveAttribute('data-selected', 'false')
+
+  await page.keyboard.press('c')
+  await expect(lights.locator('.light').first()).not.toHaveClass(/is-selected/)
+
+  // showing the group does not select its members back
+  await eye.click()
+  await expect(eye).toHaveAttribute('aria-pressed', 'true')
+  await expect(row).not.toHaveClass(/is-selected/)
+})
+
 test('the copy of a mixed group keeps the faces, the light and the entity', async ({ page }) => {
   test.setTimeout(120_000)
 

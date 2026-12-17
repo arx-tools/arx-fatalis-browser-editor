@@ -6,6 +6,9 @@ import type { ArxMap } from '../../../../../src/generator/ArxMap.ts'
 import { crosshairStore } from '../../../../../src/editor/modules/crosshair/crosshairStore.ts'
 import { lightHoverStore } from '../../../../../src/editor/modules/selection/lightHoverStore.ts'
 import { selectionStore } from '../../../../../src/editor/modules/selection/selectionStore.ts'
+import { levelStore } from '../../../../../src/editor/modules/level/edit/levelStore.ts'
+import { hoveredFaceGroup } from '../../../../../src/editor/modules/groups/groupHighlight.ts'
+import { activeFaceGroups } from '../../../../../src/editor/modules/groups/groupState.ts'
 import { isLightsVisible } from '../../../../../src/editor/components/widgets/shared/levelDisplay.ts'
 import { lightingProfile } from '../../../../../src/editor/modules/level/edit/lightingProfile.ts'
 import {
@@ -397,5 +400,87 @@ void describe('useSelectionDrag.pickUnderCrosshair', () => {
     for (const texture of Object.values(textures)) {
       texture.dispose()
     }
+  })
+})
+
+void describe('the list hover of the Group Inspector', () => {
+  void it('outlines the faces of the hovered group in the walkable view', () => {
+    const polygon: ArxPolygon = {
+      area: 1,
+      flags: 0,
+      norm: { x: 0, y: 1, z: 0 },
+      norm2: { x: 0, y: 1, z: 0 },
+      room: 1,
+      textureContainerId: 1,
+      transval: 0,
+      vertices: [
+        { u: 0, v: 0, x: 0, y: 0, z: 0 },
+        { u: 1, v: 0, x: 1, y: 0, z: 0 },
+        { u: 1, v: 1, x: 1, y: 0, z: 1 },
+        { u: 0, v: 1, x: 0, y: 0, z: 1 },
+      ],
+    }
+    const calls: Array<readonly ArxPolygon[]> = []
+    const map = {
+      entities: [],
+      lights: [],
+      polygons: [polygon],
+      triangleToPolygon: [],
+    } as unknown as ArxMap
+
+    levelStore.map.value = map
+    activeFaceGroups.value = [
+      {
+        entities: new Set(),
+        faces: new Set([polygon]),
+        id: 1,
+        lights: new Set(),
+        name: '',
+        visible: true,
+      },
+    ]
+    hoveredFaceGroup.value = 1
+
+    const drag = useSelectionDrag({
+      view: () => {
+        return { camera: cameraOf(), scene: new Scene() } as unknown as ViewScene<PerspectiveCamera>
+      },
+      map: () => {
+        return map
+      },
+      playerMeshes: () => {
+        return []
+      },
+      meshes: () => {
+        return []
+      },
+      overlay: () => {
+        return {
+          setCursor: (polygons: readonly ArxPolygon[]): void => {
+            calls.push(polygons)
+          },
+        } as unknown as PolygonSelectionOverlay
+      },
+      entityModels: () => {
+        return undefined
+      },
+      lightMarkers: () => {
+        return undefined
+      },
+      controls: () => {
+        return undefined
+      },
+      roomColorOf: () => {
+        return undefined
+      },
+    })
+
+    drag.pickUnderCrosshair()
+
+    assert.deepEqual(calls, [[polygon]])
+
+    hoveredFaceGroup.value = undefined
+    activeFaceGroups.value = []
+    levelStore.map.value = undefined
   })
 })

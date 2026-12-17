@@ -2,11 +2,13 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { Box3, BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Sphere, Vector3 } from 'three'
 import type { ArxInteractiveObject, ArxVector3 } from 'arx-convert/types'
+import type { ArxMap } from '../../../../../src/generator/ArxMap.ts'
 import { placeByEntityAngles } from '../../../../../src/editor/modules/level/entities/interactiveModel/views.ts'
 import {
   entityModelHitAt,
   entityModelIndexAt,
   localBoundsOfEntityModel,
+  updateEntityModelVisibility,
   updateEntityModels,
 } from '../../../../../src/editor/modules/level/entities/entityModels.ts'
 
@@ -178,6 +180,14 @@ void describe('entityModelHitAt', () => {
 
     assert.equal(entityModelHitAt(cameraOf(), models, []), undefined)
   })
+
+  void it('leaves a model of a hidden entity out of the pick', () => {
+    const hidden = instanceAt(0, { x: 0, y: 0, z: -50 })
+
+    hidden.visible = false
+
+    assert.equal(entityModelHitAt(cameraOf(), modelsOf(hidden), []), undefined)
+  })
 })
 
 void describe('entityModelIndexAt', () => {
@@ -238,5 +248,24 @@ void describe('entityModelIndexAt', () => {
     const models = modelsOf(stray)
 
     assert.equal(entityModelIndexAt(cameraOf(), models, []), undefined)
+  })
+})
+
+void describe('updateEntityModelVisibility', () => {
+  void it('turns the models of the hidden entities off and the others on', () => {
+    const hidden = entity()
+    const visible = entity({ name: 'npc/other' })
+    const map = {
+      entities: [hidden, visible],
+      isHiddenEntity: (candidate: ArxInteractiveObject): boolean => {
+        return candidate === hidden
+      },
+    } as unknown as ArxMap
+    const models = modelsOf(instanceAt(0), instanceAt(1))
+
+    updateEntityModelVisibility(models, map)
+
+    assert.equal(models.children.at(0)?.visible, false)
+    assert.equal(models.children.at(1)?.visible, true)
   })
 })

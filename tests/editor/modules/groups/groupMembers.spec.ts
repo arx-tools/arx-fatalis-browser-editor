@@ -12,10 +12,11 @@ import {
   withoutOverlapsOf,
 } from '../../../../src/editor/modules/groups/groupDerived.ts'
 import { groupOfSelection, selectionItemsWithGroupsOf } from '../../../../src/editor/modules/groups/groupQueries.ts'
-import { hoveredViewGroup } from '../../../../src/editor/modules/groups/groupHighlight.ts'
+import { hoveredFaceGroup, hoveredViewGroup } from '../../../../src/editor/modules/groups/groupHighlight.ts'
 import {
   hoveredViewGroupMembers,
   selectedGroupEntities,
+  selectedGroupFaceOutlines,
   selectedGroupLights,
 } from '../../../../src/editor/modules/groups/groupSelection.ts'
 import { activeFaceGroups } from '../../../../src/editor/modules/groups/groupState.ts'
@@ -133,6 +134,7 @@ function levelOf(parts: {
  */
 function reset(): void {
   activeFaceGroups.value = []
+  hoveredFaceGroup.value = undefined
   hoveredViewGroup.value = undefined
   selectionStore.clear()
   levelStore.map.value = undefined
@@ -378,6 +380,44 @@ void describe('the group states of the selection and the hover', () => {
 
     assert.deepEqual([...selectedGroupLights.value], [0])
     assert.deepEqual([...selectedGroupEntities.value], [0])
+
+    reset()
+  })
+
+  void it('outlines the selected faces of an enabled group, and leaves the hidden or hovered group out', () => {
+    const face = polygonOf(1)
+    const other = polygonOf(2)
+
+    levelOf({ entities: [], faces: [face, other], lights: [] })
+    activeFaceGroups.value = [groupOf({ faces: new Set([face]) })]
+    selectionStore.selectFaces([0], 'replace')
+
+    assert.deepEqual([...selectedGroupFaceOutlines.value], [face])
+
+    hoveredFaceGroup.value = 1
+    assert.equal(selectedGroupFaceOutlines.value.size, 0)
+
+    hoveredFaceGroup.value = undefined
+    activeFaceGroups.value = [groupOf({ faces: new Set([face]), visible: false })]
+    assert.equal(selectedGroupFaceOutlines.value.size, 0)
+
+    reset()
+  })
+
+  void it('reads the members of the list hovered group too', () => {
+    const faces = [polygonOf(1)]
+    const lights = [lightOf(1)]
+    const entities = [entityOf(1)]
+    levelOf({ faces, lights, entities })
+    activeFaceGroups.value = [groupOf({ faces: new Set(faces), lights: new Set(lights), entities: new Set(entities) })]
+
+    hoveredFaceGroup.value = 1
+
+    assert.deepEqual(hoveredViewGroupMembers.value, {
+      entities: [0],
+      faces: [0],
+      lights: [0],
+    })
 
     reset()
   })

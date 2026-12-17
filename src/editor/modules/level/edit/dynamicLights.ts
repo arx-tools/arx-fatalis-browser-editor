@@ -3,6 +3,7 @@ import { Frustum, Matrix4, type BufferGeometry, type Camera } from 'three'
 import { watch } from 'vue'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { persistedRef } from '../../persistedRef/persistedRef.ts'
+import { hiddenLightsRevision } from '../../groups/groupVisibility.ts'
 import { levelRevision } from './editing.ts'
 import { lightsRevision } from './lightEditing.ts'
 import { lightingProfile, readsPalette } from './lightingProfile.ts'
@@ -712,6 +713,11 @@ export function startDynamicLights(): void {
     } else {
       scheduleRebuild()
     }
+  })
+
+  // a group that hides or shows a light takes it out of the layer, or puts it back: a rebuild reads the lights again
+  watch(hiddenLightsRevision, () => {
+    rebuildFrame()
   })
 
   watch(lightsRevision, () => {

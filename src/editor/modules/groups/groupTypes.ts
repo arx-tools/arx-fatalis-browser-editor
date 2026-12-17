@@ -36,12 +36,13 @@ export type FaceGroup = {
    */
   readonly entities: ReadonlySet<ArxInteractiveObject>
   /**
-   * Whether the mesh draws the faces of the group.
+   * Whether the level draws and exports the group.
    *
    * @remarks
-   * A hidden group is a view state, not an edit: its faces stay in the level, and the mesh leaves them out (the picking
-   * can not reach them, and the export skips them). The eye of the row toggles it. The lights and the entities of a
-   * group stay in the level and in the export: their hiding is a follow-up (TODO 469).
+   * A hidden group is not only out of the view: it is switched off (the power of the row), and the level leaves its
+   * faces, its lights and its entities out of the mesh, the views and the export. Its lights do not light the palette or
+   * the dynamic layer. The members stay in the level, so the author can edit them while they are hidden (2026-12-17,
+   * the owner).
    */
   readonly visible: boolean
 }

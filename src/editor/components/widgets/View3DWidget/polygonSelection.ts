@@ -405,7 +405,14 @@ export type PolygonSelectionOverlay = {
    */
   readonly setCursor: (polygons: readonly ArxPolygon[], mode: SelectionMode) => void
   /**
-   * Draws the outline of the crosshair over the scene, when the view has a renderer to draw it with.
+   * Shows the outline of the selected faces of the enabled groups in the red of the group, or hides it.
+   *
+   * @param polygons The faces to outline, or an empty list for none.
+   */
+  readonly setGroupOutline: (polygons: readonly ArxPolygon[]) => void
+  /**
+   * Draws the outline of the crosshair and of the selected groups over the scene, when the view has a renderer to draw
+   * them with.
    *
    * @param camera The camera the scene was drawn with.
    */
@@ -635,9 +642,11 @@ export function createPolygonSelectionOverlay(
   // show through what hides it, and a fold of a group would read as a line inside the group (2026-11-18, the owner). The
   // contour is a mask of the faces in a render target, and a shader that draws the edge of that mask.
   let contour: SelectionContour | undefined
+  let groupContour: SelectionContour | undefined
 
   if (renderer !== undefined) {
     contour = createSelectionContour(renderer, offset)
+    groupContour = createSelectionContour(renderer, offset, [1, 0, 0])
   }
 
   // the fill lies on the surface of the selected polygons, exactly where the mesh is, so it needs the
@@ -714,8 +723,12 @@ export function createPolygonSelectionOverlay(
     setCursor: (polygons: readonly ArxPolygon[], mode: SelectionMode): void => {
       contour?.set(polygons, mode)
     },
+    setGroupOutline: (polygons: readonly ArxPolygon[]): void => {
+      groupContour?.set(polygons, 'replace')
+    },
     renderCursor: (camera: Camera): void => {
       contour?.render(camera)
+      groupContour?.render(camera)
     },
     setHighlight: (polygons, tintOf, inGroup, previewOf): void => {
       const { singleSided, doubleSided } = splitBySide(polygons)
@@ -775,6 +788,7 @@ export function createPolygonSelectionOverlay(
     },
     dispose: (): void => {
       contour?.dispose()
+      groupContour?.dispose()
       scene.remove(fill)
       scene.remove(backdrop)
       scene.remove(doubleFill)

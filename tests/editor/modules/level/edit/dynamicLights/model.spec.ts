@@ -311,6 +311,19 @@ void describe('createDynamicLightModel', () => {
     assert.deepEqual(weights, [])
   })
 
+  void it('leaves the light of a hidden group out of the model', () => {
+    const map = litFloor()
+    const light = lightOf({ x: 0, y: -200, z: 0 })
+
+    map.llf.lights = [light]
+    map.setHiddenLights(new Set([light]))
+
+    const model = modelOf(map)
+
+    assert.equal(model.lights.length, 0)
+    assert.equal(model.vertices.length, 0)
+  })
+
   void it('fades the light between the two radii', () => {
     const map = litFloor()
     const light = lightOf({ x: 0, y: -350, z: 0 }, { fallStart: 100, fallEnd: 600 })

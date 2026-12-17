@@ -10,6 +10,7 @@ import { isQuad } from 'arx-convert/utils'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { bakeLlfColors, bakeLlfColorsInChunks } from '../../../../generator/lighting.ts'
 import { paletteBakeOptionsOf } from '../../level/edit/lightingProfile.ts'
+import { litLlfOf } from '../../level/edit/lightingLights.ts'
 import type { ExportLights } from './options.ts'
 
 /**
@@ -139,7 +140,7 @@ export function freshPaletteOf(map: ArxMap, polygons: readonly ArxPolygon[], opt
   // enough, and the polygons are the ones of the screen
   const scene: ArxFTS = { ...map.fts, polygons: [...polygons] }
 
-  return bakeLlfColors(scene, map.llf, paletteBakeOptionsOf(map))
+  return bakeLlfColors(scene, litLlfOf(map), paletteBakeOptionsOf(map))
 }
 
 /**
@@ -163,7 +164,7 @@ export async function freshPaletteInChunksOf(
 
   const scene: ArxFTS = { ...map.fts, polygons: [...polygons] }
 
-  return await bakeLlfColorsInChunks(scene, map.llf, paletteBakeOptionsOf(map))
+  return await bakeLlfColorsInChunks(scene, litLlfOf(map), paletteBakeOptionsOf(map))
 }
 
 /**

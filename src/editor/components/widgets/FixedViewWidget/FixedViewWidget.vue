@@ -10,6 +10,7 @@ import { portalRevision } from '../../../modules/rooms/portalSync.ts'
 import { isDynamicLightsVisible, isStaticLightsVisible } from '../../../modules/level/edit/dynamicLights.ts'
 import { lightingProfile } from '../../../modules/level/edit/lightingProfile.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
+import { hiddenEntitiesRevision, hiddenLightsRevision } from '../../../modules/groups/groupVisibility.ts'
 import { isTexturesVisible } from '../../../modules/level/edit/levelTextures.ts'
 import { centerOfBounds } from '../shared/cameraBounds.ts'
 import { gamePositionToWorld } from '../camera/cameraPose.ts'
@@ -190,12 +191,17 @@ function drawEntityDots(
     return
   }
 
+  const map = levelStore.map.value
   const halfWidth = width / 2
   const halfHeight = height / 2
 
   context.fillStyle = ENTITY_DOT_COLOR
 
   for (const mark of level?.entityMarks() ?? []) {
+    if (map?.isHiddenEntity(mark.entity) === true) {
+      continue
+    }
+
     const point = mark.position.clone().project(target.camera)
 
     if (Math.abs(point.z) > 1) {
@@ -239,6 +245,7 @@ function drawLightDots(
     return
   }
 
+  const map = levelStore.map.value
   const halfWidth = width / 2
   const halfHeight = height / 2
 
@@ -249,6 +256,10 @@ function drawLightDots(
   }
 
   for (const [index, mark] of (level?.lightMarks() ?? []).entries()) {
+    if (map?.isHiddenLight(mark.light) === true) {
+      continue
+    }
+
     const point = mark.position.clone().project(target.camera)
 
     if (Math.abs(point.z) > 1) {
@@ -812,6 +823,11 @@ const stopWatchingFogs = watch(isFogsVisible, () => {
   requestRender()
 })
 
+// the lights and the entities of a hidden group leave the plan: the dots follow the switch of the group
+const stopWatchingHiddenGroups = watch([hiddenLightsRevision, hiddenEntitiesRevision], () => {
+  requestRender()
+})
+
 // the entities of the DLF: their dots go with the models of the walkable view, on the switch of the entities (TODO 362)
 const stopWatchingEntities = watch(isEntitiesVisible, () => {
   requestRender()
@@ -917,6 +933,7 @@ onBeforeUnmount(() => {
     stopWatchingPortals,
     stopWatchingZones,
     stopWatchingFogs,
+    stopWatchingHiddenGroups,
     stopWatchingEntities,
     stopWatchingEntitiesRevision,
     stopWatchingLightsRevision,

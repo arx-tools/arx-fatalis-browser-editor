@@ -101,7 +101,7 @@ function sameWeightsOf(snapshot: LightWeightSnapshot | undefined, light: ArxLigh
  */
 export function changedWeightLightsOf(model: DynamicLightModel, map: ArxMap): readonly number[] | undefined {
   const burning = map.lights.filter((light) => {
-    return isBurningLight(light)
+    return isBurningLight(light) && !map.isHiddenLight(light)
   })
 
   if (burning.length !== model.lights.length) {

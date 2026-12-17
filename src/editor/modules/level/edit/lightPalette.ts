@@ -3,6 +3,7 @@ import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { bakeLlfColorsAt } from '../../../../generator/lighting.ts'
 import { bakedCornersOf, cornersWithin, writeBakedCornerColors, type LightSphere } from './levelTextures/bakedColors.ts'
 import { bumpLightingCacheVersion } from './lightingCache.ts'
+import { litLlfOf } from './lightingLights.ts'
 import { paletteBakeOptionsOf, readsPalette } from './lightingProfile.ts'
 
 /**
@@ -207,7 +208,7 @@ function writeBakeOf(
   corners: NonNullable<ReturnType<typeof bakedCornersOf>>,
   reached: readonly number[],
 ): void {
-  const colors = bakeLlfColorsAt(map.llf, paletteBakeOptionsOf(map), corners, reached)
+  const colors = bakeLlfColorsAt(litLlfOf(map), paletteBakeOptionsOf(map), corners, reached)
 
   if (colors.size === 0) {
     return
@@ -397,7 +398,7 @@ export function refreshLightPalette(map: ArxMap, changed: readonly LightPaletteC
     return
   }
 
-  const colors = bakeLlfColorsAt(map.llf, options, corners, reached)
+  const colors = bakeLlfColorsAt(litLlfOf(map), options, corners, reached)
 
   if (colors.size === 0) {
     return
@@ -411,4 +412,35 @@ export function refreshLightPalette(map: ArxMap, changed: readonly LightPaletteC
 
   bumpLightingCacheVersion()
   writeBakedCornerColors(map, corners, reached)
+}
+
+/**
+ * Bakes the corners that the lights of a changed hidden group can reach.
+ *
+ * @remarks
+ * A group that is switched off takes its static lights out of the palette, and a group that is switched on puts them
+ * back. The corners those lights reach are baked again from the lights the map still gives, and the palette cache is
+ * dropped even when the profile of the moment reads no lights: the next profile change has to bake from the hidden set
+ * of the map. A semi-dynamic light is not part of the palette, so it changes nothing here.
+ *
+ * @param map The level of the groups.
+ * @param lights The static lights that were hidden or shown.
+ */
+export function refreshLightPaletteOfHiddenLights(map: ArxMap, lights: readonly ArxLight[]): void {
+  const changes: LightPaletteChange[] = []
+
+  for (const light of lights) {
+    if ((light.flags & ArxLightFlags.SemiDynamic) !== 0) {
+      continue
+    }
+
+    changes.push({ after: light, before: light })
+  }
+
+  if (changes.length === 0) {
+    return
+  }
+
+  bumpLightingCacheVersion()
+  refreshLightPalette(map, changes)
 }

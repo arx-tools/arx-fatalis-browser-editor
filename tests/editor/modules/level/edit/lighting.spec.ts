@@ -31,6 +31,36 @@ function litFace(): ArxPolygon {
 }
 
 void describe('bakeLighting', () => {
+  void it('bakes the palette without the light of a hidden group', async () => {
+    const files = createBlankLevelFiles(FLAT_PRESET)
+    const map = new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })
+    const light = map.llf.lights[0]
+
+    if (light === undefined) {
+      throw new TypeError('the level has no light')
+    }
+
+    const before = lightingProfile.value
+
+    map.setHiddenLights(new Set([light]))
+    levelStore.map.value = map
+    lightingProfile.value = 'Arx'
+
+    try {
+      await bakeLighting()
+
+      const { colors } = map.llf
+      const lit = colors.some((color) => {
+        return color.r > 23 || color.g > 23 || color.b > 23
+      })
+
+      assert.equal(lit, false)
+      assert.ok(colors.length > 0)
+    } finally {
+      lightingProfile.value = before
+    }
+  })
+
   void it('bakes the faces the editor added, so a profile change does not leave them black', async () => {
     const files = createBlankLevelFiles(FLAT_PRESET)
     const map = new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })

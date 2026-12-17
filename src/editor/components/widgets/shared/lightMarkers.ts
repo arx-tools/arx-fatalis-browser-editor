@@ -571,16 +571,26 @@ function markerOf(light: ArxLight, textures: LightMarkerTextures, index: number)
  *
  * @param lights The lights of the LLF.
  * @param textures The textures of the shapes, shared with the other markers (the caller owns them).
+ * @param isHidden Whether a light is out of the view (a hidden group holds it).
  *
- * @returns A group with one sprite per light, at the place of the light.
+ * @returns A group with one sprite per light, at the place of the light; a hidden light's sprite is off.
  */
-export function createLightMarkers(lights: readonly ArxLight[], textures: LightMarkerTextures): Group {
+export function createLightMarkers(
+  lights: readonly ArxLight[],
+  textures: LightMarkerTextures,
+  isHidden: (light: ArxLight) => boolean = () => {
+    return false
+  },
+): Group {
   const group = new Group()
 
   group.name = 'light-markers'
 
   for (const [index, light] of lights.entries()) {
-    group.add(markerOf(light, textures, index))
+    const marker = markerOf(light, textures, index)
+
+    marker.visible = !isHidden(light)
+    group.add(marker)
   }
 
   return group
@@ -679,13 +689,24 @@ export function disposeLightMarkers(group: Group): void {
  * @param group The group {@link createLightMarkers} built.
  * @param lights The lights of the LLF, as they are now.
  * @param textures The textures of the shapes.
+ * @param isHidden Whether a light is out of the view (a hidden group holds it).
  */
-export function updateLightMarkers(group: Group, lights: readonly ArxLight[], textures: LightMarkerTextures): void {
+export function updateLightMarkers(
+  group: Group,
+  lights: readonly ArxLight[],
+  textures: LightMarkerTextures,
+  isHidden: (light: ArxLight) => boolean = () => {
+    return false
+  },
+): void {
   if (group.children.length !== lights.length) {
     disposeLightMarkers(group)
 
     for (const [index, light] of lights.entries()) {
-      group.add(markerOf(light, textures, index))
+      const marker = markerOf(light, textures, index)
+
+      marker.visible = !isHidden(light)
+      group.add(marker)
     }
 
     return
@@ -698,6 +719,7 @@ export function updateLightMarkers(group: Group, lights: readonly ArxLight[], te
       continue
     }
 
+    child.visible = !isHidden(light)
     const texture = textures[lightMarkerShapeOf(light)]
 
     if (child.material.map !== texture) {

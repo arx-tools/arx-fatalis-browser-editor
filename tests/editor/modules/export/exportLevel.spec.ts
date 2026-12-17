@@ -2,7 +2,14 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { DLF, FTS, LLF } from 'arx-convert'
 import { isQuad } from 'arx-convert/utils'
-import { ArxLightFlags, type ArxColor, type ArxLight, type ArxLLF, type ArxPolygon } from 'arx-convert/types'
+import {
+  ArxLightFlags,
+  type ArxColor,
+  type ArxInteractiveObject,
+  type ArxLight,
+  type ArxLLF,
+  type ArxPolygon,
+} from 'arx-convert/types'
 import JSZip from 'jszip'
 import {
   BLANK_LEVEL_ORIGIN,
@@ -16,6 +23,7 @@ import { BLANK_LEVEL_TEXTURE } from '../../../../src/generator/assets.ts'
 import { NO_ROOM } from '../../../../src/editor/modules/rooms/roomList.ts'
 import { syncGeneratedPortals } from '../../../../src/editor/modules/level/edit/generatedPortals.ts'
 import { lightingProfile, paletteBakeOptionsOf } from '../../../../src/editor/modules/level/edit/lightingProfile.ts'
+import { litLlfOf } from '../../../../src/editor/modules/level/edit/lightingLights.ts'
 import { EDITOR_GROUPS_PATH, EDITOR_ROOMS_PATH } from '../../../../src/editor/modules/editorFiles.ts'
 import { SETTINGS_PATH, SOURCE_FOLDER } from '../../../../src/editor/modules/level/source/editorSettings.ts'
 import type { StoredPose } from '../../../../src/editor/modules/level/source/maps/mapPoses.ts'
@@ -682,6 +690,77 @@ void describe('exportLevelFiles', () => {
     assert.equal(scene.polygons.length, 120)
     assert.equal(description.header.numberOfPolygonsInFTS, 120)
     assert.equal(lighting.header.numberOfPolygonsInFTS, 120)
+  })
+
+  void it('leaves the lights and the entities of a hidden group out of the files, and bakes their light out of the palette', () => {
+    const map = flatMap()
+    const hiddenLight = map.llf.lights[0]
+
+    if (hiddenLight === undefined) {
+      throw new TypeError('the level has no light')
+    }
+
+    const hiddenEntity: ArxInteractiveObject = {
+      identifier: 11,
+      name: 'hidden/lamp',
+      orientation: { a: 0, b: 0, g: 0 },
+      position: { x: 0, y: 0, z: 0 },
+    }
+    const visibleEntity: ArxInteractiveObject = {
+      identifier: 12,
+      name: 'visible/lamp',
+      orientation: { a: 0, b: 0, g: 0 },
+      position: { x: 0, y: 0, z: 0 },
+    }
+
+    map.dlf.interactiveObjects = [hiddenEntity, visibleEntity]
+    map.setHiddenLights(new Set([hiddenLight]))
+    map.setHiddenEntities(new Set([hiddenEntity]))
+
+    const before = lightingProfile.value
+    lightingProfile.value = 'Arx'
+
+    try {
+      const files = exportLevelFiles(map)
+      const description = DLF.load(unpackArxFile(files.dlf, 'dlf'))
+      const lighting = LLF.load(unpackArxFile(files.llf, 'llf'))
+
+      // the level keeps them, the archive does not carry them
+      assert.equal(map.llf.lights.length, 1)
+      assert.deepEqual(
+        description.interactiveObjects.map((entity) => {
+          return entity.name
+        }),
+        [visibleEntity.name],
+      )
+      assert.deepEqual(lighting.lights, [])
+
+      const scene = { ...map.fts, polygons: [...map.visiblePolygons] }
+      const baked = bakeLlfColors(scene, litLlfOf(map), paletteBakeOptionsOf(map))
+      const withHiddenLight = bakeLlfColors(scene, map.llf, paletteBakeOptionsOf(map))
+      const reference = buildExportLlf({ ...litLlfOf(map), colors: baked }, cellOrderedPolygonsOf(map.visiblePolygons))
+
+      // the hidden light was lighting the floor: the palette has to differ from the one with every light
+      assert.notDeepEqual(
+        baked.map((color) => {
+          return color.r
+        }),
+        withHiddenLight.map((color) => {
+          return color.r
+        }),
+      )
+
+      assert.deepEqual(
+        lighting.colors.map((color) => {
+          return [color.r, color.g, color.b]
+        }),
+        reference.colors.map((color) => {
+          return [color.r, color.g, color.b]
+        }),
+      )
+    } finally {
+      lightingProfile.value = before
+    }
   })
 
   void it('bakes the palette of the files from the scene they hold', () => {

@@ -383,3 +383,25 @@ void describe('updateLightMarkers', () => {
     assert.equal(second.material.map, textures.flameCrossed)
   })
 })
+
+void describe('the markers of a hidden group', () => {
+  void it('leaves the marker of a hidden light off, and puts it back when the light is shown', () => {
+    const textures = texturesOf()
+    const visible = light()
+    const hidden = light({ position: { x: 10, y: 0, z: 0 } })
+    function isHidden(candidate: typeof visible): boolean {
+      return candidate === hidden
+    }
+
+    const group = createLightMarkers([visible, hidden], textures, isHidden)
+
+    assert.equal(group.children.at(0)?.visible, true)
+    assert.equal(group.children.at(1)?.visible, false)
+
+    updateLightMarkers(group, [visible, hidden], textures, () => {
+      return false
+    })
+
+    assert.equal(group.children.at(1)?.visible, true)
+  })
+})

@@ -9,7 +9,7 @@ import { labelOf } from '../history/records/label.ts'
 import type { FaceGroupReference, HistoryRecord } from '../history/records/types.ts'
 import { levelStore } from '../level/edit/levelStore.ts'
 import { selectionStore, SPAWN_ITEM } from '../selection/selectionStore.ts'
-import { applyHiddenPolygons, presentMembersOf, withoutOverlapsOf } from './groupDerived.ts'
+import { applyGroupVisibility, presentMembersOf, withoutOverlapsOf } from './groupDerived.ts'
 import { saveOpenLevel, soleVersionOf, writeGroupsOf } from './groupPersistence.ts'
 import {
   faceGroupOfEntity,
@@ -105,7 +105,7 @@ function addGroups(groups: readonly FaceGroup[]): void {
   // a step that puts a group back can not take members the level grouped since: the first group keeps them
   activeFaceGroups.value = withoutOverlapsOf([...activeFaceGroups.value, ...missing], present)
   saveOpenLevel()
-  applyHiddenPolygons()
+  applyGroupVisibility()
 }
 
 /**
@@ -182,7 +182,7 @@ function removeGroups(ids: ReadonlySet<number>): void {
   })
   saveOpenLevel()
   // a group that goes takes its hiding with it: the faces it hid come back to the mesh
-  applyHiddenPolygons()
+  applyGroupVisibility()
 }
 
 /**
@@ -445,7 +445,8 @@ export function renameFaceGroup(mapId: string, groupId: number, name: string): v
  * level, the mesh leaves them out (the picking can not reach them, the export skips them), and the undo of an edit does
  * not turn the view back. The storage keeps the choice with the group, so the next visit of the level finds it.
  *
- * The lights and the entities of the group stay in the level and in the export: their hiding is a follow-up (TODO 469).
+ * The lights and the entities of the group follow the switch too: they leave the views and the export, and the lights
+ * do not light the palette or the dynamic layer (2026-12-17, the owner).
  * A group of a level that is not open only takes the flag: there is no mesh here to take its faces out of.
  *
  * @param mapId The level the group lives on.
@@ -470,7 +471,7 @@ export function setFaceGroupVisibility(mapId: string, groupId: number, visible: 
       return { ...candidate, visible }
     })
     saveOpenLevel()
-    applyHiddenPolygons()
+    applyGroupVisibility()
 
     return
   }

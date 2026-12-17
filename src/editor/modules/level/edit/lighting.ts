@@ -6,6 +6,7 @@ import { announceProgress, bakeProgress, progressOfStep, type LoadProgressHandle
 import { writeBakedColors } from './levelTextures/bakedColors.ts'
 import { lightingCacheVersion } from './lightingCache.ts'
 import { setFlatLight } from './lightingFlat.ts'
+import { litLlfOf } from './lightingLights.ts'
 import {
   castsShadowsOf,
   flatLightOfProfile,
@@ -179,7 +180,7 @@ async function bakeLightingOnce(map: ArxMap): Promise<void> {
   isBakingLighting.value = true
 
   try {
-    const colors = await bakeLlfColorsInChunks(paletteSceneOf(map), map.llf, paletteBakeOptionsOf(map))
+    const colors = await bakeLlfColorsInChunks(paletteSceneOf(map), litLlfOf(map), paletteBakeOptionsOf(map))
 
     // a newer profile, a newer map or a palette that grew owns the palette: the colors of this bake are stale
     if (generation !== bakeGeneration || map.llf.colors.length !== lengthAtStart) {
@@ -268,7 +269,7 @@ export async function bakeLoadedMap(map: ArxMap, onProgress?: LoadProgressHandle
       onProgress?.(bakeProgress(done, total))
     }
 
-    const colors = await bakeLlfColorsInChunks(paletteSceneOf(map), map.llf, paletteBakeOptionsOf(map), onChunk)
+    const colors = await bakeLlfColorsInChunks(paletteSceneOf(map), litLlfOf(map), paletteBakeOptionsOf(map), onChunk)
 
     if (generation !== bakeGeneration || map.llf.colors.length !== lengthAtStart) {
       return

@@ -4,7 +4,7 @@ import { levelRevision } from '../level/edit/editing.ts'
 import { levelStore } from '../level/edit/levelStore.ts'
 import { selectionModeOf, selectionStore, type SelectionModifiers } from '../selection/selectionStore.ts'
 import { presentMembers } from './groupDerived.ts'
-import { hoveredViewGroup } from './groupHighlight.ts'
+import { hoveredFaceGroup, hoveredViewGroup } from './groupHighlight.ts'
 import {
   faceGroupOfEntity,
   faceGroupOfLight,
@@ -141,7 +141,13 @@ export const selectedGroupEntities: ComputedRef<ReadonlySet<number>> = computed(
 })
 
 /**
- * The members of the group the crosshair of the walkable view is on, when it is on one.
+ * The members of the group the pointer is on, either through the crosshair of the walkable view or through a row of the
+ * group inspector list.
+ *
+ * @remarks
+ * The list hover keeps its own ref ({@link hoveredFaceGroup}) and not the view group ({@link hoveredViewGroup}): the
+ * frame loop of the view writes the view group on every frame it draws, and it would wipe out the list hover after one
+ * frame. The list hover wins when the crosshair has no group; the two never stand on the same pointer.
  */
 export const hoveredViewGroupMembers: ComputedRef<GroupMemberIndices | undefined> = computed(() => {
   // the lists of the level are not reactive: the revision says that a member went or came
@@ -149,7 +155,7 @@ export const hoveredViewGroupMembers: ComputedRef<GroupMemberIndices | undefined
     return undefined
   }
 
-  const id = hoveredViewGroup.value
+  const id = hoveredViewGroup.value ?? hoveredFaceGroup.value
 
   if (id === undefined) {
     return undefined
@@ -192,6 +198,51 @@ export const selectedGroupPolygons: ComputedRef<ReadonlySet<ArxPolygon>> = compu
   }
 
   return members
+})
+
+/**
+ * The selected faces of the enabled groups, which the view outlines in red.
+ *
+ * @remarks
+ * A group has the red outline of the selected lights and entities, but a face of it has no outline while it is only
+ * filled: the group outline is the red contour of the selected faces, and it stands only while the group is enabled and
+ * not under the pointer. A hovered group already reads green (the crosshair or the row of the list), so its red outline
+ * would double the mark. The faces are filtered by the live polygons of the level, and the selected faces of a hidden
+ * group stay out: its faces are off the view (2026-12-17, the owner).
+ */
+export const selectedGroupFaceOutlines: ComputedRef<ReadonlySet<ArxPolygon>> = computed(() => {
+  const map = levelStore.map.value
+  const outlines = new Set<ArxPolygon>()
+
+  if (map === undefined || selectedGroups.value.size === 0 || selectionStore.faces.value.size === 0) {
+    return outlines
+  }
+
+  const selectedFaces = new Set<ArxPolygon>()
+
+  for (const index of selectionStore.faces.value) {
+    const polygon = map.polygons[index]
+
+    if (polygon !== undefined) {
+      selectedFaces.add(polygon)
+    }
+  }
+
+  const hovered = hoveredViewGroup.value ?? hoveredFaceGroup.value
+
+  for (const group of activeFaceGroups.value) {
+    if (!group.visible || group.id === hovered || !selectedGroups.value.has(group.id)) {
+      continue
+    }
+
+    for (const member of group.faces) {
+      if (selectedFaces.has(member)) {
+        outlines.add(member)
+      }
+    }
+  }
+
+  return outlines
 })
 
 /**

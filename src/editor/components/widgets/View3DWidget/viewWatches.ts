@@ -2,7 +2,7 @@ import type { Group } from 'three'
 import { watch } from 'vue'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
-import { hoveredFaceGroup, renamingFaceGroup } from '../../../modules/groups/groupHighlight.ts'
+import { hoveredFaceGroup, hoveredViewGroup, renamingFaceGroup } from '../../../modules/groups/groupHighlight.ts'
 import {
   hoveredViewGroupMembers,
   selectedGroupEntities,
@@ -12,7 +12,8 @@ import { activeFaceGroups } from '../../../modules/groups/groupState.ts'
 import { levelRevision } from '../../../modules/level/edit/editing.ts'
 import { isTexturesVisible } from '../../../modules/level/edit/levelTextures.ts'
 import { entitiesRevision } from '../../../modules/level/edit/entityEditing.ts'
-import { updateEntityModels } from '../../../modules/level/entities/entityModels.ts'
+import { updateEntityModelVisibility, updateEntityModels } from '../../../modules/level/entities/entityModels.ts'
+import { hiddenEntitiesRevision, hiddenLightsRevision } from '../../../modules/groups/groupVisibility.ts'
 import { lightsRevision } from '../../../modules/level/edit/lightEditing.ts'
 import { isDynamicLightsVisible, isStaticLightsVisible } from '../../../modules/level/edit/dynamicLights.ts'
 import { lightingProfile } from '../../../modules/level/edit/lightingProfile.ts'
@@ -213,6 +214,7 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
       fallEndSphereVisible,
       selectedGroupLights,
       hoveredViewGroupMembers,
+      hiddenLightsRevision,
     ],
     ([visible]) => {
       const markers = host.lightMarkers()
@@ -223,7 +225,9 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
         markers.visible = visible
 
         if (textures !== undefined && map !== undefined) {
-          updateLightMarkers(markers, map.lights, textures)
+          updateLightMarkers(markers, map.lights, textures, (light) => {
+            return map.isHiddenLight(light)
+          })
         }
       }
 
@@ -269,13 +273,19 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
       isPlayerHovered,
       selectedGroupEntities,
       hoveredViewGroupMembers,
+      hiddenEntitiesRevision,
     ],
     ([visible]) => {
       const models = host.entityModels()
       const player = host.playerModel()
+      const map = host.loadedMap()
 
       if (models !== undefined) {
         models.visible = visible
+
+        if (map !== undefined) {
+          updateEntityModelVisibility(models, map)
+        }
       }
 
       // the model of the spawn is a model of the level too: the switch takes it off with the entities (2026-11-30, the
@@ -422,7 +432,7 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
 
   // the group the list points at, and the one being renamed, join the fill of the view: the hover previews the group
   // in the faint red, the rename reads as the picked group (TODO 376, 377)
-  const stopGroupPreview = watch([hoveredFaceGroup, renamingFaceGroup], () => {
+  const stopGroupPreview = watch([hoveredFaceGroup, renamingFaceGroup, hoveredViewGroup], () => {
     host.dragSelection().updateHighlight()
     host.loop().requestRender()
   })

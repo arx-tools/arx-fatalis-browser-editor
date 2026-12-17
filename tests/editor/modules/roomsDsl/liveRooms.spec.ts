@@ -287,6 +287,67 @@ room add 500 500 500 plane
     t.assert.deepStrictEqual(map.lights[0]?.color, { r: 255, g: 230, b: 190, a: 255 })
     t.assert.strictEqual(map.statistics.lightCount, 1)
   })
+
+  void it('moves the light of a room when the size of the room changes', async (t: TestContext) => {
+    const map = mapOf()
+    const source = `${SMALL_SOURCE}with light\n`
+
+    map.replaceLights([])
+
+    await rebuildLevelFromRooms(map, source)
+
+    t.assert.deepStrictEqual(map.lights[0]?.position, { x: 0, y: -250, z: 0 })
+    t.assert.strictEqual(map.lights[0]?.fallEnd, 500)
+
+    await rebuildLevelFromRooms(map, source.replace('room add 500 500 500 plane', 'room add 500 700 500 plane'))
+
+    t.assert.deepStrictEqual(map.lights[0]?.position, { x: 0, y: -350, z: 0 })
+    t.assert.strictEqual(map.lights[0]?.fallEnd, 700)
+  })
+
+  void it('moves the light of a resized room even when the author moved it, and keeps the edited values', async (t: TestContext) => {
+    const map = mapOf()
+    const source = `${SMALL_SOURCE}with light\n`
+
+    map.replaceLights([])
+
+    await rebuildLevelFromRooms(map, source)
+
+    const light = map.llf.lights[0]
+
+    t.assert.notStrictEqual(light, undefined)
+
+    if (light !== undefined) {
+      light.position = { x: 60, y: -100, z: 90 }
+      light.intensity = 2.5
+      light.fallEnd = 250
+    }
+
+    await rebuildLevelFromRooms(map, source.replace('room add 500 500 500 plane', 'room add 500 700 500 plane'))
+
+    // the room change moves the light, even the one the author moved; the values the author edited stay
+    t.assert.deepStrictEqual(map.lights[0]?.position, { x: 0, y: -350, z: 0 })
+    t.assert.strictEqual(map.lights[0]?.intensity, 2.5)
+    t.assert.strictEqual(map.lights[0]?.fallEnd, 250)
+  })
+
+  void it('moves the light of a resized room in a source that adds to the level', async (t: TestContext) => {
+    const map = mapOf()
+    const source = `${SMALL_SOURCE}with light\n`
+
+    map.replaceLights([])
+
+    await rebuildLevelFromRooms(map, source, { additive: true })
+
+    t.assert.deepStrictEqual(map.lights[0]?.position, { x: 0, y: -250, z: 0 })
+
+    await rebuildLevelFromRooms(map, source.replace('room add 500 500 500 plane', 'room add 500 700 500 plane'), {
+      additive: true,
+    })
+
+    t.assert.deepStrictEqual(map.lights[0]?.position, { x: 0, y: -350, z: 0 })
+    t.assert.strictEqual(map.lights[0]?.fallEnd, 700)
+  })
 })
 
 void describe('the portals of the rebuild', () => {

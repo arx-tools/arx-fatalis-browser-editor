@@ -11,7 +11,7 @@ import { history } from '../history/history.ts'
 import { bumpLevelRevision, levelRevision } from '../level/edit/editing.ts'
 import { bakeLighting } from '../level/edit/lighting.ts'
 import { bumpLightingCacheVersion } from '../level/edit/lightingCache.ts'
-import { touchLights } from '../level/edit/lightEditing.ts'
+import { cloneLightOf, touchLights } from '../level/edit/lightEditing.ts'
 import { repaintLevelTextures, repaintLevelView } from '../level/edit/levelTextures.ts'
 import { writeBakedColors } from '../level/edit/levelTextures/bakedColors.ts'
 import { selectRoom } from '../rooms/roomStore.ts'
@@ -187,6 +187,11 @@ type RoomsBuild = {
    * The lights the source made, in the order of its lines: the build after them leaves them out of the base's lights.
    */
   readonly sourceLights: readonly ArxLight[]
+  /**
+   * The lights the source itself made, before the merge with the lights of the level: a build after this one reads
+   * the changes of the source from these (TODO 476).
+   */
+  readonly sourceOnlyLights: readonly ArxLight[]
   /**
    * How many portals the source made: the build after them leaves the portals before the level's own.
    */
@@ -452,15 +457,17 @@ export async function rebuildLevelFromRooms(
 
   // the lights of the level stay, and the lights of the text go after them: a light the level already has keeps its
   // values (a color, an intensity or a falloff the author set on it), because the line of the source only makes the
-  // light, the level owns it after that (TODO 392)
+  // light, the level owns it after that (TODO 392). A room edit still moves the light, and the values the author did
+  // not touch follow the source (TODO 476)
   const previousSourceLights = previous?.sourceLights ?? []
+  const previousSourceOnlyLights = previous?.sourceOnlyLights ?? []
   let baseLights: readonly ArxLight[] = []
-  let sourceLights = mergeLightsOf(level.lights, map.llf.lights)
+  let sourceLights = mergeLightsOf(level.lights, map.llf.lights, previousSourceOnlyLights)
   let lightOffset = 0
 
   if (additive) {
     baseLights = lightsWithoutOf(map.llf.lights, previousSourceLights)
-    sourceLights = mergeLightsOf(level.lights, previousSourceLights)
+    sourceLights = mergeLightsOf(level.lights, previousSourceLights, previousSourceOnlyLights)
     lightOffset = baseLights.length
 
     map.replaceLights([...baseLights, ...sourceLights])
@@ -527,6 +534,7 @@ export async function rebuildLevelFromRooms(
     revision: levelRevision.value,
     sourcePolygons,
     sourceLights,
+    sourceOnlyLights: level.lights.map(cloneLightOf),
     sourcePortalCount: level.portals.length,
     lightOffset,
   }

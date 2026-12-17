@@ -71,19 +71,19 @@ void describe('roomsCompletionChoicesOf', () => {
       label: 'room',
       type: 'class',
       detail: 'definition',
-      info: 'A definition of this source: the faces of a room the `room add` commands name.',
+      info: 'A definition from this file, declared with `define`; use its name here.',
     })
     t.assert.deepStrictEqual(choiceOf(SOURCE, 'start', 'cursor'), {
       label: 'start',
       type: 'constant',
       detail: 'cursor',
-      info: 'A saved place of this source: a `cursor restore` goes back to it.',
+      info: 'A cursor saved earlier with `cursor save`; `cursor restore` returns to it.',
     })
     t.assert.deepStrictEqual(choiceOf(SOURCE, '$height', 'variable'), {
       label: '$height',
       type: 'variable',
       detail: 'variable',
-      info: 'A variable of this source: the parser puts its value where the name stands.',
+      info: 'A shorthand for a value defined earlier on a `$name = ...` line; using `$name` puts that value in its place.',
     })
   })
 
@@ -114,13 +114,13 @@ room add 2 2 2 room
         label: 'jorge-[stone].jpg',
         type: 'text',
         detail: 'texture (custom)',
-        info: 'A texture of the level: the file a face paints with.',
+        info: 'A texture file that can be used to paint a face.',
       },
       {
         label: 'aliciaroom_mur02.jpg',
         type: 'text',
         detail: 'texture (arx)',
-        info: 'A texture of the level: the file a face paints with.',
+        info: 'A texture file that can be used to paint a face.',
       },
     ])
   })

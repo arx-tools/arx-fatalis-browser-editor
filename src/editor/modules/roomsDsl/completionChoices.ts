@@ -53,79 +53,79 @@ const COMMAND_WORDS: readonly RoomsCompletionChoice[] = [
     label: 'pragma',
     type: 'keyword',
     detail: 'command',
-    info: 'A build setting of the source, written before the rooms.',
+    info: 'A setting for the whole file. It can be written anywhere, but it is treated as if it were at the top of the file.',
   },
   {
     label: 'tile-size',
     type: 'keyword',
     detail: 'command',
-    info: 'The size of a tile of the level, a whole number from 1 to 100.',
+    info: 'The size of the square pieces the editor cuts walls, floors and ceilings into when it exports the level. Use a whole number from 1 to 100; the default is 100.',
   },
   {
     label: 'define',
     type: 'keyword',
     detail: 'command',
-    info: 'The faces of a room: a name, and a texture for every face. The room add commands name a definition.',
+    info: 'Starts a named definition: a reusable block. The commands that follow decide what the block describes.',
   },
   {
     label: 'room',
     type: 'keyword',
     detail: 'command',
-    info: 'A room of the level: a box of a definition, placed by the alignments.',
+    info: 'Starts a room command. `add` creates a new room; `remove` cuts a box out of the current room and leaves the box solid.',
   },
   {
     label: 'add',
     type: 'keyword',
     detail: 'command',
-    info: 'Places a room of a definition in the level, after the room before it.',
+    info: 'Adds a new room. Give its X, Y and Z sizes, the name of a definition and optional alignments on the same line.',
   },
   {
     label: 'remove',
     type: 'keyword',
     detail: 'command',
-    info: 'Cuts the box of a definition out of the room before it. The faces of the cut stay in the level.',
+    info: 'Cuts a box out of the current room and any room it overlaps, leaving the box filled with solid material. It uses the same sizes, the name of a definition and alignments as `room add`; the sides of the cut stay as walls, so it does not make an opening.',
   },
   {
     label: 'with',
     type: 'keyword',
     detail: 'command',
-    info: 'Puts a light over the room of the line before it.',
+    info: 'Extends the room or cut made by the previous room command; the next word decides what.',
   },
   {
     label: 'light',
     type: 'keyword',
     detail: 'command',
-    info: 'The light of the room before the line: `dim`, or a percentage like `50%`.',
+    info: 'The light that `with` adds, placed in the middle of the room or cut. Its brightness is 100% by default; `dim` is 50%; or use a percentage from 0% to 100% (0% gives no visible light; 1% is the faintest visible).',
   },
   {
     label: 'dim',
     type: 'keyword',
     detail: 'command',
-    info: 'The dimmest light of a room.',
+    info: 'A softer light: 50% brightness.',
   },
   {
     label: 'cursor',
     type: 'keyword',
     detail: 'command',
-    info: 'The place the next room is placed at: a save keeps it, a restore goes back to it, and a move steps it.',
+    info: 'The internal compass the rooms are aligned to. It moves automatically to the middle of the floor of each new room.',
   },
   {
     label: 'save',
     type: 'keyword',
     detail: 'command',
-    info: 'Keeps the place of the cursor under a name, for a `cursor restore`.',
+    info: 'Stores the current cursor and current room under a name, so `cursor restore` can return to them.',
   },
   {
     label: 'restore',
     type: 'keyword',
     detail: 'command',
-    info: 'Goes back to the place a `cursor save` kept under the name.',
+    info: 'Returns to the cursor and current room saved with `cursor save`.',
   },
   {
     label: 'move',
     type: 'keyword',
     detail: 'command',
-    info: 'Steps the cursor by the three offsets, without a room.',
+    info: 'Moves the cursor by the given X, Y and Z offsets; it does not add a room.',
   },
 ]
 
@@ -146,43 +146,43 @@ const FACE_CHOICES: readonly RoomsCompletionChoice[] = [
     label: 'floor',
     type: 'keyword',
     detail: 'face',
-    info: 'The floor of the room. The camera of the game stands in the room of the floor under the player.',
+    info: "The plane under the player's feet.",
   },
   {
     label: 'ceiling',
     type: 'keyword',
     detail: 'face',
-    info: 'The ceiling of the room.',
+    info: "The plane above the player's head.",
   },
   {
     label: 'wall',
     type: 'keyword',
     detail: 'face',
-    info: 'The four walls of the room, each with the same texture. A specific wall overrides one of them.',
+    info: 'The four walls of the room, with the same texture. A specific wall line can give one side its own texture; if both are used, the later line wins.',
   },
   {
     label: 'wall-north',
     type: 'keyword',
     detail: 'face',
-    info: 'The north wall of the room. It overrides the texture of the `wall` line.',
+    info: 'The north wall of the room, with its own texture.',
   },
   {
     label: 'wall-east',
     type: 'keyword',
     detail: 'face',
-    info: 'The east wall of the room. It overrides the texture of the `wall` line.',
+    info: 'The east wall of the room, with its own texture.',
   },
   {
     label: 'wall-south',
     type: 'keyword',
     detail: 'face',
-    info: 'The south wall of the room. It overrides the texture of the `wall` line.',
+    info: 'The south wall of the room, with its own texture.',
   },
   {
     label: 'wall-west',
     type: 'keyword',
     detail: 'face',
-    info: 'The west wall of the room. It overrides the texture of the `wall` line.',
+    info: 'The west wall of the room, with its own texture.',
   },
 ]
 
@@ -241,19 +241,19 @@ const SOURCE_CHOICES: readonly RoomsCompletionChoice[] = [
     label: 'arx',
     type: 'enum',
     detail: 'source',
-    info: 'A texture of the game, read from the data directory: a file of `graph/obj3d/textures`.',
+    info: 'Specifies that we want to load a texture from the original game.',
   },
   {
     label: 'custom',
     type: 'enum',
     detail: 'source',
-    info: 'A texture of the level, read from the files of the project: the export writes it beside the level.',
+    info: 'Specifies that we want to load a custom texture.',
   },
   {
     label: 'off',
     type: 'enum',
     detail: 'source',
-    info: 'No face: the room has no polygon there.',
+    info: 'Leaves that side open: no floor, ceiling or wall is created there.',
   },
 ]
 
@@ -265,25 +265,25 @@ const MODIFIER_CHOICES: readonly RoomsCompletionChoice[] = [
     label: 'fit-x',
     type: 'modifier',
     detail: 'modifier',
-    info: 'Stretches the texture across the width of the face.',
+    info: "Stretches the texture to fit the width of the face. It keeps the texture's proportions and repeats vertically.",
   },
   {
     label: 'fit-y',
     type: 'modifier',
     detail: 'modifier',
-    info: 'Stretches the texture across the height of the face.',
+    info: "Stretches the texture to fit the height of the face. It keeps the texture's proportions and repeats horizontally.",
   },
   {
     label: 'stretch',
     type: 'modifier',
     detail: 'modifier',
-    info: 'Stretches the texture across the whole face.',
+    info: 'Stretches the texture across the whole face, in both axes.',
   },
   {
     label: 'scale:',
     type: 'modifier',
     detail: 'modifier',
-    info: 'Tiles the texture at `N` times its size, like `scale:1.37`.',
+    info: 'Changes how large each texture repeat is: `scale:2` makes it twice as large, and `scale:0.5` half as large. It cannot be combined with `fit-x`, `fit-y` or `stretch`.',
   },
 ]
 
@@ -301,91 +301,91 @@ const ALIGNMENT_CHOICES: readonly RoomsCompletionChoice[] = [
     label: 'x',
     type: 'property',
     detail: 'alignment',
-    info: 'Centres the room on the x axis of the room before it.',
+    info: 'Centres the new room on the current room along the west-east (X) axis. This is the default on X.',
   },
   {
     label: 'x+',
     type: 'property',
     detail: 'alignment',
-    info: 'Moves the room on the x axis until the far sides of the two rooms meet.',
+    info: 'Moves the new room so it overlaps the current room and their east (larger X) sides line up.',
   },
   {
     label: 'x++',
     type: 'property',
     detail: 'alignment',
-    info: 'Puts the room on the x axis beside the one before it: the two sides touch.',
+    info: 'Places the new room immediately to the east (larger X) of the current room, with their sides touching.',
   },
   {
     label: 'x-',
     type: 'property',
     detail: 'alignment',
-    info: 'Lines the near sides of the two rooms up on the x axis.',
+    info: 'Moves the new room so it overlaps the current room and their west (smaller X) sides line up.',
   },
   {
     label: 'x--',
     type: 'property',
     detail: 'alignment',
-    info: 'Puts the room on the other side of the one before it on the x axis.',
+    info: 'Places the new room immediately to the west (smaller X) of the current room, with their sides touching.',
   },
   {
     label: 'y',
     type: 'property',
     detail: 'alignment',
-    info: 'Centres the room on the y axis of the room before it.',
+    info: 'Centres the new room vertically on the current room.',
   },
   {
     label: 'y+',
     type: 'property',
     detail: 'alignment',
-    info: 'Steps the room up by a share of the two heights.',
+    info: "Aligns the new room's ceiling with the ceiling of the current room.",
   },
   {
     label: 'y++',
     type: 'property',
     detail: 'alignment',
-    info: 'Puts the floor of the room under the ceiling of the one before it.',
+    info: "Stacks the new room above the current room: its floor is at the current room's ceiling.",
   },
   {
     label: 'y-',
     type: 'property',
     detail: 'alignment',
-    info: 'Steps the room down by a share of the two heights.',
+    info: "Aligns the new room's floor with the floor of the current room. This is the default on Y.",
   },
   {
     label: 'y--',
     type: 'property',
     detail: 'alignment',
-    info: 'Puts the ceiling of the room under the floor of the one before it.',
+    info: "Stacks the new room below the current room: its ceiling is at the current room's floor.",
   },
   {
     label: 'z',
     type: 'property',
     detail: 'alignment',
-    info: 'Centres the room on the z axis of the room before it.',
+    info: 'Centres the new room on the current room along the south-north (Z) axis. This is the default on Z.',
   },
   {
     label: 'z+',
     type: 'property',
     detail: 'alignment',
-    info: 'Moves the room on the z axis until the far sides of the two rooms meet.',
+    info: 'Moves the new room so it overlaps the current room and their north (larger Z) sides line up.',
   },
   {
     label: 'z++',
     type: 'property',
     detail: 'alignment',
-    info: 'Puts the room on the z axis beside the one before it: the two sides touch.',
+    info: 'Places the new room immediately to the north (larger Z) of the current room, with their sides touching.',
   },
   {
     label: 'z-',
     type: 'property',
     detail: 'alignment',
-    info: 'Lines the near sides of the two rooms up on the z axis.',
+    info: 'Moves the new room so it overlaps the current room and their south (smaller Z) sides line up.',
   },
   {
     label: 'z--',
     type: 'property',
     detail: 'alignment',
-    info: 'Puts the room on the other side of the one before it on the z axis.',
+    info: 'Places the new room immediately to the south (smaller Z) of the current room, with their sides touching.',
   },
 ]
 
@@ -439,7 +439,7 @@ const DEFAULT_DEFINITION_CHOICE: RoomsCompletionChoice = {
   label: 'default',
   type: 'class',
   detail: 'definition',
-  info: 'The built in definition: a floor and four walls, with the missing texture of the game.',
+  info: "The built-in room definition: a floor, a ceiling and all four walls, each with the game's missing texture.",
 }
 
 /**
@@ -533,7 +533,7 @@ function definitionChoiceOf(name: string): RoomsCompletionChoice {
     label: name,
     type: 'class',
     detail: 'definition',
-    info: 'A definition of this source: the faces of a room the `room add` commands name.',
+    info: 'A definition from this file, declared with `define`; use its name here.',
   }
 }
 
@@ -549,7 +549,7 @@ function cursorChoiceOf(name: string): RoomsCompletionChoice {
     label: name,
     type: 'constant',
     detail: 'cursor',
-    info: 'A saved place of this source: a `cursor restore` goes back to it.',
+    info: 'A cursor saved earlier with `cursor save`; `cursor restore` returns to it.',
   }
 }
 
@@ -565,7 +565,7 @@ function variableChoiceOf(name: string): RoomsCompletionChoice {
     label: name,
     type: 'variable',
     detail: 'variable',
-    info: 'A variable of this source: the parser puts its value where the name stands.',
+    info: 'A shorthand for a value defined earlier on a `$name = ...` line; using `$name` puts that value in its place.',
   }
 }
 
@@ -581,7 +581,7 @@ function textureChoiceOf(texture: RoomsCompletionTexture): RoomsCompletionChoice
     label: texture.name,
     type: 'text',
     detail: `texture (${texture.source})`,
-    info: 'A texture of the level: the file a face paints with.',
+    info: 'A texture file that can be used to paint a face.',
   }
 
   if (texture.entry === undefined) {

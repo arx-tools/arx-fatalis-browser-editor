@@ -5,7 +5,6 @@ import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
 import { entityQuaternionOf } from '../../../modules/level/entities/interactiveModel/views.ts'
 import { playerSpawnOf, type PlayerSpawn } from '../../../modules/level/entities/playerSpawn.ts'
-import { GAME_TURN } from './gizmo/frame.ts'
 
 /**
  * What the selection box reads of an entity.
@@ -319,8 +318,8 @@ const SELECTION_BOX_OPACITY = 0.5
  * Builds the yellow box the gizmo draws around the selection.
  *
  * @remarks
- * The box is a child of the proxy: a move of the proxy carries it, and a turn turns it with the group. Its own turn
- * takes the game's frame off the proxy, so the box stands in the frame of the scene at rest.
+ * The box is a child of the scene: the gizmo puts its center and its size on the selection, and a drag moves, turns or
+ * scales it around the pivot, while the proxy of the handle follows the camera (2026-12-17, the owner).
  *
  * @returns The object and the dispose of it.
  */
@@ -341,7 +340,6 @@ export function createSelectionBox(): { readonly object: LineSegments; readonly 
   object.name = 'selection-gizmo-box'
   object.renderOrder = 9
   object.visible = false
-  object.quaternion.copy(GAME_TURN).invert()
 
   return {
     object,

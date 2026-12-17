@@ -1,5 +1,5 @@
 import type { ArxLight, ArxRotation, ArxVector3 } from 'arx-convert/types'
-import { MathUtils, Object3D, Quaternion, Vector3, type Box3, type Camera, type Scene } from 'three'
+import { MathUtils, Object3D, Quaternion, Vector2, Vector3, type Box3, type Camera, type Scene } from 'three'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { watch } from 'vue'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
@@ -44,7 +44,19 @@ import {
 } from './lightTransform.ts'
 import { createSelectionBox, displaySelectionBoxOf, selectionBoxOf } from './selectionBox.ts'
 import { createSelectionDrag, type SelectionDragTransform } from './selectionDrag.ts'
+import {
+  boxSurfaceAnchorOf,
+  boxSurfacePointOf,
+  gizmoPlaceOf,
+  pointOfBoxSurfaceAnchor,
+  type BoxSurfaceAnchor,
+} from './gizmoPlace.ts'
 import { movedSpawnOf, scaledSpawnOf, turnedSpawnAroundPivotOf } from './spawnTransform.ts'
+
+/**
+ * The crosshair of the walkable view: the middle of it, in normalized device coordinates.
+ */
+const CROSSHAIR = new Vector2(0, 0)
 
 /**
  * What the common gizmo reads from the view.
@@ -90,6 +102,11 @@ export type SelectionGizmoOptions = {
  * The common gizmo of the selection: one handle for every kind of item.
  */
 export type SelectionGizmo = {
+  /**
+   * Puts the handle on its place again, on the camera of the frame: the place is read through the camera, so a camera
+   * that turns moves it, while the box and the pivot stay on the selection.
+   */
+  readonly place: () => void
   /**
    * Turns the pointer of the gizmo on or off.
    *
@@ -230,10 +247,12 @@ function lightMovedOf(before: ArxLight, after: ArxLight): boolean {
  * Builds the common gizmo of the selection: one handle and one yellow box for every kind of item.
  *
  * @remarks
- * The gizmo stands in the **center of the box of the whole selection** (the faces, the lights, the entities and the
- * spawn of the player together), and the box is the axis-aligned box of the whole selection. The four kinds have one
- * `TransformControls`, one proxy and one step of the history: a drag of the translate, the rotate or the scale mode
- * moves, turns or scales every selected item together.
+ * The **box and the pivot** stand in the center of the box of the whole selection (the faces, the lights, the entities
+ * and the spawn of the player together), and the box is the axis-aligned box of the whole selection. The **handle**
+ * follows the camera on the three faces of that box toward the camera, whatever kind of item is selected (see `place`).
+ * The four kinds have one `TransformControls`, one proxy and one step of the history: a drag of the translate, the
+ * rotate or the scale mode moves, turns or scales every selected item together, and the rings and arrows of the handle
+ * are on the followed point while the turn and the scale go around the pivot (2026-12-17, the owner).
  *
  * The turn of the whole selection is a rigid turn around the pivot. The faces turn their corners, the entities turn
  * their place and their orientation, the lights turn their place, and the spawn turns its place and its yaw (the player
@@ -250,7 +269,7 @@ function lightMovedOf(before: ArxLight, after: ArxLight): boolean {
  *
  * @param options What the gizmo reads from the view.
  *
- * @returns The handle of the gizmo: the lock switch, the lock guard, the refresh and the dispose.
+ * @returns The handle of the gizmo: the place, the lock switch, the lock guard, the refresh and the dispose.
  */
 export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionGizmo {
   const controls = new TransformControls(options.camera, options.canvas)
@@ -259,7 +278,6 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
   const helper = controls.getHelper()
 
   proxy.name = 'selection-gizmo-proxy'
-  proxy.add(selectionBox.object)
   helper.name = 'selection-gizmo-helper'
 
   controls.setMode('translate')
@@ -296,6 +314,7 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
   applyRotationSnap()
   const stopSnapSetting = watch([rotationSnapDegrees, snapModifierHeld, selectionStore.faces], applyRotationSnap)
 
+  options.scene.add(selectionBox.object)
   options.scene.add(helper)
   options.scene.add(proxy)
 
@@ -313,7 +332,42 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
    * The center of the box in the coordinates of the level, for the faces.
    */
   let facePivot: ArxVector3 | undefined
-  const startWorld = new Vector3()
+  /**
+   * The center of the box in the world of the view: the pivot of the turn and the scale, and the place the box keeps.
+   */
+  const pivotWorld = new Vector3()
+  /**
+   * The box of the whole selection, in the world of the view.
+   */
+  let selectionAabb: Box3 | undefined
+  /**
+   * The point of the surface of the box the handle stands on.
+   */
+  let anchor: BoxSurfaceAnchor | undefined
+  /**
+   * The camera the handle was placed through.
+   */
+  const placedCamera = { position: new Vector3(), quaternion: new Quaternion(), known: false }
+  /**
+   * The selection the anchor was read from: a new set is a new selection.
+   */
+  let placedFaces: ReadonlySet<number> | undefined
+  let placedLights: ReadonlySet<number> | undefined
+  let placedEntities: ReadonlySet<number> | undefined
+  let placedSpawn: boolean | undefined
+  /**
+   * The level and the number of its faces the anchor was read from: a delete or an insert moves the faces of the list.
+   */
+  let placedMap: ArxMap | undefined
+  let placedPolygonCount: number | undefined
+  /**
+   * The place of the proxy, of the pivot and of the box at the press.
+   */
+  const startProxy = new Vector3()
+  const startPivot = new Vector3()
+  const startBoxPosition = new Vector3()
+  const startBoxQuaternion = new Quaternion()
+  const startBoxScale = new Vector3()
   const startQuaternion = new Quaternion()
   let startLights: Array<{ readonly index: number; readonly light: ArxLight }> = []
   let startEntities: Array<{ readonly index: number; readonly pose: EntityPose }> = []
@@ -362,11 +416,125 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
   }
 
   /**
-   * Puts the gizmo and the box on the selection, or takes them away when nothing is selected.
+   * Tells whether the camera stands where the handle was placed.
+   *
+   * @returns True when the handle has the camera it was placed through.
+   */
+  function cameraIsStill(): boolean {
+    return (
+      placedCamera.known &&
+      options.camera.position.equals(placedCamera.position) &&
+      options.camera.quaternion.equals(placedCamera.quaternion)
+    )
+  }
+
+  /**
+   * Reads the camera the handle was placed through.
+   */
+  function rememberCamera(): void {
+    placedCamera.position.copy(options.camera.position)
+    placedCamera.quaternion.copy(options.camera.quaternion)
+    placedCamera.known = true
+  }
+
+  /**
+   * Holds the proxy in the gizmo.
+   */
+  function attachProxy(): void {
+    if (controls.object !== proxy) {
+      controls.attach(proxy)
+    }
+  }
+
+  /**
+   * Puts the handle on the point of its anchor, slid to the margin when the point left the view.
    *
    * @remarks
-   * The box is the whole selection and is drawn whenever the selection is not empty, whatever the edit mode is. The
-   * handle stands in the center of the box, and the modes of the edit decide whether it is attached to the proxy.
+   * The anchor is a point of the surface of the box of the selection, so a step of the history (a drag, a turn, a scale,
+   * an undo) or a model that arrives moves the point with the box: the handle goes with it without reading a new point
+   * (2026-11-27, the owner). A point that left the view is pulled toward the middle of it instead of hiding the handle
+   * (2026-12-17, the owner), so the selection stays reachable on a big level.
+   *
+   * @returns True when the handle stands on a point.
+   */
+  function placeOnAnchor(): boolean {
+    if (anchor === undefined || selectionAabb === undefined) {
+      return false
+    }
+
+    attachProxy()
+    proxy.position.copy(gizmoPlaceOf(options.camera, pointOfBoxSurfaceAnchor(anchor, selectionAabb)))
+    rememberCamera()
+
+    return true
+  }
+
+  /**
+   * Puts the handle on the surface of the box under the crosshair.
+   *
+   * @remarks
+   * The box of the whole selection gives the surface, and the three faces of it toward the camera cover the silhouette:
+   * the handle glides on those faces under the crosshair, and when the crosshair is beside the box it takes the point
+   * nearest to it on the same surface (2026-12-17, the owner).
+   *
+   * @returns True when the handle stands on the box.
+   */
+  function placeOnBoxSurface(): boolean {
+    if (selectionAabb === undefined) {
+      return false
+    }
+
+    const point = boxSurfacePointOf(selectionAabb, options.camera, CROSSHAIR)
+
+    if (point === undefined) {
+      return false
+    }
+
+    anchor = boxSurfaceAnchorOf(point, selectionAabb)
+
+    return placeOnAnchor()
+  }
+
+  /**
+   * Puts the handle on its place again, on the camera of the frame.
+   *
+   * @remarks
+   * The handle stands on the surface of the box of the selection: under the crosshair when the camera looks at the box,
+   * and otherwise at the point of that surface nearest to the crosshair (see `boxSurfacePointOf`). A new point is read
+   * only when the camera moved or the selection changed: until then the handle goes with the point of the box it holds
+   * (2026-11-27, the owner).
+   *
+   * A box that is not in front of the camera keeps the handle on the margin of the view, over the pivot of the
+   * selection (2026-12-17, the owner). The drag owns the place of the proxy (its position is the start of the gesture),
+   * so the follow waits for the release of it.
+   */
+  function place(): void {
+    if (dragging || mode === undefined || selectionAabb === undefined || levelStore.map.value === undefined) {
+      return
+    }
+
+    if (anchor !== undefined && cameraIsStill() && placeOnAnchor()) {
+      return
+    }
+
+    anchor = undefined
+
+    if (placeOnBoxSurface()) {
+      return
+    }
+
+    attachProxy()
+    proxy.position.copy(gizmoPlaceOf(options.camera, pivotWorld))
+    rememberCamera()
+  }
+
+  /**
+   * Puts the box and the pivot on the selection, and the handle on its followed point.
+   *
+   * @remarks
+   * The box and the pivot are the whole selection and are drawn whenever the selection is not empty, whatever the edit
+   * mode is. The handle follows the camera on the surface of the box, and the modes of the edit decide whether it is
+   * attached to the proxy.
    */
   function sync(): void {
     if (dragging) {
@@ -374,13 +542,42 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
     }
 
     const map = levelStore.map.value
-    faces = [...selectionStore.faces.value]
+    const selectedFaces = selectionStore.faces.value
+    const selectedLights = selectionStore.lights.value
+    const selectedEntities = selectionStore.entities.value
+    const selectedSpawn = selectionStore.spawn.value
+
+    faces = [...selectedFaces]
+
+    // a new selection takes the handle to a point of it (the point of the old one may not be in the new selection at
+    // all), and so does a level with another number of faces: a delete or an insert moves the faces of the list
+    if (
+      map !== placedMap ||
+      selectedFaces !== placedFaces ||
+      selectedLights !== placedLights ||
+      selectedEntities !== placedEntities ||
+      selectedSpawn !== placedSpawn ||
+      map?.polygons.length !== placedPolygonCount
+    ) {
+      anchor = undefined
+      placedCamera.known = false
+    }
+
+    placedMap = map
+    placedFaces = selectedFaces
+    placedLights = selectedLights
+    placedEntities = selectedEntities
+    placedSpawn = selectedSpawn
+    placedPolygonCount = map?.polygons.length
 
     if (map === undefined) {
       controls.detach()
       selectionBox.object.visible = false
       facePivot = undefined
       mode = undefined
+      anchor = undefined
+      selectionAabb = undefined
+      placedCamera.known = false
       options.onRender()
 
       return
@@ -401,6 +598,9 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
       selectionBox.object.visible = false
       facePivot = undefined
       mode = undefined
+      anchor = undefined
+      selectionAabb = undefined
+      placedCamera.known = false
       options.onRender()
 
       return
@@ -409,17 +609,20 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
     const center = selection.box.getCenter(new Vector3())
     const displayed = displaySelectionBoxOf(selection.box)
 
+    pivotWorld.copy(center)
+    selectionAabb = selection.box
     facePivot = {
       x: map.scenePosition.x - center.x,
       y: map.scenePosition.y - center.y,
       z: map.scenePosition.z + center.z,
     }
 
-    proxy.position.copy(center)
     proxy.quaternion.copy(GAME_TURN)
     proxy.scale.set(1, 1, 1)
 
     selectionBox.object.visible = true
+    selectionBox.object.position.copy(center)
+    selectionBox.object.quaternion.identity()
     selectionBox.object.scale.copy(displayed.getSize(new Vector3()))
 
     const wanted = wantedMode()
@@ -427,6 +630,8 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
     if (wanted === undefined) {
       controls.detach()
       mode = undefined
+      anchor = undefined
+      placedCamera.known = false
       options.onRender()
 
       return
@@ -446,10 +651,7 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
     controls.showY = true
     controls.showZ = !yOnly
 
-    if (controls.object !== proxy) {
-      controls.attach(proxy)
-    }
-
+    place()
     options.onRender()
   }
 
@@ -480,7 +682,7 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
       return { scale: total, translation: noTranslation, turn: new Quaternion() }
     }
 
-    const offset = new Vector3().subVectors(proxy.position, startWorld)
+    const offset = new Vector3().subVectors(proxy.position, startProxy)
 
     return { scale: identityScale, translation: arxVector3toVector3(offset), turn: new Quaternion() }
   }
@@ -514,11 +716,11 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
         light.fallStart = entry.light.fallStart
         light.fallEnd = entry.light.fallEnd
       } else if (mode === 'rotate') {
-        light.position = turnedGamePositionAroundPivotOf(entry.light.position, startWorld, transform.turn)
+        light.position = turnedGamePositionAroundPivotOf(entry.light.position, startPivot, transform.turn)
       } else if (mode === 'scale') {
         light.position = scaledGamePositionAroundPivotOf(
           entry.light.position,
-          startWorld,
+          startPivot,
           new Vector3(transform.scale.x, transform.scale.y, transform.scale.z),
         )
         const radii = scaledRadiiOf(entry.light.fallStart, entry.light.fallEnd, factor)
@@ -567,11 +769,11 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
           },
         }
       } else if (mode === 'rotate') {
-        pose = turnedEntityPoseOf(entry.pose, startWorld, transform.turn)
+        pose = turnedEntityPoseOf(entry.pose, startPivot, transform.turn)
       } else if (mode === 'scale') {
         pose = scaledEntityPoseOf(
           entry.pose,
-          startWorld,
+          startPivot,
           new Vector3(transform.scale.x, transform.scale.y, transform.scale.z),
         )
       } else {
@@ -606,7 +808,7 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
     }
 
     if (mode === 'rotate') {
-      setPlayerSpawn(map, turnedSpawnAroundPivotOf(startSpawn, startWorld, transform.turn))
+      setPlayerSpawn(map, turnedSpawnAroundPivotOf(startSpawn, startPivot, transform.turn))
 
       return
     }
@@ -614,7 +816,7 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
     if (mode === 'scale') {
       setPlayerSpawn(
         map,
-        scaledSpawnOf(startSpawn, startWorld, new Vector3(transform.scale.x, transform.scale.y, transform.scale.z)),
+        scaledSpawnOf(startSpawn, startPivot, new Vector3(transform.scale.x, transform.scale.y, transform.scale.z)),
       )
 
       return
@@ -655,6 +857,44 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
   }
 
   /**
+   * Puts the box of the selection on the place of the gesture, around the pivot.
+   *
+   * @remarks
+   * The box is a child of the scene, not of the proxy: the proxy carries the handle on the followed point, while the box
+   * stays around the pivot. A drag moves, turns or scales the box the way it does the selection, so the frame of it
+   * reads with the art during the gesture (2026-12-17, the owner).
+   *
+   * @param transform The transform of the gesture.
+   */
+  function updateBoxOfDrag(transform: SelectionDragTransform): void {
+    if (mode === 'translate') {
+      selectionBox.object.position.copy(startBoxPosition).add(arxVector3toVector3(transform.translation))
+      selectionBox.object.quaternion.copy(startBoxQuaternion)
+      selectionBox.object.scale.copy(startBoxScale)
+
+      return
+    }
+
+    if (mode === 'rotate') {
+      selectionBox.object.position.copy(startBoxPosition)
+      selectionBox.object.quaternion.copy(transform.turn).multiply(startBoxQuaternion)
+      selectionBox.object.scale.copy(startBoxScale)
+
+      return
+    }
+
+    if (mode === 'scale') {
+      selectionBox.object.position.copy(startBoxPosition)
+      selectionBox.object.quaternion.copy(startBoxQuaternion)
+      selectionBox.object.scale.set(
+        startBoxScale.x * transform.scale.x,
+        startBoxScale.y * transform.scale.y,
+        startBoxScale.z * transform.scale.z,
+      )
+    }
+  }
+
+  /**
    * Starts a drag: the poses, the places and the frame of the selection at the press.
    */
   function onMouseDown(): void {
@@ -665,7 +905,11 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
     }
 
     dragging = true
-    startWorld.copy(proxy.position)
+    startProxy.copy(proxy.position)
+    startPivot.copy(pivotWorld)
+    startBoxPosition.copy(selectionBox.object.position)
+    startBoxQuaternion.copy(selectionBox.object.quaternion)
+    startBoxScale.copy(selectionBox.object.scale)
     startQuaternion.copy(proxy.quaternion)
 
     if (faces.length > 0) {
@@ -722,6 +966,7 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
     }
 
     applyOtherKindsOf(transform)
+    updateBoxOfDrag(transform)
     options.onRender()
   }
 
@@ -880,6 +1125,7 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
   controls.addEventListener('mouseUp', onMouseUp)
 
   return {
+    place,
     setEnabled: (enabled: boolean): void => {
       controls.enabled = enabled
     },
@@ -899,7 +1145,7 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
       controls.removeEventListener('mouseUp', onMouseUp)
       controls.detach()
       controls.dispose()
-      proxy.remove(selectionBox.object)
+      options.scene.remove(selectionBox.object)
       selectionBox.dispose()
       options.scene.remove(helper)
       options.scene.remove(proxy)

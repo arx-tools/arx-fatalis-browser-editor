@@ -7,7 +7,7 @@ import { testLayout } from '../support/layouts.ts'
 import { ArxMap } from '../../src/generator/ArxMap.ts'
 import { Settings } from '../../src/generator/Settings.ts'
 import {
-  gizmoPivotPoint,
+  gizmoHandlePoint,
   lockPointer,
   nextFrames,
   openZip,
@@ -50,16 +50,16 @@ const CAMERA_POSE = {
  *
  * @remarks
  * The pose above puts it there (913x765 canvas, the `Editor` layout of the suite): a 3D gizmo is not in the DOM, so a
- * test presses its pixels. The gizmo of the face stands at the center of the box of the selection.
+ * test presses its pixels. The click selects the face under the crosshair, where the handle of the gizmo stands.
  */
 const SELECT_AT = { x: 481, y: 423 }
 
 /**
- * Where the red arrow of the X axis is, from the pivot of the gizmo, and how far the drag goes along it.
+ * Where the red arrow of the X axis is, from the handle of the gizmo, and how far the drag goes along it.
  *
  * @remarks
- * The handle of the gizmo stands at the center of the box of the selection (2026-12-16): the arrow is a steady offset of
- * it, so the test reads the pivot and presses that far from it.
+ * The arrows of the gizmo stand at the handle (2026-12-17): the arrow is a steady offset of it, so the test reads the
+ * handle and presses that far from it.
  *
  * The arrow is the game's X: the drag moves the face toward the hole edge that stands 12.068 units to its right. Nine
  * pixels are about eight units, so the raw end of the drag is 4 units short of the edge, inside the 12 pixel threshold:
@@ -287,10 +287,10 @@ test('the edge rail snaps the face of the hole onto the edge of the hole along X
   await magnet.click()
   await expect(magnet).toHaveAttribute('aria-pressed', 'true')
 
-  // the red arrow of the gizmo: the drag runs along it, toward the edge of the hole. The handle stands at the center of
-  // the box of the selection, and the arrow is the offset of it
-  const pivot = await gizmoPivotPoint(view)
-  const arrow = { x: pivot.x + ARROW_FROM_MIDDLE.x, y: pivot.y + ARROW_FROM_MIDDLE.y }
+  // the red arrow of the gizmo: the drag runs along it, toward the edge of the hole. The arrows stand at the handle of
+  // the selection, and the arrow is the offset of it
+  const handle = await gizmoHandlePoint(view)
+  const arrow = { x: handle.x + ARROW_FROM_MIDDLE.x, y: handle.y + ARROW_FROM_MIDDLE.y }
 
   await page.mouse.move(arrow.x, arrow.y)
   await page.mouse.down()

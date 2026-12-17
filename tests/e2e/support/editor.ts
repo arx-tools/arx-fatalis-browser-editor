@@ -464,26 +464,27 @@ export async function lockPointer(page: Page, view: Locator): Promise<void> {
 }
 
 /**
- * How far above the pivot of the selection gizmo the green arrow is pressed, in pixels.
+ * How far above the handle of the selection gizmo the green arrow is pressed, in pixels.
  *
  * @remarks
  * The gizmo draws with a size of its own on the screen, so the arrow is at a steady place: the picker of it is a wide
  * tube along the axis, and this is well inside it on a canvas of any height this widget takes.
  */
-const ARROW_ABOVE_PIVOT = 60
+const ARROW_ABOVE_HANDLE = 60
 
 /**
- * The projected pivot of the common selection gizmo, in the coordinates of the page.
+ * The projected handle of the common selection gizmo, in the coordinates of the page.
  *
  * @remarks
- * The handle of the selection stands at the center of the box of the whole selection. A test that presses an arrow of
- * the gizmo reads the place of the pivot and adds the offset of the arrow it wants.
+ * The handle of the selection follows the camera on a point of the selection, while the box and the pivot stand at the
+ * center of the box of the whole selection. The arrows and rings are drawn at the handle, so a test that presses one of
+ * them reads the place of the handle and adds the offset of the arrow it wants.
  *
  * @param view The canvas of the walkable view.
  *
- * @returns The point of the pivot, in the coordinates of the page.
+ * @returns The point of the handle, in the coordinates of the page.
  */
-export async function gizmoPivotPoint(view: Locator): Promise<{ readonly x: number; readonly y: number }> {
+export async function gizmoHandlePoint(view: Locator): Promise<{ readonly x: number; readonly y: number }> {
   const box = await view.boundingBox()
 
   if (box === null) {
@@ -531,18 +532,18 @@ export async function gizmoPivotPoint(view: Locator): Promise<{ readonly x: numb
  * The point of a walkable view the green arrow of the selection gizmo is pressed at.
  *
  * @remarks
- * The handle of the selection stands at the center of the box of the whole selection, and the arrows of the gizmo reach
- * out of it. The picker of an arrow is a generous tube along the axis (wider than the drawn arrow), so a press this far
- * above the projected pivot grabs the green one, whatever the widget is sized to (2026-12-16, the common gizmo).
+ * The arrows and rings of the gizmo stand at the handle, and the arrows reach out of it. The picker of an arrow is a
+ * generous tube along the axis (wider than the drawn arrow), so a press this far above the projected handle grabs the
+ * green one, whatever the widget is sized to (2026-12-16, the common gizmo).
  *
  * @param view The canvas of the walkable view.
  *
  * @returns The point, in the coordinates of the page.
  */
 export async function gizmoArrowPoint(view: Locator): Promise<{ readonly x: number; readonly y: number }> {
-  const pivot = await gizmoPivotPoint(view)
+  const handle = await gizmoHandlePoint(view)
 
-  return { x: pivot.x, y: pivot.y - ARROW_ABOVE_PIVOT }
+  return { x: handle.x, y: handle.y - ARROW_ABOVE_HANDLE }
 }
 
 /**

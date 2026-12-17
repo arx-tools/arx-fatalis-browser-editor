@@ -58,7 +58,8 @@ export type FrameLoopContext = {
    * @remarks
    * A handle of the view that stands on the screen (the gizmo of the selection) has to be put on its place again when the
    * camera moves: the place is read through the camera, and a camera that turned leaves the last place behind. The loop
-   * runs on every frame of the lock, and the call is a projection of one point.
+   * runs on every frame of the lock: a standing camera keeps the point it holds, and a moved one reads the surface of the
+   * box again.
    */
   readonly follow?: () => void
 }

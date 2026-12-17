@@ -306,6 +306,10 @@ const loop = createFrameLoop({
   gizmo: () => {
     return gizmo
   },
+  follow: () => {
+    // the handle of the selection is read through the camera: a camera that turns moves the middle of the view with it
+    selectionGizmo?.place()
+  },
   afterRender: () => {
     // the contour of the crosshair and the outline of the entities are screen-space passes, and they go over the scene
     // they were drawn from

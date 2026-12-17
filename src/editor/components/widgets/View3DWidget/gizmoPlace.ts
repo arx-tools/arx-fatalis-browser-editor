@@ -1,492 +1,528 @@
-import type { ArxPolygon, ArxVector3 } from 'arx-convert/types'
-import { isQuad } from 'arx-convert/utils'
-import { Vector3, type Camera } from 'three'
-import type { ArxMap } from '../../../../generator/ArxMap.ts'
-import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
+import { Ray, Vector3, Vector4, type Box3, type Camera, type Vector2 } from 'three'
 
 /**
- * How many points of the surface the place of the handle is read from.
+ * How far from the middle of the view the handle may stand, in the units of the clip space.
  *
  * @remarks
- * A camera that moves reads the place of the handle again, and a big selection has tens of thousands of faces: the
- * points are sampled down to this many when the selection is read, and a frame projects them (a projection is a
- * multiplication of two matrices, so a few hundred of them cost nothing). A still camera reads nothing: the handle is a
- * point of the selection, and it goes with the mesh (2026-11-27, the owner).
+ * The handle is drawn over the selection, and its arrows reach a little farther than the middle of it: a place that
+ * projects this close to the edge of the view is the last one whose handles are still inside the canvas. The margin
+ * stays in the middle of the view on both axes: a handle pulled to the very edge of the canvas sits in a corner of it,
+ * which the author has to look away from the mesh to find (2026-11-27, the owner).
  */
-export const SURFACE_SAMPLE = 400
+const VIEW_MARGIN = 0.55
 
 /**
- * How many points a face may give to the buffer: its corners.
+ * Reads where the handle stands: on its point of the selection, and as close to the middle of the view as the place
+ * allows.
  *
  * @remarks
- * The corners are the points that stay on the view the longest (the middle of a big face leaves the canvas while the
- * face itself is still there), and they are points of the mesh whatever shape it has: the middle of a curved quad is
- * not on either of the triangles the game draws (measured on level 8: a camera turned 40 degrees took the middle of a
- * wall off the view, and the wall was still half of the canvas). The middle of the face under the crosshair is a point
- * of the surface anyway, and the ray of the pick reads it.
- */
-const POINTS_PER_FACE = 4
-
-/**
- * How much a point of the selection above or below the line of the crosshair costs against a point beside it.
+ * A point of a big selection (or a camera turned away from it) can leave the view: the author would have to zoom out to
+ * reach the arrows, and lose the precision the zoom gave. So the handle keeps its point while that point is on the view,
+ * and when it is not, the point is **pulled toward the middle** of the view, as far as the canvas allows (the margin
+ * keeps the arrows inside it) (2026-11-27, the owner; the 330 kept the margin when the common gizmo took the handle).
  *
- * @remarks
- * The point nearest to the middle of the view jumps up and down the mesh: on a tree a slight turn of the camera takes it
- * from one tip to another, and the handle flies between them without leaving the surface (2026-11-27, the owner). The
- * height of the handle is what the author reads against the crosshair, so a point off the line of it costs this many
- * times its distance: the handle stays at the height of the crosshair, and it walks along the line instead. Eight is
- * nearly ten steps of the width for one of the height, so on a view of the walkable widget a point twenty pixels above
- * or below the line costs as much as a point a hundred and ninety pixels beside it.
- */
-const HEIGHT_COST = 8
-
-/**
- * Where a point of the surface of the selection stands: a face, and the share of each corner of it.
+ * The drag reads the same world units wherever the handle stands (a move of the handle along an axis is one length,
+ * whatever the place of it is), so a selection moves the same way from a placed handle.
  *
- * @remarks
- * The handle of a drag is a point of the mesh, not a place in the world: a step of the history (a move, a turn, a scale,
- * an undo) moves the corners of the face, and the point of it goes with them (2026-11-27, the owner: the handle jumped
- * to an other point of the selection when the drag was let go). The face is the index of it in the level, and the
- * weights are in the order of its corners.
- */
-export type SurfaceAnchor = {
-  /**
-   * The face, by its index in the level.
-   */
-  readonly face: number
-  /**
-   * The share of each corner of the face; they add up to one.
-   */
-  readonly weights: readonly number[]
-}
-
-/**
- * The points of the surface of a selection the handle may stand on.
- */
-export type Surface = {
-  /**
-   * The points, in the world, three numbers each.
-   */
-  readonly points: Float32Array
-  /**
-   * The anchor of each point, in the order of the buffer.
-   */
-  readonly anchors: readonly SurfaceAnchor[]
-}
-
-/**
- * A point of a face the handle may stand on, with the anchor of it.
- */
-type FacePoint = {
-  /**
-   * The point, in the world.
-   */
-  readonly point: Vector3
-  /**
-   * The share of each corner of the face.
-   */
-  readonly weights: number[]
-}
-
-/**
- * Reads how many corners a face has.
+ * @param camera The camera the view draws through.
+ * @param point The point of the selection, in the world.
  *
- * @param polygon The face.
- *
- * @returns The corners this build reads: four for a quad, three for a triangle.
+ * @returns Where the handle stands: the point itself when it is on the view, or the nearest place to the middle.
  */
-function cornersOf(polygon: ArxPolygon): number {
-  if (isQuad(polygon)) {
-    return 4
+export function gizmoPlaceOf(camera: Camera, point: Vector3): Vector3 {
+  const projected = point.clone().project(camera)
+  const onView = Math.abs(projected.x) <= VIEW_MARGIN && Math.abs(projected.y) <= VIEW_MARGIN && projected.z <= 1
+
+  if (onView) {
+    return point.clone()
   }
 
-  return 3
+  // the nearest place to the middle of the view (a point behind the camera goes to the far plane, where the handle still
+  // stands in front of the level: the gizmo draws over it)
+  const pulled = new Vector3(
+    Math.max(-VIEW_MARGIN, Math.min(VIEW_MARGIN, projected.x)),
+    Math.max(-VIEW_MARGIN, Math.min(VIEW_MARGIN, projected.y)),
+    Math.min(projected.z, 0.9999),
+  )
+
+  return pulled.unproject(camera)
 }
 
 /**
- * Reads the weights of the corners of a face, all on zero.
+ * A point of the surface of the box of the selection.
  *
- * @param count The corners of the face.
- *
- * @returns The weights, in the order of the corners.
+ * @remarks
+ * The handle of the selection rides on the surface of the box of the whole selection, whatever kind of item is selected
+ * (2026-12-17, the owner). The point is kept by its place in the box, three shares from the low side to the high side,
+ * the way a point of a face was kept by its face and its corners before: a drag, an undo or a model that arrives moves
+ * the box, and the point goes with the same place of it.
  */
-function zeroWeightsOf(count: number): number[] {
-  const weights: number[] = []
+export type BoxSurfaceAnchor = {
+  /**
+   * The share of the X of the box, from the low side to the high side.
+   */
+  readonly x: number
+  /**
+   * The share of the Y of the box, from the low side to the high side.
+   */
+  readonly y: number
+  /**
+   * The share of the Z of the box, from the low side to the high side.
+   */
+  readonly z: number
+}
 
-  for (let index = 0; index < count; index++) {
-    weights.push(0)
+/**
+ * Reads the share of a coordinate between the low and the high side of a box.
+ *
+ * @param value The coordinate.
+ * @param low The low side of the box on that axis.
+ * @param high The high side of it.
+ *
+ * @returns The share of the coordinate, from zero to one; the middle of a box of no thickness on that axis.
+ */
+function shareOf(value: number, low: number, high: number): number {
+  const extent = high - low
+
+  if (Math.abs(extent) < 1e-9) {
+    return 0.5
   }
 
-  return weights
+  const share = (value - low) / extent
+
+  return Math.max(0, Math.min(1, share))
 }
 
 /**
- * Reads the dot product of two vectors of the level.
+ * Reads the anchor of a point on the surface of a box.
  *
- * @param a One vector.
- * @param b The other vector.
+ * @param point The point, in the world, on the surface of the box.
+ * @param box The box of the selection, in the world.
  *
- * @returns The dot product of them.
+ * @returns The anchor of the point: its share of each axis of the box.
  */
-function dotOf(a: ArxVector3, b: ArxVector3): number {
-  const x = a.x * b.x
-  const y = a.y * b.y
-  const z = a.z * b.z
-
-  return x + (y + z)
+export function boxSurfaceAnchorOf(point: Vector3, box: Box3): BoxSurfaceAnchor {
+  return {
+    x: shareOf(point.x, box.min.x, box.max.x),
+    y: shareOf(point.y, box.min.y, box.max.y),
+    z: shareOf(point.z, box.min.z, box.max.z),
+  }
 }
 
 /**
- * Reads the difference of two products.
+ * Reads where an anchor of the handle stands now, in the world.
  *
- * @param a The first factor of the product that is taken away from.
- * @param b The second factor of it.
- * @param c The first factor of the product that is taken away.
- * @param d The second factor of it.
+ * @param anchor The anchor of the handle.
+ * @param box The box of the selection, in the world.
  *
- * @returns `a * b - c * d`.
+ * @returns The point of the surface of the box, in the world.
  */
-function differenceOfProducts(a: number, b: number, c: number, d: number): number {
-  const first = a * b
-  const second = c * d
+export function pointOfBoxSurfaceAnchor(anchor: BoxSurfaceAnchor, box: Box3): Vector3 {
+  const extentX = box.max.x - box.min.x
+  const extentY = box.max.y - box.min.y
+  const extentZ = box.max.z - box.min.z
+  const movedX = anchor.x * extentX
+  const movedY = anchor.y * extentY
+  const movedZ = anchor.z * extentZ
+
+  return new Vector3(box.min.x + movedX, box.min.y + movedY, box.min.z + movedZ)
+}
+
+/**
+ * A point in the normalized device coordinates of the view.
+ */
+type FlatPoint = {
+  readonly x: number
+  readonly y: number
+}
+
+/**
+ * A corner of the box of the selection, as the camera of the view sees it.
+ */
+type ProjectedCorner = FlatPoint & {
+  /**
+   * The corner, in the world.
+   */
+  readonly corner: Vector3
+  /**
+   * The clip space W of the corner, for the share of a turn along an edge in the view.
+   */
+  readonly w: number
+}
+
+/**
+ * Reads the corners of a box as the camera sees them, in normalized device coordinates.
+ *
+ * @param box The box of the selection, in the world.
+ * @param camera The camera the view draws through.
+ *
+ * @returns The corners, or `undefined` when any of them is behind the camera plane: the box is not a silhouette the
+ * view can read then.
+ */
+function projectedCornersOf(box: Box3, camera: Camera): ProjectedCorner[] | undefined {
+  const { max, min } = box
+  const xs = [min.x, max.x]
+  const ys = [min.y, max.y]
+  const zs = [min.z, max.z]
+  const corners: ProjectedCorner[] = []
+
+  for (const x of xs) {
+    for (const y of ys) {
+      for (const z of zs) {
+        const corner = new Vector3(x, y, z)
+        const view = corner.clone().applyMatrix4(camera.matrixWorldInverse)
+
+        // a corner behind the camera plane (or on it) has no place on the view the author looks at
+        if (view.z >= 0) {
+          return undefined
+        }
+
+        const clip = new Vector4(view.x, view.y, view.z, 1).applyMatrix4(camera.projectionMatrix)
+
+        if (Math.abs(clip.w) < 1e-9) {
+          return undefined
+        }
+
+        corners.push({ corner, w: clip.w, x: clip.x / clip.w, y: clip.y / clip.w })
+      }
+    }
+  }
+
+  return corners
+}
+
+/**
+ * Reads the turn of three points on the plane of the view.
+ *
+ * @param a The first point.
+ * @param b The second point.
+ * @param c The third point.
+ *
+ * @returns The cross product of `b - a` and `c - a`.
+ */
+function crossOf(a: FlatPoint, b: FlatPoint, c: FlatPoint): number {
+  const abx = b.x - a.x
+  const aby = b.y - a.y
+  const acx = c.x - a.x
+  const acy = c.y - a.y
+  const first = abx * acy
+  const second = aby * acx
 
   return first - second
 }
 
 /**
- * Tells whether a point of a triangle may stand inside it.
+ * Reads the turn of the last two points of a hull and a new point.
  *
- * @param weights The share of each corner.
+ * @param corners The corners of the box.
+ * @param hull The hull so far, as indices of the corners.
+ * @param current The new point.
  *
- * @returns True when no corner has a negative share but the slack of the arithmetic.
+ * @returns The cross product, or zero when the hull is too short.
  */
-function isInside(weights: readonly number[]): boolean {
-  return weights.every((weight) => {
-    return weight >= -1e-6
-  })
+function turnOf(corners: readonly ProjectedCorner[], hull: readonly number[], current: FlatPoint): number {
+  const a = corners[hull.at(-2) ?? 0]
+  const b = corners[hull.at(-1) ?? 0]
+
+  if (a === undefined || b === undefined) {
+    return 0
+  }
+
+  return crossOf(a, b, current)
 }
 
 /**
- * Reads the share of each corner of a triangle in a point of it.
- *
- * @param point The point, in the coordinates of the level.
- * @param corners The three corners of the triangle.
- *
- * @returns The weights, in the order of the corners, or `undefined` when the triangle has no area.
- */
-function triangleWeightsOf(point: ArxVector3, corners: readonly ArxVector3[]): number[] | undefined {
-  const a = corners[0]
-  const b = corners[1]
-  const c = corners[2]
-
-  if (a === undefined || b === undefined || c === undefined) {
-    return undefined
-  }
-
-  const ab = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }
-  const ac = { x: c.x - a.x, y: c.y - a.y, z: c.z - a.z }
-  const ap = { x: point.x - a.x, y: point.y - a.y, z: point.z - a.z }
-
-  const bb = dotOf(ab, ab)
-  const bc = dotOf(ab, ac)
-  const cc = dotOf(ac, ac)
-  const bp = dotOf(ab, ap)
-  const cp = dotOf(ac, ap)
-  const denominator = differenceOfProducts(bb, cc, bc, bc)
-
-  if (Math.abs(denominator) < 1e-12) {
-    return undefined
-  }
-
-  const acrossB = differenceOfProducts(cc, bp, bc, cp) / denominator
-  const acrossC = differenceOfProducts(bb, cp, bc, bp) / denominator
-
-  return [1 - acrossB - acrossC, acrossB, acrossC]
-}
-
-/**
- * Reads the anchor of a point of a face.
- *
- * @param point The point, in the world.
- * @param polygon The face the point stands on.
- * @param face The index of the face in the level.
- * @param offset The scene position of the level, which the world subtracts.
- *
- * @returns The anchor of the point, or `undefined` when the point is off the face.
- */
-export function anchorOfPoint(
-  point: Vector3,
-  polygon: ArxPolygon,
-  face: number,
-  offset: Vector3,
-): SurfaceAnchor | undefined {
-  // the level takes the world back: the scene position is what the world lost, and the mirror is its own inverse
-  const level = arxVector3toVector3(point.clone().add(offset))
-  const count = cornersOf(polygon)
-  const a = polygon.vertices[0]
-  const b = polygon.vertices[1]
-  const c = polygon.vertices[2]
-
-  if (a === undefined || b === undefined || c === undefined) {
-    return undefined
-  }
-
-  const first = triangleWeightsOf(level, [a, b, c])
-
-  if (first !== undefined && isInside(first)) {
-    const weights = [first[0] ?? 0, first[1] ?? 0, first[2] ?? 0]
-
-    if (count === 3) {
-      return { face, weights }
-    }
-
-    weights.push(0)
-
-    return { face, weights }
-  }
-
-  if (count === 3) {
-    return undefined
-  }
-
-  const d = polygon.vertices[3]
-
-  if (d === undefined) {
-    return undefined
-  }
-
-  // the quad is split along b-c: the other triangle is (c, b, d)
-  const second = triangleWeightsOf(level, [c, b, d])
-
-  if (second === undefined || !isInside(second)) {
-    return undefined
-  }
-
-  return { face, weights: [0, second[1] ?? 0, second[0] ?? 0, second[2] ?? 0] }
-}
-
-/**
- * Reads where the anchor stands now, in the world.
- *
- * @param anchor The point of the face.
- * @param map The level of the face.
- * @param offset The scene position of the level, which the world subtracts.
- *
- * @returns The point of the face, or `undefined` when the face is not in the level.
- */
-export function pointOfAnchor(anchor: SurfaceAnchor, map: ArxMap, offset: Vector3): Vector3 | undefined {
-  const polygon = map.polygons[anchor.face]
-
-  if (polygon === undefined) {
-    return undefined
-  }
-
-  const count = cornersOf(polygon)
-  let x = 0
-  let y = 0
-  let z = 0
-  let total = 0
-
-  for (let index = 0; index < count; index++) {
-    const weight = anchor.weights[index]
-    const vertex = polygon.vertices[index]
-
-    if (weight === undefined || vertex === undefined) {
-      continue
-    }
-
-    const shareX = weight * vertex.x
-    const shareY = weight * vertex.y
-    const shareZ = weight * vertex.z
-
-    x = x + shareX
-    y = y + shareY
-    z = z + shareZ
-    total = total + weight
-  }
-
-  if (Math.abs(total) < 1e-9) {
-    return undefined
-  }
-
-  return arxVector3toVector3({ x: x / total, y: y / total, z: z / total }).sub(offset)
-}
-
-/**
- * Reads the points of one face the handle may stand on: its corners.
- *
- * @param map The level of the face.
- * @param face The index of the face in the level.
- * @param offset The scene position of the level, which the world subtracts.
- *
- * @returns The points of the face; empty when it is not in the level.
- */
-function facePointsOf(map: ArxMap, face: number, offset: Vector3): FacePoint[] {
-  const polygon = map.polygons[face]
-
-  if (polygon === undefined) {
-    return []
-  }
-
-  const count = cornersOf(polygon)
-  const points: FacePoint[] = []
-
-  for (let index = 0; index < count; index++) {
-    const vertex = polygon.vertices[index]
-
-    if (vertex === undefined) {
-      continue
-    }
-
-    const weights = zeroWeightsOf(count)
-
-    weights[index] = 1
-    points.push({ point: arxVector3toVector3(vertex).sub(offset), weights })
-  }
-
-  return points
-}
-
-/**
- * Reads the points of the selected faces the handle may stand on, in the world, sampled down.
- *
- * @param map The level of the faces.
- * @param faces The selected faces, by their index in the level.
- * @param offset The scene position of the level, which the world subtracts.
- *
- * @returns The points of every sampled face, with the anchor of each.
- */
-export function surfaceOf(map: ArxMap, faces: readonly number[], offset: Vector3): Surface {
-  const facesToRead = Math.max(1, Math.floor(SURFACE_SAMPLE / POINTS_PER_FACE))
-  const step = Math.max(1, Math.floor(faces.length / facesToRead))
-  const limit = SURFACE_SAMPLE * 3
-  const numbers: number[] = []
-  const anchors: SurfaceAnchor[] = []
-
-  for (let index = 0; index < faces.length && numbers.length < limit; index = index + step) {
-    const face = faces[index]
-
-    if (face === undefined) {
-      continue
-    }
-
-    for (const found of facePointsOf(map, face, offset)) {
-      if (numbers.length + 3 > limit) {
-        return { points: new Float32Array(numbers), anchors }
-      }
-
-      numbers.push(found.point.x, found.point.y, found.point.z)
-      anchors.push({ face, weights: found.weights })
-    }
-  }
-
-  return { points: new Float32Array(numbers), anchors }
-}
-
-/**
- * A point of the surface of the selection, with the place of it on the view.
- */
-export type SurfaceCandidate = {
-  /**
-   * The index of the point in the buffer of the surface.
-   */
-  readonly index: number
-  /**
-   * Where the point is on the view, in the units of the normalized device coordinates.
-   */
-  readonly x: number
-  /**
-   * Where the point is on the view, the height of it.
-   */
-  readonly y: number
-  /**
-   * How far the point is from the line of the crosshair, the height of it weighed in.
-   */
-  readonly cost: number
-}
-
-/**
- * Reads the points of the selection nearest to the line of the crosshair.
+ * Reads the convex hull of the corners of the box in the view, the silhouette of it.
  *
  * @remarks
- * The handle of a drag stands on the face the author looks at. The points of the selection are projected, the ones on
- * the view are the candidates, and the order of them is the distance from the **line of the crosshair**: the height of
- * that line is what the author reads the handle against, so a point above or below it costs {@link HEIGHT_COST} times
- * its distance, and only a point near that line pulls the handle away from the middle of the view. A turned camera
- * therefore slides the handle along the height of the crosshair, on the art, instead of jumping between the tips of the
- * mesh (2026-11-27, the owner). A selection that left the view has no candidate at all.
+ * The three faces of the box toward the camera cover the silhouette of the box, and a point of the silhouette is a point
+ * of those faces (2026-12-17, the owner). The hull is what says whether the crosshair looks at the box, and which edge
+ * of it is nearest the crosshair when it does not.
  *
- * More than one is read when the view has to try them: a point of the selection may stand behind another mesh (a floor
- * under a tree), and the handle of it would be hidden there (2026-11-27, the owner: the handle went around the faces of
- * the tree while the floor was the selection).
+ * @param corners The corners of the box, in normalized device coordinates.
  *
- * @param points The points of the surface of the selection, three numbers each.
- * @param camera The camera the view draws through.
- * @param limit How many candidates to read at most.
- *
- * @returns The candidates, nearest first.
+ * @returns The indices of the corners on the hull, in order.
  */
-export function surfaceCandidatesOf(points: Float32Array, camera: Camera, limit: number): SurfaceCandidate[] {
-  const world = new Vector3()
-  const projected = new Vector3()
-  const candidates: SurfaceCandidate[] = []
+function hullOf(corners: readonly ProjectedCorner[]): number[] {
+  const indices = corners.map((_corner, index) => {
+    return index
+  })
 
-  for (let index = 0; index < points.length; index = index + 3) {
-    world.set(points[index] ?? 0, points[index + 1] ?? 0, points[index + 2] ?? 0)
-    projected.copy(world).project(camera)
+  indices.sort((one, other) => {
+    const a = corners[one]
+    const b = corners[other]
 
-    // a point behind the camera, or past the edge of the canvas, is not what the author looks at
-    if (Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || projected.z > 1) {
+    if (a === undefined || b === undefined) {
+      return 0
+    }
+
+    if (a.x !== b.x) {
+      return a.x - b.x
+    }
+
+    return a.y - b.y
+  })
+
+  const unique: number[] = []
+
+  for (const index of indices) {
+    const current = corners[index]
+
+    if (current === undefined) {
       continue
     }
 
-    const across = Math.abs(projected.x)
-    const up = Math.abs(projected.y) * HEIGHT_COST
-    const cost = up + across
-    let placed = candidates.length
+    const previousIndex = unique.at(-1)
 
-    while (placed > 0) {
-      const other = candidates[placed - 1]
+    if (previousIndex !== undefined) {
+      const previous = corners[previousIndex]
 
-      if (other === undefined || cost >= other.cost) {
-        break
+      if (
+        previous !== undefined &&
+        Math.abs(previous.x - current.x) < 1e-12 &&
+        Math.abs(previous.y - current.y) < 1e-12
+      ) {
+        continue
       }
-
-      placed = placed - 1
     }
 
-    candidates.splice(placed, 0, { index: index / 3, x: projected.x, y: projected.y, cost })
-
-    if (candidates.length > limit) {
-      candidates.pop()
-    }
+    unique.push(index)
   }
 
-  return candidates
+  if (unique.length <= 2) {
+    return unique
+  }
+
+  const lower: number[] = []
+
+  for (const index of unique) {
+    const current = corners[index]
+
+    if (current === undefined) {
+      continue
+    }
+
+    while (lower.length >= 2 && turnOf(corners, lower, current) <= 1e-12) {
+      lower.pop()
+    }
+
+    lower.push(index)
+  }
+
+  const upper: number[] = []
+
+  for (let position = unique.length - 1; position >= 0; position--) {
+    const index = unique[position]
+
+    if (index === undefined) {
+      continue
+    }
+
+    const current = corners[index]
+
+    if (current === undefined) {
+      continue
+    }
+
+    while (upper.length >= 2 && turnOf(corners, upper, current) <= 1e-12) {
+      upper.pop()
+    }
+
+    upper.push(index)
+  }
+
+  lower.pop()
+  upper.pop()
+
+  return [...lower, ...upper]
 }
 
 /**
- * Reads the place of the handle: the surface point of the selection nearest to the line of the crosshair.
- *
- * @param points The points of the surface of the selection, three numbers each.
- * @param camera The camera the view draws through.
- *
- * @returns The index of the winning point, or `undefined` when none of them is on the view.
+ * The closest point of a segment of the view to a point of it.
  */
-export function nearestSurfaceIndexOf(points: Float32Array, camera: Camera): number | undefined {
-  return surfaceCandidatesOf(points, camera, 1)[0]?.index
+type ClosestOnSegment = {
+  /**
+   * How far the closest point stands from the point asked.
+   */
+  readonly distance: number
+  /**
+   * The share of the segment, from its first end to its second.
+   */
+  readonly share: number
 }
 
 /**
- * Tells whether a point of the world is on the view.
+ * Reads the closest point of a segment of the view to a point of it.
  *
- * @param point The point, in the world.
- * @param camera The camera the view draws through.
+ * @param point The point asked.
+ * @param a One end of the segment.
+ * @param b The other end of it.
  *
- * @returns True when the point projects inside the canvas, in front of the camera.
+ * @returns The distance and the share of the closest point.
  */
-export function isOnView(point: Vector3, camera: Camera): boolean {
-  const projected = point.clone().project(camera)
+function closestOnSegmentOf(point: FlatPoint, a: FlatPoint, b: FlatPoint): ClosestOnSegment {
+  const abx = b.x - a.x
+  const aby = b.y - a.y
+  const abxSquared = abx * abx
+  const abySquared = aby * aby
+  const lengthSquared = abxSquared + abySquared
+  const apx = point.x - a.x
+  const apy = point.y - a.y
+  const apxTimesAbx = apx * abx
+  const apyTimesAby = apy * aby
+  const dot = apxTimesAbx + apyTimesAby
+  let share = 0
 
-  return Math.abs(projected.x) <= 1 && Math.abs(projected.y) <= 1 && projected.z <= 1
+  if (lengthSquared > 1e-12) {
+    share = dot / lengthSquared
+  }
+
+  const clamped = Math.max(0, Math.min(1, share))
+  const offsetX = abx * clamped
+  const offsetY = aby * clamped
+  const closestX = a.x + offsetX
+  const closestY = a.y + offsetY
+  const distanceX = closestX - point.x
+  const distanceY = closestY - point.y
+
+  return { distance: Math.hypot(distanceX, distanceY), share: clamped }
+}
+
+/**
+ * Reads the share of the box edge a point of the view stands at.
+ *
+ * @remarks
+ * A segment of the world projects to a segment of the view, but the share of a point along the two is not the same
+ * one: the far end is pulled toward the middle of the view. The clip space W of the two ends turns the share of the view
+ * back to the share of the edge.
+ *
+ * @param share The share of the point along the segment of the view.
+ * @param firstW The clip space W of the first end.
+ * @param secondW The clip space W of the second end.
+ *
+ * @returns The share of the point along the edge of the world.
+ */
+function edgeShareOf(share: number, firstW: number, secondW: number): number {
+  const oneMinusShare = 1 - share
+  const first = oneMinusShare * secondW
+  const second = share * firstW
+  const denominator = first + second
+
+  if (Math.abs(denominator) < 1e-12) {
+    return share
+  }
+
+  return second / denominator
+}
+
+/**
+ * Reads the point of the hull of the box nearest to a point of the view.
+ *
+ * @param point The point asked, the crosshair of the view.
+ * @param corners The corners of the box.
+ * @param hull The indices of the corners on the hull.
+ *
+ * @returns The point on the silhouette of the box, in the world, or `undefined` when there is no hull.
+ */
+function nearestHullPointOf(
+  point: FlatPoint,
+  corners: readonly ProjectedCorner[],
+  hull: readonly number[],
+): Vector3 | undefined {
+  if (hull.length === 0) {
+    return undefined
+  }
+
+  if (hull.length === 1) {
+    const only = corners[hull[0] ?? 0]
+
+    return only?.corner.clone()
+  }
+
+  let bestDistance = Number.POSITIVE_INFINITY
+  let best: Vector3 | undefined
+
+  for (let index = 0; index < hull.length; index++) {
+    const a = corners[hull[index] ?? 0]
+    const b = corners[hull[(index + 1) % hull.length] ?? 0]
+
+    if (a === undefined || b === undefined) {
+      continue
+    }
+
+    const closest = closestOnSegmentOf(point, a, b)
+
+    if (closest.distance >= bestDistance) {
+      continue
+    }
+
+    const share = edgeShareOf(closest.share, a.w, b.w)
+
+    bestDistance = closest.distance
+    best = a.corner.clone().lerp(b.corner, share)
+  }
+
+  return best
+}
+
+/**
+ * Reads the ray of the view through a point of it.
+ *
+ * @param camera The camera the view draws through.
+ * @param point The point, in normalized device coordinates.
+ *
+ * @returns The ray, from the near plane of the camera through the point.
+ */
+function rayOf(camera: Camera, point: FlatPoint): Ray {
+  const near = new Vector3(point.x, point.y, -1).unproject(camera)
+  const far = new Vector3(point.x, point.y, 1).unproject(camera)
+  const direction = far.sub(near).normalize()
+
+  return new Ray(near, direction)
+}
+
+/**
+ * Reads the point of the surface of the box the crosshair looks at.
+ *
+ * @remarks
+ * The handle of the selection moves on the three faces of the box of the selection toward the camera, whatever kind of
+ * item is selected (2026-12-17, the owner). The silhouette of the box is the hull of its corners in the view, and the
+ * faces toward the camera cover it:
+ *
+ * - a crosshair that looks at the box takes the point of the ray where it meets the box, so the handle glides over the
+ * faces the way it did over the plane of a selected face,
+ * - a crosshair beside the box takes the point of the silhouette nearest to it, so the handle stays on the box where the
+ * author can reach it.
+ *
+ * A camera inside the box takes the point of the far side along the ray: the surface is there as well, and the box of
+ * a big selection may stand around the author.
+ *
+ * @param box The box of the selection, in the world.
+ * @param camera The camera the view draws through.
+ * @param point The crosshair of the view, in normalized device coordinates.
+ *
+ * @returns The point of the surface of the box, in the world, or `undefined` when the box is not in front of the camera.
+ */
+export function boxSurfacePointOf(box: Box3, camera: Camera, point: Vector2): Vector3 | undefined {
+  camera.updateMatrixWorld()
+
+  const hit = rayOf(camera, point).intersectBox(box, new Vector3())
+
+  if (hit !== null) {
+    return hit
+  }
+
+  const corners = projectedCornersOf(box, camera)
+
+  if (corners === undefined) {
+    return undefined
+  }
+
+  const hull = hullOf(corners)
+
+  if (hull.length === 0) {
+    return undefined
+  }
+
+  return nearestHullPointOf(point, corners, hull)
 }

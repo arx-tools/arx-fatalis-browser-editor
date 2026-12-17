@@ -11,13 +11,12 @@ import { accordionValueOf, editorUrlForLevel, nextFrames, seedLayout, waitForLay
  * The gizmo of an entity: the move and the turn of the model of the DLF, and the step each drag leaves.
  *
  * @remarks
- * The gizmo is the common `TransformControls` of the selection, at the center of the box of the whole selection: one
- * entity stands at the center of its model box, more stand at the middle of the box around their models. Its handles
- * are meshes of the scene and not in the DOM, so the tests read them through the scene seams and project them to the
- * canvas. The jump of the row puts the entity in the middle of the view; the box of a group can stand higher, so the
- * group tests find a point of the ring of the rotate. The place and the angles the
- * drag writes are read from the **export** of the level, the way the entity editor reads the drop: the DLF is what the
- * author takes out of the editor.
+ * The gizmo is the common `TransformControls` of the selection: its box and pivot stand at the center of the box of the
+ * whole selection, while its handle follows the camera on a corner of that box. Its handles are meshes of the scene and
+ * not in the DOM, so the tests read them through the scene seams and project them to the canvas. The jump of the row
+ * puts the entity in the middle of the view; the box of a group can stand higher, so the group tests find a point of
+ * the ring of the rotate. The place and the angles the drag writes are read from the **export** of the level, the way
+ * the entity editor reads the drop: the DLF is what the author takes out of the editor.
  */
 const ENTITY_LAYOUT = {
   type: 'split',
@@ -486,16 +485,15 @@ async function selectionBoxStateOf(
   const state = await view.evaluate((node) => {
     const canvas = node as GizmoCanvas
     const scene = canvas.__arxViewScene
-    const proxy = scene?.getObjectByName('selection-gizmo-proxy')
     const box = scene?.getObjectByName('selection-gizmo-box')
 
-    if (proxy === undefined) {
+    if (box === undefined) {
       return undefined
     }
 
     return {
-      center: { x: proxy.position.x, y: proxy.position.y, z: proxy.position.z },
-      visible: box?.visible === true,
+      center: { x: box.position.x, y: box.position.y, z: box.position.z },
+      visible: box.visible === true,
     }
   })
 
@@ -503,18 +501,18 @@ async function selectionBoxStateOf(
     throw new TypeError('the view has no entity gizmo')
   }
 
-  // the place of the proxy is in the scene, where the two first axes of the game are mirrored
+  // the place of the box is in the scene, where the two first axes of the game are mirrored
   return { center: { x: -state.center.x, y: -state.center.y, z: state.center.z }, visible: state.visible }
 }
 
 /**
- * Reads the screen place of the center of the selection box of the entity gizmo.
+ * Reads the screen place of the handle of the selection gizmo.
  *
  * @param view The canvas of the view.
  *
  * @returns The place of the gizmo on the page, in the coordinates of the pointer.
  */
-async function selectionBoxPointOf(
+async function gizmoHandlePointOf(
   view: ReturnType<Page['locator']>,
 ): Promise<{ readonly x: number; readonly y: number }> {
   const box = await view.boundingBox()
@@ -830,7 +828,7 @@ function pairOf(entities: readonly ArxInteractiveObject[]): readonly [ArxInterac
 test('the gizmo moves the entity, and the undo takes it back', async ({ page }) => {
   const { view } = await openTheEntity(page)
   const before = await exportedEntityOf(page, NPC_ENTITY_INDEX)
-  const point = await selectionBoxPointOf(view)
+  const point = await gizmoHandlePointOf(view)
 
   // the red arrow of the gizmo, from the middle of the entity to the right
   await page.mouse.move(point.x + 20, point.y)
@@ -855,7 +853,7 @@ test('the gizmo moves the entity, and the undo takes it back', async ({ page }) 
 test('the gizmo turns the entity, and the undo takes it back', async ({ page }) => {
   const { view } = await openTheEntity(page)
   const before = await exportedEntityOf(page, NPC_ENTITY_INDEX)
-  const point = await selectionBoxPointOf(view)
+  const point = await gizmoHandlePointOf(view)
 
   await page.evaluate(() => {
     globalThis.document.addEventListener('pointermove', (event) => {
@@ -894,7 +892,7 @@ test('the gizmo turns the entity, and the undo takes it back', async ({ page }) 
 test('the Shift key steps the turned entity by 45 degrees', async ({ page }) => {
   const { view } = await openTheEntity(page)
   const before = await exportedEntityOf(page, NPC_ENTITY_INDEX)
-  const point = await selectionBoxPointOf(view)
+  const point = await gizmoHandlePointOf(view)
 
   // the second edit mode: the rings of the rotate are at the middle of the entity
   await page.keyboard.press('2')
@@ -933,9 +931,9 @@ test('the gizmo moves every selected entity, with one undo and redo for the grou
   // the box of the group is drawn, not only the outline of the entities
   expect(box.visible).toBe(true)
 
-  const point = await selectionBoxPointOf(view)
+  const point = await gizmoHandlePointOf(view)
 
-  // the red arrow of the gizmo of the group, from the middle of the box to the right
+  // the red arrow of the gizmo of the group, from the handle to the right
   await page.mouse.move(point.x + 20, point.y)
   await page.mouse.down()
   await page.mouse.move(point.x + 80, point.y, { steps: 10 })
@@ -1271,9 +1269,9 @@ test('the gizmo moves the selected entity and the spawn together, with one undo 
     .toBe(true)
   expect(box.visible).toBe(true)
 
-  const point = await selectionBoxPointOf(view)
+  const point = await gizmoHandlePointOf(view)
 
-  // the red arrow of the gizmo of the group, from the middle of the box to the right
+  // the red arrow of the gizmo of the group, from the handle to the right
   await page.mouse.move(point.x + 20, point.y)
   await page.mouse.down()
   await page.mouse.move(point.x + 80, point.y, { steps: 10 })

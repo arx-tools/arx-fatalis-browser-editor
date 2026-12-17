@@ -9,6 +9,7 @@ import { unpackArxFile } from '../../src/generator/files.ts'
 import {
   clickCrosshair,
   editorUrlForLevel,
+  gizmoArrowPoint,
   lockPointer,
   sourceOf,
   nextFrames,
@@ -174,14 +175,8 @@ test('the camera button puts the spawn where the camera stands, and the undo tak
 })
 
 test('the gizmo moves the spawn, and the undo takes it back', async ({ page }) => {
-  // the camera looks at the middle of the player from 150 units away and 80 down: the middle of the model stands in the
-  // middle of the view, where the gizmo is, and its arrows are the pixels around the middle
+  // the camera looks at the middle of the player from 150 units away and 80 down
   const rig = await openTheSpawn(page, 'position=6000,-170,6150&rotation=28.1,180,0')
-  const box = await rig.view.boundingBox()
-
-  if (box === null) {
-    throw new Error('the view has no box')
-  }
 
   await rig.player.locator('.name').click()
   await expect(rig.player).toHaveAttribute('data-selected', 'true')
@@ -189,14 +184,18 @@ test('the gizmo moves the spawn, and the undo takes it back', async ({ page }) =
   // the selection is not a step of the history: only the drag is
   await expect(rig.undo).toBeDisabled()
 
-  const halfWidth = box.width / 2
-  const halfHeight = box.height / 2
-  const middle = { x: box.x + halfWidth, y: box.y + halfHeight }
+  // the handle of the gizmo stands on a corner of the box of the model, and the green arrow reaches up from it
+  await expect(page.locator('[data-widget-kind="3d-view"] [data-player-model]')).toHaveAttribute(
+    'data-player-model',
+    'true',
+  )
+  await nextFrames(page, 3)
 
-  // the red arrow of the gizmo, from the middle of the model to the right of the screen
-  await page.mouse.move(middle.x + 22, middle.y)
+  const arrow = await gizmoArrowPoint(rig.view)
+
+  await page.mouse.move(arrow.x, arrow.y)
   await page.mouse.down()
-  await page.mouse.move(middle.x + 66, middle.y, { steps: 8 })
+  await page.mouse.move(arrow.x, arrow.y - 80, { steps: 8 })
   await page.mouse.up()
 
   await expect(rig.undo).toBeEnabled()

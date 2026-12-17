@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import { Magnet } from 'lucide-vue-next'
 import { Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, type Material, type Vector3 } from 'three'
 import Crosshair from '../../Crosshair.vue'
@@ -10,6 +10,7 @@ import { registerDynamicLightsView } from '../../../modules/level/edit/dynamicLi
 import { registerParticlesView } from '../../../modules/particles/controller.ts'
 import { registerFlareView } from '../../../modules/lightFlares/controller.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
+import { LOAD_STEPS } from '../../../modules/level/loadProgress.ts'
 import { dataDirState } from '../../../modules/level/source/dataDir.ts'
 import { levelZipData } from '../../../modules/level/source/levelZip.ts'
 import { getModifierOfKey } from '../../../modules/keyboard/functions.ts'
@@ -101,6 +102,17 @@ let lightRadiusSpheres: LightRadiusSpheres | undefined
 let lightTextures: LightMarkerTextures | undefined
 let entityModels: Group | undefined
 let playerModel: PlayerModel | undefined
+
+/**
+ * Whether the view hides the swap of the textures behind a black curtain.
+ *
+ * @remarks
+ * The cover of the app dims the whole editor until the paint step; from there the view covers only its own stage with
+ * black, under the compass and the camera readout, so those stay visible while the new textures come in (TODO 242).
+ */
+const isSwapCurtainShown = computed(() => {
+  return levelStore.status.value === 'loading' && levelStore.progress.value.percent >= LOAD_STEPS.paint.percent
+})
 
 /**
  * Whether the model of the player is on the screen.
@@ -1153,6 +1165,7 @@ onBeforeUnmount(() => {
     :data-missing-models="missingModelCount"
   >
     <canvas ref="canvas" class="stage"></canvas>
+    <div v-if="isSwapCurtainShown" class="swap-curtain" aria-hidden="true" />
     <!-- the crosshair marks the middle of the level: while the level loads, the status text is there -->
     <Crosshair v-if="status === '' && hasLevel" />
     <ToggleButton
@@ -1194,6 +1207,15 @@ onBeforeUnmount(() => {
     display: block;
     width: 100%;
     height: 100%;
+  }
+
+  // the black cover of the texture swap: above the canvas, and before the overlays of the view in the DOM, so the
+  // compass and the camera readout paint over it (TODO 242)
+  .swap-curtain {
+    position: absolute;
+    inset: 0;
+    background: $ink;
+    pointer-events: none;
   }
 
   // the magnet of the translate gizmo: a small switch in the corner of the view, above the canvas, so the pointer can

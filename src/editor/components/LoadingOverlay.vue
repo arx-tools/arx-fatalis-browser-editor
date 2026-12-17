@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, shallowRef } from 'vue'
 import { levelStore } from '../modules/level/edit/levelStore.ts'
+import { LOAD_STEPS } from '../modules/level/loadProgress.ts'
 
 /**
  * The wait of a level load, over the whole editor.
@@ -23,6 +24,19 @@ import { levelStore } from '../modules/level/edit/levelStore.ts'
 
 const progress = computed(() => {
   return levelStore.progress.value
+})
+
+/**
+ * Whether the load is at the step that swaps the textures of the two levels.
+ *
+ * @remarks
+ * The paint of a new level writes its materials into the material array the mesh of the level on the screen still
+ * holds, so from the paint step until the new level replaces it the old level draws with the textures of the new one
+ * (TODO 242). The dim of the whole editor goes away there: the view hides the swap with a black cover of its own,
+ * under its compass and camera readout, so the header and the panels stay clear.
+ */
+const isSwapping = computed(() => {
+  return progress.value.percent >= LOAD_STEPS.paint.percent
 })
 
 /**
@@ -76,7 +90,7 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
     <div class="LoadingOverlay" role="status" aria-live="polite">
-      <div class="cover" />
+      <div v-if="!isSwapping" class="cover" />
       <div class="words" :style="spot === undefined ? {} : { left: `${spot.x}px`, top: `${spot.y}px` }">
         <p class="title">Loading the level…</p>
         <p class="step">{{ progress.label }} {{ progress.percent }}%</p>

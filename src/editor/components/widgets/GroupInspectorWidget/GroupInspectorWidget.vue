@@ -1,28 +1,32 @@
 <script setup lang="ts">
-import { Pencil, Plus, Power, ScanSearch, Trash2 } from 'lucide-vue-next'
-import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef } from 'vue'
+import { ChevronDown, Pencil, Plus, Power, ScanSearch, Trash2 } from 'lucide-vue-next'
+import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue'
 import {
-  createFaceGroupFromSelection,
+  createGroupFromSelection,
   deleteFaceGroups,
   renameFaceGroup,
   setFaceGroupVisibility,
 } from '../../../modules/groups/groupCommands.ts'
 import { faceGroupRows } from '../../../modules/groups/groupDerived.ts'
 import { hoveredFaceGroup, renamingFaceGroup } from '../../../modules/groups/groupHighlight.ts'
-import { faceIndicesOfGroup } from '../../../modules/groups/groupQueries.ts'
-import { groupsOnAnotherVersion } from '../../../modules/groups/groupState.ts'
+import { groupMemberIndicesOf, selectionItemsOfGroup } from '../../../modules/groups/groupQueries.ts'
+import { pickFaceGroup, selectedGroups } from '../../../modules/groups/groupSelection.ts'
+import { activeFaceGroups, groupsOnAnotherVersion } from '../../../modules/groups/groupState.ts'
 import type { FaceGroupRow } from '../../../modules/groups/groupTypes.ts'
-import { currentMapId } from '../../../modules/level/source/maps.ts'
-import { pickFaceGroup, selectedFaceGroups } from '../../../modules/groups/groupSelection.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
-import { faceCountLabelOf } from '../../../modules/rooms/roomList.ts'
+import { currentMapId } from '../../../modules/level/source/maps.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
-import InspectorRow from '../../InspectorRow.vue'
 import IconButton from '../../IconButton.vue'
 import RowActionButton from '../../RowActionButton.vue'
 import WidgetHeading from '../../WidgetHeading.vue'
 import { cameraStore } from '../camera/cameraStore.ts'
-import { faceGroupExtentOf, faceGroupJumpPoseOf } from './groupInspector.ts'
+import {
+  faceGroupJumpPoseOf,
+  groupCountLabelOf,
+  groupExtentOf,
+  groupMemberPartsOf,
+  type GroupMemberPart,
+} from './groupInspector.ts'
 
 const props = defineProps<{
   readonly label: string
@@ -36,10 +40,10 @@ const rows = computed<readonly FaceGroupRow[]>(() => {
 })
 
 /**
- * How many faces are selected: the input of the button that makes a group.
+ * How many items are selected: the input of the button that makes a group.
  */
 const selected = computed<number>(() => {
-  return selectionStore.faces.value.size
+  return selectionStore.count.value
 })
 
 /**
@@ -47,10 +51,62 @@ const selected = computed<number>(() => {
  */
 const selectionLabel = computed<string>(() => {
   if (selected.value === 0) {
-    return 'No faces are selected'
+    return 'No items are selected'
   }
 
-  return `${selected.value} face(s) selected`
+  return `${selected.value} item(s) selected`
+})
+
+/**
+ * The groups whose element breakdown is open.
+ *
+ * @remarks
+ * The fold is a view state of the list, not a part of the level: a map switch closes every row. Every group folds, the
+ * count line of the row shows the total and the fold lists the kinds one by one (2026-12-17, the owner).
+ */
+const expanded = shallowRef<ReadonlySet<number>>(new Set())
+
+/**
+ * Tells whether the breakdown of a row is open.
+ *
+ * @param row The row to read.
+ *
+ * @returns True when the row folds its elements out.
+ */
+function isExpandedOf(row: FaceGroupRow): boolean {
+  return expanded.value.has(row.id)
+}
+
+/**
+ * Folds or unfolds the element breakdown of a row.
+ *
+ * @param row The row to toggle.
+ */
+function toggleExpandedOf(row: FaceGroupRow): void {
+  const next = new Set(expanded.value)
+
+  if (next.has(row.id)) {
+    next.delete(row.id)
+  } else {
+    next.add(row.id)
+  }
+
+  expanded.value = next
+}
+
+/**
+ * The elements of a row, as the fold lists them.
+ *
+ * @param row The row to read.
+ *
+ * @returns The present kinds, one line each.
+ */
+function memberPartsOf(row: FaceGroupRow): readonly GroupMemberPart[] {
+  return groupMemberPartsOf(row)
+}
+
+watch(currentMapId, () => {
+  expanded.value = new Set()
 })
 
 /**
@@ -103,7 +159,7 @@ function focusList(): void {
  * Makes a group of the selected faces.
  */
 function createGroup(): void {
-  createFaceGroupFromSelection()
+  createGroupFromSelection()
 }
 
 /**
@@ -200,14 +256,21 @@ function jumpTo(row: FaceGroupRow): void {
     return
   }
 
-  const indices = faceIndicesOfGroup(row.id)
-  const extent = faceGroupExtentOf(map, indices)
+  const group = activeFaceGroups.value.find((candidate) => {
+    return candidate.id === row.id
+  })
+
+  if (group === undefined) {
+    return
+  }
+
+  const extent = groupExtentOf(map, groupMemberIndicesOf(group))
 
   if (extent === undefined) {
     return
   }
 
-  selectionStore.selectFaces(indices, 'replace')
+  selectionStore.selectMany(selectionItemsOfGroup(row.id), 'replace')
   cameraStore.moveCamera(faceGroupJumpPoseOf(pose, extent))
 }
 
@@ -254,7 +317,7 @@ function removeGroup(row: FaceGroupRow): void {
     <WidgetHeading :label="props.label">
       <template #actions>
         <span class="total">Total: {{ rows.length }}</span>
-        <IconButton class="group-add" label="Group the selected faces" :disabled="selected === 0" @click="createGroup">
+        <IconButton class="group-add" label="Group the selected items" :disabled="selected === 0" @click="createGroup">
           <Plus :size="14" />
         </IconButton>
       </template>
@@ -264,51 +327,63 @@ function removeGroup(row: FaceGroupRow): void {
       Groups of another version of this level are kept, and not shown.
     </p>
     <ul ref="groupList" class="groups" tabindex="0" @pointerdown="focusList">
-      <InspectorRow
+      <li
         v-for="row in rows"
         :key="row.id"
         class="group"
-        :class="{ 'is-selected': selectedFaceGroups.has(row.id) }"
-        @click="pick(row, $event)"
-        @dblclick="startRename(row)"
+        :class="{ 'is-selected': selectedGroups.has(row.id), 'is-open': isExpandedOf(row) }"
         @mouseenter="hoverFaceGroup(row.id)"
         @mouseleave="hoverFaceGroup(undefined)"
       >
-        <RowActionButton
-          :label="row.visible ? `Hide ${row.label}` : `Show ${row.label}`"
-          :tooltip="visibilityTooltip(row)"
-          :pressed="row.visible"
-          @click.stop="toggleVisibility(row)"
-          @dblclick.stop
-        >
-          <Power :size="14" />
-        </RowActionButton>
-        <input
-          v-if="renaming === row.id"
-          :ref="captureNameField"
-          v-model="draft"
-          class="rename"
-          type="text"
-          :placeholder="row.label"
-          :aria-label="`The name of group ${row.label}`"
-          @click.stop
-          @dblclick.stop
-          @keydown.enter="commitRename"
-          @keydown.esc="cancelRename"
-          @blur="commitRename"
-        />
-        <span v-else class="name" v-tooltip="row.label">{{ row.label }}</span>
-        <span class="count">{{ faceCountLabelOf(row.faceCount) }}</span>
-        <RowActionButton :label="`Jump to ${row.label}`" muted @click.stop="jumpTo(row)" @dblclick.stop>
-          <ScanSearch :size="14" />
-        </RowActionButton>
-        <RowActionButton :label="`Rename ${row.label}`" muted @click.stop="startRename(row)" @dblclick.stop>
-          <Pencil :size="14" />
-        </RowActionButton>
-        <RowActionButton :label="`Delete ${row.label}`" muted danger @click.stop="removeGroup(row)">
-          <Trash2 :size="14" />
-        </RowActionButton>
-      </InspectorRow>
+        <div class="line" @click="pick(row, $event)" @dblclick="startRename(row)">
+          <RowActionButton
+            :label="row.visible ? `Hide ${row.label}` : `Show ${row.label}`"
+            :tooltip="visibilityTooltip(row)"
+            :pressed="row.visible"
+            @click.stop="toggleVisibility(row)"
+            @dblclick.stop
+          >
+            <Power :size="14" />
+          </RowActionButton>
+          <RowActionButton
+            class="group-expand"
+            :label="isExpandedOf(row) ? `Hide the elements of ${row.label}` : `Show the elements of ${row.label}`"
+            :aria-expanded="isExpandedOf(row)"
+            @click.stop="toggleExpandedOf(row)"
+            @dblclick.stop
+          >
+            <ChevronDown :size="14" class="chevron" :class="{ 'is-open': isExpandedOf(row) }" />
+          </RowActionButton>
+          <input
+            v-if="renaming === row.id"
+            :ref="captureNameField"
+            v-model="draft"
+            class="rename"
+            type="text"
+            :placeholder="row.label"
+            :aria-label="`The name of group ${row.label}`"
+            @click.stop
+            @dblclick.stop
+            @keydown.enter="commitRename"
+            @keydown.esc="cancelRename"
+            @blur="commitRename"
+          />
+          <span v-else class="name" v-tooltip="row.label">{{ row.label }}</span>
+          <span class="count">{{ groupCountLabelOf(row) }}</span>
+          <RowActionButton :label="`Jump to ${row.label}`" muted @click.stop="jumpTo(row)" @dblclick.stop>
+            <ScanSearch :size="14" />
+          </RowActionButton>
+          <RowActionButton :label="`Rename ${row.label}`" muted @click.stop="startRename(row)" @dblclick.stop>
+            <Pencil :size="14" />
+          </RowActionButton>
+          <RowActionButton :label="`Delete ${row.label}`" muted danger @click.stop="removeGroup(row)">
+            <Trash2 :size="14" />
+          </RowActionButton>
+        </div>
+        <ul v-if="isExpandedOf(row)" class="member-list">
+          <li v-for="part in memberPartsOf(row)" :key="part.kind">{{ part.label }}</li>
+        </ul>
+      </li>
     </ul>
   </div>
 </template>
@@ -370,12 +445,56 @@ function removeGroup(row: FaceGroupRow): void {
 // the header of a section: the name of the level, the way the header of the editor writes it (`Blank: Flat Plane`), so
 // the two read the same and the author knows which level the groups under it belong to
 .group {
+  display: flex;
+  flex-direction: column;
   color: $text-muted;
 
   &.is-selected {
     color: $text;
-    background: rgba($accent, 0.15);
   }
+}
+
+// the line of a row: the stripe of the even rows, the wash of the pointer and the accent of the picked group, the way the
+// other inspectors paint their rows
+.line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  cursor: pointer;
+}
+
+.group:nth-child(even) > .line {
+  background: rgba($text-strong, 0.03);
+}
+
+// an unselected row takes the wash of the pointer on its header; an open row keeps it there while the fold is open,
+// even when the pointer stands on the breakdown. The breakdown itself stays clear
+.group:not(.is-selected) > .line:hover,
+.group.is-open:not(.is-selected) > .line {
+  background: $surface-panel;
+}
+
+.group.is-selected > .line {
+  background: rgba($accent, 0.15);
+}
+
+.chevron {
+  transition: transform 120ms ease;
+
+  &.is-open {
+    transform: rotate(180deg);
+  }
+}
+
+// the breakdown of a group of more kinds: the kinds under the name, one line each
+.member-list {
+  margin: 0;
+  padding: 0 6px 4px 62px;
+  color: $text-subtle;
+  font-size: 12px;
+  line-height: 1.4;
+  list-style: none;
 }
 
 // the eye of the row: orange while the group is drawn, a crossed eye while its faces are out of the mesh

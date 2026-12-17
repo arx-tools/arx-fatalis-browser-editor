@@ -2,6 +2,7 @@ import type { Group, Mesh, PerspectiveCamera } from 'three'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { WIREFRAME_WITHOUT_MESH, arxVector3toVector3 } from '../../../../generator/meshes.ts'
 import { loadEntityModels } from '../../../modules/level/entities/entityModels.ts'
+import { hoveredViewGroup } from '../../../modules/groups/groupHighlight.ts'
 import { isPlayerHovered } from '../../../modules/level/entities/playerSpawn.ts'
 import { disposeModelGroups } from '../../../modules/level/entities/interactiveModel/views.ts'
 import { zipFilesWithAssetsOf } from '../../../modules/level/assets/assetFiles.ts'
@@ -382,6 +383,7 @@ function detachLightsAndEntity(handles: LevelHandles, view: ViewScene<Perspectiv
   entityHoverStore.set(undefined)
   // the model of the player went with the level: the crosshair has nothing to hover over any more
   isPlayerHovered.value = false
+  hoveredViewGroup.value = undefined
 
   detachEntityModels(entityModels, view)
 }

@@ -312,9 +312,10 @@ void describe('createEntityOutline', () => {
     const groups = maskGroupsOf(calls)
 
     // the hover and the focus: nothing else is in the mask, so a line goes around the model behind anything
-    assert.equal(groups.length, 2)
+    assert.equal(groups.length, 3)
     assert.equal(groups[0]?.children.length, 1)
     assert.equal(groups[1]?.children.length, 1)
+    assert.equal(groups[2]?.children.length, 0)
 
     const [hoverClone] = groups[0]?.children ?? []
 
@@ -336,9 +337,10 @@ void describe('createEntityOutline', () => {
     const groups = maskGroupsOf(calls)
 
     // the hover is empty, and the focus holds the clones of both selected models
-    assert.equal(groups.length, 2)
+    assert.equal(groups.length, 3)
     assert.equal(groups[0]?.children.length, 0)
     assert.equal(groups[1]?.children.length, 2)
+    assert.equal(groups[2]?.children.length, 0)
   })
 
   void it('draws the hover of a state that is both picked and under the crosshair as the selection', () => {
@@ -354,15 +356,100 @@ void describe('createEntityOutline', () => {
     const groups = maskGroupsOf(calls)
 
     // the selection is the one the author sees: the hover line of the same thing would only repeat it
-    assert.equal(groups.length, 2)
+    assert.equal(groups.length, 3)
     assert.equal(groups[0]?.children.length, 0)
     assert.equal(groups[1]?.children.length, 1)
+    assert.equal(groups[2]?.children.length, 0)
+  })
+
+  void it('draws the selected member of a group in the group state', () => {
+    const { renderer, calls } = rendererOf()
+    const outline = createEntityOutline(renderer)
+    const models = new Group()
+
+    models.add(instanceOf(4), instanceOf(5))
+
+    outline.set({ models, selected: [4, 5], selectedGroup: [4], hover: undefined })
+    outline.render(cameraOf())
+
+    const groups = maskGroupsOf(calls)
+
+    // the free entity keeps the yellow focus, the member of the group goes to the red one
+    assert.equal(groups[1]?.children.length, 1)
+    assert.equal(groups[2]?.children.length, 1)
+  })
+
+  void it('draws the group under the crosshair around every member', () => {
+    const { renderer, calls } = rendererOf()
+    const outline = createEntityOutline(renderer)
+    const models = new Group()
+
+    models.add(instanceOf(4), instanceOf(5))
+
+    outline.set({ models, selected: [], hover: undefined, hoverGroup: [4, 5] })
+    outline.render(cameraOf())
+
+    const groups = maskGroupsOf(calls)
+
+    assert.equal(groups[0]?.children.length, 2)
+    assert.equal(groups[1]?.children.length, 0)
+    assert.equal(groups[2]?.children.length, 0)
+  })
+
+  void it('draws the group hover even around a selected member', () => {
+    const { renderer, calls } = rendererOf()
+    const outline = createEntityOutline(renderer)
+    const models = new Group()
+
+    models.add(instanceOf(4))
+
+    outline.set({ models, selected: [4], selectedGroup: [4], hover: undefined, hoverGroup: [4] })
+    outline.render(cameraOf())
+
+    const groups = maskGroupsOf(calls)
+
+    assert.equal(groups[0]?.children.length, 1)
+    assert.equal(groups[2]?.children.length, 1)
+  })
+
+  void it('draws the player in the group state and in the group hover', () => {
+    const { renderer, calls } = rendererOf()
+    const outline = createEntityOutline(renderer)
+    const player = new Group()
+
+    player.add(new Mesh(new BoxGeometry(10, 10, 10), new MeshBasicMaterial()))
+
+    outline.set({
+      models: new Group(),
+      selected: [],
+      hover: undefined,
+      player: { group: player, selected: true, selectedGroup: true, hover: false },
+    })
+    outline.render(cameraOf())
+
+    const selected = maskGroupsOf(calls)
+
+    assert.equal(selected[1]?.children.length, 0)
+    assert.equal(selected[2]?.children.length, 1)
+
+    outline.set({
+      models: new Group(),
+      selected: [],
+      hover: undefined,
+      player: { group: player, selected: false, hover: false, hoverGroup: true },
+    })
+    outline.render(cameraOf())
+
+    const hovered = maskGroupsOf(calls)
+
+    assert.equal(hovered[0]?.children.length, 1)
   })
 
   void it('draws the line of the hover over the line of the selection', () => {
     // the two lines meet where the entities do: the priority of the colors is a rule of the shader, and the shader is
     // the string of the pass (2026-12-01, the owner: the white of the crosshair wins)
-    assert.ok(ENTITY_OUTLINE_FRAGMENT_SHADER.includes('mix(focus, hover, step(0.5, hoverLine))'))
+    assert.ok(ENTITY_OUTLINE_FRAGMENT_SHADER.includes('mix(selectedColor, hover, step(0.5, hoverLine))'))
+    assert.ok(ENTITY_OUTLINE_FRAGMENT_SHADER.includes('mix(focus, groupFocus, step(0.5, groupLine))'))
   })
 
   void it('draws a model the data directory had nothing for as no clone', () => {

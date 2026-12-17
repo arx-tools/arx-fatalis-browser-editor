@@ -1,45 +1,106 @@
-import type { ArxPolygon } from 'arx-convert/types'
+import type { ArxInteractiveObject, ArxLight, ArxPolygon } from 'arx-convert/types'
 import { computed, type ComputedRef } from 'vue'
+import { levelRevision } from '../level/edit/editing.ts'
 import { levelStore } from '../level/edit/levelStore.ts'
 import { selectionModeOf, selectionStore, type SelectionModifiers } from '../selection/selectionStore.ts'
-import { faceIndicesOfGroup } from './groupQueries.ts'
-import { activeFaceGroups, presentPolygons } from './groupState.ts'
+import { presentMembers } from './groupDerived.ts'
+import { hoveredViewGroup } from './groupHighlight.ts'
+import {
+  faceGroupOfEntity,
+  faceGroupOfLight,
+  faceGroupOfSpawn,
+  groupMemberIndicesOf,
+  groupOfSelection,
+  selectionItemsOfGroup,
+  type GroupMemberIndices,
+} from './groupQueries.ts'
+import { activeFaceGroups } from './groupState.ts'
 
 /**
- * The groups of the open level that hold a selected face.
+ * The groups of the open level that hold a selected member.
  *
  * @remarks
  * The pick of the list is not a state of its own: it is the selection read back, the way the room inspector does it. A
- * face can be in more than one group, so a selection can light more than one row; a group whose every face is gone lights
- * only when its faces are selected, which is never.
+ * group lights when any of its present members is selected (a face, a light, an entity or the spawn), and a group whose
+ * every member is gone lights only when its members are selected, which is never.
  */
-export const selectedFaceGroups: ComputedRef<ReadonlySet<number>> = computed(() => {
+export const selectedGroups: ComputedRef<ReadonlySet<number>> = computed(() => {
   const map = levelStore.map.value
-  const selection = selectionStore.faces.value
-  const present = presentPolygons.value
+  const selection = selectionStore
+  const present = presentMembers.value
   const ids = new Set<number>()
 
-  if (map === undefined || selection.size === 0) {
+  if (map === undefined || selection.count.value === 0) {
     return ids
   }
 
-  const selected = new Set<ArxPolygon>()
+  const selectedFaces = new Set<ArxPolygon>()
 
-  for (const index of selection) {
+  for (const index of selection.faces.value) {
     const polygon = map.polygons[index]
 
-    if (polygon !== undefined && present.has(polygon)) {
-      selected.add(polygon)
+    if (polygon !== undefined && present.faces.has(polygon)) {
+      selectedFaces.add(polygon)
     }
   }
 
+  const selectedLights = new Set<ArxLight>()
+
+  for (const index of selection.lights.value) {
+    const light = map.lights[index]
+
+    if (light !== undefined && present.lights.has(light)) {
+      selectedLights.add(light)
+    }
+  }
+
+  const selectedEntities = new Set<ArxInteractiveObject>()
+
+  for (const index of selection.entities.value) {
+    const entity = map.entities[index]
+
+    if (entity !== undefined && present.entities.has(entity)) {
+      selectedEntities.add(entity)
+    }
+  }
+
+  const selectedSpawn = selection.spawn.value
+
   for (const group of activeFaceGroups.value) {
-    for (const member of group.members) {
-      if (selected.has(member)) {
+    for (const member of group.faces) {
+      if (selectedFaces.has(member)) {
         ids.add(group.id)
 
         break
       }
+    }
+
+    if (ids.has(group.id)) {
+      continue
+    }
+
+    for (const member of group.lights) {
+      if (selectedLights.has(member)) {
+        ids.add(group.id)
+
+        break
+      }
+    }
+
+    if (ids.has(group.id)) {
+      continue
+    }
+
+    for (const member of group.entities) {
+      if (selectedEntities.has(member)) {
+        ids.add(group.id)
+
+        break
+      }
+    }
+
+    if (selectedSpawn && group.spawn) {
+      ids.add(group.id)
     }
   }
 
@@ -47,7 +108,80 @@ export const selectedFaceGroups: ComputedRef<ReadonlySet<number>> = computed(() 
 })
 
 /**
- * The faces of the groups the selection holds a face of.
+ * The selected lights that belong to a group: the ring of the group reads red instead of the yellow of a free pick.
+ */
+export const selectedGroupLights: ComputedRef<ReadonlySet<number>> = computed(() => {
+  // the lists of the level are not reactive: the revision says that a light went or came
+  if (levelRevision.value < 0) {
+    return new Set<number>()
+  }
+
+  const ids = new Set<number>()
+
+  for (const index of selectionStore.lights.value) {
+    if (faceGroupOfLight(index) !== undefined) {
+      ids.add(index)
+    }
+  }
+
+  return ids
+})
+
+/**
+ * The selected entities that belong to a group: the outline of the group reads red instead of the yellow of a free pick.
+ */
+export const selectedGroupEntities: ComputedRef<ReadonlySet<number>> = computed(() => {
+  // the lists of the level are not reactive: the revision says that an entity went or came
+  if (levelRevision.value < 0) {
+    return new Set<number>()
+  }
+
+  const ids = new Set<number>()
+
+  for (const index of selectionStore.entities.value) {
+    if (faceGroupOfEntity(index) !== undefined) {
+      ids.add(index)
+    }
+  }
+
+  return ids
+})
+
+/**
+ * Whether the selected spawn belongs to a group: its outline reads red instead of the yellow of a free pick.
+ */
+export const selectedGroupSpawn: ComputedRef<boolean> = computed(() => {
+  return selectionStore.spawn.value && faceGroupOfSpawn() !== undefined
+})
+
+/**
+ * The members of the group the crosshair of the walkable view is on, when it is on one.
+ */
+export const hoveredViewGroupMembers: ComputedRef<GroupMemberIndices | undefined> = computed(() => {
+  // the lists of the level are not reactive: the revision says that a member went or came
+  if (levelRevision.value < 0) {
+    return undefined
+  }
+
+  const id = hoveredViewGroup.value
+
+  if (id === undefined) {
+    return undefined
+  }
+
+  const group = activeFaceGroups.value.find((candidate) => {
+    return candidate.id === id
+  })
+
+  if (group === undefined) {
+    return undefined
+  }
+
+  return groupMemberIndicesOf(group)
+})
+
+/**
+ * The faces of the groups the selection holds a member of.
  *
  * @remarks
  * The fill of the views paints these red: a group is a lock, and the mark of its faces says it is one unit
@@ -57,16 +191,16 @@ export const selectedFaceGroups: ComputedRef<ReadonlySet<number>> = computed(() 
 export const selectedGroupPolygons: ComputedRef<ReadonlySet<ArxPolygon>> = computed(() => {
   const members = new Set<ArxPolygon>()
 
-  if (selectedFaceGroups.value.size === 0) {
+  if (selectedGroups.value.size === 0) {
     return members
   }
 
   for (const group of activeFaceGroups.value) {
-    if (!selectedFaceGroups.value.has(group.id)) {
+    if (!selectedGroups.value.has(group.id)) {
       continue
     }
 
-    for (const member of group.members) {
+    for (const member of group.faces) {
       members.add(member)
     }
   }
@@ -77,7 +211,7 @@ export const selectedGroupPolygons: ComputedRef<ReadonlySet<ArxPolygon>> = compu
 /**
  * Reads the predicate of a fill: is this face in one of the picked groups.
  *
- * @param polygons The faces of the groups the selection holds a face of.
+ * @param polygons The faces of the groups the selection holds a member of.
  *
  * @returns A function the view's fill asks for every face it paints.
  */
@@ -88,23 +222,12 @@ export function inGroupOf(polygons: ReadonlySet<ArxPolygon>): (polygon: ArxPolyg
 }
 
 /**
- * Tells whether the pick of the list is exactly this group.
- *
- * @param groupId The group whose pick is asked.
- *
- * @returns True when the group is the only one the selection lights.
- */
-export function isFaceGroupPicked(groupId: number): boolean {
-  return selectedFaceGroups.value.size === 1 && selectedFaceGroups.value.has(groupId)
-}
-
-/**
- * Picks a group: selects its faces, or clears both when the picked group is clicked again.
+ * Picks a group: selects its members, or clears the selection when the picked group is the whole selection.
  *
  * @remarks
  * The three modes are the ones of the walkable view and the room inspector: a plain click replaces the selection, `Shift`
- * adds the faces of the group, `Ctrl`/`Meta` takes them away. The pick is the selection, so the rows that light are the
- * groups the selection holds a face of.
+ * adds the members of the group, `Ctrl`/`Meta` takes them away. The pick is the selection, so the rows that light are the
+ * groups the selection holds a member of.
  *
  * @param groupId The group to pick.
  * @param event The click, whose modifiers decide what the group does with the selection.
@@ -112,15 +235,11 @@ export function isFaceGroupPicked(groupId: number): boolean {
 export function pickFaceGroup(groupId: number, event: SelectionModifiers): void {
   const mode = selectionModeOf(event)
 
-  if (
-    mode === 'replace' &&
-    isFaceGroupPicked(groupId) &&
-    selectionStore.count.value === selectionStore.faces.value.size
-  ) {
+  if (mode === 'replace' && groupOfSelection()?.id === groupId) {
     selectionStore.clear()
 
     return
   }
 
-  selectionStore.selectFaces(faceIndicesOfGroup(groupId), mode)
+  selectionStore.selectMany(selectionItemsOfGroup(groupId), mode)
 }

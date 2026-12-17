@@ -123,6 +123,47 @@ void describe('createLightSelectionOverlay', () => {
     overlay.dispose()
   })
 
+  void it('draws the selected light of a group with a ring of its own', () => {
+    const plain = createLightSelectionOverlay()
+    const grouped = createLightSelectionOverlay()
+
+    plain.update([light()], new Set([0]))
+    grouped.update([light()], new Set([0]), undefined, { selectedGroup: new Set([0]) })
+
+    const [free] = plain.group.children
+    const [member] = grouped.group.children
+
+    assert.ok(free instanceof Sprite)
+    assert.ok(member instanceof Sprite)
+    // the ring of the group is a texture of its own (the red one), not the yellow focus ring
+    assert.notEqual(free.material.map, member.material.map)
+
+    plain.dispose()
+    grouped.dispose()
+  })
+
+  void it('draws the green ring around every light of the group under the crosshair', () => {
+    const overlay = createLightSelectionOverlay()
+
+    overlay.update([light(), light({ position: { x: 1, y: 2, z: 3 } })], new Set([0]), undefined, {
+      selectedGroup: new Set([0]),
+      hoveredGroup: new Set([0, 1]),
+    })
+
+    // the selected member keeps its red fill, and the green ring goes around both lights of the group
+    assert.equal(overlay.group.children.length, 3)
+
+    const maps = overlay.group.children.map((child) => {
+      assert.ok(child instanceof Sprite)
+
+      return child.material.map
+    })
+
+    assert.equal(new Set(maps).size, 2)
+
+    overlay.dispose()
+  })
+
   void it('draws nothing for an empty selection and no hover', () => {
     const overlay = createLightSelectionOverlay()
 

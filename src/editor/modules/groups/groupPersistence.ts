@@ -1,6 +1,13 @@
-import type { ArxPolygon } from 'arx-convert/types'
+import type { ArxInteractiveObject, ArxLight, ArxPolygon } from 'arx-convert/types'
 import type { ArxMap } from '../../../generator/ArxMap.ts'
-import { applyHiddenPolygons, indexMapOf, titleOfMap, withoutOverlapsOf } from './groupDerived.ts'
+import {
+  applyHiddenPolygons,
+  indexMapOf,
+  objectIndexMapOf,
+  presentMembersOf,
+  titleOfMap,
+  withoutOverlapsOf,
+} from './groupDerived.ts'
 import { activeFaceGroups, groupState, groupsOnAnotherVersion, storedGroups } from './groupState.ts'
 import {
   type StoredFaceGroup,
@@ -14,43 +21,74 @@ import {
 import type { FaceGroup } from './groupTypes.ts'
 
 /**
- * The groups of the open level, with the faces resolved to the indices of the level.
+ * The groups of the open level, with the members resolved to the indices of the level.
  *
  * @remarks
- * The export writes this into the archive, and the save of the level uses the same shape: the faces of a group are
- * polygons in memory and indices on the disk.
+ * The export writes this into the archive, and the save of the level uses the same shape: the faces, the lights and the
+ * entities of a group are objects in memory and indices on the disk.
  *
  * @returns The groups, in the order they were made; an empty list when no level is open.
  */
 export function faceGroupsJsonOf(): readonly StoredFaceGroup[] {
-  if (groupState.activeMap === undefined) {
+  const map = groupState.activeMap
+
+  if (map === undefined) {
     return []
   }
 
-  const indexOf = indexMapOf(groupState.activeMap)
+  const faceIndex = indexMapOf(map)
+  const lightIndex = objectIndexMapOf(map.lights)
+  const entityIndex = objectIndexMapOf(map.entities)
 
   return activeFaceGroups.value.map((group) => {
     const faces: number[] = []
 
-    for (const member of group.members) {
+    for (const member of group.faces) {
       // the faces a hidden group takes out of the view are out of the level the archive carries too
-      if (groupState.activeMap?.isHidden(member) === true) {
+      if (map.isHidden(member)) {
         continue
       }
 
-      const index = indexOf.get(member)
+      const index = faceIndex.get(member)
 
       if (index !== undefined) {
         faces.push(index)
       }
     }
 
+    const lights: number[] = []
+
+    for (const member of group.lights) {
+      const index = lightIndex.get(member)
+
+      if (index !== undefined) {
+        lights.push(index)
+      }
+    }
+
+    const entities: number[] = []
+
+    for (const member of group.entities) {
+      const index = entityIndex.get(member)
+
+      if (index !== undefined) {
+        entities.push(index)
+      }
+    }
+
     return {
-      id: group.id,
-      name: group.name,
+      entities: entities.toSorted((one, other) => {
+        return one - other
+      }),
       faces: faces.toSorted((one, other) => {
         return one - other
       }),
+      id: group.id,
+      lights: lights.toSorted((one, other) => {
+        return one - other
+      }),
+      name: group.name,
+      spawn: group.spawn,
       visible: group.visible,
     }
   })
@@ -117,37 +155,66 @@ export function soleVersionOf(
 }
 
 /**
- * Writes the groups of the open level down, with the faces resolved to the indices of the level.
+ * Writes the groups of the open level down, with the members resolved to the indices of the level.
  *
  * @remarks
  * The write happens after every group change and after every step of the level: the storage holds the level's current
- * order, so the next visit can resolve the indices on the map the stored steps replay to. A group member that a step took
- * out is not written: the group keeps it in memory (an undo puts the same polygon back), but the file only holds the
- * faces that are in the level.
+ * order, so the next visit can resolve the indices on the map the stored steps replay to. A member that a step took out
+ * is not written: the group keeps it in memory (an undo puts the same object back), but the file only holds the members
+ * that are in the level.
  */
 export function saveOpenLevel(): void {
   if (!groupState.isLoaded || groupState.activeMap === undefined || groupState.activeMapId === undefined) {
     return
   }
 
-  const indexOf = indexMapOf(groupState.activeMap)
+  const faceIndex = indexMapOf(groupState.activeMap)
+  const lightIndex = objectIndexMapOf(groupState.activeMap.lights)
+  const entityIndex = objectIndexMapOf(groupState.activeMap.entities)
   const groups = activeFaceGroups.value.map((group) => {
     const faces: number[] = []
 
-    for (const member of group.members) {
-      const index = indexOf.get(member)
+    for (const member of group.faces) {
+      const index = faceIndex.get(member)
 
       if (index !== undefined) {
         faces.push(index)
       }
     }
 
+    const lights: number[] = []
+
+    for (const member of group.lights) {
+      const index = lightIndex.get(member)
+
+      if (index !== undefined) {
+        lights.push(index)
+      }
+    }
+
+    const entities: number[] = []
+
+    for (const member of group.entities) {
+      const index = entityIndex.get(member)
+
+      if (index !== undefined) {
+        entities.push(index)
+      }
+    }
+
     return {
-      id: group.id,
-      name: group.name,
+      entities: entities.toSorted((one, other) => {
+        return one - other
+      }),
       faces: faces.toSorted((one, other) => {
         return one - other
       }),
+      id: group.id,
+      lights: lights.toSorted((one, other) => {
+        return one - other
+      }),
+      name: group.name,
+      spawn: group.spawn,
       visible: group.visible,
     }
   })
@@ -195,21 +262,49 @@ export function loadGroupsOf(id: string, map: ArxMap): void {
   groupState.nextGroupId = entry.nextId
 
   const groups: FaceGroup[] = entry.groups.map((group) => {
-    const members = new Set<ArxPolygon>()
+    const faces = new Set<ArxPolygon>()
 
     for (const index of group.faces) {
       const polygon = map.polygons[index]
 
       if (polygon !== undefined) {
-        members.add(polygon)
+        faces.add(polygon)
       }
     }
 
-    return { id: group.id, name: group.name, members, visible: group.visible ?? true }
+    const lights = new Set<ArxLight>()
+
+    for (const index of group.lights ?? []) {
+      const light = map.lights[index]
+
+      if (light !== undefined) {
+        lights.add(light)
+      }
+    }
+
+    const entities = new Set<ArxInteractiveObject>()
+
+    for (const index of group.entities ?? []) {
+      const entity = map.entities[index]
+
+      if (entity !== undefined) {
+        entities.add(entity)
+      }
+    }
+
+    return {
+      entities,
+      faces,
+      id: group.id,
+      lights,
+      name: group.name,
+      spawn: group.spawn ?? false,
+      visible: group.visible ?? true,
+    }
   })
 
-  // an older storage can hold a face in two groups: the first one keeps it
-  activeFaceGroups.value = withoutOverlapsOf(groups, new Set(map.polygons))
+  // an older storage can hold a member in two groups: the first one keeps it
+  activeFaceGroups.value = withoutOverlapsOf(groups, presentMembersOf(map))
   groupState.isLoaded = true
 
   applyHiddenPolygons()

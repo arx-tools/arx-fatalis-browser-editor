@@ -45,7 +45,17 @@ function levelWithGroup(): { first: ArxPolygon; second: ArxPolygon } {
   const second = polygonOf(2)
 
   levelStore.map.value = { polygons: [first, second] } as unknown as ArxMap
-  activeFaceGroups.value = [{ id: 7, members: new Set([first, second]), name: 'pillars', visible: true }]
+  activeFaceGroups.value = [
+    {
+      entities: new Set(),
+      faces: new Set([first, second]),
+      id: 7,
+      lights: new Set(),
+      name: 'pillars',
+      spawn: false,
+      visible: true,
+    },
+  ]
 
   return { first, second }
 }

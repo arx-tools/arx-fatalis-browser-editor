@@ -1,4 +1,4 @@
-import type { ArxPolygon } from 'arx-convert/types'
+import type { ArxInteractiveObject, ArxLight, ArxPolygon } from 'arx-convert/types'
 import { type HistoryCommand, runMetadataStep } from '../history/history.ts'
 import {
   createCreateFaceGroupRecord,
@@ -9,11 +9,74 @@ import { labelOf } from '../history/records/label.ts'
 import type { FaceGroupReference, HistoryRecord } from '../history/records/types.ts'
 import { levelStore } from '../level/edit/levelStore.ts'
 import { selectionStore } from '../selection/selectionStore.ts'
-import { applyHiddenPolygons, withoutOverlapsOf } from './groupDerived.ts'
+import { applyHiddenPolygons, presentMembersOf, withoutOverlapsOf } from './groupDerived.ts'
 import { saveOpenLevel, soleVersionOf, writeGroupsOf } from './groupPersistence.ts'
-import { faceGroupOfFace, faceGroupOfSelection, faceIndicesOfGroup } from './groupQueries.ts'
+import {
+  faceGroupOfEntity,
+  faceGroupOfFace,
+  faceGroupOfLight,
+  faceGroupOfSpawn,
+  groupMemberIndicesOf,
+  groupOfSelection,
+} from './groupQueries.ts'
 import { activeFaceGroups, groupState } from './groupState.ts'
-import type { FaceGroup } from './groupTypes.ts'
+import type { FaceGroup, PresentGroupMembers } from './groupTypes.ts'
+
+/**
+ * The members of a new group, by their index in the lists of the level.
+ */
+export type NewGroupMembers = {
+  /**
+   * The faces of the group, by their index in the level.
+   */
+  readonly faces?: readonly number[]
+  /**
+   * The lights of the group, by their index in the LLF.
+   */
+  readonly lights?: readonly number[]
+  /**
+   * The entities of the group, by their index in the DLF list.
+   */
+  readonly entities?: readonly number[]
+  /**
+   * Whether the group holds the spawn of the player.
+   */
+  readonly spawn?: boolean
+}
+
+/**
+ * Sorts a list of indices and drops the repeats.
+ *
+ * @param indices The indices of the members of the group.
+ *
+ * @returns The indices for the record.
+ */
+function uniqueSortedIndicesOf(indices: readonly number[]): number[] {
+  return [...new Set(indices)].toSorted((one, other) => {
+    return one - other
+  })
+}
+
+/**
+ * Builds the reference of a group, as a history record writes it down.
+ *
+ * @param group The group to reference.
+ *
+ * @returns The reference, with the indices of its present members.
+ */
+function groupReferenceOf(group: FaceGroup): FaceGroupReference {
+  const indices = groupMemberIndicesOf(group)
+
+  return {
+    entities: indices.entities,
+    faces: indices.faces,
+    id: group.id,
+    lights: indices.lights,
+    name: group.name,
+    spawn: indices.spawn,
+    visible: group.visible,
+  }
+}
 
 /**
  * Puts groups into the open level, and writes the level down.
@@ -39,27 +102,27 @@ function addGroups(groups: readonly FaceGroup[]): void {
   }
 
   const map = levelStore.map.value
-  let present: ReadonlySet<ArxPolygon> = new Set()
+  let present: PresentGroupMembers = { entities: new Set(), faces: new Set(), lights: new Set(), spawn: false }
 
   if (map !== undefined) {
-    present = new Set(map.polygons)
+    present = presentMembersOf(map)
   }
 
-  // a step that puts a group back can not take faces the level grouped since: the first group keeps them
+  // a step that puts a group back can not take members the level grouped since: the first group keeps them
   activeFaceGroups.value = withoutOverlapsOf([...activeFaceGroups.value, ...missing], present)
   saveOpenLevel()
   applyHiddenPolygons()
 }
 
 /**
- * Puts groups into the open level from their stored shape, resolving the faces against the level.
+ * Puts groups into the open level from their stored shape, resolving the members against the level.
  *
  * @remarks
- * The record of a metadata step keeps the faces as the indices of its moment; the step resolves them when it runs, which
- * is the map the step belongs to (the undo takes the steps after it back first, so the indices are the ones of its
+ * The record of a metadata step keeps the members as the indices of its moment; the step resolves them when it runs,
+ * which is the map the step belongs to (the undo takes the steps after it back first, so the indices are the ones of its
  * moment).
  *
- * @param references The groups, with the indices of their faces.
+ * @param references The groups, with the indices of their members.
  */
 function addGroupsFromReference(references: readonly FaceGroupReference[]): void {
   const map = levelStore.map.value
@@ -71,17 +134,45 @@ function addGroupsFromReference(references: readonly FaceGroupReference[]): void
   const groups: FaceGroup[] = []
 
   for (const reference of references) {
-    const members = new Set<ArxPolygon>()
+    const faces = new Set<ArxPolygon>()
 
     for (const index of reference.faces) {
       const polygon = map.polygons[index]
 
       if (polygon !== undefined) {
-        members.add(polygon)
+        faces.add(polygon)
       }
     }
 
-    groups.push({ id: reference.id, name: reference.name, members, visible: reference.visible ?? true })
+    const lights = new Set<ArxLight>()
+
+    for (const index of reference.lights ?? []) {
+      const light = map.lights[index]
+
+      if (light !== undefined) {
+        lights.add(light)
+      }
+    }
+
+    const entities = new Set<ArxInteractiveObject>()
+
+    for (const index of reference.entities ?? []) {
+      const entity = map.entities[index]
+
+      if (entity !== undefined) {
+        entities.add(entity)
+      }
+    }
+
+    groups.push({
+      entities,
+      faces,
+      id: reference.id,
+      lights,
+      name: reference.name,
+      spawn: reference.spawn ?? false,
+      visible: reference.visible ?? true,
+    })
   }
 
   addGroups(groups)
@@ -178,51 +269,101 @@ export function faceGroupCommandOf(record: HistoryRecord): HistoryCommand | unde
 }
 
 /**
- * Makes a group of the given faces of the level.
+ * Makes a group of the given members of the level.
  *
  * @remarks
  * The group takes the id after the last one of the level, and the name it is given: an empty text is the default of the
- * id, so a new group reads `group 3` without the author naming it. A face of a group is locked: a set that holds one is
- * not grouped (the owner's rule, 2026-11-18), and the copy of a group comes through here with the faces the paste put in,
- * which no group holds yet (TODO 379).
+ * id, so a new group reads `group 3` without the author naming it. A member of a group is locked: a set that holds one is
+ * not grouped (the owner's rule, 2026-11-18), and the copy of a group comes through here with the members the paste put
+ * in, which no group holds yet (TODO 379).
  *
- * @param faces The faces of the level, by their index.
+ * @param members The members of the group, by their index in the level.
  * @param name The name of the group, or an empty text for the default.
  *
- * @returns The id of the new group, or `undefined` when it holds no face of the level.
+ * @returns The id of the new group, or `undefined` when it holds no member of the level or one of them is locked.
  */
-export function createFaceGroupOf(faces: readonly number[], name: string): number | undefined {
+export function createGroupOf(members: NewGroupMembers, name: string): number | undefined {
   const map = levelStore.map.value
 
   if (map === undefined || !groupState.isLoaded) {
     return undefined
   }
 
-  const members = new Set<ArxPolygon>()
+  const faces = new Set<ArxPolygon>()
+  const faceIndices: number[] = []
 
-  for (const index of faces) {
+  for (const index of members.faces ?? []) {
+    const polygon = map.polygons[index]
+
+    if (polygon === undefined) {
+      continue
+    }
+
     if (faceGroupOfFace(index) !== undefined) {
       return undefined
     }
 
-    const polygon = map.polygons[index]
-
-    if (polygon !== undefined) {
-      members.add(polygon)
-    }
+    faces.add(polygon)
+    faceIndices.push(index)
   }
 
-  if (members.size === 0) {
+  const lights = new Set<ArxLight>()
+  const lightIndices: number[] = []
+
+  for (const index of members.lights ?? []) {
+    const light = map.lights[index]
+
+    if (light === undefined) {
+      continue
+    }
+
+    if (faceGroupOfLight(index) !== undefined) {
+      return undefined
+    }
+
+    lights.add(light)
+    lightIndices.push(index)
+  }
+
+  const entities = new Set<ArxInteractiveObject>()
+  const entityIndices: number[] = []
+
+  for (const index of members.entities ?? []) {
+    const entity = map.entities[index]
+
+    if (entity === undefined) {
+      continue
+    }
+
+    if (faceGroupOfEntity(index) !== undefined) {
+      return undefined
+    }
+
+    entities.add(entity)
+    entityIndices.push(index)
+  }
+
+  const spawn = members.spawn === true
+
+  if (spawn && faceGroupOfSpawn() !== undefined) {
+    return undefined
+  }
+
+  if (!spawn && faces.size === 0 && lights.size === 0 && entities.size === 0) {
     return undefined
   }
 
   const id = groupState.nextGroupId
   groupState.nextGroupId = groupState.nextGroupId + 1
 
-  const sorted = [...faces].toSorted((one, other) => {
-    return one - other
+  const record = createCreateFaceGroupRecord({
+    entities: uniqueSortedIndicesOf(entityIndices),
+    faces: uniqueSortedIndicesOf(faceIndices),
+    id,
+    lights: uniqueSortedIndicesOf(lightIndices),
+    name,
+    spawn,
   })
-  const record = createCreateFaceGroupRecord({ id, name, faces: sorted })
   const command = faceGroupCommandOf(record)
 
   if (command !== undefined) {
@@ -233,12 +374,20 @@ export function createFaceGroupOf(faces: readonly number[], name: string): numbe
 }
 
 /**
- * Makes a group of the faces that are selected now, with the default name.
+ * Makes a group of the selection, with the default name.
  *
- * @returns The id of the new group, or `undefined` when no face is selected.
+ * @returns The id of the new group, or `undefined` when nothing is selected, or a member of the selection is locked.
  */
-export function createFaceGroupFromSelection(): number | undefined {
-  return createFaceGroupOf([...selectionStore.faces.value], '')
+export function createGroupFromSelection(): number | undefined {
+  return createGroupOf(
+    {
+      entities: [...selectionStore.entities.value],
+      faces: [...selectionStore.faces.value],
+      lights: [...selectionStore.lights.value],
+      spawn: selectionStore.spawn.value,
+    },
+    '',
+  )
 }
 
 /**
@@ -295,6 +444,7 @@ export function renameFaceGroup(mapId: string, groupId: number, name: string): v
  * level, the mesh leaves them out (the picking can not reach them, the export skips them), and the undo of an edit does
  * not turn the view back. The storage keeps the choice with the group, so the next visit of the level finds it.
  *
+ * The lights and the entities of the group stay in the level and in the export: their hiding is a follow-up (TODO 469).
  * A group of a level that is not open only takes the flag: there is no mesh here to take its faces out of.
  *
  * @param mapId The level the group lives on.
@@ -345,9 +495,9 @@ export function setFaceGroupVisibility(mapId: string, groupId: number, visible: 
  * Takes groups out of a level.
  *
  * @remarks
- * Only the groups go: the faces they held stay in the level (and in the other groups they are in). The step is metadata,
- * so the undo brings the same groups back (the faces are the ones the level holds again), and the groups of a level that
- * is not open are dropped from the storage alone.
+ * Only the groups go: the members they held stay in the level (and in the other groups they are in). The step is
+ * metadata, so the undo brings the same groups back (the members are the ones the level holds again), and the groups of
+ * a level that is not open are dropped from the storage alone.
  *
  * @param mapId The level the groups live on.
  * @param groupIds The groups to take out.
@@ -368,10 +518,11 @@ export function deleteFaceGroups(mapId: string, groupIds: readonly number[]): vo
       return
     }
 
-    const references: FaceGroupReference[] = removed.map((group) => {
-      return { id: group.id, name: group.name, faces: faceIndicesOfGroup(group.id), visible: group.visible }
-    })
-    const record = createDeleteFaceGroupsRecord(references)
+    const record = createDeleteFaceGroupsRecord(
+      removed.map((group) => {
+        return groupReferenceOf(group)
+      }),
+    )
     const command = faceGroupCommandOf(record)
 
     if (command !== undefined) {
@@ -398,12 +549,12 @@ export function deleteFaceGroups(mapId: string, groupIds: readonly number[]): vo
  * Groups the selection, or ungroups the group the selection is (the `Ctrl+G` of the editor).
  *
  * @remarks
- * The group is a lock: a selection that holds a locked face is not grouped (nothing happens), and a selection that is a
- * whole group takes the lock off (the group goes, the faces stay). The rule is the owner's (2026-11-18): the same key
- * puts the faces into a group and takes them out of it.
+ * The group is a lock: a selection that holds a locked member is not grouped (nothing happens), and a selection that is
+ * a whole group takes the lock off (the group goes, the members stay). The rule is the owner's (2026-11-18): the same
+ * key puts the selection into a group and takes it out of it.
  */
 export function groupOrUngroupTheSelection(): void {
-  const group = faceGroupOfSelection()
+  const group = groupOfSelection()
 
   if (group !== undefined) {
     if (groupState.activeMapId !== undefined) {
@@ -413,5 +564,5 @@ export function groupOrUngroupTheSelection(): void {
     return
   }
 
-  createFaceGroupFromSelection()
+  createGroupFromSelection()
 }

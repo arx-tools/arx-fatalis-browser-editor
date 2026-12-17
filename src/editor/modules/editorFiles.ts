@@ -12,16 +12,25 @@ export const EDITOR_ROOMS_PATH = `${EDITOR_FOLDER}rooms.json`
 export const EDITOR_GROUPS_PATH = `${EDITOR_FOLDER}groups.json`
 
 /**
- * The version of the two files.
+ * The version of the rooms file.
  *
  * @remarks
  * A file of another version is dropped instead of guessed at: the names and the groups are metadata, and a lost file
  * costs the author a rename, not the level.
  */
-const STORAGE_VERSION = 1
+const ROOMS_VERSION = 1
 
 /**
- * One group of faces, the way the file of the archive holds it.
+ * The version of the groups file.
+ *
+ * @remarks
+ * Version 2 adds the lights, the entities and the spawn to the faces; a version 1 file is read as a group of faces with
+ * none of them.
+ */
+const GROUPS_VERSION = 2
+
+/**
+ * One group, the way the file of the archive holds it.
  */
 export type EditorGroup = {
   /**
@@ -36,6 +45,18 @@ export type EditorGroup = {
    * The indices of the faces of the group.
    */
   readonly faces: readonly number[]
+  /**
+   * The indices of the lights of the group.
+   */
+  readonly lights?: readonly number[]
+  /**
+   * The indices of the entities of the group.
+   */
+  readonly entities?: readonly number[]
+  /**
+   * Whether the group holds the spawn of the player.
+   */
+  readonly spawn?: boolean
 }
 
 /**
@@ -72,6 +93,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
+ * Tells whether a value is a list of indices of a list of the level.
+ *
+ * @param value The value to read.
+ *
+ * @returns True for an array of whole, non negative numbers.
+ */
+function isIndexList(value: unknown): value is number[] {
+  if (!Array.isArray(value)) {
+    return false
+  }
+
+  for (const index of value) {
+    if (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0) {
+      return false
+    }
+  }
+
+  return true
+}
+
+/**
  * Reads one group of the file.
  *
  * @param value The value the file held.
@@ -83,23 +125,43 @@ function editorGroupOf(value: unknown): EditorGroup | undefined {
     return undefined
   }
 
-  const { id, name, faces } = value
+  const { id, name, faces, lights, entities, spawn } = value
 
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) {
     return undefined
   }
 
-  if (typeof name !== 'string' || !Array.isArray(faces)) {
+  if (typeof name !== 'string' || !isIndexList(faces)) {
     return undefined
   }
 
-  for (const face of faces) {
-    if (typeof face !== 'number' || !Number.isSafeInteger(face) || face < 0) {
-      return undefined
-    }
+  if (lights !== undefined && !isIndexList(lights)) {
+    return undefined
   }
 
-  return { id, name, faces }
+  if (entities !== undefined && !isIndexList(entities)) {
+    return undefined
+  }
+
+  if (spawn !== undefined && typeof spawn !== 'boolean') {
+    return undefined
+  }
+
+  let group: EditorGroup = { id, name, faces }
+
+  if (lights !== undefined) {
+    group = { ...group, lights }
+  }
+
+  if (entities !== undefined) {
+    group = { ...group, entities }
+  }
+
+  if (spawn !== undefined) {
+    group = { ...group, spawn }
+  }
+
+  return group
 }
 
 /**
@@ -110,7 +172,7 @@ function editorGroupOf(value: unknown): EditorGroup | undefined {
  * @returns The file.
  */
 export function editorRoomsJsonOf(names: StoredRoomNames | undefined): EditorRoomsFile {
-  return { version: STORAGE_VERSION, roomNames: names ?? {} }
+  return { version: ROOMS_VERSION, roomNames: names ?? {} }
 }
 
 /**
@@ -121,7 +183,7 @@ export function editorRoomsJsonOf(names: StoredRoomNames | undefined): EditorRoo
  * @returns The file.
  */
 export function editorGroupsJsonOf(groups: readonly EditorGroup[] | undefined): EditorGroupsFile {
-  return { version: STORAGE_VERSION, groups: groups ?? [] }
+  return { version: GROUPS_VERSION, groups: groups ?? [] }
 }
 
 /**
@@ -132,7 +194,7 @@ export function editorGroupsJsonOf(groups: readonly EditorGroup[] | undefined): 
  * @returns The names, or `undefined` when the file is not one of this build.
  */
 export function roomNamesOfEditorFile(value: unknown): StoredRoomNames | undefined {
-  if (!isRecord(value) || value.version !== STORAGE_VERSION) {
+  if (!isRecord(value) || value.version !== ROOMS_VERSION) {
     return undefined
   }
 
@@ -147,7 +209,7 @@ export function roomNamesOfEditorFile(value: unknown): StoredRoomNames | undefin
  * @returns The groups, or `undefined` when the file is not one of this build.
  */
 export function groupsOfEditorFile(value: unknown): EditorGroup[] | undefined {
-  if (!isRecord(value) || value.version !== STORAGE_VERSION || !Array.isArray(value.groups)) {
+  if (!isRecord(value) || (value.version !== 1 && value.version !== GROUPS_VERSION) || !Array.isArray(value.groups)) {
     return undefined
   }
 

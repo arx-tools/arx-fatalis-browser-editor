@@ -305,3 +305,113 @@ void describe('seedFaceGroupsOf', () => {
     assert.deepEqual(groupsOfVersion(map, OTHER_FINGERPRINT)?.groups, [{ id: 2, name: 'demo', faces: [7] }])
   })
 })
+
+void describe('the members of a group beyond the faces', () => {
+  void it('reads a version 3 group with its lights, its entities and its spawn', () => {
+    const { storage } = fakeStorage()
+
+    storage.setItem(
+      'faceGroups',
+      JSON.stringify({
+        version: 3,
+        maps: {
+          'arx:1': {
+            title: 'Arx: Level 1',
+            versions: {
+              [FINGERPRINT]: {
+                nextId: 2,
+                groups: [
+                  {
+                    id: 1,
+                    name: 'the yard',
+                    faces: [0, 1],
+                    lights: [4],
+                    entities: [2, 5],
+                    spawn: true,
+                    visible: false,
+                  },
+                ],
+              },
+            },
+          },
+        },
+      }),
+    )
+
+    assert.deepEqual(groupsOfVersion(readStoredGroups(storage)['arx:1'], FINGERPRINT)?.groups, [
+      {
+        id: 1,
+        name: 'the yard',
+        faces: [0, 1],
+        lights: [4],
+        entities: [2, 5],
+        spawn: true,
+        visible: false,
+      },
+    ])
+  })
+
+  void it('reads a version 2 group as a group of faces', () => {
+    const { storage } = fakeStorage()
+
+    storage.setItem(
+      'faceGroups',
+      storedValue({
+        'arx:1': {
+          title: 'Arx: Level 1',
+          versions: { [FINGERPRINT]: { nextId: 2, groups: [{ id: 1, name: 'final', faces: [0] }] } },
+        },
+      }),
+    )
+
+    assert.deepEqual(groupsOfVersion(readStoredGroups(storage)['arx:1'], FINGERPRINT)?.groups, [
+      { id: 1, name: 'final', faces: [0] },
+    ])
+  })
+
+  void it('skips a group whose lights, entities or spawn are of another shape', () => {
+    const { storage } = fakeStorage()
+    const groups = [
+      { id: 1, name: 'lights', faces: [0], lights: [1] },
+      { id: 2, name: 'bad lights', faces: [], lights: [-1] },
+      { id: 3, name: 'bad entities', faces: [], entities: ['2'] },
+      { id: 4, name: 'bad spawn', faces: [], spawn: 'yes' },
+    ]
+
+    storage.setItem(
+      'faceGroups',
+      JSON.stringify({
+        version: 3,
+        maps: {
+          'arx:1': {
+            title: 'Arx: Level 1',
+            versions: { [FINGERPRINT]: { nextId: 5, groups } },
+          },
+        },
+      }),
+    )
+
+    assert.deepEqual(groupsOfVersion(readStoredGroups(storage)['arx:1'], FINGERPRINT)?.groups, [
+      { id: 1, name: 'lights', faces: [0], lights: [1] },
+    ])
+  })
+
+  void it('writes the members of a group and reads them back', () => {
+    const { storage } = fakeStorage()
+    const groups: StoredGroups = {
+      'arx:1': {
+        title: 'Arx: Level 1',
+        versions: {
+          [FINGERPRINT]: {
+            nextId: 2,
+            groups: [{ id: 1, name: 'the yard', faces: [0], lights: [3], entities: [4], spawn: true }],
+          },
+        },
+      },
+    }
+
+    writeStoredGroups(groups, storage)
+
+    assert.deepEqual(readStoredGroups(storage), groups)
+  })
+})

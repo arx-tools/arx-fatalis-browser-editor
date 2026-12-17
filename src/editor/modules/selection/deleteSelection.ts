@@ -1,4 +1,4 @@
-import { selectedFaceGroups } from '../groups/groupSelection.ts'
+import { selectedGroups } from '../groups/groupSelection.ts'
 import { deleteFaceGroups } from '../groups/groupCommands.ts'
 import { onKeyboardAction } from '../keyboard/keyboard.ts'
 import { currentMapId } from '../level/source/maps.ts'
@@ -58,7 +58,7 @@ export function deleteSelectionInContext(): void {
   }
 
   if (isFocusInWidget(WIDGET_KINDS.groupInspector)) {
-    const groups = [...selectedFaceGroups.value]
+    const groups = [...selectedGroups.value]
 
     if (groups.length > 0) {
       deleteFaceGroups(currentMapId.value, groups)

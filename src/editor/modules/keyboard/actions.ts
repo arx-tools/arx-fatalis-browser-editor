@@ -212,7 +212,7 @@ export const keyboardActions: readonly KeyboardAction[] = [
   },
   {
     id: 'createFaceGroup',
-    label: 'Group the selected faces',
+    label: 'Group or ungroup the selection',
     group: 'miscellaneous',
     keys: [{ key: 'g', mods: ['primary'] }],
     modes: ['editor', 'pointerLocked'],

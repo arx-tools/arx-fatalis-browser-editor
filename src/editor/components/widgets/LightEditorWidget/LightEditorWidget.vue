@@ -220,8 +220,8 @@ function writeLive(): void {
       const light = lightWithFieldsOf(base, fields)
 
       changes.push({ index, light })
-      // the light the map holds is the one before the write: it is what the palette baked, and the partial bake needs it
-      paletteChanges.push({ before: base, after: light })
+      // the map writes into the light it holds, so the before state is copied: the partial bake needs the two states
+      paletteChanges.push({ before: cloneLightOf(base), after: light })
     }
   }
 

@@ -1,4 +1,4 @@
-import type { ArxPolygon } from 'arx-convert/types'
+import type { ArxInteractiveObject, ArxLight, ArxPolygon } from 'arx-convert/types'
 import { type ComputedRef, computed } from 'vue'
 import type { ArxMap } from '../../../generator/ArxMap.ts'
 import { levelStore } from '../level/edit/levelStore.ts'
@@ -6,15 +6,15 @@ import { repaintLevelView } from '../level/edit/levelTextures.ts'
 import { writeBakedColors } from '../level/edit/levelTextures/bakedColors.ts'
 import { MAP_GROUP_PREFIXES, mapEntryOf, mapGroups as mapEntries } from '../level/source/maps.ts'
 import { selectionStore } from '../selection/selectionStore.ts'
-import { activeFaceGroups, presentPolygons, storedGroups } from './groupState.ts'
-import type { FaceGroup, FaceGroupRow } from './groupTypes.ts'
+import { activeFaceGroups, presentEntities, presentLights, presentPolygons, storedGroups } from './groupState.ts'
+import type { FaceGroup, FaceGroupRow, PresentGroupMembers } from './groupTypes.ts'
 
 /**
  * The polygons the hidden groups of the level take out of the mesh.
  *
  * @param groups The groups of the level.
  *
- * @returns The polygons no hidden group leaves in the view; a group that holds a face of another hidden group takes it
+ * @returns The polygons no visible group leaves in the view; a group that holds a face of another hidden group takes it
  * out once.
  */
 function hiddenPolygonsOf(groups: readonly FaceGroup[]): Set<ArxPolygon> {
@@ -25,7 +25,7 @@ function hiddenPolygonsOf(groups: readonly FaceGroup[]): Set<ArxPolygon> {
       continue
     }
 
-    for (const member of group.members) {
+    for (const member of group.faces) {
       hidden.add(member)
     }
   }
@@ -34,58 +34,116 @@ function hiddenPolygonsOf(groups: readonly FaceGroup[]): Set<ArxPolygon> {
 }
 
 /**
- * The groups of a level, with a face in the first group that holds it.
+ * The groups of a level, with every member in the first group that holds it.
  *
  * @remarks
  * The groups were not a partition before 2026-11-18: an older storage, or the undo of a step, can hand over two groups
- * that hold the same face. The first group (by the order of the list) keeps it. A group whose every face went that way
- * is dropped, but a group that only lost its faces to a **delete** stays: it holds the polygons the undo brings back.
+ * that hold the same face. The first group (by the order of the list) keeps it, and the same is the rule of the lights,
+ * the entities and the spawn. A group whose every present member went that way is dropped, but a group that only lost
+ * its members to a **delete** stays: it holds the objects the undo brings back.
  *
  * @param groups The groups of the level.
- * @param present The polygons of the level, so a face that is not there is not claimed.
+ * @param present The members of the level, so a member that is not there is not claimed.
  *
  * @returns The groups, without the overlaps.
  */
-export function withoutOverlapsOf(groups: readonly FaceGroup[], present: ReadonlySet<ArxPolygon>): FaceGroup[] {
-  const claimed = new Set<ArxPolygon>()
+export function withoutOverlapsOf(groups: readonly FaceGroup[], present: PresentGroupMembers): FaceGroup[] {
+  const claimedFaces = new Set<ArxPolygon>()
+  const claimedLights = new Set<ArxLight>()
+  const claimedEntities = new Set<ArxInteractiveObject>()
+  let claimedSpawn = false
   const kept: FaceGroup[] = []
 
   for (const group of groups) {
-    const members = new Set<ArxPolygon>()
+    const faces = new Set<ArxPolygon>()
+    const lights = new Set<ArxLight>()
+    const entities = new Set<ArxInteractiveObject>()
+    let hadPresent = false
+    let hasPresent = false
 
-    for (const member of group.members) {
-      if (present.has(member) && claimed.has(member)) {
+    for (const member of group.faces) {
+      if (!present.faces.has(member)) {
+        faces.add(member)
+
         continue
       }
 
-      if (present.has(member)) {
-        claimed.add(member)
-      }
+      hadPresent = true
 
-      members.add(member)
-    }
-
-    if (members.size === 0 && group.members.size > 0) {
-      let lost = false
-
-      for (const member of group.members) {
-        if (present.has(member)) {
-          lost = true
-        }
-      }
-
-      if (lost) {
+      if (claimedFaces.has(member)) {
         continue
       }
+
+      claimedFaces.add(member)
+      faces.add(member)
+      hasPresent = true
     }
 
-    if (members.size === group.members.size) {
+    for (const member of group.lights) {
+      if (!present.lights.has(member)) {
+        lights.add(member)
+
+        continue
+      }
+
+      hadPresent = true
+
+      if (claimedLights.has(member)) {
+        continue
+      }
+
+      claimedLights.add(member)
+      lights.add(member)
+      hasPresent = true
+    }
+
+    for (const member of group.entities) {
+      if (!present.entities.has(member)) {
+        entities.add(member)
+
+        continue
+      }
+
+      hadPresent = true
+
+      if (claimedEntities.has(member)) {
+        continue
+      }
+
+      claimedEntities.add(member)
+      entities.add(member)
+      hasPresent = true
+    }
+
+    let { spawn } = group
+
+    if (group.spawn && present.spawn) {
+      hadPresent = true
+
+      if (claimedSpawn) {
+        spawn = false
+      } else {
+        claimedSpawn = true
+        hasPresent = true
+      }
+    }
+
+    if (hadPresent && !hasPresent) {
+      continue
+    }
+
+    if (
+      faces.size === group.faces.size &&
+      lights.size === group.lights.size &&
+      entities.size === group.entities.size &&
+      spawn === group.spawn
+    ) {
       kept.push(group)
 
       continue
     }
 
-    kept.push({ ...group, members })
+    kept.push({ ...group, entities, faces, lights, spawn })
   }
 
   return kept
@@ -128,18 +186,53 @@ export function titleOfMap(id: string): string {
 }
 
 /**
- * Reads the polygons of the level on the screen into {@link presentPolygons}.
+ * The members of the level on the screen, as sets, so a member is counted without a search of its list.
+ *
+ * @remarks
+ * The spawn is always in a level: the DLF header carries it, so a group that holds it has it.
  */
-export function refreshPresentPolygons(): void {
+export const presentMembers: ComputedRef<PresentGroupMembers> = computed(() => {
+  return {
+    entities: presentEntities.value,
+    faces: presentPolygons.value,
+    lights: presentLights.value,
+    spawn: levelStore.map.value !== undefined,
+  }
+})
+
+/**
+ * Reads the members of the level on the screen into the present sets of the group state.
+ */
+export function refreshPresentMembers(): void {
   const map = levelStore.map.value
 
   if (map === undefined) {
     presentPolygons.value = new Set()
+    presentLights.value = new Set()
+    presentEntities.value = new Set()
 
     return
   }
 
   presentPolygons.value = new Set(map.polygons)
+  presentLights.value = new Set(map.lights)
+  presentEntities.value = new Set(map.entities)
+}
+
+/**
+ * The members of a level, as sets, so a command can resolve overlaps against it.
+ *
+ * @param map The level to read.
+ *
+ * @returns The faces, the lights, the entities and the spawn of the level.
+ */
+export function presentMembersOf(map: ArxMap): PresentGroupMembers {
+  return {
+    entities: new Set(map.entities),
+    faces: new Set(map.polygons),
+    lights: new Set(map.lights),
+    spawn: true,
+  }
 }
 
 /**
@@ -147,24 +240,64 @@ export function refreshPresentPolygons(): void {
  *
  * @remarks
  * Only the level on the screen has rows: the groups of the other levels are the storage of those levels, and the author
- * has nothing to do with them from here (a visit to that level finds them). The count of a row is the faces of the
+ * has nothing to do with them from here (a visit to that level finds them). The counts of a row are the members of the
  * group that are still in the level.
  */
 export const faceGroupRows: ComputedRef<readonly FaceGroupRow[]> = computed(() => {
-  const present = presentPolygons.value
+  const present = presentMembers.value
 
   return activeFaceGroups.value.map((group) => {
     let faceCount = 0
+    let lightCount = 0
+    let entityCount = 0
 
-    for (const member of group.members) {
-      if (present.has(member)) {
+    for (const member of group.faces) {
+      if (present.faces.has(member)) {
         faceCount = faceCount + 1
       }
     }
 
-    return { id: group.id, name: group.name, label: displayNameOf(group), faceCount, visible: group.visible }
+    for (const member of group.lights) {
+      if (present.lights.has(member)) {
+        lightCount = lightCount + 1
+      }
+    }
+
+    for (const member of group.entities) {
+      if (present.entities.has(member)) {
+        entityCount = entityCount + 1
+      }
+    }
+
+    return {
+      entityCount,
+      faceCount,
+      id: group.id,
+      label: displayNameOf(group),
+      lightCount,
+      name: group.name,
+      spawn: group.spawn && present.spawn,
+      visible: group.visible,
+    }
   })
 })
+
+/**
+ * The index of every object of a list of the level, by the object.
+ *
+ * @param items The objects of the list.
+ *
+ * @returns The indices by the objects.
+ */
+export function objectIndexMapOf<T>(items: readonly T[]): Map<T, number> {
+  const indexOf = new Map<T, number>()
+
+  for (const [index, item] of items.entries()) {
+    indexOf.set(item, index)
+  }
+
+  return indexOf
+}
 
 /**
  * The index of every polygon of the level.
@@ -176,12 +309,8 @@ export const faceGroupRows: ComputedRef<readonly FaceGroupRow[]> = computed(() =
 export function indexMapOf(map: ArxMap): Map<ArxPolygon, number> {
   const indexOf = new Map<ArxPolygon, number>()
 
-  for (let index = 0; index < map.polygons.length; index = index + 1) {
-    const polygon = map.polygons[index]
-
-    if (polygon !== undefined) {
-      indexOf.set(polygon, index)
-    }
+  for (const [index, polygon] of map.polygons.entries()) {
+    indexOf.set(polygon, index)
   }
 
   return indexOf

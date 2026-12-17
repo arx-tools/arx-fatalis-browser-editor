@@ -237,6 +237,18 @@ export type FaceGroupReference = {
   readonly name: string
   readonly faces: readonly number[]
   /**
+   * The indices of the lights of the group in the LLF, sorted.
+   */
+  readonly lights?: readonly number[]
+  /**
+   * The indices of the entities of the group in the DLF list, sorted.
+   */
+  readonly entities?: readonly number[]
+  /**
+   * Whether the group holds the spawn of the player.
+   */
+  readonly spawn?: boolean
+  /**
    * Whether the group was drawn; `false` is a hidden group, and a missing value is a record of an older build.
    *
    * @remarks

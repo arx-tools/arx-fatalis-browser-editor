@@ -31,7 +31,7 @@ import {
   snapModifierHeld,
 } from '../shared/snapping.ts'
 import { movedEntityPoseOf, scaledEntityPoseOf, turnedEntityPoseOf, type EntityPose } from './entityTransform.ts'
-import { drawGizmoAsDifference } from './gizmo/difference.ts'
+import { makeGizmoOpaque } from './gizmo/opaque.ts'
 import { GAME_TURN } from './gizmo/frame.ts'
 import { createPressGuard } from './gizmo/press.ts'
 import { steeredScaleOf } from './gizmo/scale.ts'
@@ -266,9 +266,8 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
   // the proxy carries the frame of the game, so the arrows point the way the compass and the readout do
   controls.setSpace('local')
 
-  // the arrows are the difference of their color and the picture under them: over a white flame or a bright texture
-  // the line keeps itself visible (the same rendering the light gizmo had)
-  drawGizmoAsDifference(helper)
+  // the handles keep the colors of three: no difference blend, and no translucent state (2026-12-17, the owner)
+  makeGizmoOpaque(helper)
 
   /**
    * Writes the snap the rings use now.

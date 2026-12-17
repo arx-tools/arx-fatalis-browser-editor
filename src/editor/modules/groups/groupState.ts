@@ -1,4 +1,4 @@
-import type { ArxPolygon } from 'arx-convert/types'
+import type { ArxInteractiveObject, ArxLight, ArxPolygon } from 'arx-convert/types'
 import { shallowRef, type ShallowRef } from 'vue'
 import type { ArxMap } from '../../../generator/ArxMap.ts'
 import type { StoredGroups } from './groupStorage.ts'
@@ -22,6 +22,16 @@ export const activeFaceGroups: ShallowRef<readonly FaceGroup[]> = shallowRef([])
  * moves the faces (`levelRevision`), which is what keeps a count right.
  */
 export const presentPolygons: ShallowRef<ReadonlySet<ArxPolygon>> = shallowRef(new Set())
+
+/**
+ * The lights of the level on the screen, as a set, so a member is counted without a search of the list.
+ */
+export const presentLights: ShallowRef<ReadonlySet<ArxLight>> = shallowRef(new Set())
+
+/**
+ * The entities of the level on the screen, as a set, so a member is counted without a search of the list.
+ */
+export const presentEntities: ShallowRef<ReadonlySet<ArxInteractiveObject>> = shallowRef(new Set())
 
 /**
  * The groups of the levels the author grouped faces on, by the value of the map.

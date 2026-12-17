@@ -177,7 +177,7 @@ void describe('refreshLightPalette', () => {
     const before = lightAbove({ x: 0, y: 0, z: 0 })
     const after = lightAbove({ x: 100, y: 0, z: 100 }, { color: { r: 0, g: 0, b: 255, a: 255 } })
 
-    map.llf.lights = [before]
+    map.llf.lights = [structuredClone(before)]
     bakeAndPaint(map)
 
     const version = lightingCacheVersion()
@@ -225,7 +225,7 @@ void describe('refreshLightPalette', () => {
     const wide = lightAbove({ x: 0, y: 0, z: 0 }, { fallEnd: 300 })
     const narrow = lightAbove({ x: 0, y: 0, z: 0 }, { fallEnd: 30 })
 
-    map.llf.lights = [wide]
+    map.llf.lights = [structuredClone(wide)]
     bakeAndPaint(map)
 
     // the wide light reaches the corner at the other end of the tile too

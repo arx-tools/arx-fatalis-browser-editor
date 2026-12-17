@@ -8,7 +8,7 @@
  * version, or of a kind this build does not know, gives no command either: the step is skipped rather than guessed at.
  */
 
-import type { ArxColor, ArxPolygon } from 'arx-convert/types'
+import type { ArxColor, ArxInteractiveObject, ArxLight, ArxPolygon } from 'arx-convert/types'
 import { isQuad } from 'arx-convert/utils'
 import type { FaceRoom, FaceTexture } from '../../../generator/ArxMap.ts'
 import type { PolygonInsertion } from '../../../generator/arxMap/removal.ts'
@@ -262,10 +262,16 @@ function deleteLightsCommandOf(record: DeleteLightsRecord, level: MutableLevel):
     return undefined
   }
 
+  const captured: ArxLight[] = []
+
   for (const index of record.indices) {
-    if (level.lights[index] === undefined) {
+    const light = level.lights[index]
+
+    if (light === undefined) {
       return undefined
     }
+
+    captured.push(light)
   }
 
   return {
@@ -278,10 +284,11 @@ function deleteLightsCommandOf(record: DeleteLightsRecord, level: MutableLevel):
       const insertions: LightInsertion[] = []
 
       for (const [at, index] of record.indices.entries()) {
-        const light = record.lights[at]
+        // the light of the level goes back, not a copy: a group holds the object (TODO 379)
+        const light = captured[at]
 
         if (light !== undefined) {
-          insertions.push({ index, light: structuredClone(light) })
+          insertions.push({ index, light })
         }
       }
 
@@ -309,10 +316,16 @@ function deleteEntitiesCommandOf(record: DeleteEntitiesRecord, level: MutableLev
     return undefined
   }
 
+  const captured: ArxInteractiveObject[] = []
+
   for (const index of record.indices) {
-    if (level.entities[index] === undefined) {
+    const entity = level.entities[index]
+
+    if (entity === undefined) {
       return undefined
     }
+
+    captured.push(entity)
   }
 
   return {
@@ -325,10 +338,11 @@ function deleteEntitiesCommandOf(record: DeleteEntitiesRecord, level: MutableLev
       const insertions: EntityInsertion[] = []
 
       for (const [at, index] of record.indices.entries()) {
-        const entity = record.entities[at]
+        // the entity of the level goes back, not a copy: a group holds the object (TODO 379)
+        const entity = captured[at]
 
         if (entity !== undefined) {
-          insertions.push({ index, entity: structuredClone(entity) })
+          insertions.push({ index, entity })
         }
       }
 

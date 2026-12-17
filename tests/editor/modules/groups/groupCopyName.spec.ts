@@ -10,7 +10,7 @@ import { activeFaceGroups } from '../../../../src/editor/modules/groups/groupSta
  */
 function groupsNamed(...names: string[]): void {
   activeFaceGroups.value = names.map((name, at) => {
-    return { id: at + 1, members: new Set(), name, visible: true }
+    return { entities: new Set(), faces: new Set(), id: at + 1, lights: new Set(), name, spawn: false, visible: true }
   })
 }
 

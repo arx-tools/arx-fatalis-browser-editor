@@ -242,7 +242,7 @@ export const helpSections: readonly HelpSection[] = [
     title: 'Miscellaneous',
     rows: [
       { actionId: 'toggleHelp', action: 'Show keyboard shortcuts popup' },
-      { actionId: 'createFaceGroup', action: 'Group the selected faces' },
+      { actionId: 'createFaceGroup', action: 'Group or ungroup the selection' },
     ],
   },
   {

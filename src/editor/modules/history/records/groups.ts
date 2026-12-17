@@ -43,7 +43,15 @@ export function createDeleteFaceGroupsRecord(groups: Iterable<FaceGroupReference
     kind: 'deleteFaceGroups',
     groups: [...groups]
       .map((group): FaceGroupReference => {
-        return { id: group.id, name: group.name, faces: [...group.faces], visible: group.visible ?? true }
+        return {
+          entities: [...(group.entities ?? [])],
+          faces: [...group.faces],
+          id: group.id,
+          lights: [...(group.lights ?? [])],
+          name: group.name,
+          spawn: group.spawn ?? false,
+          visible: group.visible ?? true,
+        }
       })
       .toSorted((one, other) => {
         return one.id - other.id

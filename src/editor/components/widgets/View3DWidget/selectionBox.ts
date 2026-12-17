@@ -307,6 +307,15 @@ export function displaySelectionBoxOf(box: Box3): Box3 {
 const SELECTION_BOX_COLOR = 0xff_ff_00
 
 /**
+ * The opacity of the selection box.
+ *
+ * @remarks
+ * The box came back at 0.5 (2026-12-17, the owner, after the transparent trial): the outlines of the selection read
+ * alone, and the box reads as a frame around them. Set it to 1 for the solid yellow.
+ */
+const SELECTION_BOX_OPACITY = 0.5
+
+/**
  * Builds the yellow box the gizmo draws around the selection.
  *
  * @remarks
@@ -322,7 +331,7 @@ export function createSelectionBox(): { readonly object: LineSegments; readonly 
     color: SELECTION_BOX_COLOR,
     depthTest: false,
     depthWrite: false,
-    opacity: 0.9,
+    opacity: SELECTION_BOX_OPACITY,
     toneMapped: false,
     transparent: true,
   })

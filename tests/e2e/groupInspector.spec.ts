@@ -230,7 +230,7 @@ test('the editor preset carries the group inspector under the plan', async ({ pa
 
   expect(groups.width).toBe(360)
   expect(groups.top).toBeGreaterThan(plan)
-  await expect(groupInspector(page).locator('.selection')).toHaveText('No faces are selected')
+  await expect(groupInspector(page).locator('.selection')).toHaveText('No items are selected')
 })
 
 /**
@@ -260,7 +260,7 @@ test('Ctrl+G makes a group of the selection, and its row picks the faces back', 
 
   await expect(groups).toHaveCount(1)
   await expect(groups.first()).toContainText('group 1')
-  await expect(groups.first()).toContainText(`${String(faces)} faces`)
+  await expect(groups.first()).toContainText(`${String(faces)} elements`)
 
   // the click on the picked room again clears the selection, and the row has the faces to pick back
   await pickFirstRoom(page)
@@ -291,6 +291,30 @@ test('Ctrl+G makes a group of the selection, and its row picks the faces back', 
       return await selectionCount(page)
     })
     .toBe(0)
+})
+
+/**
+ * A group of one kind folds its breakdown out too: the count line says the total, and the fold lists the faces.
+ */
+test('a group of faces folds out its breakdown', async ({ page }) => {
+  await seedLayout(page, groupsLayout())
+  await page.goto('/?map=blank-flat')
+  const faces = await waitForLevel(page)
+  await waitForLayoutSettled(page)
+
+  await pickFirstRoom(page)
+  await groupTheSelection(page)
+
+  const row = groupInspector(page).locator('li.group').first()
+
+  await expect(row.locator('.count')).toHaveText(`${String(faces)} elements`)
+
+  await row.locator('.group-expand').click()
+
+  const parts = row.locator('.member-list li')
+
+  await expect(parts).toHaveCount(1)
+  await expect(parts.first()).toHaveText(`${String(faces)} faces`)
 })
 
 /**
@@ -554,7 +578,7 @@ test('the group inspector lists the groups of the level on the screen, and no ot
   await groupTheSelection(page)
 
   await expect(groupInspector(page).locator('li.group')).toHaveCount(1)
-  await expect(groupInspector(page).locator('li.group').first()).toContainText(`${String(flatFaces)} faces`)
+  await expect(groupInspector(page).locator('li.group').first()).toContainText(`${String(flatFaces)} elements`)
 
   // a group on the minimal level: the flat level's group is not in its list
   await mapSelect(page).selectOption('blank:minimal')
@@ -571,7 +595,7 @@ test('the group inspector lists the groups of the level on the screen, and no ot
   await groupTheSelection(page)
 
   await expect(groupInspector(page).locator('li.group')).toHaveCount(1)
-  await expect(groupInspector(page).locator('li.group').first()).toContainText('1 face')
+  await expect(groupInspector(page).locator('li.group').first()).toContainText('1 element')
 
   // the flat level kept its own group
   await mapSelect(page).selectOption('blank:flat')
@@ -583,7 +607,7 @@ test('the group inspector lists the groups of the level on the screen, and no ot
     .toBe(flatFaces)
 
   await expect(groupInspector(page).locator('li.group')).toHaveCount(1)
-  await expect(groupInspector(page).locator('li.group').first()).toContainText(`${String(flatFaces)} faces`)
+  await expect(groupInspector(page).locator('li.group').first()).toContainText(`${String(flatFaces)} elements`)
 
   // the storage keeps the two levels apart
   await expect
@@ -640,7 +664,7 @@ test('Ctrl+G under the pointer lock makes the group with its default name', asyn
 
   await expect(row).toBeVisible()
   await expect(row).toContainText('group 1')
-  await expect(row).toContainText(`${String(faces)} faces`)
+  await expect(row).toContainText(`${String(faces)} elements`)
 
   // no field takes the keys under the lock
   await expect(groupInspector(page).locator('.rename')).toHaveCount(0)
@@ -699,7 +723,7 @@ test('the eye of a group takes its faces out of the mesh, and the delete puts th
   const eye = row.locator('button[aria-pressed]')
 
   await expect(eye).toHaveAttribute('aria-pressed', 'true')
-  await expect(row).toContainText(`${String(faces)} faces`)
+  await expect(row).toContainText(`${String(faces)} elements`)
 
   // the selection goes before the picture: a selected face draws a fill, and the hide would drop it
   await page.keyboard.press('c')
@@ -790,9 +814,9 @@ test('Ctrl+G takes a group apart, and the add button refuses a locked selection'
   await expect(groups).toHaveCount(1)
 
   // the selection is the whole group: the add button makes no second group of it
-  await page.locator('button[aria-label="Group the selected faces"]').click()
+  await page.locator('button[aria-label="Group the selected items"]').click()
   await expect(groups).toHaveCount(1)
-  await expect(groups.first()).toContainText(`${String(faces)} faces`)
+  await expect(groups.first()).toContainText(`${String(faces)} elements`)
 
   // the same key takes the group apart, and the faces stay in the level
   await groupTheSelection(page)
@@ -986,7 +1010,7 @@ test('the groups of another version of the level are kept, and not applied', asy
   await waitForLayoutSettled(page)
 
   await expect(groupInspector(page).locator('li.group')).toHaveCount(1)
-  await expect(groupInspector(page).locator('li.group').first()).toContainText(`${String(faces)} faces`)
+  await expect(groupInspector(page).locator('li.group').first()).toContainText(`${String(faces)} elements`)
   await expect(groupInspector(page).locator('.version-note')).toHaveCount(0)
 })
 
@@ -1036,7 +1060,7 @@ test('the copy of a group goes into a new group, named after the source', async 
 
   await expect(groups).toHaveCount(2)
   await expect(groups.nth(1)).toContainText('pillars copy 1')
-  await expect(groups.nth(1)).toContainText(`${String(faces)} faces`)
+  await expect(groups.nth(1)).toContainText(`${String(faces)} elements`)
 
   // the copies are the selection, and the level has them twice
   await expect

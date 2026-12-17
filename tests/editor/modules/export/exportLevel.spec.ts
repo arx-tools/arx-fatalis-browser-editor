@@ -1056,7 +1056,7 @@ void describe('exportLevelZip', () => {
     const groups = JSON.parse((await archive.file(EDITOR_GROUPS_PATH)?.async('string')) ?? '{}') as unknown
 
     assert.deepEqual(rooms, { version: 1, roomNames: { '1': 'The yard' } })
-    assert.deepEqual(groups, { version: 1, groups: [{ id: 1, name: 'the floor', faces: [0, 1] }] })
+    assert.deepEqual(groups, { version: 2, groups: [{ id: 1, name: 'the floor', faces: [0, 1] }] })
   })
 
   void it('writes the level under the index and the seed of the dialog', async () => {

@@ -1,8 +1,8 @@
 import { computed, shallowRef } from 'vue'
 import type { ArxColor, ArxInteractiveObject, ArxLight, ArxPolygon, ArxVector3, ArxVertex } from 'arx-convert/types'
 import { isQuad } from 'arx-convert/utils'
-import { createFaceGroupOf } from '../groups/groupCommands.ts'
-import { faceGroupOfSelection, nextCopyNameOfGroup } from '../groups/groupQueries.ts'
+import { createGroupOf } from '../groups/groupCommands.ts'
+import { groupOfSelection, nextCopyNameOfGroup } from '../groups/groupQueries.ts'
 import { commandOf } from '../history/commands.ts'
 import { createPasteFacesRecord } from '../history/records/faces.ts'
 import type { PasteAsset, TextureReference } from '../history/records/types.ts'
@@ -375,24 +375,13 @@ export const clipboardInfo = computed<ClipboardInfo>(() => {
  * Reads the group a copy is, when the selection is exactly one.
  *
  * @remarks
- * A copy of a group is a copy of its faces: a selection that holds lights or entities beside them is not a group for the
- * clipboard, so the paste puts the copies in without one (TODO 379). A group without a name is still a group: its copy
- * takes the default of its id.
- *
- * @param lights The lights the copy took.
- * @param entities The entities the copy took.
+ * A copy of a group is a copy of its members (the spawn is not copied): the paste puts the copies in a new group with the
+ * same name (TODO 379). A group without a name is still a group: its copy takes the default of its id.
  *
  * @returns The group the selection is exactly, or `undefined` when it is not one.
  */
-function copiedGroupOf(
-  lights: readonly ArxLight[],
-  entities: readonly ArxInteractiveObject[],
-): ClipboardContent['group'] {
-  if (lights.length > 0 || entities.length > 0) {
-    return undefined
-  }
-
-  const group = faceGroupOfSelection()
+function copiedGroupOf(): ClipboardContent['group'] {
+  const group = groupOfSelection()
 
   if (group === undefined) {
     return undefined
@@ -504,7 +493,7 @@ export function copySelection(): void {
   }
 
   // the selection of exactly one group is a copy of the group: the paste makes a new group of the copies
-  const group = copiedGroupOf(lights, entities)
+  const group = copiedGroupOf()
 
   if (group !== undefined) {
     content = { ...content, group }
@@ -963,17 +952,25 @@ async function pasteSelectionWhenReadyOf(): Promise<void> {
   }
 
   // a copy of a group is a new group of the copies, named after the source: the step of the paste is one, and the group
-  // is a step of its own (a metadata step, so the undo takes the group away first, and the faces after it; TODO 379)
+  // is a step of its own (a metadata step, so the undo takes the group away first, and the copies after it; TODO 379)
   const { group } = content
 
-  if (group !== undefined && polygons.length > 0) {
+  if (group !== undefined && (polygons.length > 0 || lights.length > 0 || entities.length > 0)) {
     let name = ''
 
     if (group.name !== '') {
       name = nextCopyNameOfGroup(group.name)
     }
 
-    createFaceGroupOf(appendedIndicesOf(firstFace, polygons.length), name)
+    createGroupOf(
+      {
+        entities: appendedIndicesOf(firstEntity, entities.length),
+        faces: appendedIndicesOf(firstFace, polygons.length),
+        lights: appendedIndicesOf(firstLight, lights.length),
+        spawn: false,
+      },
+      name,
+    )
   }
 }
 

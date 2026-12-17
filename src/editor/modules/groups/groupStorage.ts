@@ -13,16 +13,18 @@ const GROUPS_KEY = 'faceGroups'
  * A build does not guess at a shape it does not know: a value of another version is dropped, and the groups with it. The
  * number is bumped when a stored value would be read wrong by an older or a newer build. Version 2 keys the groups of a
  * level by the fingerprint of the file they were made on, so the groups of the final release and of a demo of the same
- * level number stay apart.
+ * level number stay apart. Version 3 adds the lights, the entities and the spawn to the faces; a version 2 value is read
+ * as a group of faces with none of them.
  */
-const STORAGE_VERSION = 2
+const STORAGE_VERSION = 3
 
 /**
- * One group of faces, as the storage keeps it.
+ * One group, as the storage keeps it.
  *
  * @remarks
- * The faces are the **indices** of the level they were grouped on, the way the history stores them: the value only lines
- * up with the map it was written from, which is why the fingerprint of the file is part of the storage.
+ * The faces, the lights and the entities are the **indices** of the level they were grouped on, the way the history
+ * stores them: the value only lines up with the map it was written from, which is why the fingerprint of the file is part
+ * of the storage.
  */
 export type StoredFaceGroup = {
   /**
@@ -37,6 +39,20 @@ export type StoredFaceGroup = {
    * The indices of the faces of the group, in the order of the level.
    */
   readonly faces: readonly number[]
+  /**
+   * The indices of the lights of the group, in the order of the LLF; a missing value is a group of an older build,
+   * which has no light.
+   */
+  readonly lights?: readonly number[]
+  /**
+   * The indices of the entities of the group, in the order of the DLF list; a missing value is a group of an older
+   * build, which has no entity.
+   */
+  readonly entities?: readonly number[]
+  /**
+   * Whether the group holds the spawn of the player; a missing value is a group of an older build, which has none.
+   */
+  readonly spawn?: boolean
   /**
    * Whether the group is drawn; `false` is a group the author hid, and a missing value is a group of an older build,
    * which is visible.
@@ -102,19 +118,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Tells whether a value is a list of face indices.
+ * Tells whether a value is a list of indices of a list of the level.
  *
  * @param value The value to read.
  *
  * @returns True for an array of whole, non negative numbers.
  */
-function isFaceList(value: unknown): value is number[] {
+function isIndexList(value: unknown): value is number[] {
   if (!Array.isArray(value)) {
     return false
   }
 
-  for (const face of value) {
-    if (typeof face !== 'number' || !Number.isSafeInteger(face) || face < 0) {
+  for (const index of value) {
+    if (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0) {
       return false
     }
   }
@@ -134,13 +150,25 @@ function storedFaceGroupOf(value: unknown): StoredFaceGroup | undefined {
     return undefined
   }
 
-  const { id, name, faces } = value
+  const { id, name, faces, lights, entities, spawn } = value
 
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) {
     return undefined
   }
 
-  if (typeof name !== 'string' || !isFaceList(faces)) {
+  if (typeof name !== 'string' || !isIndexList(faces)) {
+    return undefined
+  }
+
+  if (lights !== undefined && !isIndexList(lights)) {
+    return undefined
+  }
+
+  if (entities !== undefined && !isIndexList(entities)) {
+    return undefined
+  }
+
+  if (spawn !== undefined && typeof spawn !== 'boolean') {
     return undefined
   }
 
@@ -150,12 +178,26 @@ function storedFaceGroupOf(value: unknown): StoredFaceGroup | undefined {
     return undefined
   }
 
-  // an older value has no flag, and the group it carries is visible: the key stays out of the shape
-  if (visible === undefined) {
-    return { id, name, faces }
+  let group: StoredFaceGroup = { id, name, faces }
+
+  if (lights !== undefined) {
+    group = { ...group, lights }
   }
 
-  return { id, name, faces, visible }
+  if (entities !== undefined) {
+    group = { ...group, entities }
+  }
+
+  if (spawn !== undefined) {
+    group = { ...group, spawn }
+  }
+
+  // an older value has no flag, and the group it carries is visible: the key stays out of the shape
+  if (visible === undefined) {
+    return group
+  }
+
+  return { ...group, visible }
 }
 
 /**
@@ -317,7 +359,8 @@ export function readStoredGroups(storage: StorageLike | undefined = getLocalStor
     return {}
   }
 
-  if (parsed.version !== STORAGE_VERSION) {
+  // version 2 keys the groups by the file like this one, and its group is a group of faces: the missing members stay out
+  if (parsed.version !== 2 && parsed.version !== STORAGE_VERSION) {
     return {}
   }
 

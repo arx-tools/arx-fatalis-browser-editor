@@ -19,9 +19,10 @@ import { createContourPass } from './contourPass.ts'
  * The fragment shader of the outline of the entities: the line of the hover, and the line of the selection.
  *
  * @remarks
- * The mask holds both states in one picture: the red channel is the thing under the crosshair and the green channel the
- * selected one, so two entities read at once (the crosshair stands on one, another is selected). The channels are
- * **added**, so neither state takes the other out of the mask, and the edge is read in each of them.
+ * The mask holds the states in one picture: the red channel is the thing under the crosshair, the green channel the
+ * selected one and the blue channel the selected member of a group, so two entities read at once (the crosshair stands
+ * on one, another is selected). The channels are **added**, so no state takes the other out of the mask, and the edge
+ * is read in each of them.
  *
  * The line of the hover wins where the two meet: the author points at the white one, and the line of the thing under
  * the crosshair is the one that has to read (2026-12-01, the owner).
@@ -31,19 +32,23 @@ uniform sampler2D mask;
 uniform vec2 texel;
 uniform vec3 hover;
 uniform vec3 focus;
+uniform vec3 groupFocus;
 varying vec2 vUv;
 
 void main() {
-  vec2 left = texture2D(mask, vUv - vec2(texel.x, 0.0)).rg;
-  vec2 right = texture2D(mask, vUv + vec2(texel.x, 0.0)).rg;
-  vec2 bottom = texture2D(mask, vUv - vec2(0.0, texel.y)).rg;
-  vec2 top = texture2D(mask, vUv + vec2(0.0, texel.y)).rg;
+  vec3 left = texture2D(mask, vUv - vec2(texel.x, 0.0)).rgb;
+  vec3 right = texture2D(mask, vUv + vec2(texel.x, 0.0)).rgb;
+  vec3 bottom = texture2D(mask, vUv - vec2(0.0, texel.y)).rgb;
+  vec3 top = texture2D(mask, vUv + vec2(0.0, texel.y)).rgb;
   float hoverEdge = abs(left.r - right.r) + abs(bottom.r - top.r);
   float focusEdge = abs(left.g - right.g) + abs(bottom.g - top.g);
+  float groupEdge = abs(left.b - right.b) + abs(bottom.b - top.b);
   float hoverLine = smoothstep(0.05, 0.3, hoverEdge);
   float focusLine = smoothstep(0.05, 0.3, focusEdge);
+  float groupLine = smoothstep(0.05, 0.3, groupEdge);
+  vec3 selectedColor = mix(focus, groupFocus, step(0.5, groupLine));
 
-  gl_FragColor = vec4(mix(focus, hover, step(0.5, hoverLine)), max(hoverLine, focusLine));
+  gl_FragColor = vec4(mix(selectedColor, hover, step(0.5, hoverLine)), max(hoverLine, max(focusLine, groupLine)));
 }
 `
 
@@ -112,6 +117,16 @@ const HOVER_COLOR = new Color(1, 1, 1)
 const FOCUS_COLOR = new Color(1, 1, 0)
 
 /**
+ * The line of the selection of a group member: the red of the fill of the group.
+ */
+const GROUP_FOCUS_COLOR = new Color(1, 0, 0)
+
+/**
+ * The line of the group under the crosshair: the green of the add mode of the phantom cursor.
+ */
+const GROUP_HOVER_COLOR = new Color(0, 1, 0)
+
+/**
  * A mesh of an entity model, and the mesh of the scene it is the outline of.
  *
  * @remarks
@@ -147,9 +162,17 @@ export type PlayerOutline = {
    */
   readonly selected: boolean
   /**
+   * Whether the selected player is a member of a group.
+   */
+  readonly selectedGroup?: boolean
+  /**
    * Whether the model of the player is under the crosshair.
    */
   readonly hover: boolean
+  /**
+   * Whether the group the crosshair is on holds the player.
+   */
+  readonly hoverGroup?: boolean
 }
 
 /**
@@ -165,9 +188,17 @@ export type OutlineStates = {
    */
   readonly selected: readonly number[]
   /**
+   * The selected entities that belong to a group.
+   */
+  readonly selectedGroup?: readonly number[]
+  /**
    * The index of the entity under the crosshair, or `undefined`.
    */
   readonly hover: number | undefined
+  /**
+   * The entities of the group the crosshair is on (through any member of it).
+   */
+  readonly hoverGroup?: readonly number[]
   /**
    * The model of the player and its states, or `undefined` when it is not on the screen.
    */
@@ -451,19 +482,25 @@ export function createEntityOutline(renderer: WebGLRenderer): EntityOutline {
   const pass = createContourPass(renderer, ENTITY_OUTLINE_FRAGMENT_SHADER, {
     hover: { value: HOVER_COLOR.clone() },
     focus: { value: FOCUS_COLOR.clone() },
+    groupFocus: { value: GROUP_FOCUS_COLOR.clone() },
   })
   const hoverPaint = createMaskPaint(HOVER_MASK_COLOR)
   const focusPaint = createMaskPaint(FOCUS_MASK_COLOR)
+  const groupFocusPaint = createMaskPaint(new Color(0, 0, 1))
 
-  const hoverGroup = new Group()
-  const focusGroup = new Group()
+  const hoverMaskGroup = new Group()
+  const focusMaskGroup = new Group()
+  const groupFocusMaskGroup = new Group()
 
-  pass.scene.add(hoverGroup, focusGroup)
+  pass.scene.add(hoverMaskGroup, focusMaskGroup, groupFocusMaskGroup)
 
   let hoverPairs: MaskMesh[] = []
   let focusPairs: MaskMesh[] = []
-  let hovered: Object3D | undefined
+  let groupFocusPairs: MaskMesh[] = []
+  let hovered: Object3D[] = []
+  let hoverIsGroup = false
   let focused: Object3D[] = []
+  let groupFocused: Object3D[] = []
 
   /**
    * Puts the clones of a state into its group: the mask draws what the groups hold.
@@ -480,7 +517,15 @@ export function createEntityOutline(renderer: WebGLRenderer): EntityOutline {
   }
 
   return {
-    set: ({ models, selected, hover, player, force = false }): void => {
+    set: ({
+      models,
+      selected,
+      selectedGroup = [],
+      hover,
+      hoverGroup: hoverGroupIndices = [],
+      player,
+      force = false,
+    }): void => {
       // the places of the clones are read on every render, so a model that moved is a new picture even when the two
       // states are the same ones: the mask is drawn again on the next frame
       pass.markDirty()
@@ -493,74 +538,130 @@ export function createEntityOutline(renderer: WebGLRenderer): EntityOutline {
         instances = entityInstanceIndex(models)
       }
 
-      let playerFocus: Group | undefined
-      let playerHover: Group | undefined
-
-      if (player?.selected === true) {
-        playerFocus = player.group
-      }
-
-      if (player?.hover === true) {
-        playerHover = player.group
-      }
-
       const nextFocus: Object3D[] = []
+      const nextGroupFocus: Object3D[] = []
+      const grouped = new Set(selectedGroup)
 
       for (const index of selected) {
         const model = instanceOf(instances, index)
 
-        if (model !== undefined) {
-          nextFocus.push(model)
+        if (model === undefined) {
+          continue
+        }
+
+        if (grouped.has(index)) {
+          nextGroupFocus.push(model)
+
+          continue
+        }
+
+        nextFocus.push(model)
+      }
+
+      if (player?.selected === true) {
+        if (player.selectedGroup === true) {
+          nextGroupFocus.push(player.group)
+        } else {
+          nextFocus.push(player.group)
         }
       }
 
-      if (playerFocus !== undefined) {
-        nextFocus.push(playerFocus)
+      let nextHover: Object3D[] = []
+      let nextHoverIsGroup = false
+
+      if (player?.hoverGroup === true) {
+        nextHover.push(player.group)
+        nextHoverIsGroup = true
       }
 
-      // the selection is the stronger state: a thing that is both picked and under the crosshair is the yellow one
-      let nextHover = playerHover ?? instanceOf(instances, hover)
+      for (const index of hoverGroupIndices) {
+        const model = instanceOf(instances, index)
 
-      if (nextHover !== undefined && nextFocus.includes(nextHover)) {
-        nextHover = undefined
+        if (model === undefined) {
+          continue
+        }
+
+        nextHover.push(model)
+        nextHoverIsGroup = true
       }
 
-      if (!force && nextHover === hovered && sameModelsOf(nextFocus, focused)) {
+      // the selection is the stronger state for a free item: a thing that is both picked and under the crosshair is the
+      // selected one. A group under the crosshair keeps its green line, even around a selected member
+      if (!nextHoverIsGroup) {
+        let single: Object3D | undefined
+
+        if (player?.hover === true) {
+          single = player.group
+        } else {
+          single = instanceOf(instances, hover)
+        }
+
+        if (single !== undefined && !nextFocus.includes(single) && !nextGroupFocus.includes(single)) {
+          nextHover = [single]
+        }
+      }
+
+      if (
+        !force &&
+        nextHoverIsGroup === hoverIsGroup &&
+        sameModelsOf(nextHover, hovered) &&
+        sameModelsOf(nextFocus, focused) &&
+        sameModelsOf(nextGroupFocus, groupFocused)
+      ) {
         return
       }
 
       hovered = nextHover
+      hoverIsGroup = nextHoverIsGroup
       focused = nextFocus
+      groupFocused = nextGroupFocus
       hoverPairs = []
       focusPairs = []
+      groupFocusPairs = []
 
-      if (nextHover !== undefined) {
-        hoverPairs = maskMeshesOf(nextHover, hoverPaint)
+      const hoverUniform = pass.material.uniforms.hover as { value: Color }
+
+      if (hoverIsGroup) {
+        hoverUniform.value.copy(GROUP_HOVER_COLOR)
+      } else {
+        hoverUniform.value.copy(HOVER_COLOR)
+      }
+
+      for (const model of nextHover) {
+        hoverPairs = [...hoverPairs, ...maskMeshesOf(model, hoverPaint)]
       }
 
       for (const model of nextFocus) {
         focusPairs = [...focusPairs, ...maskMeshesOf(model, focusPaint)]
       }
 
-      fill(hoverGroup, hoverPairs)
-      fill(focusGroup, focusPairs)
+      for (const model of nextGroupFocus) {
+        groupFocusPairs = [...groupFocusPairs, ...maskMeshesOf(model, groupFocusPaint)]
+      }
+
+      fill(hoverMaskGroup, hoverPairs)
+      fill(focusMaskGroup, focusPairs)
+      fill(groupFocusMaskGroup, groupFocusPairs)
     },
     render: (camera: Camera): void => {
-      if (hoverPairs.length === 0 && focusPairs.length === 0) {
+      if (hoverPairs.length === 0 && focusPairs.length === 0 && groupFocusPairs.length === 0) {
         return
       }
 
       // an entity the author moved takes its outline with it: the clones stand where the scene draws the models
       syncMaskMatrices(hoverPairs)
       syncMaskMatrices(focusPairs)
+      syncMaskMatrices(groupFocusPairs)
       pass.render(camera)
     },
     dispose: (): void => {
       pass.dispose()
       hoverPaint.dispose()
       focusPaint.dispose()
-      hoverGroup.clear()
-      focusGroup.clear()
+      groupFocusPaint.dispose()
+      hoverMaskGroup.clear()
+      focusMaskGroup.clear()
+      groupFocusMaskGroup.clear()
     },
   }
 }

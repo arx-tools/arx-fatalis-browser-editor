@@ -3,6 +3,12 @@ import { watch } from 'vue'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
 import { hoveredFaceGroup, renamingFaceGroup } from '../../../modules/groups/groupHighlight.ts'
+import {
+  hoveredViewGroupMembers,
+  selectedGroupEntities,
+  selectedGroupLights,
+  selectedGroupSpawn,
+} from '../../../modules/groups/groupSelection.ts'
 import { activeFaceGroups } from '../../../modules/groups/groupState.ts'
 import { levelRevision } from '../../../modules/level/edit/editing.ts'
 import { isTexturesVisible } from '../../../modules/level/edit/levelTextures.ts'
@@ -40,7 +46,7 @@ import { normalsLayers, type NormalsOverlay } from '../shared/normalsOverlay.ts'
 import type { PortalOverlay } from '../shared/portalOverlay.ts'
 import { editedLightOf } from './editedLight.ts'
 import { updateScriptPreviewOf } from './levelAttach.ts'
-import type { EntityOutline, PlayerOutline } from './entityOutline.ts'
+import type { EntityOutline, OutlineStates, PlayerOutline } from './entityOutline.ts'
 import type { FrameLoop } from './frameLoop.ts'
 import { applyRoomHighlight, repaintRooms, scheduleNormals, updateVisibility, type OverlayHost } from './overlays.ts'
 import type { PlayerModel } from './playerModel.ts'
@@ -91,7 +97,47 @@ function playerOutlineOf(host: ViewWatchesHost): PlayerOutline | undefined {
     return undefined
   }
 
-  return { group: model.group, selected: selectionStore.spawn.value, hover: isPlayerHovered.value }
+  const groupHover = hoveredViewGroupMembers.value
+
+  return {
+    group: model.group,
+    hover: groupHover === undefined && isPlayerHovered.value,
+    hoverGroup: groupHover?.spawn === true,
+    selected: selectionStore.spawn.value,
+    selectedGroup: selectedGroupSpawn.value,
+  }
+}
+
+/**
+ * The states the outline of the entity models draws: the selected entities, the group under the crosshair, and the
+ * player.
+ *
+ * @param host What the watches read from the widget.
+ * @param models The group of the entity models of the level.
+ * @param force Rebuild the mask even when the states are the same ones.
+ *
+ * @returns What the mask of the outline draws.
+ */
+function entityOutlineStatesOf(host: ViewWatchesHost, models: Group | undefined, force = false): OutlineStates {
+  const groupHover = hoveredViewGroupMembers.value
+  let hover: number | undefined
+  let hoverGroup: readonly number[] | undefined
+
+  if (groupHover === undefined) {
+    hover = entityHoverStore.entity.value
+  } else {
+    hoverGroup = groupHover.entities
+  }
+
+  return {
+    force,
+    hover,
+    hoverGroup,
+    models,
+    player: playerOutlineOf(host),
+    selected: [...selectionStore.entities.value],
+    selectedGroup: [...selectedGroupEntities.value],
+  }
 }
 
 /**
@@ -168,6 +214,8 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
       lightingProfile,
       fallStartSphereVisible,
       fallEndSphereVisible,
+      selectedGroupLights,
+      hoveredViewGroupMembers,
     ],
     ([visible]) => {
       const markers = host.lightMarkers()
@@ -185,8 +233,21 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
       const selection = host.lightSelection()
 
       if (selection !== undefined && map !== undefined) {
+        const groupHover = hoveredViewGroupMembers.value
+        let hoveredLight: number | undefined
+        let hoveredGroup: ReadonlySet<number> | undefined
+
+        if (groupHover === undefined) {
+          hoveredLight = lightHoverStore.light.value
+        } else {
+          hoveredGroup = new Set(groupHover.lights)
+        }
+
         selection.group.visible = visible
-        selection.update(map.lights, selectionStore.lights.value, lightHoverStore.light.value)
+        selection.update(map.lights, selectionStore.lights.value, hoveredLight, {
+          hoveredGroup,
+          selectedGroup: selectedGroupLights.value,
+        })
       }
 
       const spheres = host.lightRadiusSpheres()
@@ -203,8 +264,17 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
   // the frame. The pick and the selection mark them with the outline of the model (TODO 306)
 
   const stopEntities = watch(
-    [isEntitiesVisible, selectionStore.entities, entityHoverStore.entity, selectionStore.spawn, isPlayerHovered],
-    ([visible, selected, hover]) => {
+    [
+      isEntitiesVisible,
+      selectionStore.entities,
+      entityHoverStore.entity,
+      selectionStore.spawn,
+      isPlayerHovered,
+      selectedGroupEntities,
+      selectedGroupSpawn,
+      hoveredViewGroupMembers,
+    ],
+    ([visible]) => {
       const models = host.entityModels()
       const player = host.playerModel()
 
@@ -219,7 +289,7 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
       }
 
       // the outline is built from the visible meshes: the switch has to rebuild it, not only move the models
-      host.entityOutline()?.set({ models, selected: [...selected], hover, player: playerOutlineOf(host), force: true })
+      host.entityOutline()?.set(entityOutlineStatesOf(host, models, true))
       host.loop().requestRender()
     },
   )
@@ -240,12 +310,7 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
 
       updateEntityModels(models, map.entities)
       // the outline stands on the model: a moved model leaves the outline of the moment behind without this
-      host.entityOutline()?.set({
-        models,
-        selected: [...selectionStore.entities.value],
-        hover: entityHoverStore.entity.value,
-        player: playerOutlineOf(host),
-      })
+      host.entityOutline()?.set(entityOutlineStatesOf(host, models))
     }
 
     host.loop().requestRender()

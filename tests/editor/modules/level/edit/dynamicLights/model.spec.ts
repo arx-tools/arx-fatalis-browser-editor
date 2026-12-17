@@ -811,8 +811,10 @@ void describe('refreshDynamicLightLights', () => {
     map.setLights([{ index: 0, light: lighter }])
 
     assert.equal(refreshDynamicLightLights(model, map), true)
-    // the frame of the layer reads the light of the model: it is the one of the level now
-    assert.equal(model.lights[0], lighter)
+    // the frame of the layer reads the light of the model: the level writes its values into the light it holds, so the
+    // identity of the light stays (TODO 379)
+    assert.equal(model.lights[0], torch)
+    assert.deepEqual(torch.color, lighter.color)
   })
 
   void it('draws the new color on the next frame', () => {

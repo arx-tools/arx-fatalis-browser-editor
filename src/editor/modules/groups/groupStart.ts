@@ -5,7 +5,7 @@ import { levelRevision } from '../level/edit/editing.ts'
 import { levelStore } from '../level/edit/levelStore.ts'
 import { currentMapId, levelOpened } from '../level/source/maps.ts'
 import { faceGroupCommandOf, groupOrUngroupTheSelection } from './groupCommands.ts'
-import { refreshPresentPolygons } from './groupDerived.ts'
+import { refreshPresentMembers } from './groupDerived.ts'
 import { loadGroupsOf, saveOpenLevel } from './groupPersistence.ts'
 import { activeFaceGroups, groupState, groupsOnAnotherVersion, storedGroups } from './groupState.ts'
 import { readStoredGroups } from './groupStorage.ts'
@@ -21,7 +21,7 @@ import { readStoredGroups } from './groupStorage.ts'
 export function startFaceGroups(): void {
   onMetadataStep(faceGroupCommandOf)
   storedGroups.value = readStoredGroups()
-  refreshPresentPolygons()
+  refreshPresentMembers()
 
   watch(levelStore.map, (map) => {
     if (map === groupState.activeMap) {
@@ -33,7 +33,7 @@ export function startFaceGroups(): void {
     groupState.activeMapId = currentMapId.value
     activeFaceGroups.value = []
     groupsOnAnotherVersion.value = false
-    refreshPresentPolygons()
+    refreshPresentMembers()
   })
 
   // the level is whole only when its stored steps are on it: the counter says when, and the map and the id are the ones
@@ -48,7 +48,7 @@ export function startFaceGroups(): void {
       }
 
       loadGroupsOf(currentMapId.value, map)
-      refreshPresentPolygons()
+      refreshPresentMembers()
     },
     { immediate: true },
   )
@@ -58,7 +58,7 @@ export function startFaceGroups(): void {
       return
     }
 
-    refreshPresentPolygons()
+    refreshPresentMembers()
     saveOpenLevel()
   })
 

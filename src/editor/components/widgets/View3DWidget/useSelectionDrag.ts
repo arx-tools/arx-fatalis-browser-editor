@@ -17,8 +17,16 @@ import { Raycaster, Vector2, type Group, type PerspectiveCamera, type Mesh } fro
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { usedVerticesOf } from '../../../../generator/polygons.ts'
 import { crosshairStore } from '../../../modules/crosshair/crosshairStore.ts'
-import { faceGroupOfFace, faceIndicesWithGroupsOf } from '../../../modules/groups/groupQueries.ts'
-import { groupPreviewPolygons } from '../../../modules/groups/groupHighlight.ts'
+import {
+  faceGroupOfEntity,
+  faceGroupOfFace,
+  faceGroupOfLight,
+  faceGroupOfSpawn,
+  faceIndicesOfGroup,
+  faceIndicesWithGroupsOf,
+  selectionItemsWithGroupsOf,
+} from '../../../modules/groups/groupQueries.ts'
+import { groupPreviewPolygons, hoveredViewGroup } from '../../../modules/groups/groupHighlight.ts'
 import { inGroupOf, selectedGroupPolygons } from '../../../modules/groups/groupSelection.ts'
 import { isEditableTarget } from '../../../modules/keyboard/functions.ts'
 import { isKeyDown } from '../../../modules/keyboard/keyboard.ts'
@@ -53,6 +61,28 @@ import {
  * not.
  */
 const CONNECT_CANDIDATES = 24
+
+/**
+ * The present polygons of a group of the level.
+ *
+ * @param level The level the group belongs to.
+ * @param groupId The group whose faces the crosshair shows.
+ *
+ * @returns The faces of the group, in the order of the level.
+ */
+function facePolygonsOfGroup(level: ArxMap, groupId: number): ArxPolygon[] {
+  const polygons: ArxPolygon[] = []
+
+  for (const index of faceIndicesOfGroup(groupId)) {
+    const polygon = level.polygons[index]
+
+    if (polygon !== undefined) {
+      polygons.push(polygon)
+    }
+  }
+
+  return polygons
+}
 
 /**
  * What the selection gesture reads from the view.
@@ -360,14 +390,28 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
 
     if (replacePending) {
       replacePending = false
-      selectionStore.selectFaces(faces, 'replace')
+      selectionStore.selectMany(
+        selectionItemsWithGroupsOf(
+          faces.map((index) => {
+            return { index, kind: 'face' as const }
+          }),
+        ),
+        'replace',
+      )
       dragVertices = [...dragVertices, ...vertices]
 
       return
     }
 
     if (dragMode === 'remove') {
-      selectionStore.selectFaces(faces, 'remove')
+      selectionStore.selectMany(
+        selectionItemsWithGroupsOf(
+          faces.map((index) => {
+            return { index, kind: 'face' as const }
+          }),
+        ),
+        'remove',
+      )
 
       return
     }
@@ -383,7 +427,14 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       return
     }
 
-    selectionStore.selectFaces(faces, 'add')
+    selectionStore.selectMany(
+      selectionItemsWithGroupsOf(
+        faces.map((index) => {
+          return { index, kind: 'face' as const }
+        }),
+      ),
+      'add',
+    )
     dragVertices = [...dragVertices, ...vertices]
   }
 
@@ -521,13 +572,19 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       const pick = objectPickUnderCrosshair()
 
       if (pick?.kind === 'light') {
-        selectionStore.selectLights([pick.index], selectionModeOf(event))
+        selectionStore.selectMany(
+          selectionItemsWithGroupsOf([{ index: pick.index, kind: 'light' }]),
+          selectionModeOf(event),
+        )
 
         return
       }
 
       if (pick?.kind === 'entity') {
-        selectionStore.selectEntities([pick.index], selectionModeOf(event))
+        selectionStore.selectMany(
+          selectionItemsWithGroupsOf([{ index: pick.index, kind: 'entity' }]),
+          selectionModeOf(event),
+        )
 
         return
       }
@@ -535,7 +592,7 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       // the model of the player: the spawn is a target like the markers, and the modifiers add it to the selection or
       // take it out of it (2026-12-16, the owner)
       if (pick?.kind === 'player') {
-        selectionStore.selectMany([SPAWN_ITEM], selectionModeOf(event))
+        selectionStore.selectMany(selectionItemsWithGroupsOf([SPAWN_ITEM]), selectionModeOf(event))
 
         return
       }
@@ -610,8 +667,15 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       const area = fillAreaOf(fill, level.polygons, level.vertexToPolygons, index)
       const mode = selectionModeOf(event)
 
-      // the fill brings the group of every face it reaches
-      selectionStore.selectFaces(faceIndicesWithGroupsOf(area), mode)
+      // the fill brings the group of every face it reaches, of every kind
+      selectionStore.selectMany(
+        selectionItemsWithGroupsOf(
+          faceIndicesWithGroupsOf(area).map((face) => {
+            return { index: face, kind: 'face' as const }
+          }),
+        ),
+        mode,
+      )
     },
     pickUnderCrosshair: (): void => {
       const scene = view()
@@ -620,6 +684,7 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
 
       if (scene === undefined || level === undefined || paint === undefined) {
         isPlayerHovered.value = false
+        hoveredViewGroup.value = undefined
 
         return
       }
@@ -630,10 +695,12 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       // of the view, locked or not (2026-11-24, the owner: the phantom outline came back on the entity after the lock was
       // left)
       const pick = objectPickUnderCrosshair()
+      const mode = dragMode ?? selectionModeOfKeys()
 
       lightHoverStore.set(undefined)
       entityHoverStore.set(undefined)
       isPlayerHovered.value = false
+      hoveredViewGroup.value = undefined
 
       if (pick?.kind === 'light') {
         lightHoverStore.set(pick.index)
@@ -648,10 +715,27 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       }
 
       // the green outline and the white ring of the face under the crosshair go while a target of the view is aimed at:
-      // the mark of the pick is the target itself (2026-11-18, 2026-11-24, the owners)
+      // the mark of the pick is the target itself (2026-11-18, 2026-11-24, the owners). A member of a group names the
+      // whole group: the faces of the group read green around it too (TODO 379)
       if (pick !== undefined) {
         crosshairStore.set(undefined)
-        paint.setCursor([], dragMode ?? selectionModeOfKeys())
+
+        let groupId: number | undefined
+
+        if (pick.kind === 'light') {
+          groupId = faceGroupOfLight(pick.index)?.id
+        } else if (pick.kind === 'entity') {
+          groupId = faceGroupOfEntity(pick.index)?.id
+        } else {
+          groupId = faceGroupOfSpawn()?.id
+        }
+
+        if (groupId === undefined) {
+          paint.setCursor([], mode)
+        } else {
+          hoveredViewGroup.value = groupId
+          paint.setCursor(facePolygonsOfGroup(level, groupId), mode)
+        }
 
         return
       }
@@ -660,29 +744,23 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       // the owner)
       if (!isLevelPickable()) {
         crosshairStore.set(undefined)
-        paint.setCursor([], dragMode ?? selectionModeOfKeys())
+        paint.setCursor([], mode)
 
         return
       }
 
       const index = pickPolygon(scene.camera, meshes(), level.triangleToPolygon)
-      const mode = dragMode ?? selectionModeOfKeys()
 
       // a face of a group is locked: the crosshair shows the whole group, the way a click takes it
-      if (index !== undefined && faceGroupOfFace(index) !== undefined) {
-        const polygons = faceIndicesWithGroupsOf([index]).flatMap((face) => {
-          const member = level.polygons[face]
+      if (index !== undefined) {
+        const group = faceGroupOfFace(index)
 
-          if (member === undefined) {
-            return []
-          }
+        if (group !== undefined) {
+          hoveredViewGroup.value = group.id
+          paint.setCursor(facePolygonsOfGroup(level, group.id), mode)
 
-          return [member]
-        })
-
-        paint.setCursor(polygons, mode)
-
-        return
+          return
+        }
       }
 
       let polygon: ArxPolygon | undefined

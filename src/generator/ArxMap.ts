@@ -491,15 +491,40 @@ export class ArxMap {
    *
    * @remarks
    * The light editor writes a light of the level on every frame of a drag; the step of the history keeps the two
-   * snapshots and writes the same values again, so the two paths go through this one.
+   * snapshots and writes the same values again, so the two paths go through this one. The values are written **into**
+   * the light the list holds (not the light of the change), so its identity stays: a group of the editor holds the
+   * light object, and an edit must not hand over a new one (TODO 379).
    *
    * @param changes The lights, with the index each of them takes.
    */
   setLights(changes: ReadonlyArray<{ readonly index: number; readonly light: ArxLight }>): void {
     for (const change of changes) {
-      if (this.llf.lights[change.index] !== undefined) {
-        this.llf.lights[change.index] = change.light
+      const light = this.llf.lights[change.index]
+
+      if (light === undefined) {
+        continue
       }
+
+      light.position.x = change.light.position.x
+      light.position.y = change.light.position.y
+      light.position.z = change.light.position.z
+      light.color.r = change.light.color.r
+      light.color.g = change.light.color.g
+      light.color.b = change.light.color.b
+      light.color.a = change.light.color.a
+      light.fallStart = change.light.fallStart
+      light.fallEnd = change.light.fallEnd
+      light.intensity = change.light.intensity
+      light.exFlicker.r = change.light.exFlicker.r
+      light.exFlicker.g = change.light.exFlicker.g
+      light.exFlicker.b = change.light.exFlicker.b
+      light.exFlicker.a = change.light.exFlicker.a
+      light.exRadius = change.light.exRadius
+      light.exFrequency = change.light.exFrequency
+      light.exSize = change.light.exSize
+      light.exSpeed = change.light.exSpeed
+      light.exFlareSize = change.light.exFlareSize
+      light.flags = change.light.flags
     }
   }
 

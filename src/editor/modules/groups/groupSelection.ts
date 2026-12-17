@@ -8,7 +8,6 @@ import { hoveredViewGroup } from './groupHighlight.ts'
 import {
   faceGroupOfEntity,
   faceGroupOfLight,
-  faceGroupOfSpawn,
   groupMemberIndicesOf,
   groupOfSelection,
   selectionItemsOfGroup,
@@ -21,7 +20,7 @@ import { activeFaceGroups } from './groupState.ts'
  *
  * @remarks
  * The pick of the list is not a state of its own: it is the selection read back, the way the room inspector does it. A
- * group lights when any of its present members is selected (a face, a light, an entity or the spawn), and a group whose
+ * group lights when any of its present members is selected (a face, a light or an entity), and a group whose
  * every member is gone lights only when its members are selected, which is never.
  */
 export const selectedGroups: ComputedRef<ReadonlySet<number>> = computed(() => {
@@ -64,8 +63,6 @@ export const selectedGroups: ComputedRef<ReadonlySet<number>> = computed(() => {
     }
   }
 
-  const selectedSpawn = selection.spawn.value
-
   for (const group of activeFaceGroups.value) {
     for (const member of group.faces) {
       if (selectedFaces.has(member)) {
@@ -97,10 +94,6 @@ export const selectedGroups: ComputedRef<ReadonlySet<number>> = computed(() => {
 
         break
       }
-    }
-
-    if (selectedSpawn && group.spawn) {
-      ids.add(group.id)
     }
   }
 
@@ -145,13 +138,6 @@ export const selectedGroupEntities: ComputedRef<ReadonlySet<number>> = computed(
   }
 
   return ids
-})
-
-/**
- * Whether the selected spawn belongs to a group: its outline reads red instead of the yellow of a free pick.
- */
-export const selectedGroupSpawn: ComputedRef<boolean> = computed(() => {
-  return selectionStore.spawn.value && faceGroupOfSpawn() !== undefined
 })
 
 /**

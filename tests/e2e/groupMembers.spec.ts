@@ -9,7 +9,8 @@ import { editorUrl, seedLayout, waitForLayoutSettled } from './support/editor.ts
  *
  * @remarks
  * The face selection starts with a room row, the light and the entity come from their lists, and the spawn from the
- * Player group of the entity list: the four kinds are reachable without the pointer lock.
+ * Player group of the entity list: the kinds are reachable without the pointer lock. The spawn is selected beside them
+ * to prove that the group leaves it out.
  *
  * @returns The tree to put into the storage.
  */
@@ -65,7 +66,7 @@ type MixedGroupPage = {
 }
 
 /**
- * Opens level 8 with the mixed group layout, picks a room, a light, an entity and the spawn, and groups them.
+ * Opens level 8 with the mixed group layout, picks a room, a light, an entity and the spawn, and groups the rest.
  *
  * @param page The page to drive.
  *
@@ -123,11 +124,11 @@ async function openMixedGroup(page: Page): Promise<MixedGroupPage> {
 
   const parts = row.locator('.member-list li')
 
-  await expect(parts).toHaveCount(4)
+  await expect(parts).toHaveCount(3)
   await expect(parts.nth(0)).toContainText('faces')
   await expect(parts.nth(1)).toHaveText('1 light')
   await expect(parts.nth(2)).toHaveText('1 entity')
-  await expect(parts.nth(3)).toHaveText('1 player')
+  await expect(parts.nth(3)).toHaveCount(0)
 
   return { entity, groups, lights, list, player, row }
 }
@@ -145,14 +146,14 @@ async function totalOf(widget: Locator): Promise<number> {
   return Number(text.replaceAll(/\D/gu, ''))
 }
 
-test('a group holds faces, a light, an entity and the spawn, and its row picks them all', async ({ page }) => {
+test('a group holds faces, a light and an entity, and its row picks them all', async ({ page }) => {
   const { entity, lights, player, row } = await openMixedGroup(page)
 
-  // the selection is the whole group, and every kind of it reads as selected
+  // the selection is the whole group, and every kind of it reads as selected; the spawn is left out of both
   await expect(row).toHaveClass(/is-selected/)
   await expect(lights.locator('.light').first()).toHaveClass(/is-selected/)
   await expect(entity).toHaveAttribute('data-selected', 'true')
-  await expect(player).toHaveAttribute('data-selected', 'true')
+  await expect(player).toHaveAttribute('data-selected', 'false')
 
   // a click on the row that is the whole selection takes it away, and the next puts every kind back
   await row.locator('.line').click()
@@ -180,12 +181,10 @@ test('a group holds faces, a light, an entity and the spawn, and its row picks t
   await expect(row).toHaveClass(/is-selected/)
   await expect(lights.locator('.light').first()).toHaveClass(/is-selected/)
   await expect(entity).toHaveAttribute('data-selected', 'true')
-  await expect(player).toHaveAttribute('data-selected', 'true')
+  await expect(player).toHaveAttribute('data-selected', 'false')
 })
 
-test('the copy of a mixed group keeps the faces, the light and the entity, and leaves the spawn out', async ({
-  page,
-}) => {
+test('the copy of a mixed group keeps the faces, the light and the entity', async ({ page }) => {
   test.setTimeout(120_000)
 
   const { groups, lights, list, player, row } = await openMixedGroup(page)
@@ -223,10 +222,9 @@ test('the copy of a mixed group keeps the faces, the light and the entity, and l
   await expect(copyParts.nth(2)).toHaveText('1 entity')
   await expect(copy.locator('.member-list')).not.toContainText('player')
 
-  // the original group still holds the player, and the copies are in the level without it
-  await expect(groups.locator('li.group').first().locator('.member-list')).toContainText('1 player')
+  // the original group holds no player either, and the copies are in the level
+  await expect(groups.locator('li.group').first().locator('.member-list')).not.toContainText('player')
 
-  // the copies are in the level, and the spawn is not among them
   await expect
     .poll(async () => {
       return await totalOf(lights)

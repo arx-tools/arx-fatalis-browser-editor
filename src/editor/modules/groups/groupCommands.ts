@@ -8,14 +8,13 @@ import {
 import { labelOf } from '../history/records/label.ts'
 import type { FaceGroupReference, HistoryRecord } from '../history/records/types.ts'
 import { levelStore } from '../level/edit/levelStore.ts'
-import { selectionStore } from '../selection/selectionStore.ts'
+import { selectionStore, SPAWN_ITEM } from '../selection/selectionStore.ts'
 import { applyHiddenPolygons, presentMembersOf, withoutOverlapsOf } from './groupDerived.ts'
 import { saveOpenLevel, soleVersionOf, writeGroupsOf } from './groupPersistence.ts'
 import {
   faceGroupOfEntity,
   faceGroupOfFace,
   faceGroupOfLight,
-  faceGroupOfSpawn,
   groupMemberIndicesOf,
   groupOfSelection,
 } from './groupQueries.ts'
@@ -38,10 +37,6 @@ export type NewGroupMembers = {
    * The entities of the group, by their index in the DLF list.
    */
   readonly entities?: readonly number[]
-  /**
-   * Whether the group holds the spawn of the player.
-   */
-  readonly spawn?: boolean
 }
 
 /**
@@ -73,7 +68,6 @@ function groupReferenceOf(group: FaceGroup): FaceGroupReference {
     id: group.id,
     lights: indices.lights,
     name: group.name,
-    spawn: indices.spawn,
     visible: group.visible,
   }
 }
@@ -102,7 +96,7 @@ function addGroups(groups: readonly FaceGroup[]): void {
   }
 
   const map = levelStore.map.value
-  let present: PresentGroupMembers = { entities: new Set(), faces: new Set(), lights: new Set(), spawn: false }
+  let present: PresentGroupMembers = { entities: new Set(), faces: new Set(), lights: new Set() }
 
   if (map !== undefined) {
     present = presentMembersOf(map)
@@ -170,7 +164,6 @@ function addGroupsFromReference(references: readonly FaceGroupReference[]): void
       id: reference.id,
       lights,
       name: reference.name,
-      spawn: reference.spawn ?? false,
       visible: reference.visible ?? true,
     })
   }
@@ -343,13 +336,7 @@ export function createGroupOf(members: NewGroupMembers, name: string): number | 
     entityIndices.push(index)
   }
 
-  const spawn = members.spawn === true
-
-  if (spawn && faceGroupOfSpawn() !== undefined) {
-    return undefined
-  }
-
-  if (!spawn && faces.size === 0 && lights.size === 0 && entities.size === 0) {
+  if (faces.size === 0 && lights.size === 0 && entities.size === 0) {
     return undefined
   }
 
@@ -362,7 +349,6 @@ export function createGroupOf(members: NewGroupMembers, name: string): number | 
     id,
     lights: uniqueSortedIndicesOf(lightIndices),
     name,
-    spawn,
   })
   const command = faceGroupCommandOf(record)
 
@@ -376,18 +362,33 @@ export function createGroupOf(members: NewGroupMembers, name: string): number | 
 /**
  * Makes a group of the selection, with the default name.
  *
- * @returns The id of the new group, or `undefined` when nothing is selected, or a member of the selection is locked.
+ * @remarks
+ * The spawn of the player is not a member of a group. A selection that holds the spawn and other items groups the rest and
+ * takes the spawn out of the selection; a selection of the spawn alone makes no group and leaves the spawn selected
+ * (2026-12-17, the owner).
+ *
+ * @returns The id of the new group, or `undefined` when nothing of the selection can be grouped, or a member of it is
+ * locked.
  */
 export function createGroupFromSelection(): number | undefined {
-  return createGroupOf(
+  const id = createGroupOf(
     {
       entities: [...selectionStore.entities.value],
       faces: [...selectionStore.faces.value],
       lights: [...selectionStore.lights.value],
-      spawn: selectionStore.spawn.value,
     },
     '',
   )
+
+  if (id === undefined) {
+    return undefined
+  }
+
+  if (selectionStore.spawn.value) {
+    selectionStore.selectMany([SPAWN_ITEM], 'remove')
+  }
+
+  return id
 }
 
 /**

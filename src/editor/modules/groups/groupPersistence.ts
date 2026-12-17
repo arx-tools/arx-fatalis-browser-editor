@@ -88,7 +88,6 @@ export function faceGroupsJsonOf(): readonly StoredFaceGroup[] {
         return one - other
       }),
       name: group.name,
-      spawn: group.spawn,
       visible: group.visible,
     }
   })
@@ -214,7 +213,6 @@ export function saveOpenLevel(): void {
         return one - other
       }),
       name: group.name,
-      spawn: group.spawn,
       visible: group.visible,
     }
   })
@@ -298,7 +296,6 @@ export function loadGroupsOf(id: string, map: ArxMap): void {
       id: group.id,
       lights,
       name: group.name,
-      spawn: group.spawn ?? false,
       visible: group.visible ?? true,
     }
   })

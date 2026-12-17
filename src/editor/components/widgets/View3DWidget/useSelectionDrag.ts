@@ -21,7 +21,6 @@ import {
   faceGroupOfEntity,
   faceGroupOfFace,
   faceGroupOfLight,
-  faceGroupOfSpawn,
   faceIndicesOfGroup,
   faceIndicesWithGroupsOf,
   selectionItemsWithGroupsOf,
@@ -726,8 +725,6 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
           groupId = faceGroupOfLight(pick.index)?.id
         } else if (pick.kind === 'entity') {
           groupId = faceGroupOfEntity(pick.index)?.id
-        } else {
-          groupId = faceGroupOfSpawn()?.id
         }
 
         if (groupId === undefined) {

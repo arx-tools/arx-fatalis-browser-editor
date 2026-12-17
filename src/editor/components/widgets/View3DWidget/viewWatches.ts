@@ -7,7 +7,6 @@ import {
   hoveredViewGroupMembers,
   selectedGroupEntities,
   selectedGroupLights,
-  selectedGroupSpawn,
 } from '../../../modules/groups/groupSelection.ts'
 import { activeFaceGroups } from '../../../modules/groups/groupState.ts'
 import { levelRevision } from '../../../modules/level/edit/editing.ts'
@@ -102,9 +101,7 @@ function playerOutlineOf(host: ViewWatchesHost): PlayerOutline | undefined {
   return {
     group: model.group,
     hover: groupHover === undefined && isPlayerHovered.value,
-    hoverGroup: groupHover?.spawn === true,
     selected: selectionStore.spawn.value,
-    selectedGroup: selectedGroupSpawn.value,
   }
 }
 
@@ -271,7 +268,6 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
       selectionStore.spawn,
       isPlayerHovered,
       selectedGroupEntities,
-      selectedGroupSpawn,
       hoveredViewGroupMembers,
     ],
     ([visible]) => {

@@ -307,7 +307,7 @@ void describe('seedFaceGroupsOf', () => {
 })
 
 void describe('the members of a group beyond the faces', () => {
-  void it('reads a version 3 group with its lights, its entities and its spawn', () => {
+  void it('reads a version 3 group with its lights and its entities', () => {
     const { storage } = fakeStorage()
 
     storage.setItem(
@@ -327,7 +327,6 @@ void describe('the members of a group beyond the faces', () => {
                     faces: [0, 1],
                     lights: [4],
                     entities: [2, 5],
-                    spawn: true,
                     visible: false,
                   },
                 ],
@@ -345,7 +344,6 @@ void describe('the members of a group beyond the faces', () => {
         faces: [0, 1],
         lights: [4],
         entities: [2, 5],
-        spawn: true,
         visible: false,
       },
     ])
@@ -369,13 +367,12 @@ void describe('the members of a group beyond the faces', () => {
     ])
   })
 
-  void it('skips a group whose lights, entities or spawn are of another shape', () => {
+  void it('skips a group whose lights or entities are of another shape', () => {
     const { storage } = fakeStorage()
     const groups = [
       { id: 1, name: 'lights', faces: [0], lights: [1] },
       { id: 2, name: 'bad lights', faces: [], lights: [-1] },
       { id: 3, name: 'bad entities', faces: [], entities: ['2'] },
-      { id: 4, name: 'bad spawn', faces: [], spawn: 'yes' },
     ]
 
     storage.setItem(
@@ -404,7 +401,7 @@ void describe('the members of a group beyond the faces', () => {
         versions: {
           [FINGERPRINT]: {
             nextId: 2,
-            groups: [{ id: 1, name: 'the yard', faces: [0], lights: [3], entities: [4], spawn: true }],
+            groups: [{ id: 1, name: 'the yard', faces: [0], lights: [3], entities: [4] }],
           },
         },
       },
@@ -413,5 +410,33 @@ void describe('the members of a group beyond the faces', () => {
     writeStoredGroups(groups, storage)
 
     assert.deepEqual(readStoredGroups(storage), groups)
+  })
+})
+
+void describe('the spawn of an older group', () => {
+  void it('is ignored when the group is read', () => {
+    const { storage } = fakeStorage()
+
+    storage.setItem(
+      'faceGroups',
+      JSON.stringify({
+        version: 3,
+        maps: {
+          'arx:1': {
+            title: 'Arx: Level 1',
+            versions: {
+              [FINGERPRINT]: {
+                nextId: 2,
+                groups: [{ id: 1, name: 'old', faces: [0], spawn: true, visible: true }],
+              },
+            },
+          },
+        },
+      }),
+    )
+
+    assert.deepEqual(groupsOfVersion(readStoredGroups(storage)['arx:1'], FINGERPRINT)?.groups, [
+      { id: 1, name: 'old', faces: [0], visible: true },
+    ])
   })
 })

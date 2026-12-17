@@ -13,8 +13,9 @@ const GROUPS_KEY = 'faceGroups'
  * A build does not guess at a shape it does not know: a value of another version is dropped, and the groups with it. The
  * number is bumped when a stored value would be read wrong by an older or a newer build. Version 2 keys the groups of a
  * level by the fingerprint of the file they were made on, so the groups of the final release and of a demo of the same
- * level number stay apart. Version 3 adds the lights, the entities and the spawn to the faces; a version 2 value is read
- * as a group of faces with none of them.
+ * level number stay apart. Version 3 adds the lights and the entities to the faces; a version 2 value is read as a
+ * group of faces with none of them. The spawn of the player is not a member of a group (2026-12-17), and an older value
+ * that still carries one is read without it.
  */
 const STORAGE_VERSION = 3
 
@@ -49,10 +50,6 @@ export type StoredFaceGroup = {
    * build, which has no entity.
    */
   readonly entities?: readonly number[]
-  /**
-   * Whether the group holds the spawn of the player; a missing value is a group of an older build, which has none.
-   */
-  readonly spawn?: boolean
   /**
    * Whether the group is drawn; `false` is a group the author hid, and a missing value is a group of an older build,
    * which is visible.
@@ -150,7 +147,7 @@ function storedFaceGroupOf(value: unknown): StoredFaceGroup | undefined {
     return undefined
   }
 
-  const { id, name, faces, lights, entities, spawn } = value
+  const { id, name, faces, lights, entities } = value
 
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) {
     return undefined
@@ -168,10 +165,6 @@ function storedFaceGroupOf(value: unknown): StoredFaceGroup | undefined {
     return undefined
   }
 
-  if (spawn !== undefined && typeof spawn !== 'boolean') {
-    return undefined
-  }
-
   const { visible } = value
 
   if (visible !== undefined && typeof visible !== 'boolean') {
@@ -186,10 +179,6 @@ function storedFaceGroupOf(value: unknown): StoredFaceGroup | undefined {
 
   if (entities !== undefined) {
     group = { ...group, entities }
-  }
-
-  if (spawn !== undefined) {
-    group = { ...group, spawn }
   }
 
   // an older value has no flag, and the group it carries is visible: the key stays out of the shape

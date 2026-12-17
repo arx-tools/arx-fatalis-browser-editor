@@ -162,17 +162,9 @@ export type PlayerOutline = {
    */
   readonly selected: boolean
   /**
-   * Whether the selected player is a member of a group.
-   */
-  readonly selectedGroup?: boolean
-  /**
    * Whether the model of the player is under the crosshair.
    */
   readonly hover: boolean
-  /**
-   * Whether the group the crosshair is on holds the player.
-   */
-  readonly hoverGroup?: boolean
 }
 
 /**
@@ -559,20 +551,11 @@ export function createEntityOutline(renderer: WebGLRenderer): EntityOutline {
       }
 
       if (player?.selected === true) {
-        if (player.selectedGroup === true) {
-          nextGroupFocus.push(player.group)
-        } else {
-          nextFocus.push(player.group)
-        }
+        nextFocus.push(player.group)
       }
 
       let nextHover: Object3D[] = []
       let nextHoverIsGroup = false
-
-      if (player?.hoverGroup === true) {
-        nextHover.push(player.group)
-        nextHoverIsGroup = true
-      }
 
       for (const index of hoverGroupIndices) {
         const model = instanceOf(instances, index)

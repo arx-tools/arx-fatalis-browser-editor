@@ -31,6 +31,16 @@ test('the edit settings widget writes the snapping, and keeps it across a reload
 
   await expect(widget).toBeVisible()
 
+  // the master switch is the magnet of the 3D view; the kinds of the snap are tool switches with the power icon
+  await expect(snapping.locator('svg.lucide-magnet')).toHaveCount(1)
+  await expect(snapping.locator('svg.lucide-power')).toHaveCount(0)
+  await expect(snapping.locator('svg.lucide-eye')).toHaveCount(0)
+
+  for (const button of [vertex, edge, face]) {
+    await expect(button.locator('svg.lucide-power')).toHaveCount(1)
+    await expect(button.locator('svg.lucide-eye')).toHaveCount(0)
+  }
+
   // the defaults: the snap is off, every kind of it is on, and the threshold is the 20 pixels the owner asked for
   await expect(snapping).toHaveAttribute('aria-pressed', 'false')
   await expect(vertex).toHaveAttribute('aria-pressed', 'true')

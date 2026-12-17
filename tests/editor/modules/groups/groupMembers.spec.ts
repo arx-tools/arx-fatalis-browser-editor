@@ -17,7 +17,6 @@ import {
   hoveredViewGroupMembers,
   selectedGroupEntities,
   selectedGroupLights,
-  selectedGroupSpawn,
 } from '../../../../src/editor/modules/groups/groupSelection.ts'
 import { activeFaceGroups } from '../../../../src/editor/modules/groups/groupState.ts'
 import type { FaceGroup } from '../../../../src/editor/modules/groups/groupTypes.ts'
@@ -99,7 +98,6 @@ function groupOf(members: Partial<FaceGroup>): FaceGroup {
     id: 1,
     lights: new Set(),
     name: '',
-    spawn: false,
     visible: true,
     ...members,
   }
@@ -147,9 +145,7 @@ void describe('selectionItemsWithGroupsOf', () => {
     const lights = [lightOf(1), lightOf(2)]
     const entities = [entityOf(3)]
     levelOf({ faces, lights, entities })
-    activeFaceGroups.value = [
-      groupOf({ faces: new Set(faces), lights: new Set(lights), entities: new Set(entities), spawn: true }),
-    ]
+    activeFaceGroups.value = [groupOf({ faces: new Set(faces), lights: new Set(lights), entities: new Set(entities) })]
 
     assert.deepEqual(selectionItemsWithGroupsOf([{ index: 1, kind: 'light' }]), [
       { index: 0, kind: 'face' },
@@ -157,7 +153,6 @@ void describe('selectionItemsWithGroupsOf', () => {
       { index: 0, kind: 'light' },
       { index: 1, kind: 'light' },
       { index: 0, kind: 'entity' },
-      { index: 0, kind: 'spawn' },
     ])
 
     reset()
@@ -178,9 +173,7 @@ void describe('groupOfSelection', () => {
     const lights = [lightOf(1)]
     const entities = [entityOf(2)]
     levelOf({ faces, lights, entities })
-    activeFaceGroups.value = [
-      groupOf({ faces: new Set(faces), lights: new Set(lights), entities: new Set(entities), spawn: true }),
-    ]
+    activeFaceGroups.value = [groupOf({ faces: new Set(faces), lights: new Set(lights), entities: new Set(entities) })]
     selectionStore.selectMany(
       [
         { index: 0, kind: 'face' },
@@ -192,6 +185,16 @@ void describe('groupOfSelection', () => {
     )
 
     assert.equal(groupOfSelection()?.id, 1)
+
+    reset()
+  })
+
+  void it('gives nothing for a selection of the spawn alone', () => {
+    levelOf({ faces: [polygonOf(1)], lights: [], entities: [] })
+    activeFaceGroups.value = [groupOf({ faces: new Set([polygonOf(2)]) })]
+    selectionStore.selectMany([{ index: 0, kind: 'spawn' }], 'replace')
+
+    assert.equal(groupOfSelection(), undefined)
 
     reset()
   })
@@ -258,7 +261,7 @@ void describe('groupExtentOf', () => {
       scenePosition: { x: 5, y: 0, z: 0 },
     } as unknown as ArxMap
 
-    const extent = groupExtentOf(map, { entities: [0], faces: [], lights: [0], spawn: false })
+    const extent = groupExtentOf(map, { entities: [0], faces: [], lights: [0] })
 
     assert.notEqual(extent, undefined)
 
@@ -280,16 +283,14 @@ void describe('the count label of a group row', () => {
       label: 'pillars',
       lightCount: 1,
       name: 'pillars',
-      spawn: true,
       visible: true,
     }
 
-    assert.equal(groupCountLabelOf(row), '7 elements')
+    assert.equal(groupCountLabelOf(row), '6 elements')
     assert.deepEqual(groupMemberPartsOf(row), [
       { kind: 'face', label: '3 faces' },
       { kind: 'light', label: '1 light' },
       { kind: 'entity', label: '2 entities' },
-      { kind: 'player', label: '1 player' },
     ])
   })
 
@@ -302,7 +303,6 @@ void describe('the count label of a group row', () => {
         label: 'pillars',
         lightCount: 0,
         name: 'pillars',
-        spawn: false,
         visible: true,
       }),
       '3 elements',
@@ -315,7 +315,6 @@ void describe('the count label of a group row', () => {
         label: 'pillars',
         lightCount: 0,
         name: 'pillars',
-        spawn: false,
         visible: true,
       }),
       '2 elements',
@@ -331,7 +330,6 @@ void describe('the count label of a group row', () => {
         label: 'pillars',
         lightCount: 0,
         name: 'pillars',
-        spawn: false,
         visible: true,
       }),
       '1 element',
@@ -347,7 +345,6 @@ void describe('the count label of a group row', () => {
         label: 'pillars',
         lightCount: 0,
         name: 'pillars',
-        spawn: false,
         visible: true,
       }),
       '0 elements',
@@ -366,7 +363,6 @@ void describe('the group states of the selection and the hover', () => {
         faces: new Set(faces),
         lights: new Set([lights[0]]),
         entities: new Set([entities[0]]),
-        spawn: true,
       }),
     ]
     selectionStore.selectMany(
@@ -376,14 +372,12 @@ void describe('the group states of the selection and the hover', () => {
         { index: 1, kind: 'light' },
         { index: 0, kind: 'entity' },
         { index: 1, kind: 'entity' },
-        { index: 0, kind: 'spawn' },
       ],
       'replace',
     )
 
     assert.deepEqual([...selectedGroupLights.value], [0])
     assert.deepEqual([...selectedGroupEntities.value], [0])
-    assert.equal(selectedGroupSpawn.value, true)
 
     reset()
   })
@@ -393,9 +387,7 @@ void describe('the group states of the selection and the hover', () => {
     const lights = [lightOf(1)]
     const entities = [entityOf(1)]
     levelOf({ faces, lights, entities })
-    activeFaceGroups.value = [
-      groupOf({ faces: new Set(faces), lights: new Set(lights), entities: new Set(entities), spawn: true }),
-    ]
+    activeFaceGroups.value = [groupOf({ faces: new Set(faces), lights: new Set(lights), entities: new Set(entities) })]
 
     hoveredViewGroup.value = 1
 
@@ -403,7 +395,6 @@ void describe('the group states of the selection and the hover', () => {
       entities: [0],
       faces: [0],
       lights: [0],
-      spawn: true,
     })
 
     hoveredViewGroup.value = 2

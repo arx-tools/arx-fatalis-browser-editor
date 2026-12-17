@@ -245,10 +245,6 @@ export type FaceGroupReference = {
    */
   readonly entities?: readonly number[]
   /**
-   * Whether the group holds the spawn of the player.
-   */
-  readonly spawn?: boolean
-  /**
    * Whether the group was drawn; `false` is a hidden group, and a missing value is a record of an older build.
    *
    * @remarks

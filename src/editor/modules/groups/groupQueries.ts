@@ -13,7 +13,6 @@ export type GroupMemberIndices = {
   readonly faces: readonly number[]
   readonly lights: readonly number[]
   readonly entities: readonly number[]
-  readonly spawn: boolean
 }
 
 /**
@@ -104,7 +103,6 @@ function presentMemberIndicesOfGroup(group: FaceGroup, indices: MemberIndices): 
     lights: lights.toSorted((one, other) => {
       return one - other
     }),
-    spawn: group.spawn,
   }
 }
 
@@ -189,21 +187,6 @@ export function faceGroupOfEntity(index: number): FaceGroup | undefined {
 }
 
 /**
- * The group the spawn of the open level belongs to.
- *
- * @returns The group, or `undefined` when the spawn is free (or the level is not open).
- */
-export function faceGroupOfSpawn(): FaceGroup | undefined {
-  if (levelStore.map.value === undefined) {
-    return undefined
-  }
-
-  return activeFaceGroups.value.find((group) => {
-    return group.spawn
-  })
-}
-
-/**
  * The group a selection item belongs to.
  *
  * @param item The item to read.
@@ -223,7 +206,7 @@ function groupOfItem(item: SelectionItem): FaceGroup | undefined {
     return faceGroupOfEntity(item.index)
   }
 
-  return faceGroupOfSpawn()
+  return undefined
 }
 
 /**
@@ -280,8 +263,12 @@ export function groupOfSelection(): FaceGroup | undefined {
     selectedEntities.add(entity)
   }
 
+  // the spawn is not a member of a group: a selection of the spawn alone is no group
+  if (selectedFaces.size === 0 && selectedLights.size === 0 && selectedEntities.size === 0) {
+    return undefined
+  }
+
   const present = presentMembers.value
-  const selectedSpawn = selection.spawn.value
 
   return activeFaceGroups.value.find((group) => {
     let presentFaces = 0
@@ -336,7 +323,7 @@ export function groupOfSelection(): FaceGroup | undefined {
       return false
     }
 
-    return (group.spawn && present.spawn) === selectedSpawn
+    return true
   })
 }
 
@@ -395,7 +382,7 @@ export function groupMemberIndicesOf(group: FaceGroup): GroupMemberIndices {
   const map = levelStore.map.value
 
   if (map === undefined) {
-    return { entities: [], faces: [], lights: [], spawn: false }
+    return { entities: [], faces: [], lights: [] }
   }
 
   return presentMemberIndicesOfGroup(group, memberIndicesOf(map))
@@ -406,7 +393,7 @@ export function groupMemberIndicesOf(group: FaceGroup): GroupMemberIndices {
  *
  * @param groupId The group whose items the selection wants.
  *
- * @returns The members that are in the level, faces first and the spawn last; empty when the group or the level is gone.
+ * @returns The members that are in the level, faces first; empty when the group or the level is gone.
  */
 export function selectionItemsOfGroup(groupId: number): SelectionItem[] {
   const map = levelStore.map.value
@@ -430,10 +417,6 @@ export function selectionItemsOfGroup(groupId: number): SelectionItem[] {
       return { index, kind: 'entity' }
     }),
   ]
-
-  if (indices.spawn) {
-    return [...items, { index: 0, kind: 'spawn' }]
-  }
 
   return items
 }
@@ -501,10 +484,6 @@ export function selectionItemsWithGroupsOf(items: readonly SelectionItem[]): Sel
 
     for (const index of members.entities) {
       entities.add(index)
-    }
-
-    if (members.spawn) {
-      spawn = true
     }
   }
 

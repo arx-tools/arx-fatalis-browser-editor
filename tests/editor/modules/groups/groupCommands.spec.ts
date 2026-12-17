@@ -97,10 +97,10 @@ function reset(): void {
 }
 
 void describe('createGroupOf', () => {
-  void it('puts faces, a light, an entity and the spawn into one group', () => {
+  void it('puts faces, a light and an entity into one group', () => {
     const { entity, light, map } = levelWithObjects()
 
-    const id = createGroupOf({ faces: [0], lights: [0], entities: [0], spawn: true }, 'mixed')
+    const id = createGroupOf({ faces: [0], lights: [0], entities: [0] }, 'mixed')
 
     assert.equal(id, 1)
     const group = activeFaceGroups.value[0]
@@ -113,7 +113,6 @@ void describe('createGroupOf', () => {
     assert.equal(group.faces.has(face), true)
     assert.equal(group.lights.has(light), true)
     assert.equal(group.entities.has(entity), true)
-    assert.equal(group.spawn, true)
 
     reset()
   })
@@ -121,8 +120,8 @@ void describe('createGroupOf', () => {
   void it('refuses a member that a group holds already', () => {
     levelWithObjects()
 
-    assert.equal(createGroupOf({ faces: [0], lights: [0], entities: [], spawn: false }, 'first'), 1)
-    assert.equal(createGroupOf({ faces: [], lights: [0], entities: [], spawn: false }, 'second'), undefined)
+    assert.equal(createGroupOf({ faces: [0], lights: [0], entities: [] }, 'first'), 1)
+    assert.equal(createGroupOf({ faces: [], lights: [0], entities: [] }, 'second'), undefined)
     assert.equal(activeFaceGroups.value.length, 1)
 
     reset()
@@ -133,7 +132,7 @@ void describe('the membership after a delete and its undo', () => {
   void it('keeps the light in its group, and the same light object in the level', () => {
     const { light, map } = levelWithObjects()
 
-    createGroupOf({ faces: [], lights: [0], entities: [], spawn: false }, 'torch')
+    createGroupOf({ faces: [], lights: [0], entities: [] }, 'torch')
 
     const command = commandOf(createDeleteLightsRecord([{ index: 0, light }]), map)
 
@@ -156,6 +155,18 @@ void describe('the membership after a delete and its undo', () => {
 })
 
 void describe('groupOrUngroupTheSelection', () => {
+  void it('makes no group of the spawn alone, and leaves the spawn selected', () => {
+    levelWithObjects()
+    selectionStore.selectMany([{ index: 0, kind: 'spawn' }], 'replace')
+
+    groupOrUngroupTheSelection()
+
+    assert.equal(activeFaceGroups.value.length, 0)
+    assert.equal(selectionStore.spawn.value, true)
+
+    reset()
+  })
+
   void it('groups the selection, and takes the group apart on the same key', () => {
     levelWithObjects()
     selectionStore.selectLights([0], 'replace')
@@ -164,7 +175,9 @@ void describe('groupOrUngroupTheSelection', () => {
     groupOrUngroupTheSelection()
     assert.equal(activeFaceGroups.value.length, 1)
     assert.equal(activeFaceGroups.value[0]?.lights.size, 1)
-    assert.equal(activeFaceGroups.value[0]?.spawn, true)
+    // the spawn is not a member: it leaves the selection with the group of the rest
+    assert.equal(selectionStore.spawn.value, false)
+    assert.equal(selectionStore.lights.value.size, 1)
 
     groupOrUngroupTheSelection()
     assert.equal(activeFaceGroups.value.length, 0)
@@ -176,7 +189,7 @@ void describe('groupOrUngroupTheSelection', () => {
 void describe('deleteFaceGroups', () => {
   void it('takes the group out, and the undo puts its members back', () => {
     levelWithObjects()
-    createGroupOf({ faces: [0], lights: [0], entities: [0], spawn: true }, 'mixed')
+    createGroupOf({ faces: [0], lights: [0], entities: [0] }, 'mixed')
 
     deleteFaceGroups('blank:flat', [1])
     assert.equal(activeFaceGroups.value.length, 0)
@@ -185,21 +198,19 @@ void describe('deleteFaceGroups', () => {
     assert.equal(activeFaceGroups.value.length, 1)
     assert.equal(activeFaceGroups.value[0]?.lights.size, 1)
     assert.equal(activeFaceGroups.value[0]?.entities.size, 1)
-    assert.equal(activeFaceGroups.value[0]?.spawn, true)
 
     reset()
   })
 })
 
 void describe('the copy of a mixed group', () => {
-  void it('puts the copies in a new group, and leaves the spawn out', async () => {
+  void it('puts the copies in a new group', async () => {
     levelWithObjects()
-    createGroupOf({ faces: [0], lights: [0], entities: [], spawn: true }, 'mixed')
+    createGroupOf({ faces: [0], lights: [0], entities: [] }, 'mixed')
     selectionStore.selectMany(
       [
         { index: 0, kind: 'face' },
         { index: 0, kind: 'light' },
-        { index: 0, kind: 'spawn' },
       ],
       'replace',
     )
@@ -219,7 +230,6 @@ void describe('the copy of a mixed group', () => {
     assert.equal(copy.name, 'mixed copy 1')
     assert.equal(copy.faces.size, 1)
     assert.equal(copy.lights.size, 1)
-    assert.equal(copy.spawn, false)
 
     reset()
   })

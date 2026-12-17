@@ -412,7 +412,7 @@ void describe('createEntityOutline', () => {
     assert.equal(groups[2]?.children.length, 1)
   })
 
-  void it('draws the player in the group state and in the group hover', () => {
+  void it('draws the player in the focus and in the hover', () => {
     const { renderer, calls } = rendererOf()
     const outline = createEntityOutline(renderer)
     const player = new Group()
@@ -423,20 +423,20 @@ void describe('createEntityOutline', () => {
       models: new Group(),
       selected: [],
       hover: undefined,
-      player: { group: player, selected: true, selectedGroup: true, hover: false },
+      player: { group: player, selected: true, hover: false },
     })
     outline.render(cameraOf())
 
     const selected = maskGroupsOf(calls)
 
-    assert.equal(selected[1]?.children.length, 0)
-    assert.equal(selected[2]?.children.length, 1)
+    assert.equal(selected[1]?.children.length, 1)
+    assert.equal(selected[2]?.children.length, 0)
 
     outline.set({
       models: new Group(),
       selected: [],
       hover: undefined,
-      player: { group: player, selected: false, hover: false, hoverGroup: true },
+      player: { group: player, selected: false, hover: true },
     })
     outline.render(cameraOf())
 

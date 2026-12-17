@@ -967,7 +967,6 @@ async function pasteSelectionWhenReadyOf(): Promise<void> {
         entities: appendedIndicesOf(firstEntity, entities.length),
         faces: appendedIndicesOf(firstFace, polygons.length),
         lights: appendedIndicesOf(firstLight, lights.length),
-        spawn: false,
       },
       name,
     )

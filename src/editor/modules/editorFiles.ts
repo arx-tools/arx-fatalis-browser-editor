@@ -24,8 +24,9 @@ const ROOMS_VERSION = 1
  * The version of the groups file.
  *
  * @remarks
- * Version 2 adds the lights, the entities and the spawn to the faces; a version 1 file is read as a group of faces with
- * none of them.
+ * Version 2 adds the lights and the entities to the faces; a version 1 file is read as a group of faces with none of
+ * them. The spawn of the player is not a member of a group (2026-12-17), and an older file that still carries one is
+ * read without it.
  */
 const GROUPS_VERSION = 2
 
@@ -53,10 +54,6 @@ export type EditorGroup = {
    * The indices of the entities of the group.
    */
   readonly entities?: readonly number[]
-  /**
-   * Whether the group holds the spawn of the player.
-   */
-  readonly spawn?: boolean
 }
 
 /**
@@ -125,7 +122,7 @@ function editorGroupOf(value: unknown): EditorGroup | undefined {
     return undefined
   }
 
-  const { id, name, faces, lights, entities, spawn } = value
+  const { id, name, faces, lights, entities } = value
 
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) {
     return undefined
@@ -143,10 +140,6 @@ function editorGroupOf(value: unknown): EditorGroup | undefined {
     return undefined
   }
 
-  if (spawn !== undefined && typeof spawn !== 'boolean') {
-    return undefined
-  }
-
   let group: EditorGroup = { id, name, faces }
 
   if (lights !== undefined) {
@@ -155,10 +148,6 @@ function editorGroupOf(value: unknown): EditorGroup | undefined {
 
   if (entities !== undefined) {
     group = { ...group, entities }
-  }
-
-  if (spawn !== undefined) {
-    group = { ...group, spawn }
   }
 
   return group

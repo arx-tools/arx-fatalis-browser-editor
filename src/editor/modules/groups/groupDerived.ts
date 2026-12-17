@@ -38,8 +38,8 @@ function hiddenPolygonsOf(groups: readonly FaceGroup[]): Set<ArxPolygon> {
  *
  * @remarks
  * The groups were not a partition before 2026-11-18: an older storage, or the undo of a step, can hand over two groups
- * that hold the same face. The first group (by the order of the list) keeps it, and the same is the rule of the lights,
- * the entities and the spawn. A group whose every present member went that way is dropped, but a group that only lost
+ * that hold the same face. The first group (by the order of the list) keeps it, and the same is the rule of the lights
+ * and the entities. A group whose every present member went that way is dropped, but a group that only lost
  * its members to a **delete** stays: it holds the objects the undo brings back.
  *
  * @param groups The groups of the level.
@@ -51,7 +51,6 @@ export function withoutOverlapsOf(groups: readonly FaceGroup[], present: Present
   const claimedFaces = new Set<ArxPolygon>()
   const claimedLights = new Set<ArxLight>()
   const claimedEntities = new Set<ArxInteractiveObject>()
-  let claimedSpawn = false
   const kept: FaceGroup[] = []
 
   for (const group of groups) {
@@ -115,35 +114,17 @@ export function withoutOverlapsOf(groups: readonly FaceGroup[], present: Present
       hasPresent = true
     }
 
-    let { spawn } = group
-
-    if (group.spawn && present.spawn) {
-      hadPresent = true
-
-      if (claimedSpawn) {
-        spawn = false
-      } else {
-        claimedSpawn = true
-        hasPresent = true
-      }
-    }
-
     if (hadPresent && !hasPresent) {
       continue
     }
 
-    if (
-      faces.size === group.faces.size &&
-      lights.size === group.lights.size &&
-      entities.size === group.entities.size &&
-      spawn === group.spawn
-    ) {
+    if (faces.size === group.faces.size && lights.size === group.lights.size && entities.size === group.entities.size) {
       kept.push(group)
 
       continue
     }
 
-    kept.push({ ...group, entities, faces, lights, spawn })
+    kept.push({ ...group, entities, faces, lights })
   }
 
   return kept
@@ -187,16 +168,12 @@ export function titleOfMap(id: string): string {
 
 /**
  * The members of the level on the screen, as sets, so a member is counted without a search of its list.
- *
- * @remarks
- * The spawn is always in a level: the DLF header carries it, so a group that holds it has it.
  */
 export const presentMembers: ComputedRef<PresentGroupMembers> = computed(() => {
   return {
     entities: presentEntities.value,
     faces: presentPolygons.value,
     lights: presentLights.value,
-    spawn: levelStore.map.value !== undefined,
   }
 })
 
@@ -224,14 +201,13 @@ export function refreshPresentMembers(): void {
  *
  * @param map The level to read.
  *
- * @returns The faces, the lights, the entities and the spawn of the level.
+ * @returns The faces, the lights and the entities of the level.
  */
 export function presentMembersOf(map: ArxMap): PresentGroupMembers {
   return {
     entities: new Set(map.entities),
     faces: new Set(map.polygons),
     lights: new Set(map.lights),
-    spawn: true,
   }
 }
 
@@ -276,7 +252,6 @@ export const faceGroupRows: ComputedRef<readonly FaceGroupRow[]> = computed(() =
       label: displayNameOf(group),
       lightCount,
       name: group.name,
-      spawn: group.spawn && present.spawn,
       visible: group.visible,
     }
   })

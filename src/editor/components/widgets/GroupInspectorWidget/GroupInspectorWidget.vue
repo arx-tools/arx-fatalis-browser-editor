@@ -47,6 +47,21 @@ const selected = computed<number>(() => {
 })
 
 /**
+ * The tooltip of the add button: what the next click does, and why it can do nothing.
+ *
+ * @remarks
+ * A button with no selection has no group to make, so its tooltip says why it is off; a selection names the key that
+ * makes the group without the pointer (2026-12-17, the owner).
+ */
+const groupAddTooltip = computed<string>(() => {
+  if (selected.value === 0) {
+    return "Nothing is selected, can't create a group."
+  }
+
+  return 'Group the selected items. (Ctrl+G)'
+})
+
+/**
  * What the line above the list says about the selection.
  */
 const selectionLabel = computed<string>(() => {
@@ -317,7 +332,13 @@ function removeGroup(row: FaceGroupRow): void {
     <WidgetHeading :label="props.label">
       <template #actions>
         <span class="total">Total: {{ rows.length }}</span>
-        <IconButton class="group-add" label="Group the selected items" :disabled="selected === 0" @click="createGroup">
+        <IconButton
+          class="group-add"
+          label="Group the selected items"
+          :tooltip="groupAddTooltip"
+          :disabled="selected === 0"
+          @click="createGroup"
+        >
           <Plus :size="14" />
         </IconButton>
       </template>

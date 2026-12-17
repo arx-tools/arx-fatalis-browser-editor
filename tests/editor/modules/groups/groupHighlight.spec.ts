@@ -52,7 +52,6 @@ function levelWithGroup(): { first: ArxPolygon; second: ArxPolygon } {
       id: 7,
       lights: new Set(),
       name: 'pillars',
-      spawn: false,
       visible: true,
     },
   ]

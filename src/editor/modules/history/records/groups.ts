@@ -49,7 +49,6 @@ export function createDeleteFaceGroupsRecord(groups: Iterable<FaceGroupReference
           id: group.id,
           lights: [...(group.lights ?? [])],
           name: group.name,
-          spawn: group.spawn ?? false,
           visible: group.visible ?? true,
         }
       })

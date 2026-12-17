@@ -842,6 +842,27 @@ test('Ctrl+G takes a group apart, and the add button refuses a locked selection'
  * box of the group ({@link faceGroupJumpPoseOf}), which is how a small group is looked at from close. The jump selects
  * the faces, so the mark of what the camera went to is on the level.
  */
+test('the add button says why it is off, and names the key when it can group', async ({ page }) => {
+  await seedLayout(page, groupsLayout())
+  await page.goto('/?map=blank-flat')
+  await waitForLevel(page)
+  await waitForLayoutSettled(page)
+
+  const add = groupInspector(page).locator('button[aria-label="Group the selected items"]')
+  const tooltip = page.locator('.v-popper--theme-tooltip .v-popper__inner:visible')
+
+  await expect(add).toBeDisabled()
+  await add.hover()
+  await expect(tooltip).toContainText("Nothing is selected, can't create a group.")
+
+  await pickFirstRoom(page)
+  await expect(add).toBeEnabled()
+
+  await page.mouse.move(2, 2)
+  await add.hover()
+  await expect(tooltip).toContainText('Group the selected items. (Ctrl+G)')
+})
+
 test('the magnifier of a group goes to it, and picks its faces', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 850 })
   await seedLayout(page, groupsLayoutWithCamera())

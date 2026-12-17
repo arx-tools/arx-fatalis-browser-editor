@@ -4,7 +4,6 @@ import { jumpDistanceOf, jumpPoseOf } from '../camera/jumpPose.ts'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import type { GroupMemberIndices } from '../../../modules/groups/groupQueries.ts'
 import type { FaceGroupRow } from '../../../modules/groups/groupTypes.ts'
-import { playerSpawnOf } from '../../../modules/level/entities/playerSpawn.ts'
 import { formatCount } from '../../../modules/format.ts'
 
 /**
@@ -87,8 +86,8 @@ function medianPointOf(points: readonly ArxVector3[]): ArxVector3 | undefined {
  * of the level with it (2026-11-18, the owner). The median stays in the cluster the group is mostly made of, and the
  * middle distance is the size of that cluster.
  *
- * The faces are absolute in the game's coordinates, and the lights, the entities and the spawn are relative to the scene
- * position of the level, so the scene position is added to them.
+ * The faces are absolute in the game's coordinates, and the lights and the entities are relative to the scene position of
+ * the level, so the scene position is added to them.
  *
  * @param map The level the members are on.
  * @param members The present members of the group, by their index in their list.
@@ -145,16 +144,6 @@ export function groupExtentOf(map: ArxMap, members: GroupMemberIndices): FaceGro
         z: scene.z + entity.position.z,
       })
     }
-  }
-
-  if (members.spawn) {
-    const spawn = playerSpawnOf(map)
-
-    centers.push({
-      x: scene.x + spawn.position.x,
-      y: scene.y + spawn.position.y,
-      z: scene.z + spawn.position.z,
-    })
   }
 
   const center = medianPointOf(centers)
@@ -215,7 +204,7 @@ export type GroupMemberPart = {
   /**
    * The kind of the member.
    */
-  readonly kind: 'face' | 'light' | 'entity' | 'player'
+  readonly kind: 'face' | 'light' | 'entity'
   /**
    * The count with its word, e.g. `3 faces`.
    */
@@ -247,10 +236,6 @@ export function groupMemberPartsOf(row: FaceGroupRow): readonly GroupMemberPart[
     parts.push({ kind: 'entity', label: entities })
   }
 
-  if (row.spawn) {
-    parts.push({ kind: 'player', label: '1 player' })
-  }
-
   return parts
 }
 
@@ -262,13 +247,7 @@ export function groupMemberPartsOf(row: FaceGroupRow): readonly GroupMemberPart[
  * @returns How many members of the group the level holds.
  */
 export function groupMemberCountOf(row: FaceGroupRow): number {
-  let count = row.faceCount + row.lightCount + row.entityCount
-
-  if (row.spawn) {
-    count = count + 1
-  }
-
-  return count
+  return row.faceCount + row.lightCount + row.entityCount
 }
 
 /**

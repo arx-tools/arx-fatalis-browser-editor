@@ -1,7 +1,7 @@
 import type { ArxInteractiveObject, ArxLight, ArxPolygon } from 'arx-convert/types'
 
 /**
- * A group of the current level: faces, lights, entities and the spawn of the player.
+ * A group of the current level: faces, lights and entities.
  *
  * @remarks
  * The faces are the **polygons** of the level, not their indices: a step that takes faces out (or puts them back) moves
@@ -36,10 +36,6 @@ export type FaceGroup = {
    */
   readonly entities: ReadonlySet<ArxInteractiveObject>
   /**
-   * Whether the group holds the spawn of the player.
-   */
-  readonly spawn: boolean
-  /**
    * Whether the mesh draws the faces of the group.
    *
    * @remarks
@@ -57,7 +53,6 @@ export type PresentGroupMembers = {
   readonly faces: ReadonlySet<ArxPolygon>
   readonly lights: ReadonlySet<ArxLight>
   readonly entities: ReadonlySet<ArxInteractiveObject>
-  readonly spawn: boolean
 }
 
 /**
@@ -82,10 +77,6 @@ export type FaceGroupRow = {
    * How many entities of the group are still in the level.
    */
   readonly entityCount: number
-  /**
-   * Whether the spawn of the player is in the level and in the group.
-   */
-  readonly spawn: boolean
   /**
    * Whether the group is drawn: the eye of the row shows it.
    */

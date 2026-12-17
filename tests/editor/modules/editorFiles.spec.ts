@@ -26,7 +26,7 @@ void describe('the rooms file', () => {
 
 void describe('the groups file', () => {
   void it('writes the groups with every kind of member, and reads them back', () => {
-    const groups = [{ id: 1, name: 'the floor', faces: [2, 4], lights: [7], entities: [3], spawn: true }]
+    const groups = [{ id: 1, name: 'the floor', faces: [2, 4], lights: [7], entities: [3] }]
     const file = editorGroupsJsonOf(groups)
 
     assert.deepEqual(file, { version: 2, groups })
@@ -46,12 +46,21 @@ void describe('the groups file', () => {
     const groups = groupsOfEditorFile({
       version: 2,
       groups: [
-        { id: 1, name: 'ok', faces: [0], lights: [1], entities: [2], spawn: true },
+        { id: 1, name: 'ok', faces: [0], lights: [1], entities: [2] },
         { id: 'nope', name: 'bad', faces: [] },
       ],
     })
 
-    assert.deepEqual(groups, [{ id: 1, name: 'ok', faces: [0], lights: [1], entities: [2], spawn: true }])
+    assert.deepEqual(groups, [{ id: 1, name: 'ok', faces: [0], lights: [1], entities: [2] }])
+  })
+
+  void it('ignores the spawn of a group of the older file', () => {
+    const groups = groupsOfEditorFile({
+      version: 2,
+      groups: [{ id: 1, name: 'the floor', faces: [2, 4], spawn: true }],
+    })
+
+    assert.deepEqual(groups, [{ id: 1, name: 'the floor', faces: [2, 4] }])
   })
 
   void it('reads nothing from a file of another version', () => {

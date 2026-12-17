@@ -27,10 +27,9 @@ export const renamingFaceGroup: ShallowRef<number | undefined> = shallowRef(unde
  * The group the crosshair of the walkable view is on, through any of its members.
  *
  * @remarks
- * The face, the light, the entity and the spawn under the crosshair all name the group they belong to, so the green
- * outline of the hover goes around the whole group: the faces, the lights, the entities and the spawn together (the
- * owner, 2026-12-17, TODO 379). It is not the hover of the group inspector's list: that one previews the group in the
- * fill of the faces.
+ * The face, the light and the entity under the crosshair all name the group they belong to, so the green outline of
+ * the hover goes around the whole group: the faces, the lights and the entities together (the owner, 2026-12-17,
+ * TODO 379). It is not the hover of the group inspector's list: that one previews the group in the fill of the faces.
  */
 export const hoveredViewGroup: ShallowRef<number | undefined> = shallowRef(undefined)
 

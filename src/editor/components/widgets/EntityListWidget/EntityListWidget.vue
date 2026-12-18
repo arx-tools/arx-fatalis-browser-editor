@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Camera, CodeXml, ScanSearch, Trash2 } from 'lucide-vue-next'
+import { Camera, CodeXml, Eye, EyeOff, ScanSearch, Trash2 } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, reactive, shallowRef, useTemplateRef, watch } from 'vue'
 import EmptyMessage from '../../EmptyMessage.vue'
 import SearchField from '../../SearchField.vue'
@@ -19,6 +19,7 @@ import { entitiesRevision } from '../../../modules/level/edit/entityEditing.ts'
 import { createRevealGate, revealRowIn } from '../shared/revealRow.ts'
 import IconButton from '../../IconButton.vue'
 import RowActionButton from '../../RowActionButton.vue'
+import ToggleButton from '../../ToggleButton.vue'
 import {
   ENTITY_JUMP_DISTANCE,
   entityRowsOf,
@@ -30,6 +31,7 @@ import type { EntityCategory } from '../../../../generator/arxMap/entityNames.ts
 import { openEntityScriptsOf } from '../../../modules/entities/entityScriptDialog.ts'
 import { entityScriptPathsOf } from '../../../modules/level/entities/interactiveModel/paths.ts'
 import { scriptEditStore } from '../../../modules/asl/scriptEdits.ts'
+import { isEntitiesVisible, showHiddenEntities } from '../shared/levelDisplay.ts'
 
 /**
  * The entities of the level, from the DLF.
@@ -64,6 +66,34 @@ const query = shallowRef('')
 const selectedCount = computed(() => {
   return selectionStore.entities.value.size
 })
+
+/**
+ * What the eye of the title shows as the next action of the switch.
+ *
+ * @remarks
+ * The switch is disabled while the entities of the view are off, the way the room map waits for the mesh: the hidden
+ * models sit under the entities switch, so showing them would have nothing to draw.
+ */
+const hiddenEntitiesTooltip = computed<string>(() => {
+  if (!isEntitiesVisible.value) {
+    return 'the entities are off'
+  }
+
+  if (showHiddenEntities.value) {
+    return 'Hide hidden entities'
+  }
+
+  return 'Show hidden entities'
+})
+
+/**
+ * Writes the switch of the hidden entities (those of a hidden group and those the scripts hide with `OBJECT_HIDE`).
+ *
+ * @param value Whether the hidden entities are shown.
+ */
+function setShowHiddenEntities(value: boolean): void {
+  showHiddenEntities.value = value
+}
 
 /**
  * Whether the spawn of the player is in the selection.
@@ -540,6 +570,16 @@ onMounted(() => {
     <WidgetHeading :label="props.label">
       <template #actions>
         <span class="total">Total: {{ rows.length }}</span>
+        <ToggleButton
+          class="hidden-entities"
+          :pressed="showHiddenEntities"
+          label="Show hidden entities"
+          :tooltip="hiddenEntitiesTooltip"
+          :disabled="!isEntitiesVisible"
+          @update:pressed="setShowHiddenEntities"
+        >
+          <component :is="showHiddenEntities ? Eye : EyeOff" :size="14" aria-hidden="true" />
+        </ToggleButton>
         <IconButton
           class="delete"
           label="Delete the selected entities"

@@ -889,6 +889,14 @@ test('the guides of an indented row stay at its start, and the markers of the ca
 
   await expect(line).toHaveCount(1)
 
+  await expect
+    .poll(async () => {
+      return await line.evaluate((element) => {
+        return Number.parseFloat(getComputedStyle(element, '::before').left)
+      })
+    })
+    .toBeGreaterThan(0)
+
   // the background of the row is the guide of the indentation: the two markers of the caret are pseudo elements, so the
   // layers of the two do not take each other's place (the guide of an indented row was drawn at the end of it, the
   // 2026-12-13 bug of the owner)

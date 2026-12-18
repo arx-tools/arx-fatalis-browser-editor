@@ -1,7 +1,8 @@
-import type { ArxInteractiveObject, ArxRotation } from 'arx-convert/types'
+import type { ArxFTL, ArxInteractiveObject, ArxRotation } from 'arx-convert/types'
 import { FTL } from 'arx-convert'
 import { explode } from 'node-pkware/simple'
 import {
+  AdditiveBlending,
   Euler,
   Group,
   MathUtils,
@@ -14,10 +15,12 @@ import {
 } from 'three'
 import { arxVector3toVector3 } from '../../../../../generator/meshes.ts'
 import { readDataFile } from '../../source/dataDir.ts'
+import { stemOf } from '../../source/dataDir/url.ts'
 import type { ZipFiles } from '../../source/zipFiles.ts'
+import { appearanceOfEntity } from './appearance.ts'
 import { boundsOfSelection, geometryOfModel, goreTexturesOf } from './geometry.ts'
 import { disposeMaterial, materialsOf } from './materials.ts'
-import { modelPathOf } from './paths.ts'
+import { applyMeshTweaksOf, type PartialTweak } from './meshTweak.ts'
 
 /**
  * The first three bytes of an FTL the game stores uncompressed.
@@ -47,6 +50,69 @@ function unpackedFtlOf(bytes: ArrayBuffer): ArrayBuffer {
   }
 
   return explode(bytes)
+}
+
+/**
+ * Applies the texture names the scripts of an entity swap (`TWEAK SKIN`) to the containers of its FTL.
+ *
+ * @param ftl The model of the entity.
+ * @param replacements The names of the new textures, keyed by the stem of the old one.
+ */
+function applyTextureReplacementsOf(ftl: ArxFTL, replacements: ReadonlyMap<string, string> | undefined): void {
+  if (replacements === undefined || replacements.size === 0) {
+    return
+  }
+
+  for (const container of ftl.textureContainers) {
+    const replacement = replacements.get(stemOf(container.filename).toLowerCase())
+
+    if (replacement === undefined) {
+      continue
+    }
+
+    // the script names the new texture without its extension: the game appends the extensions of the texture loader,
+    // and the material reads the file through the same candidates (materials.ts)
+    container.filename = replacement
+  }
+}
+
+/**
+ * Reads the bytes of a model file: the zip of the level first, then the data directory, then the url of the build.
+ *
+ * @param modelPath The path of the FTL inside the data directory.
+ * @param fetchImpl The fetch to read the data directory with.
+ * @param zipFiles The files of the zip the level came from, when it came from one.
+ * @param modelUrl The url of the model, when the build carries it without a data directory.
+ *
+ * @returns The bytes of the file, or `undefined` when no source has it.
+ */
+async function modelBytesOf(
+  modelPath: string,
+  fetchImpl: typeof fetch,
+  zipFiles: ZipFiles | undefined,
+  modelUrl: string | undefined,
+): Promise<ArrayBuffer | undefined> {
+  let bytes = await readDataFile(modelPath, fetchImpl)
+
+  if (zipFiles !== undefined) {
+    const fromZip = await zipFiles.read(modelPath)
+
+    if (fromZip !== undefined) {
+      bytes = fromZip
+    }
+  }
+
+  if (bytes === undefined && modelUrl !== undefined) {
+    const response = await fetchImpl(modelUrl)
+
+    if (!response.ok) {
+      return undefined
+    }
+
+    bytes = await response.arrayBuffer()
+  }
+
+  return bytes
 }
 
 /**
@@ -101,6 +167,31 @@ export type InteractiveModelOptions = {
    */
   readonly textureUrls?: Readonly<Record<string, string>>
   /**
+   * The textures the scripts of the entity swap, keyed by the stem of the old texture.
+   *
+   * @remarks
+   * A `TWEAK SKIN` command replaces a texture of the current model with another one at the load of a level, and the
+   * model has to draw the new one (TODO 477). The new name is the one the script writes (without an extension), and the
+   * texture read tries the extensions of the game.
+   */
+  readonly textureReplacements?: ReadonlyMap<string, string>
+  /**
+   * The partial `TWEAK` commands the scripts of the entity apply.
+   *
+   * @remarks
+   * A `TWEAK HEAD`/`TORSO`/`LEGS` replaces one part of the current model; the parts merge in the order of the
+   * engine's `CreateIntermediaryMesh` (TODO 477).
+   */
+  readonly partialTweaks?: readonly PartialTweak[]
+  /**
+   * The opacity the `SETTRANSPARENCY` command leaves: one is fully opaque, zero is fully transparent.
+   *
+   * @remarks
+   * The engine draws an entity the command made transparent with additive blending and this factor, so the level
+   * behind it stays visible; the editor follows that (TODO 477).
+   */
+  readonly opacity?: number
+  /**
    * The files of the zip the level came from, when it came from one.
    *
    * @remarks
@@ -109,6 +200,14 @@ export type InteractiveModelOptions = {
    */
   readonly zipFiles?: ZipFiles
 }
+
+/**
+ * The options of {@link loadInteractiveModel}: the files and the appearance of the entity.
+ */
+export type InteractiveModelLoadOptions = Pick<
+  InteractiveModelOptions,
+  'opacity' | 'partialTweaks' | 'textureReplacements' | 'zipFiles'
+>
 
 /**
  * The meshes of an interactive model: the whole one, and the variant the game draws in first person.
@@ -156,32 +255,40 @@ export async function loadInteractiveModelViews(
   options: InteractiveModelOptions = {},
 ): Promise<InteractiveModelViews | undefined> {
   // the zip of a custom level carries the models of the level, and its file wins over the game's own
-  let bytes = await readDataFile(modelPath, fetchImpl)
-
-  if (options.zipFiles !== undefined) {
-    const fromZip = await options.zipFiles.read(modelPath)
-
-    if (fromZip !== undefined) {
-      bytes = fromZip
-    }
-  }
-
-  if (bytes === undefined && options.modelUrl !== undefined) {
-    const response = await fetchImpl(options.modelUrl)
-
-    if (!response.ok) {
-      return undefined
-    }
-
-    bytes = await response.arrayBuffer()
-  }
+  const bytes = await modelBytesOf(modelPath, fetchImpl, options.zipFiles, options.modelUrl)
 
   if (bytes === undefined) {
     return undefined
   }
 
-  const ftl = FTL.load(unpackedFtlOf(bytes))
+  let ftl = FTL.load(unpackedFtlOf(bytes))
+
+  for (const partialTweak of options.partialTweaks ?? []) {
+    const tweakBytes = await modelBytesOf(partialTweak.modelPath, fetchImpl, options.zipFiles, undefined)
+
+    if (tweakBytes === undefined) {
+      continue
+    }
+
+    ftl = applyMeshTweaksOf(ftl, FTL.load(unpackedFtlOf(tweakBytes)), partialTweak.parts)
+  }
+
+  applyTextureReplacementsOf(ftl, options.textureReplacements)
+
   const materials = await materialsOf(ftl, fetchImpl, options.textureUrls, options.zipFiles)
+
+  const transparency = Math.min(1, Math.max(0, options.opacity ?? 1))
+
+  if (transparency < 1) {
+    for (const material of materials) {
+      material.transparent = true
+      material.opacity = transparency
+      material.depthWrite = false
+      material.blending = AdditiveBlending
+      material.needsUpdate = true
+    }
+  }
+
   let gore: Set<number> | undefined
 
   if (options.hideGore === true) {
@@ -225,16 +332,16 @@ export async function loadInteractiveModelViews(
  *
  * @param modelPath The path of the FTL inside the data directory.
  * @param fetchImpl The fetch to read the data directory with.
- * @param zipFiles The files of the zip the level came from, when it came from one.
+ * @param options The files of the zip and the appearance of the entity.
  *
  * @returns The group of the model, or `undefined` when neither the zip nor the data directory has it.
  */
 export async function loadInteractiveModel(
   modelPath: string,
   fetchImpl: typeof fetch = fetch,
-  zipFiles?: ZipFiles,
+  options: InteractiveModelLoadOptions = {},
 ): Promise<Group | undefined> {
-  const views = await loadInteractiveModelViews(modelPath, '', fetchImpl, { zipFiles })
+  const views = await loadInteractiveModelViews(modelPath, '', fetchImpl, options)
 
   return views?.group
 }
@@ -334,15 +441,16 @@ export function placeByEntityAngles(group: Group, orientation: ArxRotation): voi
  * Loads the model of one interactive object, and puts it at the place and the angle of the entity.
  *
  * @remarks
- * The path is the one the entity's script asks for or its own name ({@link modelPathOf}), the FTL is the game's own
- * model file, so the shape is the one the game draws. The DLF position is the local space of the level: the scene
- * position of the FTS is the offset the camera adds at load, and the map's own polygons are drawn in this same local
- * space (`ArxMap.finalize` keeps the two together).
+ * The model and the texture swaps are the ones the first-load events of the entity's scripts leave
+ * ({@link appearanceOfEntity}), the FTL is the game's own model file, so the shape is the one the game draws. The DLF
+ * position is the local space of the level: the scene position of the FTS is the offset the camera adds at load, and
+ * the map's own polygons are drawn in this same local space (`ArxMap.finalize` keeps the two together).
  *
  * @param entity The interactive object of the DLF.
  * @param fetchImpl The fetch to read the data directory with.
  * @param zipFiles The files of the zip the level came from, when it came from one: its scripts and models win over the
  * game's own.
+ * @param levelFingerprint The fingerprint of the level, whose script edits are keyed by the path.
  *
  * @returns The group of the model, or `undefined` when neither the zip nor the data directory has it.
  */
@@ -350,9 +458,15 @@ export async function loadEntityModelOf(
   entity: ArxInteractiveObject,
   fetchImpl: typeof fetch = fetch,
   zipFiles?: ZipFiles,
+  levelFingerprint?: string,
 ): Promise<Group | undefined> {
-  const modelPath = await modelPathOf(entity, fetchImpl, zipFiles)
-  const group = await loadInteractiveModel(modelPath, fetchImpl, zipFiles)
+  const appearance = await appearanceOfEntity(entity, { fetchImpl, zipFiles, levelFingerprint })
+  const group = await loadInteractiveModel(appearance.modelPath, fetchImpl, {
+    zipFiles,
+    textureReplacements: appearance.textureReplacements,
+    partialTweaks: appearance.partialTweaks,
+    opacity: appearance.opacity,
+  })
 
   if (group === undefined) {
     return undefined
@@ -360,6 +474,7 @@ export async function loadEntityModelOf(
 
   group.position.copy(arxVector3toVector3(entity.position))
   placeByEntityAngles(group, entity.orientation)
+  group.scale.setScalar(appearance.scale)
 
   return group
 }

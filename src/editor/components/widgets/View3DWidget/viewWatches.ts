@@ -2,6 +2,10 @@ import type { Group } from 'three'
 import { watch } from 'vue'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
+import {
+  scriptDialogContentChange,
+  type ScriptDialogContentChange,
+} from '../../../modules/entities/entityScriptDialog.ts'
 import { hoveredFaceGroup, hoveredViewGroup, renamingFaceGroup } from '../../../modules/groups/groupHighlight.ts'
 import {
   hoveredViewGroupMembers,
@@ -35,6 +39,7 @@ import {
   isZonesVisible,
   isFogsVisible,
   isRoomColorsVisible,
+  showHiddenEntities,
   isWireframeVisible,
 } from '../shared/levelDisplay.ts'
 import { updateLightMarkers, type LightMarkerTextures } from '../shared/lightMarkers.ts'
@@ -77,6 +82,12 @@ export type ViewWatchesHost = {
    * Reads the models of the entities again, with the places of the list of the moment.
    */
   readonly reloadEntityModels: () => void
+  /**
+   * Reads the models of the entities the script dialog changed again.
+   *
+   * @param change The entity and the panels that changed in a way other than whitespace.
+   */
+  readonly refreshEntityModels: (change: ScriptDialogContentChange) => void
   readonly entityModels: () => Group | undefined
   readonly fogModels: () => Group | undefined
   readonly playerModel: () => PlayerModel | undefined
@@ -274,6 +285,7 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
       selectedGroupEntities,
       hoveredViewGroupMembers,
       hiddenEntitiesRevision,
+      showHiddenEntities,
     ],
     ([visible]) => {
       const models = host.entityModels()
@@ -284,7 +296,7 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
         models.visible = visible
 
         if (map !== undefined) {
-          updateEntityModelVisibility(models, map)
+          updateEntityModelVisibility(models, map, showHiddenEntities.value)
         }
       }
 
@@ -320,6 +332,16 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
     }
 
     host.loop().requestRender()
+  })
+
+  // the scripts of an entity can change its model: the dialog writes the edits on its close, and only the entities the
+  // non-whitespace change can touch are read again (TODO 477)
+  const stopScriptDialog = watch(scriptDialogContentChange, (change) => {
+    if (change === undefined) {
+      return
+    }
+
+    host.refreshEntityModels(change)
   })
 
   // the portal outline is a switch of every view at once: the same ref is read by the six fixed ones
@@ -447,6 +469,7 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
     stopLights,
     stopEntities,
     stopEntitiesRevision,
+    stopScriptDialog,
     stopPortals,
     stopZones,
     stopFogs,

@@ -1,7 +1,5 @@
 import type { ArxInteractiveObject } from 'arx-convert/types'
 import { categoryOf, entityKindOf } from '../../../../../generator/arxMap/entityNames.ts'
-import { readDataFile } from '../../source/dataDir.ts'
-import type { ZipFiles } from '../../source/zipFiles.ts'
 
 /**
  * The script of the player, inside the data directory.
@@ -125,93 +123,15 @@ export function entityPathsOf(entity: Pick<ArxInteractiveObject, 'identifier' | 
  */
 export function modelPathOfUseMeshOf(entity: Pick<ArxInteractiveObject, 'name'>, requested: string): string {
   const category = categoryOf(entity.name) ?? 'fix_inter'
-  const name = requested.replaceAll('\\', '/').replace(/\.(?:teo|ftl)$/iu, '')
+  const name = requested
+    .trim()
+    .replaceAll('\\', '/')
+    .replace(/\.(?:teo|ftl)$/iu, '')
+    .split('/')
+    .filter((part) => {
+      return part !== ''
+    })
+    .join('/')
 
   return `graph/obj3d/interactive/${category}/${name}.ftl`.toLowerCase()
-}
-
-/**
- * Reads the mesh an entity's script asks for, or the one of the entity itself.
- *
- * @remarks
- * An entity's ASL can switch its model in the `ON LOAD` block (`USE_MESH "door_double_throne\\door_double_throne.teo"`),
- * and the scripts of the game use that a lot: the `light_door_0113` of the throne chamber draws the double throne door,
- * not the light door its name says. The mesh of the `USE_MESH` is relative to the folder of the **entity's category**, the
- * way the engine builds it (`ARX_INTERACTIVE_USEMESH` in `Interactive.cpp`): a `npc` path under `npc/`, a `fix_inter` one
- * under `fix_inter/`. The `human_base_0041` of level 0 asks for
- * `HUMAN_FEMALE_BASE\\TWEAKS\\human_female_villager.TEO`, which is a model of the npc folder, and the fixed
- * interactive prefix left it without a model.
- *
- * @param entity The interactive object of the DLF.
- * @param script The bytes of the instance script of the entity, when the editor has it.
- *
- * @returns The path of the FTL to load.
- */
-export function modelPathOfScriptOf(
-  entity: Pick<ArxInteractiveObject, 'name'>,
-  script: ArrayBuffer | undefined,
-): string {
-  const own = baseModelPathOf(entity)
-
-  if (script === undefined) {
-    return own
-  }
-
-  const match = /use_mesh\s+"(?<mesh>[^"]+)"/iu.exec(new TextDecoder().decode(script))
-  const requested = match?.groups?.mesh
-
-  if (requested === undefined) {
-    return own
-  }
-
-  return modelPathOfUseMeshOf(entity, requested)
-}
-
-/**
- * Reads the bytes of a script from the zip of the level, or from the data directory.
- *
- * @param path The path of the script in the data directory.
- * @param fetchImpl The fetch to read the data directory with.
- * @param zipFiles The files of the zip the level came from, when it came from one.
- *
- * @returns The bytes of the script, or `undefined` when neither source has it.
- */
-async function scriptBytesOf(
-  path: string,
-  fetchImpl: typeof fetch,
-  zipFiles: ZipFiles | undefined,
-): Promise<ArrayBuffer | undefined> {
-  if (zipFiles !== undefined) {
-    const fromZip = await zipFiles.readByPath(path)
-
-    if (fromZip !== undefined) {
-      return fromZip
-    }
-  }
-
-  return await readDataFile(path, fetchImpl)
-}
-
-/**
- * Reads the mesh an entity's script asks for, or the one of the entity itself.
- *
- * @remarks
- * The instance script is read from the zip of the level first and from the data directory after it: a custom level
- * carries the scripts of its own entities, and a `USE_MESH` in them has to choose the model of the entity (TODO 463).
- *
- * @param entity The interactive object of the DLF.
- * @param fetchImpl The fetch to read the data directory with.
- * @param zipFiles The files of the zip the level came from, when it came from one: its scripts win over the game's own.
- *
- * @returns The path of the FTL to load.
- */
-export async function modelPathOf(
-  entity: ArxInteractiveObject,
-  fetchImpl: typeof fetch,
-  zipFiles?: ZipFiles,
-): Promise<string> {
-  const paths = entityPathsOf(entity)
-  const script = await scriptBytesOf(paths.script, fetchImpl, zipFiles)
-
-  return modelPathOfScriptOf(entity, script)
 }

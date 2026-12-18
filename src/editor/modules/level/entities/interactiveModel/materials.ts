@@ -1,5 +1,5 @@
 import type { ArxFTL } from 'arx-convert/types'
-import { Color, DoubleSide, MeshBasicMaterial, type Material, type Texture } from 'three'
+import { Color, DoubleSide, FrontSide, MeshBasicMaterial, type Material, type Texture } from 'three'
 import { applyBlend, transColorOf } from '../../../../../generator/meshes.ts'
 import { decodeTextureBitmap } from '../../../textures/image.ts'
 import { createLevelTexture, loadMissingTexture } from '../../edit/levelTextures/load.ts'
@@ -12,6 +12,15 @@ import { hasPlaceholderFace, modelSlotsOf, type ModelMaterialSlot } from './geom
  * The color of a face of a model whose texture the browser can not read.
  */
 const MODEL_COLOR = 0x8a_7a_66
+
+/**
+ * The extensions the game appends to a texture name without one, in the order it tries them.
+ *
+ * @remarks
+ * `TextureContainer::LoadFile` tries the extensions in this order, so a name that has a `.jpg` file and a `.bmp` file
+ * draws the `.jpg` one.
+ */
+const TEXTURE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.bmp', '.tga'] as const
 
 /**
  * The placeholder the faces of a model without a texture draw with, kept between the loads of the levels.
@@ -29,7 +38,8 @@ let placeholderTexture: Texture | undefined
  * The map is the texture of the container of the slot, the placeholder for the faces the model has no texture for, or no
  * map at all when the data directory has no file: then the material draws the flat color of the model at the brightness
  * of the face. The alpha cut stays on every material (the game cuts the holes of a texture whatever it does with it), and
- * the blend mode is the one of the game (see `applyBlend`).
+ * the blend mode and the side are the ones of the game (see `applyBlend`); a face with no `DoubleSided` bit is culled
+ * from behind by the renderer (`CullFace` in `AnimationRender.cpp`).
  *
  * @param slot The texture, the blend mode and the brightness the faces of the slot draw with.
  * @param textures The texture of every container of the model, when the data directory has it.
@@ -48,7 +58,13 @@ function materialOfSlot(
     map = textures[slot.textureIdx]
   }
 
-  const material = new MeshBasicMaterial({ map: map ?? null, side: DoubleSide })
+  let side: typeof FrontSide | typeof DoubleSide = FrontSide
+
+  if (slot.doubleSided) {
+    side = DoubleSide
+  }
+
+  const material = new MeshBasicMaterial({ map: map ?? null, side })
 
   // The game cuts the holes of a texture with the alpha it has (`PopOneTriangleList` in `AnimationRender.cpp`), and a
   // BMP's black pixels are the color key of the file (`applyColorKey`): without the cut, the ring handle of the
@@ -64,32 +80,62 @@ function materialOfSlot(
 }
 
 /**
+ * Reads the file names a texture may be stored under, in the order the game tries them.
+ *
+ * @remarks
+ * The FTL of the game carries its texture names with an extension, and the engine takes that extension off before it
+ * loads the file (`FTL.cpp`). A `TWEAK SKIN` new name is written without an extension. The texture loader appends the
+ * extensions of `TextureContainer::LoadFile`: `.png`, `.jpg`, `.jpeg`, `.bmp`, `.tga`. The editor follows that, so a
+ * file of another extension than the one the FTL wrote is still found.
+ *
+ * @param name The name the FTL or the script uses for the texture.
+ *
+ * @returns The file names to try.
+ */
+export function textureFileNamesOf(name: string): readonly string[] {
+  const stem = name.replace(/\.[^./\\]+$/u, '')
+
+  return TEXTURE_EXTENSIONS.map((extension) => {
+    return `${stem}${extension}`
+  })
+}
+
+/**
  * Reads the bytes of a texture of a model: from the zip of the level first, then from the data directory.
  *
  * @remarks
  * A custom level carries the textures its models draw with, and the file of the zip wins over the game's own: a model
- * the author re-textured draws the new texture, not the one of the installed game (2026-11-30, the owner).
+ * the author re-textured draws the new texture, not the one of the installed game (2026-11-30, the owner). The file
+ * names are tried in the order of the game, and the first one the zip or the data directory has wins.
  *
- * @param filename The name of the file the container stores.
+ * @param filenames The file names to try, in the order of the game.
  * @param fetchImpl The fetch to read the data directory with.
  * @param zipFiles The files of the zip the level came from, when it came from one.
  *
- * @returns The bytes of the file, or `undefined` when neither has it.
+ * @returns The name and the bytes of the file, or `undefined` when neither has it.
  */
 async function textureBytesOf(
-  filename: string,
+  filenames: readonly string[],
   fetchImpl: typeof fetch,
   zipFiles: ZipFiles | undefined,
-): Promise<ArrayBuffer | undefined> {
-  if (zipFiles !== undefined) {
-    const fromZip = await zipFiles.read(filename)
+): Promise<{ readonly filename: string; readonly bytes: ArrayBuffer } | undefined> {
+  for (const filename of filenames) {
+    if (zipFiles !== undefined) {
+      const fromZip = await zipFiles.read(filename)
 
-    if (fromZip !== undefined) {
-      return fromZip
+      if (fromZip !== undefined) {
+        return { filename, bytes: fromZip }
+      }
+    }
+
+    const bytes = await readDataFile(`graph/obj3d/textures/${filename}`, fetchImpl)
+
+    if (bytes !== undefined) {
+      return { filename, bytes }
     }
   }
 
-  return await readDataFile(`graph/obj3d/textures/${filename}`, fetchImpl)
+  return undefined
 }
 
 /**
@@ -118,22 +164,31 @@ export async function materialsOf(
   const textures: Array<Texture | undefined> = []
 
   for (const container of ftl.textureContainers) {
-    let bytes = await textureBytesOf(container.filename, fetchImpl, zipFiles)
-    const url = textureUrls[container.filename]
+    const filenames = textureFileNamesOf(container.filename)
+    let loaded = await textureBytesOf(filenames, fetchImpl, zipFiles)
 
-    if (bytes === undefined && url !== undefined) {
-      const response = await fetchImpl(url)
+    if (loaded === undefined) {
+      for (const filename of filenames) {
+        const url = textureUrls[filename]
 
-      if (response.ok) {
-        bytes = await response.arrayBuffer()
+        if (url === undefined) {
+          continue
+        }
+
+        const response = await fetchImpl(url)
+
+        if (response.ok) {
+          loaded = { filename, bytes: await response.arrayBuffer() }
+          break
+        }
       }
     }
 
     let map: Texture | undefined
 
-    if (bytes !== undefined) {
+    if (loaded !== undefined) {
       try {
-        map = createLevelTexture(await decodeTextureBitmap(container.filename, bytes))
+        map = createLevelTexture(await decodeTextureBitmap(loaded.filename, loaded.bytes))
       } catch {
         // a texture the browser can not read stays the flat color of the model
       }

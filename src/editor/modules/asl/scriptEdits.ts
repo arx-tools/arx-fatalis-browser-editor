@@ -1,6 +1,7 @@
 import { shallowRef, type ShallowRef } from 'vue'
 import { reportProblem } from '../persistedRef/persistenceProblems.ts'
 import { checkStorage, getLocalStorage, type StorageLike } from '../persistedRef/storage.ts'
+import { aslLinesOf, type AslToken } from './tokens.ts'
 
 /**
  * The key of the list of the scripts the author has an edit of.
@@ -106,6 +107,79 @@ export function scriptPathOfKeyOf(key: string, levelFingerprint: string): string
  */
 export function normalizeScriptTextOf(text: string): string {
   return text.replaceAll('\r\n', '\n').replaceAll('\r', '\n')
+}
+
+/**
+ * Reads the tokens of a script without the whitespace between them.
+ *
+ * @param text The script to read.
+ *
+ * @returns The tokens that carry the content of the script.
+ */
+function contentTokensOf(text: string): AslToken[] {
+  const tokens: AslToken[] = []
+
+  for (const line of aslLinesOf(text)) {
+    for (const token of line) {
+      if (token.kind === 'plain' && token.text.trim() === '') {
+        continue
+      }
+
+      tokens.push(token)
+    }
+  }
+
+  return tokens
+}
+
+/**
+ * Reads the text of a token the comparison counts.
+ *
+ * @remarks
+ * The whitespace of a comment is not content: the comment is ignored by the engine, and the author may space it out
+ * without a new model. A string literal keeps its spaces.
+ *
+ * @param token The token to read.
+ *
+ * @returns The text the comparison counts.
+ */
+function contentTextOf(token: AslToken): string {
+  if (token.kind === 'comment') {
+    return token.text.replaceAll(/\s/gu, '')
+  }
+
+  return token.text
+}
+
+/**
+ * Tells whether two scripts hold the same tokens apart from their whitespace.
+ *
+ * @remarks
+ * A change of the indentation, of the line ends or of the empty lines does not change the script the engine reads, so
+ * it does not need a new model. The tokens carry the string literals as they are: a space inside a string is content.
+ *
+ * @param left The script before the edit.
+ * @param right The script after the edit.
+ *
+ * @returns True when the two scripts differ only in whitespace.
+ */
+export function sameScriptContentOf(left: string, right: string): boolean {
+  const leftTokens = contentTokensOf(left)
+  const rightTokens = contentTokensOf(right)
+
+  if (leftTokens.length !== rightTokens.length) {
+    return false
+  }
+
+  return leftTokens.every((token, index) => {
+    const other = rightTokens[index]
+
+    if (other === undefined) {
+      return false
+    }
+
+    return token.kind === other.kind && contentTextOf(token) === contentTextOf(other)
+  })
 }
 
 /**

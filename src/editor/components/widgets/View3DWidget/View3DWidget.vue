@@ -38,11 +38,16 @@ import {
   type ViewScene,
 } from '../shared/viewScene.ts'
 import ToggleButton from '../../ToggleButton.vue'
-import { localBoundsOfEntityModel } from '../../../modules/level/entities/entityModels.ts'
+import {
+  localBoundsOfEntityModel,
+  refreshEntityModelsOf,
+  updateEntityModelVisibility,
+} from '../../../modules/level/entities/entityModels.ts'
+import type { ScriptDialogContentChange } from '../../../modules/entities/entityScriptDialog.ts'
 import { isPlayerHovered, spawnRevision } from '../../../modules/level/entities/playerSpawn.ts'
 import { entityHoverStore } from '../../../modules/selection/entityHoverStore.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
-import { isEntitiesVisible, isFogsVisible } from '../shared/levelDisplay.ts'
+import { isEntitiesVisible, isFogsVisible, showHiddenEntities } from '../shared/levelDisplay.ts'
 import {
   disposeModelGroups,
   loadInteractiveModelViews,
@@ -425,6 +430,10 @@ const watchHost: ViewWatchesHost = {
     // eslint-disable-next-line no-use-before-define -- the read of the models is below with the level it reads
     reloadEntityModelsOfCurrentMap()
   },
+  refreshEntityModels: (change) => {
+    // eslint-disable-next-line no-use-before-define -- the refresh is below with the level it reads
+    refreshEntityModelsOfCurrentMap(change)
+  },
   playerModel: () => {
     return playerModel
   },
@@ -801,6 +810,45 @@ function reloadEntityModelsOfCurrentMap(): void {
   }
 
   loadEntityModelsFor(map, true)
+}
+
+/**
+ * Reads the models of the entities a non-whitespace script change can touch again.
+ *
+ * @remarks
+ * The change of the instance script of an entity reads that model again; a change of the main script reads the models
+ * of every entity of its class. The other instances stay in the scene.
+ *
+ * @param change The entity and the panels that changed in a way other than whitespace.
+ */
+function refreshEntityModelsOfCurrentMap(change: ScriptDialogContentChange): void {
+  const map = loadedMap
+  const models = entityModels
+
+  if (map === undefined || models === undefined) {
+    return
+  }
+
+  const generation = entityModelsGeneration
+
+  refreshEntityModelsOf(models, map, change, showHiddenEntities.value)
+    .then(() => {
+      if (loadedMap !== map || entityModels !== models || generation !== entityModelsGeneration) {
+        return
+      }
+
+      updateEntityModelVisibility(models, map, showHiddenEntities.value)
+      entityModelCount.value = models.children.length
+      missingModelCount.value = models.children.filter((child) => {
+        return child.name === 'missing-model'
+      }).length
+      syncEntityOutline(true)
+      selectionGizmo?.refresh()
+      loop.requestRender()
+    })
+    .catch(() => {
+      // a script that could not be read leaves the models of the moment in the scene
+    })
 }
 
 function loadModelsOf(map: ArxMap): void {

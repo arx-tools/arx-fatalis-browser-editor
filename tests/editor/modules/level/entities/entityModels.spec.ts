@@ -268,4 +268,51 @@ void describe('updateEntityModelVisibility', () => {
     assert.equal(models.children.at(0)?.visible, false)
     assert.equal(models.children.at(1)?.visible, true)
   })
+
+  void it('leaves the models the scripts hide off until the hidden entities are shown', () => {
+    const scriptHidden = entity()
+    const visible = entity({ name: 'npc/other' })
+    const map = {
+      entities: [scriptHidden, visible],
+      isHiddenEntity: (): boolean => {
+        return false
+      },
+    } as unknown as ArxMap
+    const hiddenInstance = instanceAt(0)
+    const visibleInstance = instanceAt(1)
+    const models = modelsOf(hiddenInstance, visibleInstance)
+
+    hiddenInstance.userData.scriptHidden = true
+
+    updateEntityModelVisibility(models, map, false)
+
+    assert.equal(models.children.at(0)?.visible, false)
+    assert.equal(models.children.at(1)?.visible, true)
+
+    updateEntityModelVisibility(models, map, true)
+
+    assert.equal(models.children.at(0)?.visible, true)
+    assert.equal(models.children.at(1)?.visible, true)
+  })
+
+  void it('shows a model of a hidden group when the hidden entities are shown', () => {
+    const hidden = entity()
+    const visible = entity({ name: 'npc/other' })
+    const map = {
+      entities: [hidden, visible],
+      isHiddenEntity: (candidate: ArxInteractiveObject): boolean => {
+        return candidate === hidden
+      },
+    } as unknown as ArxMap
+    const hiddenInstance = instanceAt(0)
+    const visibleInstance = instanceAt(1)
+    const models = modelsOf(hiddenInstance, visibleInstance)
+
+    hiddenInstance.userData.scriptHidden = true
+
+    updateEntityModelVisibility(models, map, true)
+
+    assert.equal(models.children.at(0)?.visible, true)
+    assert.equal(models.children.at(1)?.visible, true)
+  })
 })

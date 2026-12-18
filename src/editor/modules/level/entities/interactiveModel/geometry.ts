@@ -1,4 +1,4 @@
-import type { ArxFace, ArxFTL } from 'arx-convert/types'
+import { ArxFaceType, type ArxFace, type ArxFTL } from 'arx-convert/types'
 import { Box3, BufferGeometry, Float32BufferAttribute, type Vector3 } from 'three'
 import { arxVector3toVector3 } from '../../../../../generator/meshes.ts'
 import { blendModeOf, blendTransOf, type PolygonBlendMode } from '../../../../../generator/polygons.ts'
@@ -41,6 +41,22 @@ type OmittedFaces = {
  */
 export function isTexturedFace(ftl: Pick<ArxFTL, 'textureContainers'>, face: ArxFace): boolean {
   return face.textureIdx >= 0 && face.textureIdx < ftl.textureContainers.length
+}
+
+/**
+ * Tells whether the game draws a face from both sides.
+ *
+ * @remarks
+ * The entity renderer culls a face that has no `DoubleSided` bit (`CullFace` in `AnimationRender.cpp`); the flag is the
+ * second bit of the face type, the same the game calls `POLY_DOUBLESIDED`. The format also carries the flag in faces
+ * with other bits (a face type of `3` is the text face and the double-sided one together).
+ *
+ * @param face The face to read.
+ *
+ * @returns True when the game draws the face from both sides.
+ */
+function isDoubleSidedFaceOf(face: Pick<ArxFace, 'faceType'>): boolean {
+  return (face.faceType & ArxFaceType.DoubleSided) !== 0
 }
 
 /**
@@ -94,17 +110,27 @@ export type ModelMaterialSlot = {
    * The brightness the game multiplies the texture with.
    */
   readonly trans: number
+  /**
+   * Whether the game draws the faces of the slot from both sides.
+   */
+  readonly doubleSided: boolean
 }
 
 /**
  * The key a slot of a model is told apart with.
  *
- * @param slot The texture, the blend mode and the brightness the faces of the slot draw with.
+ * @param slot The texture, the blend mode, the brightness and the side the faces of the slot draw with.
  *
- * @returns The key, like `1|subtractive|1.95`.
+ * @returns The key, like `1|subtractive|1.95|single`.
  */
 export function slotKeyOf(slot: ModelMaterialSlot): string {
-  return `${slot.textureIdx}|${slot.blend}|${slot.trans.toFixed(2)}`
+  let side = 'single'
+
+  if (slot.doubleSided) {
+    side = 'double'
+  }
+
+  return `${slot.textureIdx}|${slot.blend}|${slot.trans.toFixed(2)}|${side}`
 }
 
 /**
@@ -115,7 +141,8 @@ export function slotKeyOf(slot: ModelMaterialSlot): string {
  * `AnimationRender.cpp`): a **blood decal** is a `POLY_TRANS` face with a negative `transval`, which the engine puts into
  * the **subtractive** batch, so it takes its color away from the wall it lies on instead of drawing its own (the texture
  * of a decal says what it takes away). The face type of an FTL is the flag set of the engine (`PolyType`), so the rule of
- * the level's faces (`blendModeOf`, `blendTransOf`) reads the same numbers here (2026-11-28, the owner).
+ * the level's faces (`blendModeOf`, `blendTransOf`) reads the same numbers here (2026-11-28, the owner). The side is a
+ * slot of its own, because the game culls a face without the `DoubleSided` bit (`CullFace` in the renderer).
  *
  * @param ftl The model the face belongs to.
  * @param face The face to read.
@@ -132,11 +159,12 @@ function slotOfFace(ftl: Pick<ArxFTL, 'textureContainers'>, face: ArxFace): Mode
     // the key of a run of the level holds the brightness in hundredths, and the faces of one slot have to land on the
     // same material
     trans: Math.round(blendTransOf(polygon) * 100) / 100,
+    doubleSided: isDoubleSidedFaceOf(face),
   }
 }
 
 /**
- * Reads the slots of a model, in the order its materials are built: one for every texture and blend mode it uses.
+ * Reads the slots of a model, in the order its materials are built: one for every texture, blend mode and side it uses.
  *
  * @param ftl The model to read.
  *

@@ -17,10 +17,12 @@ import { lineCountOf } from '../../../modules/editorText/lines.ts'
 import {
   createScriptEditWriter,
   normalizeScriptTextOf,
+  sameScriptContentOf,
   scriptEditKeyOf,
   scriptEditStore,
   type ScriptEditWriter,
 } from '../../../modules/asl/scriptEdits.ts'
+import type { ScriptDialogPanelChange } from '../../../modules/entities/entityScriptDialog.ts'
 import { aslCompletionSourceOf, commandTooltipsOf } from '../../../modules/asl/commandActions.ts'
 import {
   canRedoOf,
@@ -105,7 +107,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  close: []
+  close: [contentChange: ScriptDialogPanelChange]
 }>()
 
 /**
@@ -232,6 +234,11 @@ const panels = shallowRef<{ readonly main: Panel; readonly instance: Panel }>({
   main: EMPTY_PANEL,
   instance: EMPTY_PANEL,
 })
+
+/**
+ * The text of the panels when the dialog opened them, for the dirty check of the close.
+ */
+const openedTexts = shallowRef<{ readonly main: string; readonly instance: string }>({ main: '', instance: '' })
 
 /**
  * The fields of the two panels, so the footer of a panel puts the caret on a problem of it.
@@ -425,6 +432,7 @@ async function load(): Promise<void> {
   writer.flush()
   historyWriter.flush()
   state.value = 'loading'
+  openedTexts.value = { main: '', instance: '' }
   lastTypedAt.main = 0
   lastTypedAt.instance = 0
 
@@ -446,6 +454,7 @@ async function load(): Promise<void> {
     main: panelOf(main, records.value?.main, historyKeys.value?.main),
     instance: instancePanel,
   }
+  openedTexts.value = { main: panels.value.main.text, instance: panels.value.instance.text }
   state.value = 'ready'
 }
 
@@ -807,6 +816,36 @@ function flush(): void {
 }
 
 /**
+ * Reads which panels changed since the dialog opened them, apart from whitespace.
+ *
+ * @returns The panels that hold a non-whitespace change.
+ */
+function panelChangesOf(): ScriptDialogPanelChange {
+  if (state.value !== 'ready') {
+    return { main: false, instance: false }
+  }
+
+  const opened = openedTexts.value
+  const main = !sameScriptContentOf(opened.main, panels.value.main.text)
+  const instance = props.instancePath !== undefined && !sameScriptContentOf(opened.instance, panels.value.instance.text)
+
+  return { main, instance }
+}
+
+/**
+ * Closes the dialog after writing what it waits on.
+ *
+ * @remarks
+ * The close takes the dialog out of the page, and the view reads the models of the affected entities again only when
+ * a panel changed in a way other than whitespace (`TODO 477`): the scripts have to be in the edit store before the view
+ * starts that read.
+ */
+function close(): void {
+  flush()
+  emit('close', panelChangesOf())
+}
+
+/**
  * The line of the footer of a panel: the lines and the characters of its script.
  *
  * @param text The text of the panel.
@@ -864,7 +903,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Modal :title="title" wider @close="emit('close')">
+  <Modal :title="title" wider @close="close">
     <div
       class="scripts"
       :class="{ 'is-single': instancePath === undefined }"

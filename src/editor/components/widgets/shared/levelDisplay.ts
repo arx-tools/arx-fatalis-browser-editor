@@ -122,6 +122,22 @@ export const isEntitiesVisible = persistedRef<boolean>({
 })
 
 /**
+ * Whether the hidden entities of the level are drawn.
+ *
+ * @remarks
+ * The first load of a level leaves the entities of a hidden group and the ones the scripts hide with `OBJECT_HIDE` off
+ * the game's view, and the editor follows that state: the models stay in the scene, so the pick and the outline can
+ * still reach an entity the author selected from the list, while the renderer leaves them out. The switch is a view
+ * preference like the others, in the `localStorage`, and its default is **off**: showing the hidden models is an aid,
+ * not the look of the level (TODO 477).
+ */
+export const showHiddenEntities = persistedRef<boolean>({
+  key: 'showHiddenEntities',
+  defaultValue: false,
+  persistInLocalStorage: true,
+})
+
+/**
  * Whether the zones of the level are drawn.
  *
  * @remarks

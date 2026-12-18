@@ -1,7 +1,7 @@
 import type { Group, Mesh, PerspectiveCamera } from 'three'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { WIREFRAME_WITHOUT_MESH, arxVector3toVector3 } from '../../../../generator/meshes.ts'
-import { loadEntityModels } from '../../../modules/level/entities/entityModels.ts'
+import { loadEntityModels, updateEntityModelVisibility } from '../../../modules/level/entities/entityModels.ts'
 import { hoveredViewGroup } from '../../../modules/groups/groupHighlight.ts'
 import { isPlayerHovered } from '../../../modules/level/entities/playerSpawn.ts'
 import { disposeModelGroups } from '../../../modules/level/entities/interactiveModel/views.ts'
@@ -16,6 +16,7 @@ import {
   isEntitiesVisible,
   isLightsVisible,
   isNormalsVisible,
+  showHiddenEntities,
   isWireframeVisible,
   isZonesVisible,
   isFogsVisible,
@@ -491,7 +492,7 @@ export async function loadEntityModelsOf(
   // the assets the level carries from the copies of entities (their models and scripts) win over the zip and the game
   zipFiles = zipFilesWithAssetsOf(zipFiles, map.assets)
 
-  const models = await loadEntityModels(map, fetch, zipFiles).catch((error: unknown) => {
+  const models = await loadEntityModels(map, fetch, zipFiles, showHiddenEntities.value).catch((error: unknown) => {
     console.warn('[entity-models] the models of the entities could not be loaded.', error)
 
     return undefined
@@ -503,6 +504,7 @@ export async function loadEntityModelsOf(
     return undefined
   }
 
+  updateEntityModelVisibility(models.group, map, showHiddenEntities.value)
   models.group.visible = isEntitiesVisible.value
   context.view.scene.add(models.group)
   context.loop.requestRender()

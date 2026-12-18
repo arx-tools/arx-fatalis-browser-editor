@@ -11,6 +11,7 @@ import {
   isViewAtDefault,
   isWireframeVisible,
   resetViewSwitches,
+  showHiddenEntities,
   startLevelDisplay,
   toggleLights,
   togglePortals,
@@ -59,6 +60,7 @@ beforeEach(() => {
   isNormalsVisible.value = false
   isEntitiesVisible.value = true
   isMeshVisible.value = true
+  showHiddenEntities.value = false
 })
 
 void describe('isWireframeVisible', () => {
@@ -171,6 +173,16 @@ void describe('isEntitiesVisible', () => {
 
   void it('is a preference with a key of its own', () => {
     assert.equal(isEntitiesVisible.key, 'entitiesVisible')
+  })
+})
+
+void describe('showHiddenEntities', () => {
+  void it('starts off: the hidden models are an aid, not the look of the level', () => {
+    assert.equal(showHiddenEntities.value, false)
+  })
+
+  void it('is a preference with a key of its own', () => {
+    assert.equal(showHiddenEntities.key, 'showHiddenEntities')
   })
 })
 

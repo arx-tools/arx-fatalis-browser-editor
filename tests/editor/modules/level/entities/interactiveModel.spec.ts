@@ -129,6 +129,20 @@ void describe('modelPathOfUseMeshOf', () => {
       'graph/obj3d/interactive/fix_inter/door_double_throne/door_double_throne.ftl',
     )
   })
+
+  void it('collapses the doubled and the leading separators of the scripts', () => {
+    assert.equal(
+      modelPathOfUseMeshOf({ name: 'fix_inter/light_door' }, 'Door_goblin_light_very\\\\Door_goblin_light_very.teo'),
+      'graph/obj3d/interactive/fix_inter/door_goblin_light_very/door_goblin_light_very.ftl',
+    )
+    assert.equal(
+      modelPathOfUseMeshOf(
+        { name: 'fix_inter/water_bassin_dissident' },
+        '\\Water_bassin_dissident2\\Water_bassin_dissident2.teo',
+      ),
+      'graph/obj3d/interactive/fix_inter/water_bassin_dissident2/water_bassin_dissident2.ftl',
+    )
+  })
 })
 
 void describe('geometryOfModel', () => {
@@ -153,6 +167,20 @@ void describe('geometryOfModel', () => {
     const geometry = geometryOfModel(geometryModelOf([faceOf(-1, 0), faceOf(0)], 1))
 
     assert.equal(geometry.attributes.position?.count, 6)
+    assert.deepEqual(
+      geometry.groups.map((group) => {
+        return [group.start, group.count, group.materialIndex]
+      }),
+      [
+        [0, 3, 0],
+        [3, 3, 1],
+      ],
+    )
+  })
+
+  void it('draws the double-sided faces of a texture in their own group', () => {
+    const geometry = geometryOfModel(geometryModelOf([faceOf(0), faceOf(0, 3 as ArxFaceType)], 1))
+
     assert.deepEqual(
       geometry.groups.map((group) => {
         return [group.start, group.count, group.materialIndex]
@@ -199,8 +227,17 @@ void describe('modelSlotsOf', () => {
     const slots = modelSlotsOf(geometryModelOf([faceOf(0), faceOf(0), faceOf(1)], 2))
 
     assert.deepEqual(slots, [
-      { textureIdx: 0, blend: 'opaque', trans: 1 },
-      { textureIdx: 1, blend: 'opaque', trans: 1 },
+      { textureIdx: 0, blend: 'opaque', trans: 1, doubleSided: false },
+      { textureIdx: 1, blend: 'opaque', trans: 1, doubleSided: false },
+    ])
+  })
+
+  void it('gives the faces the game draws from both sides a slot of their own', () => {
+    const slots = modelSlotsOf(geometryModelOf([faceOf(0), faceOf(0, 3 as ArxFaceType)], 1))
+
+    assert.deepEqual(slots, [
+      { textureIdx: 0, blend: 'opaque', trans: 1, doubleSided: false },
+      { textureIdx: 0, blend: 'opaque', trans: 1, doubleSided: true },
     ])
   })
 
@@ -211,15 +248,15 @@ void describe('modelSlotsOf', () => {
     // is the one of the names it knows
     const slots = modelSlotsOf(geometryModelOf([faceOf(0, 5 as ArxFaceType, -0.95)], 1))
 
-    assert.deepEqual(slots, [{ textureIdx: 0, blend: 'subtractive', trans: 1.95 }])
+    assert.deepEqual(slots, [{ textureIdx: 0, blend: 'subtractive', trans: 1.95, doubleSided: false }])
   })
 
   void it('reads the slot of a face drawn with the placeholder', () => {
     const slots = modelSlotsOf(geometryModelOf([faceOf(0), faceOf(-1, 0)], 1))
 
     assert.deepEqual(slots, [
-      { textureIdx: 0, blend: 'opaque', trans: 1 },
-      { textureIdx: 1, blend: 'opaque', trans: 1 },
+      { textureIdx: 0, blend: 'opaque', trans: 1, doubleSided: false },
+      { textureIdx: 1, blend: 'opaque', trans: 1, doubleSided: false },
     ])
   })
 })

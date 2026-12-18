@@ -5,6 +5,7 @@ import {
   createScriptEditWriter,
   EDITED_SCRIPTS_KEY,
   normalizeScriptTextOf,
+  sameScriptContentOf,
   scriptEditKeyOf,
   scriptEditStore,
   scriptMarkOf,
@@ -122,6 +123,23 @@ void describe('normalizeScriptTextOf', () => {
     assert.equal(normalizeScriptTextOf('a\r\nb\r\nc'), 'a\nb\nc')
     assert.equal(normalizeScriptTextOf('a\rb'), 'a\nb')
     assert.equal(normalizeScriptTextOf('a\nb'), 'a\nb')
+  })
+})
+
+void describe('sameScriptContentOf', () => {
+  void it('ignores the whitespace between the tokens', () => {
+    assert.equal(sameScriptContentOf('ON INIT {\n  SET §a 1\n  ACCEPT\n}', 'ON INIT { SET §a 1 ACCEPT }'), true)
+    assert.equal(sameScriptContentOf('SET §a 1', 'SET §a 1\n\n'), true)
+  })
+
+  void it('keeps a space inside a string as content', () => {
+    assert.equal(sameScriptContentOf('SET £type "human guard"', 'SET £type "humanguard"'), false)
+  })
+
+  void it('counts a changed comment or a changed value', () => {
+    assert.equal(sameScriptContentOf('// one', '// two'), false)
+    assert.equal(sameScriptContentOf('// one', '//   one'), true)
+    assert.equal(sameScriptContentOf('SET §a 1', 'SET §a 2'), false)
   })
 })
 

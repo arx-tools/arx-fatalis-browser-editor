@@ -1,3 +1,4 @@
+import type { FoldMark } from '../../editorText/foldBlocks.ts'
 import { HISTORY_RECORD_VERSION, type RoomsSourceRecord } from './types.ts'
 
 /**
@@ -97,11 +98,78 @@ export function changeOfSources(from: string, to: string): RoomsSourceChange {
  * @param from The source of the editor before the step.
  * @param to The source of the editor after the step.
  * @param cursor The place of the caret in the source after the step, as an offset from the start of the text.
+ * @param foldsBefore The folds of the source before the step.
+ * @param foldsAfter The folds of the source after the step.
  *
  * @returns The record of the step.
  */
-export function createRoomsSourceRecord(from: string, to: string, cursor: number): RoomsSourceRecord {
-  return { version: HISTORY_RECORD_VERSION, kind: 'roomsSource', ...changeOfSources(from, to), cursor }
+export function createRoomsSourceRecord(
+  from: string,
+  to: string,
+  cursor: number,
+  foldsBefore?: readonly FoldMark[],
+  foldsAfter?: readonly FoldMark[],
+): RoomsSourceRecord {
+  return {
+    version: HISTORY_RECORD_VERSION,
+    kind: 'roomsSource',
+    ...changeOfSources(from, to),
+    cursor,
+    ...(foldsBefore && { foldsBefore }),
+    ...(foldsAfter && { foldsAfter }),
+  }
+}
+
+/**
+ * Reads a stored list of fold marks.
+ *
+ * @param value The value the record holds.
+ *
+ * @returns The marks, or `undefined` when the value is not a list of marks.
+ */
+function readFoldsOf(value: unknown): readonly FoldMark[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined
+  }
+
+  const marks: FoldMark[] = []
+
+  for (const item of value) {
+    if (typeof item !== 'object' || item === null) {
+      return undefined
+    }
+
+    const mark = item as { line?: unknown; text?: unknown }
+
+    if (typeof mark.line !== 'number' || !Number.isSafeInteger(mark.line) || typeof mark.text !== 'string') {
+      return undefined
+    }
+
+    marks.push({ line: mark.line, text: mark.text })
+  }
+
+  return marks
+}
+
+/**
+ * Reads the folds a step of the source kept.
+ *
+ * @remarks
+ * The folds are optional on a record of an older build. A value whose marks are not all folds gives no folds, so a
+ * record of a build that wrote something else can not move the field to a state it can not reach.
+ *
+ * @param record The record of the step.
+ *
+ * @returns The folds before and after the step.
+ */
+export function foldsOfRoomsSourceRecord(record: RoomsSourceRecord): {
+  readonly before?: readonly FoldMark[]
+  readonly after?: readonly FoldMark[]
+} {
+  return {
+    before: readFoldsOf(record.foldsBefore),
+    after: readFoldsOf(record.foldsAfter),
+  }
 }
 
 /**

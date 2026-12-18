@@ -11,6 +11,7 @@ import type { FaceRoom, FaceTexture } from '../../../../generator/ArxMap.ts'
 import type { FaceUv } from '../../../../generator/arxMap/uvs.ts'
 import type { PolygonInsertion } from '../../../../generator/arxMap/removal.ts'
 import type { PolygonTurn } from '../../../../generator/arxMap/transforms.ts'
+import type { FoldMark } from '../../editorText/foldBlocks.ts'
 
 /**
  * The version of the shape a stored step has.
@@ -861,6 +862,19 @@ export type RoomsSourceRecord = {
    * was (TODO 425). The revert puts it on {@link RoomsSourceRecord.at}, which is the start of the change.
    */
   readonly cursor: number
+  /**
+   * The folds of the source before the step, when the step recorded them.
+   *
+   * @remarks
+   * The fold is a view state of the source, and the host stores it beside the caret so an undo or a redo of a batch of
+   * steps puts back the folds of the step it lands on. A record of an older build has no folds, and then the field
+   * keeps the folds it maps through the change.
+   */
+  readonly foldsBefore?: readonly FoldMark[]
+  /**
+   * The folds of the source after the step, when the step recorded them.
+   */
+  readonly foldsAfter?: readonly FoldMark[]
 }
 
 /**

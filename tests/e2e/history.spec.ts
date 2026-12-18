@@ -162,6 +162,168 @@ test('the redo follows the label on the key, not the position of a US keyboard',
     .toBe(before)
 })
 
+test('the history keys are throttled to half a second', async ({ page }) => {
+  await openTheEditor(page)
+
+  const view = page.locator('[data-widget-kind="3d-view"] canvas').first()
+
+  const spawn = await readPose(page)
+
+  await lockPointer(page, view)
+  await writePose(page, spawn)
+  await clickCrosshairUntilSelected(page, view)
+  await page.keyboard.press('Delete')
+
+  await expect(historyButtonOf(page, 'Undo')).toBeEnabled()
+  await expect(historyButtonOf(page, 'Redo')).toBeDisabled()
+
+  // the two keys arrive in the same task: the undo runs at once, the redo can only run at the end of the throttle
+  const states = await page.evaluate(async () => {
+    const redoButton = globalThis.document.querySelector<HTMLButtonElement>(
+      '[data-widget-kind="keyboard-shortcuts"] button[aria-label="Redo"]',
+    )
+
+    if (redoButton === null) {
+      throw new TypeError('the redo button is not on the page')
+    }
+
+    const seen: Array<{ disabled: boolean; at: number }> = []
+    // eslint-disable-next-line unicorn/no-unnecessary-global-this -- the isolated function of page.evaluate does not see the browser globals
+    const observer = new globalThis.MutationObserver(() => {
+      seen.push({ disabled: redoButton.disabled, at: performance.now() })
+    })
+
+    observer.observe(redoButton, { attributes: true, attributeFilter: ['disabled'] })
+
+    function press(key: string, code: string): void {
+      // eslint-disable-next-line unicorn/no-unnecessary-global-this -- the isolated function of page.evaluate does not see the browser globals
+      const event = new globalThis.KeyboardEvent('keydown', {
+        key,
+        code,
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      })
+
+      globalThis.dispatchEvent(event)
+    }
+
+    press('z', 'KeyZ')
+    press('y', 'KeyY')
+
+    const start = performance.now()
+
+    while (!(
+      seen.some((state) => {
+        return !state.disabled
+      }) && redoButton.disabled
+    )) {
+      if (performance.now() - start > 3000) {
+        throw new Error('the redo did not run in the throttle')
+      }
+
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20)
+      })
+    }
+
+    observer.disconnect()
+
+    return seen
+  })
+
+  const undone = states.find((state) => {
+    return !state.disabled
+  })
+  const redone = states.find((state) => {
+    return state.disabled
+  })
+
+  expect(undone).toBeDefined()
+  expect(redone).toBeDefined()
+  expect((redone?.at ?? 0) - (undone?.at ?? 0)).toBeGreaterThan(350)
+})
+
+test('the history buttons are throttled to half a second', async ({ page }) => {
+  await openTheEditor(page)
+
+  const view = page.locator('[data-widget-kind="3d-view"] canvas').first()
+
+  const spawn = await readPose(page)
+
+  await lockPointer(page, view)
+  await writePose(page, spawn)
+  await clickCrosshairUntilSelected(page, view)
+  await page.keyboard.press('Delete')
+
+  await expect(historyButtonOf(page, 'Undo')).toBeEnabled()
+  await expect(historyButtonOf(page, 'Redo')).toBeDisabled()
+
+  // the undo click is the first action and runs at once; the redo click follows as soon as its button is awake, and
+  // the throttle holds it until the end of the interval
+  const states = await page.evaluate(async () => {
+    const undoButton = globalThis.document.querySelector<HTMLButtonElement>(
+      '[data-widget-kind="keyboard-shortcuts"] button[aria-label="Undo"]',
+    )
+    const redoButton = globalThis.document.querySelector<HTMLButtonElement>(
+      '[data-widget-kind="keyboard-shortcuts"] button[aria-label="Redo"]',
+    )
+
+    if (undoButton === null || redoButton === null) {
+      throw new TypeError('the history buttons are not on the page')
+    }
+
+    const seen: Array<{ disabled: boolean; at: number }> = []
+    // eslint-disable-next-line unicorn/no-unnecessary-global-this -- the isolated function of page.evaluate does not see the browser globals
+    const observer = new globalThis.MutationObserver(() => {
+      seen.push({ disabled: redoButton.disabled, at: performance.now() })
+    })
+
+    observer.observe(redoButton, { attributes: true, attributeFilter: ['disabled'] })
+
+    const start = performance.now()
+
+    undoButton.click()
+
+    while (redoButton.disabled) {
+      if (performance.now() - start > 3000) {
+        throw new Error('the redo did not wake up after the undo')
+      }
+
+      await new Promise((resolve) => {
+        setTimeout(resolve, 5)
+      })
+    }
+
+    redoButton.click()
+
+    while (!redoButton.disabled) {
+      if (performance.now() - start > 3000) {
+        throw new Error('the redo did not run in the throttle')
+      }
+
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20)
+      })
+    }
+
+    observer.disconnect()
+
+    return seen
+  })
+
+  const undone = states.find((state) => {
+    return !state.disabled
+  })
+  const redone = states.find((state) => {
+    return state.disabled
+  })
+
+  expect(undone).toBeDefined()
+  expect(redone).toBeDefined()
+  expect((redone?.at ?? 0) - (undone?.at ?? 0)).toBeGreaterThan(350)
+})
+
 test('the help runs the steps too, and a new delete drops the redo side', async ({ page }) => {
   await openTheEditor(page)
 

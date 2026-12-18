@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
-import { Eye, UndoDot } from 'lucide-vue-next'
+import { Eye, LoaderCircle, UndoDot } from 'lucide-vue-next'
 import CodeMirrorEditor from '../../codeEditor/CodeMirrorEditor.vue'
 import CodeEditorFooter from '../../codeEditor/CodeEditorFooter.vue'
 import ToggleButton from '../../ToggleButton.vue'
@@ -28,10 +28,16 @@ import { rebuildLevelFromRooms, roomsSourceDiagnostics } from '../../../modules/
 import type { RoomsLineElement } from '../../../../generator/roomsDsl/build.ts'
 import { history } from '../../../modules/history/history.ts'
 import { dropStoredHistory } from '../../../modules/history/mapHistoryStorage.ts'
-import { redoLastStep, saveMapHistory, undoLastStep } from '../../../modules/level/edit/editing.ts'
+import {
+  cancelPendingHistoryAction,
+  redoLastStep,
+  saveMapHistory,
+  undoLastStep,
+} from '../../../modules/level/edit/editing.ts'
 import { registerLevelTexture } from '../../../modules/level/edit/levelTextures.ts'
 import {
   createRoomsSourceRecord,
+  changeOfSources,
   changedSourceOf,
   isChangeOfSource,
   type RoomsSourceChange,
@@ -46,9 +52,12 @@ import {
 import { readRoomsFolds, writeRoomsFolds } from '../../../modules/roomsDsl/foldStorage.ts'
 import { roomsCompletionSourceOf } from '../../../modules/roomsDsl/completions.ts'
 import {
+  clearRoomsSourceHistoryHooks,
   clearRoomsSourceApplier,
   roomsSourceCommandOf,
+  setRoomsSourceHistoryHooks,
   setRoomsSourceApplier,
+  type RoomsSourceHistoryHooks,
 } from '../../../modules/roomsDsl/sourceHistory.ts'
 import { bytesOf, entryOfName, textureCatalog } from '../../../modules/textures/textureCatalog.ts'
 import type { TextureEntry } from '../../../modules/textures/textureEntry.ts'
@@ -96,6 +105,11 @@ const levelSource = computed(() => {
  * The folds of the source the author left collapsed, as the marks the field reads on its mount.
  */
 const folds = ref<readonly FoldMark[]>([])
+
+/**
+ * Whether the source is putting back the steps of the history in one batch.
+ */
+const isResettingHistory = ref(false)
 
 /**
  * The fingerprint of the level the widget writes its draft for.
@@ -483,6 +497,16 @@ let historySource: string | undefined
 let editCaret: number | undefined
 
 /**
+ * The folds of the source before and after the pending edit, as the field reported them.
+ */
+let editFoldsBefore: readonly FoldMark[] | undefined
+
+/**
+ * The folds of the source after the pending edit, as the field reported them.
+ */
+let editFoldsAfter: readonly FoldMark[] | undefined
+
+/**
  * Puts the textures the source names into the paint of the level, so the rebuild of a step never draws the placeholder
  * of the generator for a frame.
  *
@@ -514,6 +538,7 @@ async function paintTexturesOf(source: string): Promise<void> {
 type PendingSourceStep = {
   readonly change: RoomsSourceChange
   readonly caret: number
+  readonly folds?: readonly FoldMark[]
 }
 
 /**
@@ -529,9 +554,45 @@ type PendingSourceStep = {
 let pendingSteps: PendingSourceStep[] = []
 
 /**
+ * Whether the history reset is collecting its source changes.
+ */
+let sourceResetActive = false
+
+/**
+ * The generation of the history reset: a level switch or another reset drops the batch that is still waiting.
+ */
+let sourceResetToken = 0
+
+/**
  * Whether the queue of the steps of the source is running.
  */
 let isApplyingSteps = false
+
+/**
+ * The waiters of the rebuild: they are let go when the level has its last rebuild.
+ */
+const rebuildIdleWaiters: Array<() => void> = []
+
+/**
+ * Puts the folds of a step of the history on the source.
+ *
+ * @param target The folds of the step, when it kept them.
+ */
+function applyTargetFolds(target: readonly FoldMark[] | undefined): void {
+  if (target === undefined) {
+    return
+  }
+
+  folds.value = target
+
+  const level = fingerprint.value
+
+  if (level !== undefined) {
+    writeRoomsFolds(level, target)
+  }
+
+  core.value?.setFolds(target)
+}
 
 /**
  * Puts a change of the history on the editor, and rebuilds the level from it.
@@ -544,8 +605,13 @@ let isApplyingSteps = false
  *
  * @param change The change the step makes, in the direction the step goes.
  * @param caret The place of the caret in the source after the change, as an offset from the start of the text.
+ * @param targetFolds The folds of the source after the change, when the step kept them.
  */
-async function applyOneSourceStep(change: RoomsSourceChange, caret: number): Promise<void> {
+async function applyOneSourceStep(
+  change: RoomsSourceChange,
+  caret: number,
+  targetFolds?: readonly FoldMark[],
+): Promise<void> {
   if (!isChangeOfSource(text.value, change)) {
     console.warn('[rooms] a step of the source does not stand on the text of the editor, it was not applied.')
 
@@ -583,6 +649,8 @@ async function applyOneSourceStep(change: RoomsSourceChange, caret: number): Pro
     editor.replaceRange(change.at, change.at + change.removed.length, change.inserted, false)
   }
 
+  applyTargetFolds(targetFolds)
+
   // the field wrote the change to the host, and the host's rebuild waits on its pause: the step runs the rebuild now,
   // the way a step of the history does (the `historySource` above keeps it out of the history)
   if (rebuildTimer !== undefined) {
@@ -616,7 +684,7 @@ async function drainSourceSteps(): Promise<void> {
       const step = pendingSteps.shift()
 
       if (step !== undefined) {
-        await applyOneSourceStep(step.change, step.caret)
+        await applyOneSourceStep(step.change, step.caret, step.folds)
       }
     }
   } finally {
@@ -629,9 +697,14 @@ async function drainSourceSteps(): Promise<void> {
  *
  * @param change The change the step makes, in the direction the step goes.
  * @param caret The place of the caret in the source after the change, as an offset from the start of the text.
+ * @param targetFolds The folds of the source after the change, when the step kept them.
  */
-function applySourceFromHistory(change: RoomsSourceChange, caret: number): void {
-  pendingSteps.push({ change, caret })
+function applySourceFromHistory(change: RoomsSourceChange, caret: number, targetFolds?: readonly FoldMark[]): void {
+  pendingSteps.push({ change, caret, folds: targetFolds })
+
+  if (sourceResetActive) {
+    return
+  }
 
   if (!isApplyingSteps) {
     drainSourceSteps().catch((error: unknown) => {
@@ -653,9 +726,17 @@ function applySourceFromHistory(change: RoomsSourceChange, caret: number): void 
  * @param from The source before the change.
  * @param to The source after the change.
  * @param cursor The place of the caret in the source after the change, as an offset from the start of the text.
+ * @param foldsBefore The folds of the source before the change.
+ * @param foldsAfter The folds of the source after the change.
  */
-function recordSource(from: string, to: string, cursor: number): void {
-  const record = createRoomsSourceRecord(from, to, cursor)
+function recordSource(
+  from: string,
+  to: string,
+  cursor: number,
+  foldsBefore?: readonly FoldMark[],
+  foldsAfter?: readonly FoldMark[],
+): void {
+  const record = createRoomsSourceRecord(from, to, cursor, foldsBefore, foldsAfter)
   const command = roomsSourceCommandOf(record)
 
   if (command === undefined) {
@@ -692,7 +773,11 @@ function applySource(): void {
   // the step of this rebuild takes the caret of the edit it was typed with: a keystroke that came while this rebuild was
   // running leaves its own caret for the next one
   const caret = editCaret ?? core.value?.caretOffset() ?? 0
+  const foldsBefore = editFoldsBefore
+  const foldsAfter = editFoldsAfter
   editCaret = undefined
+  editFoldsBefore = undefined
+  editFoldsAfter = undefined
 
   if (fromHistory) {
     historySource = undefined
@@ -719,7 +804,7 @@ function applySource(): void {
         diagnostics.value = result.diagnostics
 
         if (!fromHistory && source !== lastAppliedSource) {
-          recordSource(lastAppliedSource, source, caret)
+          recordSource(lastAppliedSource, source, caret, foldsBefore, foldsAfter)
         }
 
         lastAppliedSource = source
@@ -749,8 +834,162 @@ function applySource(): void {
       if (queued) {
         queued = false
         applySource()
+
+        return
+      }
+
+      for (const resolve of rebuildIdleWaiters.splice(0)) {
+        resolve()
       }
     })
+}
+
+/**
+ * Waits until the level has its last rebuild.
+ *
+ * @returns A promise that resolves when no rebuild is running or waiting.
+ */
+function whenRebuildIdle(): Promise<void> {
+  if (!applying) {
+    return Promise.resolve()
+  }
+
+  return new Promise((resolve) => {
+    rebuildIdleWaiters.push(resolve)
+  })
+}
+
+/**
+ * Tells whether the source of the editor is still being applied.
+ *
+ * @returns True when another history action can not start now.
+ */
+function isSourceHistoryBusy(): boolean {
+  return isApplyingSteps || pendingSteps.length > 0 || sourceResetActive || isResettingHistory.value
+}
+
+/**
+ * Starts collecting the changes of a history reset.
+ */
+function beginSourceHistoryReset(): void {
+  sourceResetActive = true
+}
+
+/**
+ * Puts the source of a history reset on the level in one change and one rebuild.
+ *
+ * @remarks
+ * The reset of the history has already moved every step to the redo stack: this is only the source on the screen. The
+ * steps are applied to the text one after the other, with the same check the one-step applier uses, and the result is
+ * written as one change. The field is covered and locked while the text, the textures and the rebuild take their time,
+ * so the author can not type into a source that is about to be replaced.
+ *
+ * @param steps The changes the reset collected, in the order the history asked.
+ */
+async function applySourceResetBatch(steps: readonly PendingSourceStep[]): Promise<void> {
+  const token = sourceResetToken
+  let finalSource = text.value
+  let finalCaret: number | undefined
+  let finalFolds: readonly FoldMark[] | undefined
+  let changed = false
+
+  for (const step of steps) {
+    if (!isChangeOfSource(finalSource, step.change)) {
+      console.warn('[rooms] a step of the source does not stand on the text of the editor, it was not applied.')
+
+      continue
+    }
+
+    finalSource = changedSourceOf(finalSource, step.change)
+    finalCaret = step.caret
+    finalFolds = step.folds
+    changed = true
+  }
+
+  if (!changed) {
+    return
+  }
+
+  try {
+    if (finalSource === text.value) {
+      applyTargetFolds(finalFolds)
+    } else {
+      isResettingHistory.value = true
+
+      // let the cover and the disabled field paint before the textures are read and the level is built
+      await nextTick()
+
+      if (token !== sourceResetToken) {
+        return
+      }
+
+      await paintTexturesOf(finalSource)
+
+      if (token !== sourceResetToken) {
+        return
+      }
+
+      historySource = finalSource
+
+      const editor = core.value
+      const current = text.value
+      const change = changeOfSources(current, finalSource)
+
+      if (editor === null || editor === undefined) {
+        text.value = finalSource
+        writer?.write(finalSource)
+      } else {
+        editor.replaceRange(change.at, change.at + change.removed.length, change.inserted, false)
+      }
+
+      applyTargetFolds(finalFolds)
+
+      if (rebuildTimer !== undefined) {
+        clearTimeout(rebuildTimer)
+        rebuildTimer = undefined
+      }
+
+      applySource()
+      await whenRebuildIdle()
+    }
+  } finally {
+    if (token === sourceResetToken) {
+      isResettingHistory.value = false
+    }
+  }
+
+  if (token !== sourceResetToken || finalCaret === undefined) {
+    return
+  }
+
+  const place = lineColumnOf(finalSource, finalCaret)
+
+  await nextTick()
+
+  if (token !== sourceResetToken) {
+    return
+  }
+
+  core.value?.revealPosition(place.line, place.column)
+}
+
+/**
+ * Applies the changes a history reset collected in one batch.
+ */
+function endSourceHistoryReset(): void {
+  sourceResetActive = false
+
+  if (pendingSteps.length === 0) {
+    return
+  }
+
+  const steps = pendingSteps
+
+  pendingSteps = []
+
+  applySourceResetBatch(steps).catch((error: unknown) => {
+    console.warn('[rooms] the reset of the history could not be applied.', error)
+  })
 }
 
 /**
@@ -768,10 +1007,14 @@ function commitPendingSource(): void {
   }
 
   const caret = editCaret ?? core.value?.caretOffset() ?? text.value.length
+  const foldsBefore = editFoldsBefore
+  const foldsAfter = editFoldsAfter
 
-  recordSource(lastAppliedSource, text.value, caret)
+  recordSource(lastAppliedSource, text.value, caret, foldsBefore, foldsAfter)
   lastAppliedSource = text.value
   editCaret = undefined
+  editFoldsBefore = undefined
+  editFoldsAfter = undefined
 
   if (rebuildTimer !== undefined) {
     clearTimeout(rebuildTimer)
@@ -850,6 +1093,14 @@ function resetSource(): void {
 
   isResetOpen.value = false
 
+  // the history the throttle still holds belongs to the source that goes
+  cancelPendingHistoryAction()
+
+  // the reset of the history that is still waiting belongs to the text that is going
+  sourceResetToken = sourceResetToken + 1
+  sourceResetActive = false
+  isResettingHistory.value = false
+
   // a rebuild that was running when the reset came is the rebuild of the text that is going: it must not write its
   // step, its source or its problems after the reset (the history was cleared, and the text is the source of the level
   // now). The generation of the rebuilds is what drops it, and the rebuild of the reset waits behind it
@@ -885,6 +1136,8 @@ function resetSource(): void {
   elements.value = []
   lastAppliedSource = source
   editCaret = 0
+  editFoldsBefore = undefined
+  editFoldsAfter = undefined
   applySource()
 
   nextTick(() => {
@@ -899,10 +1152,9 @@ function resetSource(): void {
  *
  * @remarks
  * The `Ctrl+Z` of the field of the source is the undo of the level, not one of the text: the two histories are one.
- * A typing the rebuild still waits on goes on the history first, so the key takes it back.
+ * The action takes the pending typing into the history first, so the key takes it back.
  */
 function undoInEditor(): void {
-  commitPendingSource()
   undoLastStep()
 }
 
@@ -910,7 +1162,6 @@ function undoInEditor(): void {
  * Makes the last step of the level again, the way the redo button of the widget does.
  */
 function redoInEditor(): void {
-  commitPendingSource()
   redoLastStep()
 }
 
@@ -938,6 +1189,11 @@ function followLevel(): void {
   writer?.stop()
   writer = undefined
 
+  // the reset of the history that is still waiting belongs to the level that is going
+  sourceResetToken = sourceResetToken + 1
+  sourceResetActive = false
+  isResettingHistory.value = false
+
   applyCount = applyCount + 1
   queued = false
 
@@ -952,6 +1208,8 @@ function followLevel(): void {
   elements.value = []
   historySource = undefined
   editCaret = undefined
+  editFoldsBefore = undefined
+  editFoldsAfter = undefined
 
   const level = fingerprint.value
 
@@ -1002,6 +1260,20 @@ function onFolds(value: readonly FoldMark[]): void {
   }
 
   writeRoomsFolds(level, value)
+}
+
+/**
+ * Takes the folds of the field on both sides of a change of the text.
+ *
+ * @param before The folds before the change.
+ * @param after The folds after the change.
+ */
+function onEditFolds(before: readonly FoldMark[], after: readonly FoldMark[]): void {
+  if (editFoldsBefore === undefined) {
+    editFoldsBefore = before
+  }
+
+  editFoldsAfter = after
 }
 
 /**
@@ -1145,8 +1417,21 @@ onBeforeUnmount(() => {
 
 setRoomsSourceApplier(applySourceFromHistory)
 
+/**
+ * The hooks the history actions of the level find the source of this editor with.
+ */
+const sourceHistoryHooks: RoomsSourceHistoryHooks = {
+  prepare: commitPendingSource,
+  beginReset: beginSourceHistoryReset,
+  endReset: endSourceHistoryReset,
+  isBusy: isSourceHistoryBusy,
+}
+
+setRoomsSourceHistoryHooks(sourceHistoryHooks)
+
 onBeforeUnmount(() => {
   clearRoomsSourceApplier(applySourceFromHistory)
+  clearRoomsSourceHistoryHooks(sourceHistoryHooks)
 })
 
 /**
@@ -1238,6 +1523,9 @@ const extraExtensions = [
 ]
 
 onBeforeUnmount(() => {
+  sourceResetToken = sourceResetToken + 1
+  sourceResetActive = false
+  isResettingHistory.value = false
   writer?.stop()
   clearScriptPreview()
 
@@ -1249,6 +1537,14 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="RoomsEditorWidget" :data-preview-faces="previewFaceCount" :data-ready="isReady">
+    <Teleport to="body">
+      <div v-if="isResettingHistory" class="history-reset-cover" role="status" aria-live="polite">
+        <p class="history-reset-message">
+          <LoaderCircle class="spinner" :size="16" aria-hidden="true" />
+          Restoring the history…
+        </p>
+      </div>
+    </Teleport>
     <CodeMirrorEditor
       ref="core"
       :key="fingerprint"
@@ -1263,7 +1559,7 @@ onBeforeUnmount(() => {
       :gutter-width="gutterWidth"
       :diagnostics="diagnostics"
       :whitespace-visible="isRoomsWhitespaceVisible"
-      :disabled="!isReady"
+      :disabled="!isReady || isResettingHistory"
       :placeholder="PLACEHOLDER"
       field-label=".rooms source"
       comment-prefix="#"
@@ -1271,6 +1567,7 @@ onBeforeUnmount(() => {
       @update:text="onText"
       @update:lines="onLines"
       @update:folds="onFolds"
+      @update:edit-folds="onEditFolds"
       @undo="undoInEditor"
       @redo="redoInEditor"
     />
@@ -1590,5 +1887,36 @@ onBeforeUnmount(() => {
   margin: 0;
   color: $text-muted;
   font-size: 10px;
+}
+
+// the cover of the history reset: the level is built while the field is locked, and the whole editor waits with it,
+// the way the load of a level does
+.history-reset-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  background: rgba($ink, 0.45);
+  color: $on-veil;
+}
+
+.history-reset-message {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.95rem;
+  text-shadow: 0 1px 3px $ink;
+
+  .spinner {
+    animation: history-reset-spin 1s linear infinite;
+  }
+}
+
+@keyframes history-reset-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 </style>

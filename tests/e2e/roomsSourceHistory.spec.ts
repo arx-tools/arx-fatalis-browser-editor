@@ -210,6 +210,308 @@ test('the Ctrl+Z of the source is the undo of the level, and the buttons follow 
   await expect(redo).toBeDisabled()
 })
 
+test('the undo button takes the pending source into the history before the step', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto('/?map=blank-flat')
+
+  await waitForLevel(page)
+  await waitForRoomsEditor(page)
+
+  const field = sourceField(page)
+  const undo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]')
+  const redo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Redo"]')
+  const editedSource = FLAT_ROOMS_SOURCE.replace('1100 500 1100', '500 500 500')
+
+  await setSourceOf(field, editedSource)
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(editedSource)
+
+  await expect
+    .poll(async () => {
+      return await undo.isEnabled()
+    })
+    .toBe(true)
+
+  // the pending text and the click of the button arrive before the rebuild of the text could record it as a step: the
+  // button commits the text first, and then takes it back, while the step before it stays on the history
+  const pendingSource = editedSource.replace('500 500 500', '700 500 700')
+
+  await field.evaluate((element, value) => {
+    const editor = (
+      element as {
+        __arxEditorView?: {
+          state: { doc: { length: number } }
+          dispatch: (spec: unknown) => void
+          focus: () => void
+        }
+      }
+    ).__arxEditorView
+
+    if (editor === undefined) {
+      throw new Error('the field has no editor view')
+    }
+
+    editor.dispatch({
+      changes: { from: 0, to: editor.state.doc.length, insert: value },
+      selection: { anchor: value.length },
+    })
+    editor.focus()
+
+    const button = globalThis.document.querySelector('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]')
+
+    if (!(button instanceof HTMLButtonElement)) {
+      throw new TypeError('the undo button is not on the page')
+    }
+
+    button.click()
+  }, pendingSource)
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(editedSource)
+
+  // the step of the pending text is on the redo side, and the text does not come back on its own when its rebuild
+  // would have run
+  await page.waitForTimeout(600)
+
+  expect(await sourceOf(field)).toBe(editedSource)
+  await expect(undo).toBeEnabled()
+  await expect(redo).toBeEnabled()
+})
+
+test('the Ctrl+Z of the source takes the pending text back before the last step', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto('/?map=blank-flat')
+
+  await waitForLevel(page)
+  await waitForRoomsEditor(page)
+
+  const field = sourceField(page)
+  const undo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]')
+  const editedSource = FLAT_ROOMS_SOURCE.replace('1100 500 1100', '500 500 500')
+
+  await setSourceOf(field, editedSource)
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(editedSource)
+
+  await expect
+    .poll(async () => {
+      return await undo.isEnabled()
+    })
+    .toBe(true)
+
+  await setSourceOf(field, editedSource.replace('500 500 500', '700 500 700'))
+
+  // the key of the field runs the same action as the button: the pending text goes on the history first, and the undo
+  // takes that step back
+  await field.focus()
+  await page.keyboard.press('Control+z')
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(editedSource)
+
+  await page.waitForTimeout(600)
+
+  expect(await sourceOf(field)).toBe(editedSource)
+  await expect(undo).toBeEnabled()
+})
+
+test('the reset of a source writes the step once, with its folds and caret, and keeps the redo', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto('/?map=blank-flat')
+
+  await waitForLevel(page)
+  await waitForRoomsEditor(page)
+
+  const field = sourceField(page)
+  const panel = page.locator('[data-widget-kind="rooms-editor"]')
+  const undo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]')
+  const redo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Redo"]')
+  const reset = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Take every step back"]')
+  const original = await sourceOf(field)
+
+  await expect(undo).toBeDisabled()
+
+  // the block is folded before the first step, so the step of the text keeps the fold
+  await panel.locator('.cm-foldGutter').hover()
+  await panel.locator('.fold-control-open').click()
+
+  await expect(panel.locator('.cm-foldPlaceholder')).toHaveText('...')
+
+  await setCaretOf(field, original.length)
+  await page.keyboard.type('X')
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(`${original}X`)
+
+  // the first step is on the history before the second one starts
+  await expect
+    .poll(async () => {
+      return await undo.isEnabled()
+    })
+    .toBe(true)
+
+  await setCaretOf(field, 0)
+  await page.keyboard.type('Y')
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(`Y${original}X`)
+
+  // opening the block after the second step is navigation: the step keeps the folds it was typed with
+  await field.focus()
+  await panel.locator('.cm-foldGutter').hover()
+  await panel.locator('.cm-foldGutter .fold-control-closed:visible').click()
+
+  await expect(panel.locator('.cm-foldPlaceholder')).toHaveCount(0)
+
+  await field.evaluate((element) => {
+    type Probe = {
+      cover: boolean
+      locked: boolean
+      changes: number
+    }
+
+    const editor = (
+      element as {
+        __arxEditorView?: {
+          dispatch: (spec: unknown) => void
+        }
+      }
+    ).__arxEditorView
+
+    if (editor === undefined) {
+      throw new Error('the field has no editor view')
+    }
+
+    const dispatch = editor.dispatch.bind(editor)
+    const probe: Probe = { cover: false, locked: false, changes: 0 }
+    const store = globalThis as typeof globalThis & {
+      __historyResetProbe?: Probe
+      __historyResetObserver?: MutationObserver
+    }
+
+    store.__historyResetProbe = probe
+
+    editor.dispatch = (spec: unknown): void => {
+      if (typeof spec === 'object' && spec !== null && 'changes' in spec) {
+        probe.changes = probe.changes + 1
+      }
+
+      dispatch(spec)
+    }
+
+    function check(): void {
+      if (globalThis.document.querySelector('.history-reset-cover') === null) {
+        return
+      }
+
+      probe.cover = true
+
+      const content = globalThis.document.querySelector('[data-widget-kind="rooms-editor"] .cm-content')
+
+      if (content?.getAttribute('contenteditable') === 'false') {
+        probe.locked = true
+      }
+    }
+
+    const observer = new MutationObserver(check)
+
+    observer.observe(globalThis.document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['contenteditable'],
+    })
+
+    store.__historyResetObserver = observer
+  })
+
+  await reset.click()
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(original)
+
+  await expect
+    .poll(async () => {
+      return await page.locator('.history-reset-cover').count()
+    })
+    .toBe(0)
+
+  const probe = await page.evaluate(() => {
+    const store = globalThis as typeof globalThis & {
+      __historyResetProbe?: {
+        cover: boolean
+        locked: boolean
+        changes: number
+      }
+      __historyResetObserver?: MutationObserver
+    }
+
+    store.__historyResetObserver?.disconnect()
+
+    return store.__historyResetProbe
+  })
+
+  expect(probe?.cover).toBe(true)
+  expect(probe?.locked).toBe(true)
+  expect(probe?.changes).toBe(1)
+  await expect(panel.locator('.cm-foldPlaceholder')).toHaveText('...')
+  expect(await caretOf(field)).toBe(original.length)
+  await expect(undo).toBeDisabled()
+  await expect(redo).toBeEnabled()
+
+  // the redo walks the steps in the order they were taken back: the first step puts the first edit back, the second
+  // one the edit after it
+  await redo.click()
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(`${original}X`)
+
+  await expect(panel.locator('.cm-foldPlaceholder')).toHaveText('...')
+  expect(await caretOf(field)).toBe(original.length + 1)
+
+  await redo.click()
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(`Y${original}X`)
+
+  await expect(panel.locator('.cm-foldPlaceholder')).toHaveText('...')
+})
+
 test('the reset of a blank level puts the source of the level back, and drops the history', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 900 })
 

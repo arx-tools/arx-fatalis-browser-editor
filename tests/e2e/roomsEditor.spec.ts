@@ -1833,7 +1833,7 @@ room add 500 500 500 room
     .toStrictEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9'])
 })
 
-test('a fold is not a step of the undo of the text', async ({ page }) => {
+test('the folds of a source go with the steps of its text', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
@@ -1855,36 +1855,61 @@ room add 500 500 500 room
   )
 
   const panel = page.locator('[data-widget-kind="rooms-editor"]')
+  const undo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]')
   const original = await sourceOf(field)
 
-  // the history of the field joins the changes of half a second into one step, and the text of the test is a step of
-  // its own: the typing below is the step the undo has to take back
-  await page.waitForTimeout(600)
-
-  // a typed character is a step of the undo of the text
-  await page.keyboard.type('X')
-
+  // the text of the test is a step of its own, and the history of the field joins the changes of half a second into
+  // one: the typing below is a step after it, with the folds it starts from
   await expect
     .poll(async () => {
-      return (await sourceOf(field)) !== original
+      return await undo.isEnabled()
     })
     .toBe(true)
 
   // the fold is not a step of the history: the click on the caret of the block leaves the text alone
+  await field.focus()
   await panel.locator('.cm-foldGutter').hover()
   await panel.locator('.fold-control-open').click()
 
   await expect(panel.locator('.cm-foldPlaceholder')).toHaveText('...')
 
+  // a typed character is a step of the text, and the fold it starts from is part of the step
+  await setCaretOf(field, original.length)
+  await page.keyboard.type('X')
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(`${original}X`)
+
+  // opening the block after the edit is navigation: the step keeps the folds it was made with, not this later state
+  await field.focus()
+  await panel.locator('.cm-foldGutter').hover()
+  await panel.locator('.cm-foldGutter .fold-control-closed:visible').click()
+
+  await expect(panel.locator('.cm-foldPlaceholder')).toHaveCount(0)
+
   await field.focus()
   await page.keyboard.press('Control+z')
 
-  // the undo takes the typed character back, and the fold stays
+  // the undo takes the typed character back, and puts the fold of the step before it back
   await expect
     .poll(async () => {
       return await sourceOf(field)
     })
     .toBe(original)
+  await expect(panel.locator('.cm-foldPlaceholder')).toHaveText('...')
+
+  // the redo puts the text and the folds of the step after it back as well
+  await field.focus()
+  await page.keyboard.press('Control+y')
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe(`${original}X`)
   await expect(panel.locator('.cm-foldPlaceholder')).toHaveText('...')
 })
 

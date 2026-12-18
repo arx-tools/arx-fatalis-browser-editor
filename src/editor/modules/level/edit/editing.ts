@@ -11,6 +11,12 @@ import { createDeleteFacesRecord } from '../../history/records/faces.ts'
 import { createDeleteLightsRecord } from '../../history/records/lights.ts'
 import type { HistoryRecord, ImportMeshRecord, PasteFacesRecord, SetLightRecord } from '../../history/records/types.ts'
 import { onKeyboardAction } from '../../keyboard/keyboard.ts'
+import {
+  beginRoomsSourceHistoryReset,
+  endRoomsSourceHistoryReset,
+  isRoomsSourceHistoryBusy,
+  prepareRoomsSourceForHistory,
+} from '../../roomsDsl/sourceHistory.ts'
 import { entityHoverStore } from '../../selection/entityHoverStore.ts'
 import { lightHoverStore } from '../../selection/lightHoverStore.ts'
 import { selectionStore } from '../../selection/selectionStore.ts'
@@ -21,6 +27,47 @@ import { touchLights } from './lightEditing.ts'
 import { touchEntities } from './entityEditing.ts'
 import { requestShadowBake } from './shadowBake.ts'
 import { levelStore } from './levelStore.ts'
+
+/**
+ * How long a history action waits before another one can change the level, in milliseconds.
+ */
+const HISTORY_ACTION_INTERVAL_IN_MS = 500
+
+/**
+ * The time of the last history action that changed the level, in milliseconds since the epoch.
+ */
+let lastHistoryActionAt = Number.NEGATIVE_INFINITY
+
+/**
+ * The kind of a history action.
+ */
+type HistoryActionKind = 'undo' | 'redo' | 'reset'
+
+/**
+ * The action the throttle holds for the end of its interval.
+ */
+let pendingHistoryAction: HistoryActionKind | undefined
+
+/**
+ * The timer that runs the pending history action.
+ */
+let pendingHistoryActionTimer: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * Takes the pending history action away.
+ *
+ * @remarks
+ * A level switch or a source reset changes what the steps point at: the action the throttle still waits on belonged to
+ * the level that is going.
+ */
+export function cancelPendingHistoryAction(): void {
+  if (pendingHistoryActionTimer !== undefined) {
+    clearTimeout(pendingHistoryActionTimer)
+    pendingHistoryActionTimer = undefined
+  }
+
+  pendingHistoryAction = undefined
+}
 
 /**
  * How many times the level has been edited.
@@ -647,15 +694,9 @@ function dropSelectionsOf(record: HistoryRecord): void {
 }
 
 /**
- * Takes the last step of the history back.
- *
- * @remarks
- * The selection is dropped only with a step that **moves the indices** of the level: a delete takes faces out and its
- * undo puts them back, so the indices the selection holds would point at other faces. A step that changes a face in
- * place (a texture, a uv) leaves the indices alone, and the selection is what the widget of such a step edits — dropping
- * it would empty the texture list and the uv mapper after every undo.
+ * Takes one step of the history back, without the checks of the user action.
  */
-export function undoLastStep(): void {
+function undoOneStep(): void {
   const step = history.undoStack.value.at(-1)
 
   history.undo()
@@ -667,9 +708,9 @@ export function undoLastStep(): void {
 }
 
 /**
- * Makes the last undone step again.
+ * Makes one step of the history again, without the checks of the user action.
  */
-export function redoLastStep(): void {
+function redoOneStep(): void {
   const step = history.redoStack.value.at(-1)
 
   history.redo()
@@ -681,17 +722,137 @@ export function redoLastStep(): void {
 }
 
 /**
+ * Runs a history action when the source of the `.rooms` editor is not still being applied.
+ *
+ * @param action The action to run.
+ */
+function runHistoryAction(action: HistoryActionKind): void {
+  if (isRoomsSourceHistoryBusy()) {
+    return
+  }
+
+  prepareRoomsSourceForHistory()
+
+  if (action === 'undo') {
+    if (!history.canUndo.value) {
+      return
+    }
+
+    lastHistoryActionAt = Date.now()
+    undoOneStep()
+
+    return
+  }
+
+  if (action === 'redo') {
+    if (!history.canRedo.value) {
+      return
+    }
+
+    lastHistoryActionAt = Date.now()
+    redoOneStep()
+
+    return
+  }
+
+  if (!history.canUndo.value) {
+    return
+  }
+
+  lastHistoryActionAt = Date.now()
+  beginRoomsSourceHistoryReset()
+
+  try {
+    while (history.canUndo.value) {
+      undoOneStep()
+    }
+  } finally {
+    endRoomsSourceHistoryReset()
+  }
+}
+
+/**
+ * Keeps the history actions to the interval of the throttle.
+ *
+ * @remarks
+ * The action that comes when the interval is over runs at once. One that comes inside the interval is kept, and a newer
+ * one replaces it: the last action of a press runs when the interval ends, so the level changes at most once in half a
+ * second.
+ *
+ * @param action The action to run or to keep for the end of the interval.
+ */
+function requestHistoryAction(action: HistoryActionKind): void {
+  const wait = lastHistoryActionAt + HISTORY_ACTION_INTERVAL_IN_MS - Date.now()
+
+  if (pendingHistoryActionTimer === undefined && wait <= 0) {
+    runHistoryAction(action)
+
+    return
+  }
+
+  pendingHistoryAction = action
+
+  if (pendingHistoryActionTimer === undefined) {
+    const timer = setTimeout(
+      () => {
+        pendingHistoryActionTimer = undefined
+        const pending = pendingHistoryAction
+        pendingHistoryAction = undefined
+
+        if (pending !== undefined) {
+          runHistoryAction(pending)
+        }
+      },
+      Math.max(0, wait),
+    )
+
+    pendingHistoryActionTimer = timer
+  }
+}
+
+/**
+ * Takes the last step of the history back.
+ *
+ * @remarks
+ * The selection is dropped only with a step that **moves the indices** of the level: a delete takes faces out and its
+ * undo puts them back, so the indices the selection holds would point at other faces. A step that changes a face in
+ * place (a texture, a uv) leaves the indices alone, and the selection is what the widget of such a step edits — dropping
+ * it would empty the texture list and the uv mapper after every undo.
+ *
+ * The action is throttled: a level changes at most once in half a second, and a press inside the interval waits for its
+ * end. The pending source of the `.rooms` editor goes on the history before the step, so the undo takes the text the
+ * author just typed the same way the field's own undo does.
+ */
+export function undoLastStep(): void {
+  requestHistoryAction('undo')
+}
+
+/**
+ * Makes the last undone step again.
+ *
+ * @remarks
+ * The action is throttled like the undo, and it commits the pending source of the `.rooms` editor first. An edit after
+ * an undo is a new branch: the pending text drops the redo of the older branch, and the redo then has nothing to make
+ * again.
+ */
+export function redoLastStep(): void {
+  requestHistoryAction('redo')
+}
+
+/**
  * Takes every step of the history back, so the level is the one of its files again.
  *
  * @remarks
  * The steps stay in the history: the author can walk them again with the redo, or with the buttons of the help. It is
  * the reset of the level without the loss of the work, and it is the same walk the undo takes one step at a time, so
- * the selection follows it the same way.
+ * the selection follows it the same way. The `.rooms` source collects the changes of the loop in one batch, and the
+ * editor has the pending source on the history before the loop starts.
+ *
+ * The reset is throttled like the other history actions: a press inside the interval waits for its end, and a newer
+ * action of the press replaces it.
  */
 export function resetHistorySteps(): void {
-  while (history.canUndo.value) {
-    undoLastStep()
-  }
+  requestHistoryAction('reset')
 }
 
 /**
@@ -872,7 +1033,9 @@ export function startLevelEditing(): void {
       // the steps and the selection are indices of the old map: a new level makes both meaningless. The map object of
       // the **same** level is replaced when its textures are repainted (the data directory of the game, a layout that
       // brings the views back): those steps still stand, so the history is not dropped for them (2026-12-12, the owner)
+      cancelPendingHistoryAction()
       history.clear()
+      lastHistoryActionAt = Number.NEGATIVE_INFINITY
       selectionStore.clear()
     },
   )

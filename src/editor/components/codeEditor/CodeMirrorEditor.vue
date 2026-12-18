@@ -38,6 +38,7 @@ import {
   foldService,
   foldedRanges,
   indentUnit,
+  unfoldEffect,
 } from '@codemirror/language'
 import { diagnosticRangesOf, type CodeDiagnostic, type DiagnosticRange } from '../../modules/editorText/diagnostics.ts'
 import {
@@ -187,6 +188,10 @@ const emit = defineEmits<{
    * The marks of the folds of the field, when the author closes or opens a block.
    */
   'update:folds': [folds: readonly FoldMark[]]
+  /**
+   * The folds of the field before and after a change of its text, when the change did not come from the host.
+   */
+  'update:edit-folds': [before: readonly FoldMark[], after: readonly FoldMark[]]
   /**
    * The author pressed the undo of the field, which is the undo of the host (a `.rooms` source or a script panel).
    */
@@ -577,20 +582,14 @@ function blockOfFoldMark(state: EditorState, mark: FoldMark, used: ReadonlySet<n
 }
 
 /**
- * Opens the field with the folds the host kept.
+ * Builds the effects that close the blocks of the given marks.
  *
- * @remarks
- * The field reads the marks once, on the mount, and finds the block of each by the text of its opening line: a text the
- * author changed since drops the fold, a text that is unchanged brings it back.
+ * @param editor The editor the blocks are read from.
+ * @param marks The marks whose blocks are closed.
+ *
+ * @returns The fold effects of the marks the text still has.
  */
-function applyFoldsOfHost(): void {
-  const editor = view.value
-  const marks = props.folds
-
-  if (editor === undefined || marks === undefined || marks.length === 0) {
-    return
-  }
-
+function foldEffectsOf(editor: EditorView, marks: readonly FoldMark[]): Array<ReturnType<typeof foldEffect.of>> {
   const used = new Set<number>()
   const effects: Array<ReturnType<typeof foldEffect.of>> = []
 
@@ -612,6 +611,26 @@ function applyFoldsOfHost(): void {
 
     effects.push(foldEffect.of({ from, to }))
   }
+
+  return effects
+}
+
+/**
+ * Opens the field with the folds the host kept.
+ *
+ * @remarks
+ * The field reads the marks once, on the mount, and finds the block of each by the text of its opening line: a text the
+ * author changed since drops the fold, a text that is unchanged brings it back.
+ */
+function applyFoldsOfHost(): void {
+  const editor = view.value
+  const marks = props.folds
+
+  if (editor === undefined || marks === undefined || marks.length === 0) {
+    return
+  }
+
+  const effects = foldEffectsOf(editor, marks)
 
   if (effects.length > 0) {
     editor.dispatch({ effects })
@@ -988,15 +1007,17 @@ const updateListener = EditorView.updateListener.of((update) => {
     return transaction.annotation(external) === true
   })
 
+  const folds = foldMarksOf(update.state)
+
   if (!fromTheHost && update.docChanged) {
     emit('update:text', update.state.doc.toString())
+    emit('update:edit-folds', foldMarksOf(update.startState), folds)
   }
 
   if (update.docChanged || update.selectionSet) {
     emit('update:lines', linesOfSelection(update.state))
   }
 
-  const folds = foldMarksOf(update.state)
   const signature = foldsSignatureOf(folds)
 
   if (!applyingFolds && signature !== lastFoldSignature) {
@@ -1332,7 +1353,40 @@ function replaceRange(from: number, to: number, text: string, focus = true): voi
   }
 }
 
-defineExpose({ caretOffset, replaceRange, revealLine, revealPosition })
+/**
+ * Closes the blocks of the given marks, and opens the others.
+ *
+ * @remarks
+ * The undo and the redo of a source step put back the folds the step kept. A mark whose block the text does not hold
+ * any more is left out, the way the mount leaves it out.
+ *
+ * @param marks The folds to put back on the source.
+ */
+function setFolds(marks: readonly FoldMark[]): void {
+  const editor = view.value
+
+  if (editor === undefined) {
+    return
+  }
+
+  const unfold: Array<ReturnType<typeof unfoldEffect.of>> = []
+
+  foldedRanges(editor.state).between(0, editor.state.doc.length, (from, to) => {
+    unfold.push(unfoldEffect.of({ from, to }))
+  })
+
+  if (unfold.length > 0) {
+    editor.dispatch({ effects: unfold })
+  }
+
+  const effects = foldEffectsOf(editor, marks)
+
+  if (effects.length > 0) {
+    editor.dispatch({ effects })
+  }
+}
+
+defineExpose({ caretOffset, replaceRange, revealLine, revealPosition, setFolds })
 </script>
 
 <template>

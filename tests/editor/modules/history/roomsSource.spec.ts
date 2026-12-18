@@ -6,11 +6,13 @@ import {
   changedSourceOf,
   createRoomsSourceRecord,
   editPointOf,
+  foldsOfRoomsSourceRecord,
   isChangeOfSource,
   revertedChangeOf,
   type RoomsSourceChange,
 } from '../../../../src/editor/modules/history/records/roomsSource.ts'
 import { HISTORY_RECORD_VERSION, type HistoryRecord } from '../../../../src/editor/modules/history/records/types.ts'
+import type { FoldMark } from '../../../../src/editor/modules/editorText/foldBlocks.ts'
 import {
   clearRoomsSourceApplier,
   roomsSourceCommandOf,
@@ -38,6 +40,22 @@ void describe('createRoomsSourceRecord', () => {
     assert.equal(record.removed, '1')
     assert.equal(record.inserted, '2')
     assert.equal(record.cursor, 5040)
+  })
+
+  void it('keeps the folds of the source on both sides of the step', () => {
+    const before: FoldMark[] = []
+    const after: FoldMark[] = [{ line: 1, text: 'define room {' }]
+    const record = createRoomsSourceRecord('a\n', 'a\nb\n', 3, before, after)
+
+    assert.deepEqual(record.foldsBefore, before)
+    assert.deepEqual(record.foldsAfter, after)
+    assert.deepEqual(foldsOfRoomsSourceRecord(record), { before, after })
+  })
+
+  void it('gives no folds for a record that has none', () => {
+    const record = createRoomsSourceRecord('a\n', 'a\nb\n', 3)
+
+    assert.deepEqual(foldsOfRoomsSourceRecord(record), { before: undefined, after: undefined })
   })
 })
 
@@ -116,5 +134,28 @@ void describe('roomsSourceCommandOf', () => {
 
     assert.equal(roomsSourceCommandOf(oldShape), undefined)
     assert.equal(roomsSourceCommandOf({ version: 1, kind: 'deleteFaces', faces: [] }), undefined)
+  })
+
+  void it('hands the folds of the step to the applier, the before folds on the undo and the after folds on the redo', () => {
+    const source = 'define room {\n  floor arx a.jpg\n}\n'
+    const edited = source.replace('a.jpg', 'b.jpg')
+    const foldsBefore: FoldMark[] = []
+    const foldsAfter: FoldMark[] = [{ line: 1, text: 'define room {' }]
+    const record = createRoomsSourceRecord(source, edited, edited.length, foldsBefore, foldsAfter)
+    const command = roomsSourceCommandOf(structuredClone(record))
+    const seen: Array<readonly FoldMark[] | undefined> = []
+
+    function applier(_change: RoomsSourceChange, _caret: number, folds?: readonly FoldMark[]): void {
+      seen.push(folds)
+    }
+
+    setRoomsSourceApplier(applier)
+
+    command?.apply()
+    command?.revert()
+
+    assert.deepEqual(seen, [foldsAfter, foldsBefore])
+
+    clearRoomsSourceApplier(applier)
   })
 })

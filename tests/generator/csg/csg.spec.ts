@@ -192,6 +192,14 @@ void describe('csgOf', () => {
     t.assert.strictEqual(Math.round(signedVolumeOf(common)), -500_000)
   })
 
+  void it('keeps the parts only one of the two rooms has', (t: TestContext) => {
+    const pieces = csgOf(boxAt(0, 1), boxAt(50, 2), 'exclusion')
+
+    // the two rooms overlap by half: the two parts outside the overlap stay
+    t.assert.strictEqual(isClosedVolume(pieces), true)
+    t.assert.strictEqual(Math.round(signedVolumeOf(pieces)), -1_000_000)
+  })
+
   void it('gives the result back the outward way when the boxes came that way', (t: TestContext) => {
     const union = csgOf(outwardOf(boxAt(0, 1)), outwardOf(boxAt(50, 2)), 'union')
 

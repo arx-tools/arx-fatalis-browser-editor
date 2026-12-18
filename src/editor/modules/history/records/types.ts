@@ -8,6 +8,7 @@ import type {
   ArxVector3,
 } from 'arx-convert/types'
 import type { FaceRoom, FaceTexture } from '../../../../generator/ArxMap.ts'
+import type { CsgOperation } from '../../../../generator/csg/csg.ts'
 import type { FaceUv } from '../../../../generator/arxMap/uvs.ts'
 import type { PolygonInsertion } from '../../../../generator/arxMap/removal.ts'
 import type { PolygonTurn } from '../../../../generator/arxMap/transforms.ts'
@@ -38,6 +39,36 @@ export type DeleteFacesRecord = {
    * of 70 000 polygons would be megabytes, a list of indices is a few hundred bytes).
    */
   readonly faces: readonly number[]
+}
+
+/**
+ * The step that replaces two closed volumes of the level with the result of a CSG operation.
+ *
+ * @remarks
+ * The step takes the source faces out and appends the result at the end of the level, the way a paste or an import
+ * does. The polygons and colors of the result travel in the record, because they are new: the CSG library builds
+ * them when the step is made, and no index of the level names them before they are appended. The operation is kept for
+ * the caption of the step, and the source faces are the ones the step removes.
+ */
+export type CsgFacesRecord = {
+  readonly version: number
+  readonly kind: 'csgFaces'
+  /**
+   * The operation that made the result.
+   */
+  readonly operation: CsgOperation
+  /**
+   * The faces of the two volumes that the step takes out, by their index in the level.
+   */
+  readonly faces: readonly number[]
+  /**
+   * The faces the operation appends to the end of the level.
+   */
+  readonly polygons: readonly ArxPolygon[]
+  /**
+   * The colors of the corners of the new faces, three or four per face.
+   */
+  readonly colors: readonly ArxColor[]
 }
 
 /**
@@ -802,6 +833,7 @@ export type CompositeRecord = {
  * rest as they arrive.
  */
 export type HistoryRecord =
+  | CsgFacesRecord
   | CompositeRecord
   | CreateFaceGroupRecord
   | DeleteEntitiesRecord

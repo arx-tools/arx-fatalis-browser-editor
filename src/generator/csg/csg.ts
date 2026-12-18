@@ -1,6 +1,7 @@
 import type { ArxPolygon } from 'arx-convert/types'
 import {
   ADDITION,
+  DIFFERENCE,
   Evaluator,
   INTERSECTION,
   SUBTRACTION,
@@ -17,9 +18,10 @@ import { isClosedVolume, signedVolumeOf } from './volume.ts'
  * @remarks
  * A `union` keeps the volume of both and drops the faces inside the other one (the two overlapping rooms of a `cursor
  * move` become one room); a `subtract` keeps the first volume without the second one (a door, a window or a room cut
- * out of another); an `intersect` keeps the part both share.
+ * out of another); an `intersect` keeps the part both share; an `exclusion` keeps the parts only one of them has, so
+ * the overlap is dropped too.
  */
-export type CsgOperation = 'union' | 'subtract' | 'intersect'
+export type CsgOperation = 'union' | 'subtract' | 'intersect' | 'exclusion'
 
 /**
  * The options of a CSG operation.
@@ -64,6 +66,7 @@ const OPERATION_OF: Record<CsgOperation, CSGOperation> = {
   union: ADDITION,
   subtract: SUBTRACTION,
   intersect: INTERSECTION,
+  exclusion: DIFFERENCE,
 }
 
 /**

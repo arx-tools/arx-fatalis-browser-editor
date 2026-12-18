@@ -120,6 +120,10 @@ export const WIDGET_KINDS = {
    */
   editSettings: 'edit-settings',
   /**
+   * The two volumes of the CSG operations, and the operations on them.
+   */
+  csgOperations: 'csg-operations',
+  /**
    * The key table of the editor.
    */
   keyboardShortcuts: 'keyboard-shortcuts',

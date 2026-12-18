@@ -11,6 +11,7 @@ import JumpToLocationWidget from './components/widgets/JumpToLocationWidget/Jump
 import NormalsControlsWidget from './components/widgets/NormalsControlsWidget/NormalsControlsWidget.vue'
 import LightingControlsWidget from './components/widgets/LightingControlsWidget/LightingControlsWidget.vue'
 import EditSettingsWidget from './components/widgets/EditSettingsWidget/EditSettingsWidget.vue'
+import CsgOperationsWidget from './components/widgets/CsgOperationsWidget/CsgOperationsWidget.vue'
 import PolygonInspectorWidget from './components/widgets/PolygonInspectorWidget/PolygonInspectorWidget.vue'
 import MapStatisticsWidget from './components/widgets/MapStatisticsWidget/MapStatisticsWidget.vue'
 import RenderPerformanceWidget from './components/widgets/RenderPerformanceWidget/RenderPerformanceWidget.vue'
@@ -129,6 +130,15 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
     group: 'controls',
     create: (): Widget => {
       return new VueWidget(EditSettingsWidget)
+    },
+  },
+  {
+    kind: WIDGET_KINDS.csgOperations,
+    label: 'CSG Operations',
+    contentSized: true,
+    group: 'controls',
+    create: (): Widget => {
+      return new VueWidget(CsgOperationsWidget)
     },
   },
   {

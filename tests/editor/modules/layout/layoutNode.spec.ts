@@ -119,6 +119,7 @@ void describe('the editor preset', () => {
       'undo-redo',
       'edit-settings',
       'normals-controls',
+      'csg-operations',
       'group-inspector',
     ])
   })
@@ -205,6 +206,7 @@ void describe('collectKinds', () => {
   void it('gives the kinds of the editor layout', () => {
     assert.deepEqual(collectKinds(editorLayout).toSorted(), [
       '3d-view',
+      'csg-operations',
       'edit-settings',
       'front-view',
       'group-inspector',

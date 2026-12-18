@@ -1,5 +1,6 @@
 import type {
   CompositeRecord,
+  CsgFacesRecord,
   DeleteEntitiesRecord,
   DeleteFacesRecord,
   DeleteLightsRecord,
@@ -229,6 +230,16 @@ function pasteLabelOf(record: PasteFacesRecord): string {
 const DELETE_RECORD_KINDS = new Set<HistoryRecord['kind']>(['deleteFaces', 'deleteLights', 'deleteEntities'])
 
 /**
+ * The caption of the four CSG operations.
+ */
+const CSG_OPERATION_LABELS: Record<CsgFacesRecord['operation'], string> = {
+  union: 'Union the volumes',
+  subtract: 'Subtract the second volume from the first',
+  intersect: 'Keep the intersection of the volumes',
+  exclusion: 'Exclude the overlapping part',
+}
+
+/**
  * Tells whether a record of a composite takes objects out of the level.
  *
  * @param record The record to test.
@@ -242,7 +253,8 @@ function isDeleteRecordOf(record: HistoryRecord): boolean {
 /**
  * The kinds the last read of {@link labelOf} names by what they touch.
  */
-type ContentRecord = CompositeRecord | DeleteEntitiesRecord | DeleteFacesRecord | DeleteLightsRecord | PasteFacesRecord
+type ContentRecord =
+  CompositeRecord | CsgFacesRecord | DeleteEntitiesRecord | DeleteFacesRecord | DeleteLightsRecord | PasteFacesRecord
 
 /**
  * The caption of a step that takes objects out of the level, or puts them in.
@@ -262,6 +274,10 @@ function contentLabelOf(record: ContentRecord): string {
     }
 
     return 'Transform the selection'
+  }
+
+  if (record.kind === 'csgFaces') {
+    return CSG_OPERATION_LABELS[record.operation]
   }
 
   if (record.kind === 'deleteLights') {

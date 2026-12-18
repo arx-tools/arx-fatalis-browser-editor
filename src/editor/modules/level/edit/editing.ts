@@ -9,7 +9,13 @@ import { createDeleteSelectionRecord } from '../../history/records/deleteSelecti
 import { createDeleteEntitiesRecord } from '../../history/records/entities.ts'
 import { createDeleteFacesRecord } from '../../history/records/faces.ts'
 import { createDeleteLightsRecord } from '../../history/records/lights.ts'
-import type { HistoryRecord, ImportMeshRecord, PasteFacesRecord, SetLightRecord } from '../../history/records/types.ts'
+import type {
+  CsgFacesRecord,
+  HistoryRecord,
+  ImportMeshRecord,
+  PasteFacesRecord,
+  SetLightRecord,
+} from '../../history/records/types.ts'
 import { onKeyboardAction } from '../../keyboard/keyboard.ts'
 import {
   beginRoomsSourceHistoryReset,
@@ -253,8 +259,8 @@ function keepsThePaint(record: HistoryRecord): boolean {
  *
  * @returns True when the step appends the faces it holds.
  */
-function appendsFaces(record: HistoryRecord): record is ImportMeshRecord | PasteFacesRecord {
-  return record.kind === 'importMesh' || record.kind === 'pasteFaces'
+function appendsFaces(record: HistoryRecord): record is CsgFacesRecord | ImportMeshRecord | PasteFacesRecord {
+  return ['csgFaces', 'importMesh', 'pasteFaces'].includes(record.kind)
 }
 
 /**
@@ -266,6 +272,7 @@ function appendsFaces(record: HistoryRecord): record is ImportMeshRecord | Paste
  */
 const OCCLUDER_STEPS = new Set<HistoryRecord['kind']>([
   'createFaceGroup',
+  'csgFaces',
   'deleteFaceGroups',
   'deleteFaces',
   'deleteRooms',
@@ -303,6 +310,7 @@ function changesOccluders(record: HistoryRecord): boolean {
  */
 const LIGHT_KEEPING_STEPS = new Set<HistoryRecord['kind']>([
   'createFaceGroup',
+  'csgFaces',
   'deleteFaceGroups',
   'deleteFaces',
   'deleteRooms',
@@ -658,7 +666,7 @@ function dropSelectionsOf(record: HistoryRecord): void {
     return
   }
 
-  if (record.kind === 'deleteFaces' || record.kind === 'importMesh') {
+  if (['csgFaces', 'deleteFaces', 'importMesh'].includes(record.kind)) {
     selectionStore.clearFaces()
 
     return

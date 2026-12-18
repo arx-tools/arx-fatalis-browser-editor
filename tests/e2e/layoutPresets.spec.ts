@@ -147,7 +147,7 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   await page.locator('header button[aria-label="Presets"]').click()
   await page.locator('.preset-menu .preset-row', { hasText: /^Editor/ }).click()
 
-  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(8)
+  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(9)
   await expect
     .poll(async () => {
       return await presetName(page)
@@ -162,6 +162,7 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   const undo = await boxOf(page, 'undo-redo')
   const settings = await boxOf(page, 'edit-settings')
   const normals = await boxOf(page, 'normals-controls')
+  const csg = await boxOf(page, 'csg-operations')
   const groups = await boxOf(page, 'group-inspector')
 
   // the left column: the plan is locked to 350 x 300, the two elevations share the rest under it
@@ -181,7 +182,8 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   await expect(page.locator('[data-widget-kind="camera-controls"]')).toHaveCount(0)
   await expect(page.locator('[data-widget-kind="jump-to-location"]')).toHaveCount(0)
 
-  // the right column: the undo row to 50, the settings to 160, the normals to 100, and the groups take the rest
+  // the right column: the undo row to 50, the settings to 160, the normals to 100, the CSG operations to 200, and the
+  // groups take the rest
   expect(undo.width).toBe(350)
   expect(undo.height).toBe(50)
   expect(settings.width).toBe(350)
@@ -190,12 +192,16 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   expect(normals.width).toBe(350)
   expect(normals.height).toBe(100)
   expect(normals.top).toBe(settings.top + settings.height + 4)
-  expect(groups.top).toBe(normals.top + normals.height + 4)
+  expect(csg.width).toBe(350)
+  expect(csg.height).toBe(200)
+  expect(csg.top).toBe(normals.top + normals.height + 4)
+  expect(groups.top).toBe(csg.top + csg.height + 4)
   expect(groups.width).toBe(350)
-  expect(groups.height).toBeGreaterThan(400)
+  expect(groups.height).toBeGreaterThan(200)
   expect(await page.locator('[data-widget-kind="undo-redo"]').getAttribute('data-locked-height')).toBe('50')
   expect(await page.locator('[data-widget-kind="edit-settings"]').getAttribute('data-locked-height')).toBe('160')
   expect(await page.locator('[data-widget-kind="normals-controls"]').getAttribute('data-locked-height')).toBe('100')
+  expect(await page.locator('[data-widget-kind="csg-operations"]').getAttribute('data-locked-height')).toBe('200')
   expect(await page.locator('[data-widget-kind="group-inspector"]').getAttribute('data-locked-height')).toBeNull()
 
   // a taller window: the locks hold, and the widgets that are free take the room

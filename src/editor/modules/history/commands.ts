@@ -21,6 +21,7 @@ import { setPlayerSpawn } from '../level/entities/playerSpawn.ts'
 import {
   HISTORY_RECORD_VERSION,
   type CompositeRecord,
+  type CsgFacesRecord,
   type DeleteEntitiesRecord,
   type DeleteLightsRecord,
   type DeleteRoomsRecord,
@@ -899,6 +900,58 @@ function pasteFacesCommandOf(record: PasteFacesRecord, level: MutableLevel): His
 }
 
 /**
+ * Builds the command of a CSG step.
+ *
+ * @remarks
+ * The step takes the source faces out and puts the result at the end of the level, the way the paste does. The result
+ * is built before the step, so its polygons and colors travel in the record; the command copies them in again on every
+ * apply. The undo puts the source faces back at their indices and takes the new faces and their colors away.
+ *
+ * @param record The record of the step.
+ * @param level The level the step changes.
+ *
+ * @returns The command, or undefined when a source face of the record is not in the level.
+ */
+function csgFacesCommandOf(record: CsgFacesRecord, level: MutableLevel): HistoryCommand | undefined {
+  const insertions: PolygonInsertion[] = []
+
+  for (const index of record.faces) {
+    const polygon = level.polygons[index]
+
+    if (polygon === undefined) {
+      return undefined
+    }
+
+    insertions.push({ index, polygon })
+  }
+
+  let inserted: readonly ArxPolygon[] = []
+  let appended = 0
+
+  return {
+    label: labelOf(record),
+    record,
+    apply: (): void => {
+      level.polygons.remove(
+        insertions.map((insertion) => {
+          return insertion.polygon
+        }),
+      )
+
+      const faces = appendFacesOf(level, record.polygons, record.colors)
+
+      inserted = faces.inserted
+      appended = faces.appended
+    },
+    revert: (): void => {
+      level.polygons.remove(inserted)
+      level.removeLightingColors(appended)
+      level.polygons.insert(insertions)
+    },
+  }
+}
+
+/**
  * Builds the command of a record: the step a replay runs.
  *
  * @remarks
@@ -961,6 +1014,10 @@ export function commandOf(record: HistoryRecord, level: MutableLevel): HistoryCo
 
   if (record.kind === 'importMesh') {
     return importMeshCommandOf(record, level)
+  }
+
+  if (record.kind === 'csgFaces') {
+    return csgFacesCommandOf(record, level)
   }
 
   if (record.kind === 'setSpawn') {

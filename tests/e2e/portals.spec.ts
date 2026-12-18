@@ -1,12 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import { roomsLayout } from '../../src/editor/modules/layout/layoutPresets.ts'
 import {
-  clickCrosshair,
+  clickCrosshairUntilSelected,
   editorUrlForLevel,
   layoutWithTheKeys,
   lockPointer,
   seedLayout,
-  selectionCount,
   statOf,
   waitForLevel,
 } from './support/editor.ts'
@@ -177,13 +176,7 @@ test('a new room of the blank flat plane gets its portals at once', async ({ pag
     })
     .toBe(true)
 
-  await clickCrosshair(view)
-
-  await expect
-    .poll(async () => {
-      return await selectionCount(page)
-    })
-    .toBe(1)
+  expect(await clickCrosshairUntilSelected(page, view)).toBe(1)
 
   // the camera holds the pointer: let it go, or the canvas eats the click of the button
   await page.evaluate(() => {

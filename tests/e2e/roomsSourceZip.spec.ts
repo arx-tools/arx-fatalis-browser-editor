@@ -285,6 +285,13 @@ test('a local draft of the source wins over the source and the source steps of t
   await setSourceOf(field, SMALL_SOURCE)
   await waitForDraftOf(page, SMALL_SOURCE)
 
+  // the history records the step of the source when its rebuild is done, and the archive carries the steps from there
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(25)
+
   const data = await exportArchiveOf(page, true)
   const archive = await JSZip.loadAsync(data)
   const settings = JSON.parse((await archive.file('editor/settings.json')?.async('string')) ?? '{}') as {

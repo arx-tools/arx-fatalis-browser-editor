@@ -287,6 +287,8 @@ test('the small views draw the yellow dots of the lights, and none of the ones a
  * corners of a room, and whether that reaches a pixel of the canvas is up to the camera and the texture under it.
  */
 test('the flicker stops while the tab is hidden, and comes back with it', async ({ page }) => {
+  test.setTimeout(120_000)
+
   await page.addInitScript(() => {
     const raf = globalThis.requestAnimationFrame
     const counter = { value: 0 }
@@ -337,6 +339,19 @@ test('the flicker stops while the tab is hidden, and comes back with it', async 
       { timeout: 3000 },
     )
     .toBeGreaterThan(5)
+
+  // the level reads the entity models in the background, and a render request of that load can arrive after the tab
+  // is hidden: this test is about the flicker of the layer, so it waits for the models before it hides the tab
+  await expect
+    .poll(
+      async () => {
+        const view = page.locator('[data-widget-kind="3d-view"] [data-entity-models]').first()
+
+        return Number(await view.getAttribute('data-entity-models'))
+      },
+      { timeout: 60_000 },
+    )
+    .toBeGreaterThan(0)
 
   // the page says it is hidden, and the chain of the layer stops with it
   await page.evaluate(() => {

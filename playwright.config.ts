@@ -51,10 +51,13 @@ if (isCI) {
  *
  * @remarks
  * The suite is cpu bound on the pages it opens (each one parses a level and draws it), so the wall of a run is the sum of
- * the tests over this number: on a machine of 16 cores and 64 GB RAM it is 97 s at eight workers, 92 s at twelve and
- * 94 s at fourteen (tested on 2026-11-14), so it takes twelve. The ci runners are small, they keep the two.
+ * the tests over this number: on an idle machine of 16 cores and 64 GB RAM it is 97 s at eight workers, 92 s at twelve
+ * and 94 s at fourteen (tested on 2026-11-14). The machine of the owner is not always idle: on 2026-12-18, while other
+ * work ran beside the suite, twelve workers left eight pages of a chromium run without a ready editor (90 s timeout),
+ * while the same suite with eight workers passed (638 passed + 48 skipped). The five seconds of an idle run are worth
+ * the run that finishes. The ci runners are small, they keep the two.
  */
-let workers = 12
+let workers = 8
 
 if (isCI) {
   workers = 2
@@ -123,7 +126,10 @@ export default defineConfig({
     // the machine (the first ci run of the e2e died on exactly that, as a 120 second timeout)
     command: `npm run dev -- --port ${String(PORT)} --strictPort --host 127.0.0.1`,
     url: `http://127.0.0.1:${String(PORT)}/editor/`,
-    reuseExistingServer: !isCI,
+    // a run always starts its own server: a reused server belongs to another process, and if it goes away under the
+    // run every page after it gets a refused connection. The port is the suite's own, so a stale server on it is a
+    // clear failure, not one to share
+    reuseExistingServer: false,
     // a start that fails has to say why: the banner and the errors of vite go into the log of the run
     stdout: 'pipe',
     stderr: 'pipe',

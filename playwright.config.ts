@@ -52,12 +52,12 @@ if (isCI) {
  * @remarks
  * The suite is cpu bound on the pages it opens (each one parses a level and draws it), so the wall of a run is the sum of
  * the tests over this number: on an idle machine of 16 cores and 64 GB RAM it is 97 s at eight workers, 92 s at twelve
- * and 94 s at fourteen (tested on 2026-11-14), so it takes twelve. When other heavy work runs beside the suite, twelve
- * workers left eight pages of a chromium run without a ready editor (2026-12-18, 90 s timeout), while eight workers
- * passed. The owner keeps twelve for the dev runs; the `--workers=8` flag is the fallback for a busy machine. The ci
- * runners are small, they keep the two.
+ * and 94 s at fourteen (tested on 2026-11-14). The owner keeps eight for the dev runs: the five seconds are not worth
+ * the load on a machine that also runs other work, and when another heavy job ran beside it, twelve workers left eight
+ * pages of a chromium run without a ready editor (2026-12-18, 90 s timeout) while eight workers passed. The
+ * `--workers=12` flag is for an idle machine. The ci runners are small, they keep the two.
  */
-let workers = 12
+let workers = 8
 
 if (isCI) {
   workers = 2

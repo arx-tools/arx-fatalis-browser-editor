@@ -5,18 +5,25 @@ import { isQuad } from 'arx-convert/utils'
 import { mergeTrianglesOf } from '../../../../../src/editor/modules/level/edit/mergeTriangles.ts'
 
 /**
+ * The texture coordinates of a corner.
+ */
+type UvCoordinates = {
+  readonly u: number
+  readonly v: number
+}
+
+/**
  * A corner of a triangle of the test.
  *
  * @param x The x of the corner.
  * @param y The y of the corner.
  * @param z The z of the corner.
- * @param u The u of the corner.
- * @param v The v of the corner.
+ * @param uv The texture coordinates of the corner.
  *
  * @returns The corner.
  */
-function vertex(x: number, y: number, z: number, u: number, v: number): ArxVertex {
-  return { x, y, z, u, v }
+function vertex(x: number, y: number, z: number, uv: UvCoordinates): ArxVertex {
+  return { x, y, z, u: uv.u, v: uv.v }
 }
 
 /**
@@ -46,10 +53,10 @@ function triangle(corners: readonly ArxVertex[], textureContainerId = 1): ArxPol
   }
 }
 
-const firstCorner = vertex(0, 0, 0, 0, 0)
-const sharedStart = vertex(1, 0, 0, 1, 0)
-const sharedEnd = vertex(1, 1, 0, 1, 1)
-const otherCorner = vertex(2, 1, 0, 0, 1)
+const firstCorner = vertex(0, 0, 0, { u: 0, v: 0 })
+const sharedStart = vertex(1, 0, 0, { u: 1, v: 0 })
+const sharedEnd = vertex(1, 1, 0, { u: 1, v: 1 })
+const otherCorner = vertex(2, 1, 0, { u: 0, v: 1 })
 
 void describe('mergeTrianglesOf', () => {
   void it('turns two triangles of a quad into the quad, in the order the game draws', () => {
@@ -95,7 +102,7 @@ void describe('mergeTrianglesOf', () => {
 
   void it('tells why two triangles on the same side of the shared edge can not be merged', () => {
     const first = triangle([firstCorner, sharedStart, sharedEnd])
-    const second = triangle([sharedEnd, sharedStart, vertex(0, 1, 0, 0, 1)])
+    const second = triangle([sharedEnd, sharedStart, vertex(0, 1, 0, { u: 0, v: 1 })])
     const merged = mergeTrianglesOf(first, second)
 
     assert.ok('reason' in merged)
@@ -104,7 +111,7 @@ void describe('mergeTrianglesOf', () => {
 
   void it('tells why two triangles with different uvs on the shared edge can not be merged', () => {
     const first = triangle([firstCorner, sharedStart, sharedEnd])
-    const second = triangle([sharedEnd, vertex(1, 0, 0, 0.5, 0), otherCorner])
+    const second = triangle([sharedEnd, vertex(1, 0, 0, { u: 0.5, v: 0 }), otherCorner])
     const merged = mergeTrianglesOf(first, second)
 
     assert.ok('reason' in merged)

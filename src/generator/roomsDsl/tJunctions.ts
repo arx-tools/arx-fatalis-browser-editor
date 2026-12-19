@@ -25,6 +25,14 @@ const INSIDE_DISTANCE = 1e-6
 type LineAxis = 'x' | 'y' | 'z'
 
 /**
+ * The two places that name an axis-aligned line.
+ */
+type LinePlace = {
+  readonly first: number
+  readonly second: number
+}
+
+/**
  * The places of the vertices of the level along one axis-aligned line.
  *
  * @remarks
@@ -89,16 +97,15 @@ function lineKeyOf(axis: LineAxis, first: number, second: number): string {
  *
  * @param lines The lines read so far, by their key.
  * @param axis The axis that runs along the line.
- * @param first The place of the line along the first axis that does not change.
- * @param second The place of the line along the second axis that does not change.
+ * @param place The two places that name the line.
  * @param value The place of the vertex along the axis that runs.
  */
-function addPlaceOf(lines: Map<string, Line>, axis: LineAxis, first: number, second: number, value: number): void {
-  const key = lineKeyOf(axis, first, second)
+function addPlaceOf(lines: Map<string, Line>, axis: LineAxis, place: LinePlace, value: number): void {
+  const key = lineKeyOf(axis, place.first, place.second)
   const line = lines.get(key)
 
   if (line === undefined) {
-    lines.set(key, { axis, first, second, values: [value] })
+    lines.set(key, { axis, first: place.first, second: place.second, values: [value] })
 
     return
   }
@@ -122,9 +129,9 @@ function linesOf(polygons: readonly ArxPolygon[]): Map<string, Line> {
       const y = roundOf(vertex.y)
       const z = roundOf(vertex.z)
 
-      addPlaceOf(lines, 'x', y, z, x)
-      addPlaceOf(lines, 'y', x, z, y)
-      addPlaceOf(lines, 'z', x, y, z)
+      addPlaceOf(lines, 'x', { first: y, second: z }, x)
+      addPlaceOf(lines, 'y', { first: x, second: z }, y)
+      addPlaceOf(lines, 'z', { first: x, second: y }, z)
     }
   }
 

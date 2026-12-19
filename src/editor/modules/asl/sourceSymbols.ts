@@ -189,27 +189,27 @@ function placedTokensOf(lineText: string, lineStart: number): PlacedToken[] {
 }
 
 /**
+ * The place of a name in the source of a script.
+ */
+type SymbolPlace = {
+  readonly from: number
+  readonly to: number
+  readonly line: number
+  readonly lineStart: number
+}
+
+/**
  * Builds a name of the source.
  *
  * @param kind What the name is at its place.
  * @param name The name, without the sigil.
  * @param sigil The sigil of the variable, or an empty string.
- * @param from The first character of the name.
- * @param to The character after it.
- * @param line The line of the name, from one.
- * @param lineStart The offset the line starts at, from the start of the source.
+ * @param place The place of the name in the source.
  *
  * @returns The name, with the place of it.
  */
-function symbolOf(
-  kind: AslSymbolKind,
-  name: string,
-  sigil: string,
-  from: number,
-  to: number,
-  line: number,
-  lineStart: number,
-): AslSymbol {
+function symbolOf(kind: AslSymbolKind, name: string, sigil: string, place: SymbolPlace): AslSymbol {
+  const { from, to, line, lineStart } = place
   let group: AslSymbolGroup = 'variable'
 
   if (kind.startsWith('label')) {
@@ -363,7 +363,14 @@ function interpolationSymbolsOf(token: AslToken, from: number, lineNumber: numbe
       continue
     }
 
-    symbols.push(symbolOf('variable', name, sigil, from + content.from, from + content.to, lineNumber, lineStart))
+    symbols.push(
+      symbolOf('variable', name, sigil, {
+        from: from + content.from,
+        to: from + content.to,
+        line: lineNumber,
+        lineStart,
+      }),
+    )
   }
 
   return symbols
@@ -409,7 +416,12 @@ export function aslSymbolsOf(text: string): AslSymbols {
         // every use as an assignment, and the use had no assignment to jump to (2026-12-14, the owner: a plain use of
         // a variable in the ratman script took no underline with the control key)
         if (assignment) {
-          const symbol = symbolOf('variable-assignment', name, sigil, from, to, lineNumber, line.start)
+          const symbol = symbolOf('variable-assignment', name, sigil, {
+            from,
+            to,
+            line: lineNumber,
+            lineStart: line.start,
+          })
 
           symbols.push(symbol)
           pushAssignmentOf(assignments, symbol)
@@ -417,7 +429,14 @@ export function aslSymbolsOf(text: string): AslSymbols {
           continue
         }
 
-        symbols.push(symbolOf('variable', name, sigil, from, to, lineNumber, line.start))
+        symbols.push(
+          symbolOf('variable', name, sigil, {
+            from,
+            to,
+            line: lineNumber,
+            lineStart: line.start,
+          }),
+        )
 
         continue
       }
@@ -430,7 +449,14 @@ export function aslSymbolsOf(text: string): AslSymbols {
       }
 
       if (token.kind === 'label') {
-        symbols.push(symbolOf('label-definition', token.text, '', from, to, lineNumber, line.start))
+        symbols.push(
+          symbolOf('label-definition', token.text, '', {
+            from,
+            to,
+            line: lineNumber,
+            lineStart: line.start,
+          }),
+        )
 
         continue
       }
@@ -446,7 +472,12 @@ export function aslSymbolsOf(text: string): AslSymbols {
         // label the script can be read for
         if (REFERENCE_COMMANDS.has(normalizeCommandOf(token)) && isWordToken(target.token)) {
           symbols.push(
-            symbolOf('label-reference', target.token.text, '', target.from, target.to, lineNumber, line.start),
+            symbolOf('label-reference', target.token.text, '', {
+              from: target.from,
+              to: target.to,
+              line: lineNumber,
+              lineStart: line.start,
+            }),
           )
         }
       }

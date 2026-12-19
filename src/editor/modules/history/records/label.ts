@@ -148,24 +148,19 @@ const FACE_STEP_VERBS = {
 } as const
 
 /**
- * The kinds of the steps the gizmo makes: the three the history spells with a verb of their own.
- */
-const FACE_STEP_KINDS = new Set<HistoryRecord['kind']>(['translateFaces', 'rotateFaces', 'scaleFaces'])
-
-/**
  * The steps the gizmo makes, which the history names with a verb and the count of the faces.
  */
 type FaceStepRecord = TranslateFacesRecord | RotateFacesRecord | ScaleFacesRecord
 
 /**
- * Tells whether the gizmo made the step on the stack.
+ * The word of a face step and the count of the faces it changed.
  *
- * @param record The entry of the history, with its kind.
+ * @param record The move, turn or scale step.
  *
- * @returns True when the entry moved, turned or scaled faces.
+ * @returns The caption of the step, like `Move 2 face(s)`.
  */
-function isFaceStep(record: HistoryRecord): record is FaceStepRecord {
-  return FACE_STEP_KINDS.has(record.kind)
+function faceStepLabelOf(record: FaceStepRecord): string {
+  return `${FACE_STEP_VERBS[record.kind]} ${record.faces.length} face(s)`
 }
 
 /**
@@ -304,6 +299,108 @@ function contentLabelOf(record: ContentRecord): string {
 }
 
 /**
+ * The caption of an edit of lights.
+ *
+ * @param record The record of the step.
+ *
+ * @returns `Edit light 3`, or `Edit 2 lights` when the step edits more than one.
+ */
+function lightLabelOf(record: Extract<HistoryRecord, { readonly kind: 'setLight' }>): string {
+  if (record.indices.length === 1) {
+    return `Edit light ${record.indices[0]}`
+  }
+
+  return `Edit ${record.indices.length} lights`
+}
+
+/**
+ * The caption of a move of faces into a room.
+ *
+ * @param record The record of the step.
+ *
+ * @returns `Move 2 face(s) to room 3`, or `Take 2 face(s) out of their room`.
+ */
+function roomLabelOf(record: Extract<HistoryRecord, { readonly kind: 'setRoom' }>): string {
+  if (record.to === -1) {
+    return `Take ${record.faces.length} face(s) out of their room`
+  }
+
+  return `Move ${record.faces.length} face(s) to room ${record.to}`
+}
+
+/**
+ * The caption of a move of the uv of faces.
+ *
+ * @param record The record of the step.
+ *
+ * @returns `Move the uv of face 3`, or `Move the uv of 2 face(s)`.
+ */
+function uvLabelOf(record: Extract<HistoryRecord, { readonly kind: 'setUv' }>): string {
+  if (record.faces.length === 1) {
+    return `Move the uv of face ${record.faces[0]}`
+  }
+
+  return `Move the uv of ${record.faces.length} face(s)`
+}
+
+/**
+ * A labeler that a record kind may use.
+ */
+type LabelerOf<Kind extends HistoryRecord['kind']> = (record: Extract<HistoryRecord, { readonly kind: Kind }>) => string
+
+/**
+ * The labelers of the record kinds that have a caption of their own.
+ *
+ * @remarks
+ * The content kinds (the deletes, the paste, the CSG and the composite) are named in
+ * {@link contentLabelOf}, which reads the counts and the parts they touch. The rest are here, by kind, so a new kind
+ * only adds its own entry.
+ */
+const LABELERS: { [Kind in HistoryRecord['kind']]?: LabelerOf<Kind> } = {
+  createFaceGroup: () => {
+    return 'Make a group'
+  },
+  deleteFaceGroups: (record) => {
+    return `Delete ${record.groups.length} group(s)`
+  },
+  deleteRooms: (record) => {
+    return `Delete ${new Set(record.from).size} room(s)`
+  },
+  importMesh: importLabelOf,
+  mergeTriangles: () => {
+    return 'Merge two triangles into a quad'
+  },
+  renameFaceGroup: (record) => {
+    return `Rename group ${record.groupId}`
+  },
+  roomsSource: () => {
+    return 'Edit the .rooms source'
+  },
+  rotateFaces: faceStepLabelOf,
+  scaleFaces: faceStepLabelOf,
+  setEntityAndSpawnTransform: entityAndSpawnLabelOf,
+  setEntityPosition: entityPositionLabelOf,
+  setEntityTransform: entityTransformLabelOf,
+  setBlend: (record) => {
+    return `Set the blend of ${record.faces.length} face(s)`
+  },
+  setFlags: (record) => {
+    return `Change the flags of ${record.faces.length} face(s)`
+  },
+  setLight: lightLabelOf,
+  setRoomName: (record) => {
+    return `Rename room ${record.room}`
+  },
+  setSpawn: spawnLabelOf,
+  setRoom: roomLabelOf,
+  setTexture: (record) => {
+    return `Set texture on ${record.faces.length} face(s)`
+  },
+  setUv: uvLabelOf,
+  translateFaces: faceStepLabelOf,
+}
+
+/**
  * The caption of a step, from its record.
  *
  * @param record The record of the step.
@@ -311,93 +408,11 @@ function contentLabelOf(record: ContentRecord): string {
  * @returns What the step does, like `Delete 3 face(s)` or `Set texture on 4 face(s)`.
  */
 export function labelOf(record: HistoryRecord): string {
-  if (record.kind === 'roomsSource') {
-    return 'Edit the .rooms source'
+  const labeler = LABELERS[record.kind] as ((record: HistoryRecord) => string) | undefined
+
+  if (labeler !== undefined) {
+    return labeler(record)
   }
 
-  if (record.kind === 'setTexture') {
-    return `Set texture on ${record.faces.length} face(s)`
-  }
-
-  if (record.kind === 'setFlags') {
-    return `Change the flags of ${record.faces.length} face(s)`
-  }
-
-  if (record.kind === 'setBlend') {
-    return `Set the blend of ${record.faces.length} face(s)`
-  }
-
-  if (record.kind === 'mergeTriangles') {
-    return 'Merge two triangles into a quad'
-  }
-
-  if (record.kind === 'setRoom') {
-    if (record.to === -1) {
-      return `Take ${record.faces.length} face(s) out of their room`
-    }
-
-    return `Move ${record.faces.length} face(s) to room ${record.to}`
-  }
-
-  if (record.kind === 'deleteRooms') {
-    return `Delete ${new Set(record.from).size} room(s)`
-  }
-
-  if (record.kind === 'setRoomName') {
-    return `Rename room ${record.room}`
-  }
-
-  if (record.kind === 'createFaceGroup') {
-    return 'Make a group'
-  }
-
-  if (record.kind === 'renameFaceGroup') {
-    return `Rename group ${record.groupId}`
-  }
-
-  if (record.kind === 'deleteFaceGroups') {
-    return `Delete ${record.groups.length} group(s)`
-  }
-
-  if (record.kind === 'setLight') {
-    if (record.indices.length === 1) {
-      return `Edit light ${record.indices[0]}`
-    }
-
-    return `Edit ${record.indices.length} lights`
-  }
-
-  if (record.kind === 'setSpawn') {
-    return spawnLabelOf(record)
-  }
-
-  if (record.kind === 'setEntityPosition') {
-    return entityPositionLabelOf(record)
-  }
-
-  if (record.kind === 'setEntityTransform') {
-    return entityTransformLabelOf(record)
-  }
-
-  if (record.kind === 'setEntityAndSpawnTransform') {
-    return entityAndSpawnLabelOf(record)
-  }
-
-  if (record.kind === 'importMesh') {
-    return importLabelOf(record)
-  }
-
-  if (record.kind === 'setUv') {
-    if (record.faces.length === 1) {
-      return `Move the uv of face ${record.faces[0]}`
-    }
-
-    return `Move the uv of ${record.faces.length} face(s)`
-  }
-
-  if (isFaceStep(record)) {
-    return `${FACE_STEP_VERBS[record.kind]} ${record.faces.length} face(s)`
-  }
-
-  return contentLabelOf(record)
+  return contentLabelOf(record as ContentRecord)
 }

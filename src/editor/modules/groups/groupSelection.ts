@@ -1,4 +1,4 @@
-import type { ArxInteractiveObject, ArxLight, ArxPolygon } from 'arx-convert/types'
+import type { ArxPolygon } from 'arx-convert/types'
 import { computed, type ComputedRef } from 'vue'
 import { levelRevision } from '../level/edit/editing.ts'
 import { levelStore } from '../level/edit/levelStore.ts'
@@ -14,6 +14,47 @@ import {
   type GroupMemberIndices,
 } from './groupQueries.ts'
 import { activeFaceGroups } from './groupState.ts'
+
+/**
+ * Reads the selected members of a level that are still present in it.
+ *
+ * @param indices The numbers of the selected objects.
+ * @param items The members of the level.
+ * @param present The members that are still in the level.
+ *
+ * @returns The selected members that are present.
+ */
+function selectedMembersOf<T>(indices: ReadonlySet<number>, items: readonly T[], present: ReadonlySet<T>): Set<T> {
+  const selected = new Set<T>()
+
+  for (const index of indices) {
+    const item = items[index]
+
+    if (item !== undefined && present.has(item)) {
+      selected.add(item)
+    }
+  }
+
+  return selected
+}
+
+/**
+ * Tells whether a group holds a selected member.
+ *
+ * @param members The members of the group.
+ * @param selected The selected members.
+ *
+ * @returns True when the group has at least one selected member.
+ */
+function hasSelectedMemberOf<T>(members: ReadonlySet<T>, selected: ReadonlySet<T>): boolean {
+  for (const member of members) {
+    if (selected.has(member)) {
+      return true
+    }
+  }
+
+  return false
+}
 
 /**
  * The groups of the open level that hold a selected member.
@@ -33,67 +74,17 @@ export const selectedGroups: ComputedRef<ReadonlySet<number>> = computed(() => {
     return ids
   }
 
-  const selectedFaces = new Set<ArxPolygon>()
-
-  for (const index of selection.faces.value) {
-    const polygon = map.polygons[index]
-
-    if (polygon !== undefined && present.faces.has(polygon)) {
-      selectedFaces.add(polygon)
-    }
-  }
-
-  const selectedLights = new Set<ArxLight>()
-
-  for (const index of selection.lights.value) {
-    const light = map.lights[index]
-
-    if (light !== undefined && present.lights.has(light)) {
-      selectedLights.add(light)
-    }
-  }
-
-  const selectedEntities = new Set<ArxInteractiveObject>()
-
-  for (const index of selection.entities.value) {
-    const entity = map.entities[index]
-
-    if (entity !== undefined && present.entities.has(entity)) {
-      selectedEntities.add(entity)
-    }
-  }
+  const selectedFaces = selectedMembersOf(selection.faces.value, map.polygons, present.faces)
+  const selectedLights = selectedMembersOf(selection.lights.value, map.lights, present.lights)
+  const selectedEntities = selectedMembersOf(selection.entities.value, map.entities, present.entities)
 
   for (const group of activeFaceGroups.value) {
-    for (const member of group.faces) {
-      if (selectedFaces.has(member)) {
-        ids.add(group.id)
-
-        break
-      }
-    }
-
-    if (ids.has(group.id)) {
-      continue
-    }
-
-    for (const member of group.lights) {
-      if (selectedLights.has(member)) {
-        ids.add(group.id)
-
-        break
-      }
-    }
-
-    if (ids.has(group.id)) {
-      continue
-    }
-
-    for (const member of group.entities) {
-      if (selectedEntities.has(member)) {
-        ids.add(group.id)
-
-        break
-      }
+    if (
+      hasSelectedMemberOf(group.faces, selectedFaces) ||
+      hasSelectedMemberOf(group.lights, selectedLights) ||
+      hasSelectedMemberOf(group.entities, selectedEntities)
+    ) {
+      ids.add(group.id)
     }
   }
 

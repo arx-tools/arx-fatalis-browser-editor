@@ -84,6 +84,85 @@ function facePolygonsOfGroup(level: ArxMap, groupId: number): ArxPolygon[] {
 }
 
 /**
+ * Clears the hover stores of the crosshair targets.
+ */
+function clearCrosshairTargetsOf(): void {
+  lightHoverStore.set(undefined)
+  entityHoverStore.set(undefined)
+  isPlayerHovered.value = false
+  hoveredViewGroup.value = undefined
+}
+
+/**
+ * Applies the pick of the crosshair to the target stores.
+ *
+ * @param pick The nearest object of the view, when there is one.
+ *
+ * @returns The group of the picked object, or `undefined` when it has no group.
+ */
+function hoverTargetOf(pick: ObjectPick | undefined): number | undefined {
+  if (pick?.kind === 'light') {
+    lightHoverStore.set(pick.index)
+
+    return faceGroupOfLight(pick.index)?.id
+  }
+
+  if (pick?.kind === 'entity') {
+    entityHoverStore.set(pick.index)
+
+    return faceGroupOfEntity(pick.index)?.id
+  }
+
+  if (pick?.kind === 'player') {
+    isPlayerHovered.value = true
+  }
+
+  return undefined
+}
+
+/**
+ * Puts the face under the crosshair into the store and the overlay.
+ *
+ * @param level The level on the screen.
+ * @param index The face under the crosshair, or `undefined` when the ray met none.
+ * @param mode The selection mode of the gesture.
+ * @param paint The overlay that draws the fill of the view.
+ */
+function faceCursorOf(
+  level: ArxMap,
+  index: number | undefined,
+  mode: SelectionMode,
+  paint: PolygonSelectionOverlay,
+): void {
+  if (index !== undefined) {
+    const group = faceGroupOfFace(index)
+
+    if (group !== undefined) {
+      hoveredViewGroup.value = group.id
+      paint.setCursor(facePolygonsOfGroup(level, group.id), mode)
+
+      return
+    }
+  }
+
+  let polygon: ArxPolygon | undefined
+
+  if (index !== undefined) {
+    polygon = level.polygons[index]
+  }
+
+  crosshairStore.set(index)
+
+  let cursor: ArxPolygon[] = []
+
+  if (polygon !== undefined) {
+    cursor = [polygon]
+  }
+
+  paint.setCursor(cursor, mode)
+}
+
+/**
  * What the selection gesture reads from the view.
  */
 export type SelectionDragContext = {
@@ -695,10 +774,7 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       // left)
       const mode = dragMode ?? selectionModeOfKeys()
 
-      lightHoverStore.set(undefined)
-      entityHoverStore.set(undefined)
-      isPlayerHovered.value = false
-      hoveredViewGroup.value = undefined
+      clearCrosshairTargetsOf()
 
       // the row of the group inspector under the pointer outlines the faces of the group, the way the crosshair does
       // for a group it is on. The list hover has a ref of its own, and the frame loop reads it on every frame, so the
@@ -712,32 +788,13 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       }
 
       const pick = objectPickUnderCrosshair()
+      const groupId = hoverTargetOf(pick)
 
-      if (pick?.kind === 'light') {
-        lightHoverStore.set(pick.index)
-      }
-
-      if (pick?.kind === 'entity') {
-        entityHoverStore.set(pick.index)
-      }
-
-      if (pick?.kind === 'player') {
-        isPlayerHovered.value = true
-      }
-
-      // the green outline and the white ring of the face under the crosshair go while a target of the view is aimed at:
-      // the mark of the pick is the target itself (2026-11-18, 2026-11-24, the owners). A member of a group names the
-      // whole group: the faces of the group read green around it too (TODO 379)
       if (pick !== undefined) {
+        // the green outline and the white ring of the face under the crosshair go while a target of the view is aimed at:
+        // the mark of the pick is the target itself (2026-11-18, 2026-11-24, the owners). A member of a group names the
+        // whole group: the faces of the group read green around it too (TODO 379)
         crosshairStore.set(undefined)
-
-        let groupId: number | undefined
-
-        if (pick.kind === 'light') {
-          groupId = faceGroupOfLight(pick.index)?.id
-        } else if (pick.kind === 'entity') {
-          groupId = faceGroupOfEntity(pick.index)?.id
-        }
 
         if (groupId === undefined) {
           paint.setCursor([], mode)
@@ -760,34 +817,7 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
 
       const index = pickPolygon(scene.camera, meshes(), level.triangleToPolygon)
 
-      // a face of a group is locked: the crosshair shows the whole group, the way a click takes it
-      if (index !== undefined) {
-        const group = faceGroupOfFace(index)
-
-        if (group !== undefined) {
-          hoveredViewGroup.value = group.id
-          paint.setCursor(facePolygonsOfGroup(level, group.id), mode)
-
-          return
-        }
-      }
-
-      let polygon: ArxPolygon | undefined
-
-      if (index !== undefined) {
-        polygon = level.polygons[index]
-      }
-
-      // the widgets that describe a face (the inspector) read this, and only a change of the face wakes them up
-      crosshairStore.set(index)
-
-      let cursor: ArxPolygon[] = []
-
-      if (polygon !== undefined) {
-        cursor = [polygon]
-      }
-
-      paint.setCursor(cursor, mode)
+      faceCursorOf(level, index, mode, paint)
     },
     updateDrag: (): void => {
       if (dragMode === undefined) {

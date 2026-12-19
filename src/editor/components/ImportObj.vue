@@ -369,7 +369,7 @@ async function importMesh(): Promise<void> {
     }
 
     const command = commandOf(
-      createImportMeshRecord(polygons, primary.texture, primary.addedTexture, undefined, usedContainers),
+      createImportMeshRecord(polygons, primary.texture, primary.addedTexture, { textures: usedContainers }),
       level,
     )
 

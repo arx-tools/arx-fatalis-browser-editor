@@ -2,7 +2,7 @@ import type { ArxInteractiveObject } from 'arx-convert/types'
 import { MISSING_ENTITY_ICON } from '../../../generator/assets.ts'
 import { zipFilesWithAssetsOf } from '../level/assets/assetFiles.ts'
 import { baseModelPathOf, entityScriptPathsOf } from '../level/entities/interactiveModel/paths.ts'
-import { entityScriptAssetsOf } from '../level/entities/interactiveModel/scriptAssets.ts'
+import { entityScriptAssetsOf, type EntityScriptAssets } from '../level/entities/interactiveModel/scriptAssets.ts'
 import { textureNamesOfModelOf } from '../level/entities/interactiveModel/views.ts'
 import { readDataFile } from '../level/source/dataDir.ts'
 import { TEXTURE_EXTENSIONS } from '../level/source/dataDir/url.ts'
@@ -464,12 +464,148 @@ export async function pasteEntitiesOf(
 
   const resultEntities: ArxInteractiveObject[] = []
 
-  for (const sourceEntity of entities) {
+  /**
+   * Adds the files of the models of an entity, and the textures of those models.
+   *
+   * @param sourceReader The reader of the zip and the assets of the source level.
+   * @param references The models and the textures the scripts of the entity may use.
+   */
+  async function addModelAssetsOf(sourceReader: ZipFiles, references: EntityScriptAssets): Promise<void> {
+    for (const modelPath of references.models) {
+      const model = await sourceModelOf(sourceReader, modelPath)
+
+      if (model === undefined) {
+        continue
+      }
+
+      await addFileOf(modelAssetPathOf(modelPath), model)
+
+      for (const name of textureNamesOfModelBytesOf(model)) {
+        const texture = await sourceTextureOf(sourceReader, name)
+
+        if (texture !== undefined) {
+          await addFileOf(texture.path, texture.bytes)
+        }
+      }
+    }
+  }
+
+  /**
+   * Adds the textures of the `TWEAK SKIN` commands of an entity.
+   *
+   * @param sourceReader The reader of the zip and the assets of the source level.
+   * @param names The names of the textures.
+   */
+  async function addTextureAssetsOf(sourceReader: ZipFiles, names: ReadonlySet<string>): Promise<void> {
+    for (const name of names) {
+      const texture = await sourceTextureOf(sourceReader, name)
+
+      if (texture !== undefined) {
+        await addFileOf(texture.path, texture.bytes)
+      }
+    }
+  }
+
+  /**
+   * Adds the icons of the `TWEAK ICON` commands of an entity.
+   *
+   * @param sourceReader The reader of the zip and the assets of the source level.
+   * @param icons The paths of the icons.
+   */
+  async function addIconAssetsOf(sourceReader: ZipFiles, icons: ReadonlySet<string>): Promise<void> {
+    for (const iconPath of icons) {
+      const icon = await sourceReader.readByPath(iconPath)
+
+      if (icon !== undefined) {
+        await addFileOf(iconPath, icon)
+      }
+    }
+  }
+
+  /**
+   * Adds the sounds of the `PLAY` commands of an entity.
+   *
+   * @param sourceReader The reader of the zip and the assets of the source level.
+   * @param soundNames The names of the sounds.
+   */
+  async function addSoundAssetsOf(sourceReader: ZipFiles, soundNames: ReadonlySet<string>): Promise<void> {
+    for (const name of soundNames) {
+      const path = `sfx/${name}${WAV_EXTENSION}`.toLowerCase()
+      const sound = await sourceReader.readByPath(path)
+
+      if (sound !== undefined) {
+        await addFileOf(path, sound)
+      }
+    }
+  }
+
+  /**
+   * Adds the speech of the `SPEAK` commands of an entity, in every language the source has it.
+   *
+   * @param sourceReader The reader of the zip and the assets of the source level.
+   * @param speechNames The speech names the `SPEAK` commands use.
+   */
+  async function addSpeechAssetsOf(sourceReader: ZipFiles, speechNames: ReadonlySet<string>): Promise<void> {
+    for (const name of speechNames) {
+      for (const language of SPEECH_LANGUAGES) {
+        const path = `speech/${language}/${name}${WAV_EXTENSION}`.toLowerCase()
+        const speech = await sourceReader.readByPath(path)
+
+        if (speech !== undefined) {
+          await addFileOf(path, speech)
+        }
+      }
+    }
+  }
+
+  /**
+   * Adds the files the scripts of an entity may use.
+   *
+   * @param sourceReader The reader of the zip and the assets of the source level.
+   * @param references The models, textures, icons, sounds and speech of the scripts.
+   */
+  async function addAssetFilesOf(sourceReader: ZipFiles, references: EntityScriptAssets): Promise<void> {
+    await addModelAssetsOf(sourceReader, references)
+    await addTextureAssetsOf(sourceReader, references.textureNames)
+    await addIconAssetsOf(sourceReader, references.icons)
+    await addSoundAssetsOf(sourceReader, references.soundNames)
+    await addSpeechAssetsOf(sourceReader, references.speechNames)
+  }
+
+  /**
+   * Adds the icon of a copied entity.
+   *
+   * @param sourceReader The reader of the zip and the assets of the source level.
+   * @param entity The copied entity.
+   */
+  async function addEntityIconOf(sourceReader: ZipFiles, entity: ArxInteractiveObject): Promise<void> {
+    const iconPath = baseIconPathOf(entity)
+    let icon = await sourceReader.readByPath(iconPath)
+
+    if (icon === undefined) {
+      const fromGame = await readDataFile(iconPath, fetchImpl)
+
+      if (fromGame === undefined && !(await targetHasFileOf(iconPath))) {
+        icon = await fallbackIconBytesOf(fetchImpl)
+      }
+    }
+
+    if (icon !== undefined) {
+      await addFileOf(iconPath, icon)
+    }
+  }
+
+  /**
+   * Copies one entity and adds the files it needs to the paste.
+   *
+   * @param sourceEntity The entity of the clipboard.
+   */
+  async function pasteEntityOf(sourceEntity: ArxInteractiveObject): Promise<void> {
     const copy = structuredClone(sourceEntity)
     const sourceScripts = entityScriptPathsOf(copy)
     const instance = await sourceFileOf(sourceReader, sourceScripts.instance, fetchImpl)
     let main: { readonly bytes: ArrayBuffer; readonly fromSource: boolean } | undefined
-    let references: ReturnType<typeof entityScriptAssetsOf> | undefined
+    let references: EntityScriptAssets | undefined
 
     if (sourceReader !== undefined) {
       main = await sourceFileOf(sourceReader, sourceScripts.main, fetchImpl)
@@ -497,85 +633,24 @@ export async function pasteEntitiesOf(
     }
 
     if (sourceReader === undefined) {
-      continue
+      return
     }
 
     if (main?.fromSource === true) {
       await addFileOf(sourceScripts.main, main.bytes)
     }
 
-    const iconPath = baseIconPathOf(copy)
-    let icon = await sourceReader.readByPath(iconPath)
-
-    if (icon === undefined) {
-      const fromGame = await readDataFile(iconPath, fetchImpl)
-
-      if (fromGame === undefined && !(await targetHasFileOf(iconPath))) {
-        icon = await fallbackIconBytesOf(fetchImpl)
-      }
-    }
-
-    if (icon !== undefined) {
-      await addFileOf(iconPath, icon)
-    }
+    await addEntityIconOf(sourceReader, copy)
 
     if (references === undefined) {
-      continue
+      return
     }
 
-    for (const modelPath of references.models) {
-      const model = await sourceModelOf(sourceReader, modelPath)
+    await addAssetFilesOf(sourceReader, references)
+  }
 
-      if (model === undefined) {
-        continue
-      }
-
-      await addFileOf(modelAssetPathOf(modelPath), model)
-
-      for (const name of textureNamesOfModelBytesOf(model)) {
-        const texture = await sourceTextureOf(sourceReader, name)
-
-        if (texture !== undefined) {
-          await addFileOf(texture.path, texture.bytes)
-        }
-      }
-    }
-
-    for (const name of references.textureNames) {
-      const texture = await sourceTextureOf(sourceReader, name)
-
-      if (texture !== undefined) {
-        await addFileOf(texture.path, texture.bytes)
-      }
-    }
-
-    for (const iconPath of references.icons) {
-      const icon = await sourceReader.readByPath(iconPath)
-
-      if (icon !== undefined) {
-        await addFileOf(iconPath, icon)
-      }
-    }
-
-    for (const name of references.soundNames) {
-      const path = `sfx/${name}${WAV_EXTENSION}`.toLowerCase()
-      const sound = await sourceReader.readByPath(path)
-
-      if (sound !== undefined) {
-        await addFileOf(path, sound)
-      }
-    }
-
-    for (const name of references.speechNames) {
-      for (const language of SPEECH_LANGUAGES) {
-        const path = `speech/${language}/${name}${WAV_EXTENSION}`.toLowerCase()
-        const speech = await sourceReader.readByPath(path)
-
-        if (speech !== undefined) {
-          await addFileOf(path, speech)
-        }
-      }
-    }
+  for (const sourceEntity of entities) {
+    await pasteEntityOf(sourceEntity)
   }
 
   const assets = [...added]

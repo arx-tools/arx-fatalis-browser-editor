@@ -64,8 +64,7 @@ if (props.currentName !== undefined && props.currentSource !== undefined && prop
   page.value = pageOfTextureOf(
     textureCatalog.entries.value,
     ANY_TEXTURE,
-    props.currentName,
-    props.currentSource,
+    { name: props.currentName, source: props.currentSource },
     PICKER_PAGE_SIZE,
   )
 }

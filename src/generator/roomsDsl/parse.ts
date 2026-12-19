@@ -1234,6 +1234,122 @@ function resolvedOperationsOf(
 }
 
 /**
+ * What the one pass of the parser reads while it walks the source.
+ */
+type ParseContext = {
+  /**
+   * The problems found so far.
+   */
+  readonly diagnostics: RoomsDiagnostic[]
+  /**
+   * The definitions of the source, by their name.
+   */
+  readonly definitions: Map<string, RoomsDefinition>
+  /**
+   * The operations of the rooms and the cuts, in the order of the source.
+   */
+  readonly operations: RoomsOperation[]
+  /**
+   * The variables of the source.
+   */
+  readonly variables: RoomsVariables
+  /**
+   * The names saved by the `cursor` commands.
+   */
+  readonly saves: Set<string>
+  /**
+   * The room commands whose definition is not known yet.
+   */
+  readonly unresolved: Array<{ readonly operation: RoomsRoomCommand; readonly column: number }>
+  /**
+   * The tile size of the `pragma`, or `undefined` when the source does not name one.
+   */
+  tileSize: number | undefined
+  /**
+   * The definition that is open at the end of the lines read so far.
+   */
+  block: RoomsOpenDefinition | undefined
+}
+
+/**
+ * The message of a command the source does not know.
+ *
+ * @param command The command the source wrote.
+ *
+ * @returns The message of the diagnostic.
+ */
+function unknownCommandOf(command: string): string {
+  return `The command "${command}" is not known: use "define", "room", "with", "cursor" or "pragma".`
+}
+
+/**
+ * Reads one command line that is not inside an open definition.
+ *
+ * @param line The source line that holds the command.
+ * @param context What the parser reads.
+ * @param nextLine The line after it, for the `define` header.
+ */
+function readCommandOf(line: RoomsLine, context: ParseContext, nextLine: RoomsLine | undefined): void {
+  const [keyword] = line.tokens
+
+  if (keyword === undefined) {
+    return
+  }
+
+  if (keyword.type === 'brace-close') {
+    context.diagnostics.push(diagnosticOf(keyword, 'The closing brace of a definition has no definition to close.'))
+
+    return
+  }
+
+  if (keyword.type !== 'word') {
+    context.diagnostics.push(diagnosticOf(keyword, unknownCommandOf(keyword.value)))
+
+    return
+  }
+
+  if (keyword.value === 'define') {
+    context.block = defineBlockOf(line, context.definitions, context.diagnostics, nextLine)
+
+    return
+  }
+
+  if (keyword.value === 'room') {
+    const room = roomOf(line, context.operations, context.diagnostics)
+
+    if (room !== undefined) {
+      context.unresolved.push({ operation: room.operation, column: room.column })
+    }
+
+    return
+  }
+
+  if (keyword.value === 'with') {
+    readLight(line, context.operations, context.diagnostics)
+
+    return
+  }
+
+  if (keyword.value === 'cursor') {
+    readCursor(line, context.operations, context.diagnostics, context.saves)
+
+    return
+  }
+
+  if (keyword.value === 'pragma') {
+    const value = tileSizeOfLine(line, context.diagnostics)
+
+    if (value !== undefined) {
+      context.tileSize = value
+    }
+
+    return
+  }
+
+  context.diagnostics.push(diagnosticOf(keyword, unknownCommandOf(keyword.value)))
+}
+
+/**
  * Reads a `.rooms` source.
  *
  * @remarks
@@ -1247,14 +1363,16 @@ function resolvedOperationsOf(
  */
 export function parseRooms(source: string): RoomsParseResult {
   const lexed = lexRooms(source)
-  const diagnostics: RoomsDiagnostic[] = [...lexed.diagnostics]
-  const definitions = new Map<string, RoomsDefinition>()
-  const operations: RoomsOperation[] = []
-  const variables: RoomsVariables = new Map()
-  const saves = new Set<string>()
-  let tileSize: number | undefined
-  const unresolved: Array<{ readonly operation: RoomsRoomCommand; readonly column: number }> = []
-  let block: RoomsOpenDefinition | undefined
+  const context: ParseContext = {
+    diagnostics: [...lexed.diagnostics],
+    definitions: new Map(),
+    operations: [],
+    variables: new Map(),
+    saves: new Set(),
+    unresolved: [],
+    tileSize: undefined,
+    block: undefined,
+  }
 
   for (let index = 0; index < lexed.lines.length; index = index + 1) {
     const rawLine = lexed.lines[index]
@@ -1263,98 +1381,43 @@ export function parseRooms(source: string): RoomsParseResult {
       continue
     }
 
-    if (block === undefined && variableNameOf(rawLine) !== undefined) {
-      defineVariableOf(rawLine, variables, diagnostics)
+    if (context.block === undefined && variableNameOf(rawLine) !== undefined) {
+      defineVariableOf(rawLine, context.variables, context.diagnostics)
 
       continue
     }
 
-    const line = substitutedLineOf(rawLine, variables, diagnostics)
+    const line = substitutedLineOf(rawLine, context.variables, context.diagnostics)
 
     if (line === undefined) {
       continue
     }
 
-    if (block !== undefined) {
-      const step = readBlockLineOf(block, line, definitions, diagnostics)
+    if (context.block !== undefined) {
+      const step = readBlockLineOf(context.block, line, context.definitions, context.diagnostics)
 
-      block = step.block
+      context.block = step.block
 
       if (step.next) {
         continue
       }
     }
 
-    const [keyword] = line.tokens
-
-    if (keyword === undefined) {
-      continue
-    }
-
-    if (keyword.type === 'word' && keyword.value === 'define') {
-      block = defineBlockOf(line, definitions, diagnostics, lexed.lines[index + 1])
-
-      continue
-    }
-
-    if (keyword.type === 'word' && keyword.value === 'room') {
-      const room = roomOf(line, operations, diagnostics)
-
-      if (room !== undefined) {
-        unresolved.push({ operation: room.operation, column: room.column })
-      }
-
-      continue
-    }
-
-    if (keyword.type === 'word' && keyword.value === 'with') {
-      readLight(line, operations, diagnostics)
-
-      continue
-    }
-
-    if (keyword.type === 'word' && keyword.value === 'cursor') {
-      readCursor(line, operations, diagnostics, saves)
-
-      continue
-    }
-
-    if (keyword.type === 'word' && keyword.value === 'pragma') {
-      const value = tileSizeOfLine(line, diagnostics)
-
-      if (value !== undefined) {
-        tileSize = value
-      }
-
-      continue
-    }
-
-    if (keyword.type === 'brace-close') {
-      diagnostics.push(diagnosticOf(keyword, 'The closing brace of a definition has no definition to close.'))
-
-      continue
-    }
-
-    diagnostics.push(
-      diagnosticOf(
-        keyword,
-        `The command "${keyword.value}" is not known: use "define", "room", "with", "cursor" or "pragma".`,
-      ),
-    )
+    readCommandOf(line, context, lexed.lines[index + 1])
   }
 
-  if (block !== undefined) {
-    closeOpenDefinition(block, definitions, diagnostics)
+  if (context.block !== undefined) {
+    closeOpenDefinition(context.block, context.definitions, context.diagnostics)
   }
 
   let document: RoomsDocument = {
-    definitions,
-    operations: resolvedOperationsOf(operations, unresolved, definitions, diagnostics),
+    definitions: context.definitions,
+    operations: resolvedOperationsOf(context.operations, context.unresolved, context.definitions, context.diagnostics),
   }
 
-  if (tileSize !== undefined) {
-    document = { ...document, tileSize }
+  if (context.tileSize !== undefined) {
+    document = { ...document, tileSize: context.tileSize }
   }
 
-  return { document, diagnostics }
+  return { document, diagnostics: context.diagnostics }
 }

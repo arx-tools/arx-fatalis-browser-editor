@@ -47,6 +47,14 @@ export type TexturePage = {
 }
 
 /**
+ * The name and the source of the texture to find.
+ */
+type TexturePageTarget = {
+  readonly name: string
+  readonly source: 'arx' | 'custom'
+}
+
+/**
  * The page a texture stands on, so the picker opens where the face's texture is.
  *
  * @remarks
@@ -56,8 +64,7 @@ export type TexturePage = {
  *
  * @param entries The catalog of the level.
  * @param filter What the user typed and chose (the empty filter at the open of the picker).
- * @param name The name of the texture to find.
- * @param source The source of the texture, so the name of the level and the name of the game tell apart.
+ * @param target The name and the source of the texture, so the name of the level and the name of the game tell apart.
  * @param perPage How many textures a page holds.
  *
  * @returns The page, counted from one; one when the filter does not keep the texture.
@@ -65,13 +72,12 @@ export type TexturePage = {
 export function pageOfTextureOf(
   entries: readonly TextureEntry[],
   filter: TextureFilter,
-  name: string,
-  source: 'arx' | 'custom',
+  target: TexturePageTarget,
   perPage: number = TEXTURES_PER_PAGE,
 ): number {
   const filtered = filteredEntries(entries, filter)
   const index = filtered.findIndex((entry) => {
-    return entry.source === source && stemOf(entry.name) === stemOf(name)
+    return entry.source === target.source && stemOf(entry.name) === stemOf(target.name)
   })
 
   if (index === -1) {

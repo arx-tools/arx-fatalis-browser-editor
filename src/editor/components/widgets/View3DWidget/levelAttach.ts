@@ -394,6 +394,57 @@ function detachLightsAndEntity(handles: LevelHandles, view: ViewScene<Perspectiv
 }
 
 /**
+ * Takes the meshes of a level out of the scene.
+ *
+ * @param view The scene, or `undefined` when it is already gone.
+ * @param meshes The meshes to remove.
+ */
+function detachShownMeshesOf(view: ViewScene<PerspectiveCamera> | undefined, meshes: readonly Mesh[]): void {
+  for (const mesh of meshes) {
+    view?.scene.remove(mesh)
+  }
+}
+
+/**
+ * Takes the room overlays of a level out of the scene.
+ *
+ * @param handles The handles of the level.
+ * @param view The scene, or `undefined` when it is already gone.
+ */
+function detachRoomLayersOf(handles: LevelHandles, view: ViewScene<PerspectiveCamera> | undefined): void {
+  if (handles.roomTint !== undefined) {
+    detachShownMeshesOf(view, handles.roomTint.meshes)
+    handles.roomTint.dispose()
+  }
+
+  // the room map is a mesh of its own, and not one of the meshes of the level: the detach takes it out with the tint,
+  // or the rooms of the level that went stay in the scene over the level that came (2026-12-14, the owner: a map
+  // switch in the room view left the colored rooms of the level before it)
+  if (handles.rooms !== undefined) {
+    view?.scene.remove(handles.rooms.mesh)
+    handles.rooms.dispose()
+  }
+}
+
+/**
+ * Takes the script preview of a level out of the scene.
+ *
+ * @param handles The handles of the level.
+ * @param view The scene, or `undefined` when it is already gone.
+ */
+function detachScriptPreviewOf(handles: LevelHandles, view: ViewScene<PerspectiveCamera> | undefined): void {
+  if (handles.scriptPreviewMark !== undefined) {
+    detachShownMeshesOf(view, handles.scriptPreviewMark.meshes)
+    handles.scriptPreviewMark.dispose()
+  }
+
+  if (handles.scriptPreviewLights !== undefined) {
+    view?.scene.remove(handles.scriptPreviewLights.group)
+    handles.scriptPreviewLights.dispose()
+  }
+}
+
+/**
  * Takes the layers of a level out of the scene.
  *
  * @remarks
@@ -405,27 +456,9 @@ function detachLightsAndEntity(handles: LevelHandles, view: ViewScene<Perspectiv
  * @param view The scene the handles were built in, or `undefined` when the scene is already gone.
  */
 export function detachLevel(handles: LevelHandles, view: ViewScene<PerspectiveCamera> | undefined): void {
-  for (const mesh of handles.shown ?? []) {
-    view?.scene.remove(mesh)
-  }
-
+  detachShownMeshesOf(view, handles.shown ?? [])
   detachLightsAndEntity(handles, view)
-
-  if (handles.roomTint !== undefined) {
-    for (const mesh of handles.roomTint.meshes) {
-      view?.scene.remove(mesh)
-    }
-
-    handles.roomTint.dispose()
-  }
-
-  // the room map is a mesh of its own, and not one of the meshes of the level: the detach takes it out with the tint,
-  // or the rooms of the level that went stay in the scene over the level that came (2026-12-14, the owner: a map
-  // switch in the room view left the colored rooms of the level before it)
-  if (handles.rooms !== undefined) {
-    view?.scene.remove(handles.rooms.mesh)
-    handles.rooms.dispose()
-  }
+  detachRoomLayersOf(handles, view)
 
   handles.wireframe?.dispose()
   cancelNormalsRebuild()
@@ -435,18 +468,7 @@ export function detachLevel(handles: LevelHandles, view: ViewScene<PerspectiveCa
   handles.fogs?.dispose()
   handles.selection?.dispose()
 
-  if (handles.scriptPreviewMark !== undefined) {
-    for (const mesh of handles.scriptPreviewMark.meshes) {
-      view?.scene.remove(mesh)
-    }
-
-    handles.scriptPreviewMark.dispose()
-  }
-
-  if (handles.scriptPreviewLights !== undefined) {
-    view?.scene.remove(handles.scriptPreviewLights.group)
-    handles.scriptPreviewLights.dispose()
-  }
+  detachScriptPreviewOf(handles, view)
 
   // the crosshair store is not cleared here: the dock is rebuilt when the stored layout arrives, and the old
   // view unmounts after the new one has already picked a face — a write of `undefined` here would hide that

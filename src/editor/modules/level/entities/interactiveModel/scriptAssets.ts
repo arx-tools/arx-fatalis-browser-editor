@@ -235,28 +235,230 @@ function iconPathOf(baseFolder: string, name: string): string {
 }
 
 /**
+ * The names a script scan collects.
+ */
+type ScriptAssetSink = {
+  /**
+   * The entity the script belongs to.
+   */
+  readonly entity: Pick<ArxInteractiveObject, 'name'>
+  /**
+   * The models collected so far.
+   */
+  readonly models: Set<string>
+  /**
+   * The names of the body-part tweaks the script uses.
+   */
+  readonly tweakNames: Set<string>
+  /**
+   * The names of the textures the `TWEAK SKIN` commands use.
+   */
+  readonly textureNames: Set<string>
+  /**
+   * The names of the icons the `TWEAK ICON` commands use.
+   */
+  readonly iconNames: Set<string>
+  /**
+   * The names of the sounds the `PLAY` commands use.
+   */
+  readonly soundNames: Set<string>
+  /**
+   * The names of the speech the `SPEAK` commands use.
+   */
+  readonly speechNames: Set<string>
+}
+
+/**
+ * Reads a command line and collects the names of one command.
+ */
+type CommandScanner = (line: readonly AslToken[], index: number, sink: ScriptAssetSink) => void
+
+/**
+ * Reads the `USE_MESH` command of a line.
+ *
+ * @param line The tokens of the line.
+ * @param index The index of the command token.
+ * @param sink The names of the script.
+ */
+function scanUseMeshCommandOf(line: readonly AslToken[], index: number, sink: ScriptAssetSink): void {
+  const parameter = nextParameterOf(line, index + 1)
+
+  if (parameter === undefined) {
+    return
+  }
+
+  const value = literalOf(parameter.token)
+
+  if (value !== undefined) {
+    sink.models.add(modelPathOfUseMeshOf(sink.entity, value))
+  }
+}
+
+/**
+ * Reads the name of an audio command.
+ *
+ * @param line The tokens of the line.
+ * @param index The index of the command token.
+ * @param names The set of names the command fills.
+ */
+function scanAudioCommandOf(line: readonly AslToken[], index: number, names: Set<string>): void {
+  const parameter = nextParameterOf(line, index + 1)
+
+  if (parameter === undefined) {
+    return
+  }
+
+  const value = audioNameOf(parameter.token)
+
+  if (value !== undefined) {
+    names.add(value)
+  }
+}
+
+/**
+ * Reads a `PLAY` command.
+ *
+ * @param line The tokens of the line.
+ * @param index The index of the command token.
+ * @param sink The names of the script.
+ */
+function scanPlayCommandOf(line: readonly AslToken[], index: number, sink: ScriptAssetSink): void {
+  scanAudioCommandOf(line, index, sink.soundNames)
+}
+
+/**
+ * Reads a `SPEAK` command.
+ *
+ * @param line The tokens of the line.
+ * @param index The index of the command token.
+ * @param sink The names of the script.
+ */
+function scanSpeakCommandOf(line: readonly AslToken[], index: number, sink: ScriptAssetSink): void {
+  scanAudioCommandOf(line, index, sink.speechNames)
+}
+
+/**
+ * Reads the `TWEAK SKIN` command.
+ *
+ * @param line The tokens of the line.
+ * @param subcommand The token of the subcommand.
+ * @param sink The names of the script.
+ */
+function scanTweakSkinOf(line: readonly AslToken[], subcommand: CommandParameter, sink: ScriptAssetSink): void {
+  const first = nextParameterOf(line, subcommand.index + 1)
+
+  if (first === undefined) {
+    return
+  }
+
+  const second = nextParameterOf(line, first.index + 1)
+
+  if (second === undefined) {
+    return
+  }
+
+  const oldName = literalOf(first.token)
+  const newName = literalOf(second.token)
+
+  if (oldName !== undefined) {
+    sink.textureNames.add(oldName)
+  }
+
+  if (newName !== undefined) {
+    sink.textureNames.add(newName)
+  }
+}
+
+/**
+ * Reads the `TWEAK ICON` command.
+ *
+ * @param line The tokens of the line.
+ * @param subcommand The token of the subcommand.
+ * @param sink The names of the script.
+ */
+function scanTweakIconOf(line: readonly AslToken[], subcommand: CommandParameter, sink: ScriptAssetSink): void {
+  const parameter = nextParameterOf(line, subcommand.index + 1)
+
+  if (parameter === undefined) {
+    return
+  }
+
+  const value = literalOf(parameter.token)
+
+  if (value !== undefined) {
+    sink.iconNames.add(value)
+  }
+}
+
+/**
+ * Reads a `TWEAK` command.
+ *
+ * @param line The tokens of the line.
+ * @param index The index of the command token.
+ * @param sink The names of the script.
+ */
+function scanTweakCommandOf(line: readonly AslToken[], index: number, sink: ScriptAssetSink): void {
+  const subcommandParameter = nextParameterOf(line, index + 1)
+
+  if (subcommandParameter === undefined) {
+    return
+  }
+
+  const subcommand = literalOf(subcommandParameter.token)
+
+  if (subcommand === undefined) {
+    return
+  }
+
+  const subcommandName = normalizedOf(subcommand)
+
+  if (subcommandName === 'skin') {
+    scanTweakSkinOf(line, subcommandParameter, sink)
+
+    return
+  }
+
+  if (subcommandName === 'icon') {
+    scanTweakIconOf(line, subcommandParameter, sink)
+
+    return
+  }
+
+  if (!BODY_TWEAKS.has(subcommandName)) {
+    return
+  }
+
+  const parameter = nextParameterOf(line, subcommandParameter.index + 1)
+
+  if (parameter === undefined) {
+    return
+  }
+
+  const value = literalOf(parameter.token)
+
+  if (value !== undefined) {
+    sink.tweakNames.add(value)
+  }
+}
+
+/**
+ * The scanners of the commands that name an asset.
+ */
+const COMMAND_SCANNERS = new Map<string, CommandScanner>([
+  ['usemesh', scanUseMeshCommandOf],
+  ['play', scanPlayCommandOf],
+  ['speak', scanSpeakCommandOf],
+  ['tweak', scanTweakCommandOf],
+])
+
+/**
  * Reads the assets of a script: the models, the textures and the icons of its `USE_MESH` and `TWEAK` commands, and the
  * sounds and the speech of its `PLAY` and `SPEAK` commands.
  *
  * @param text The script text whose commands are read.
- * @param entity The entity the script belongs to.
- * @param models The models collected so far: the commands add theirs.
- * @param tweakNames The names of the body-part tweaks the script uses.
- * @param textureNames The names of the textures the `TWEAK SKIN` commands use.
- * @param iconNames The names of the icons the `TWEAK ICON` commands use.
- * @param soundNames The names of the sounds the `PLAY` commands use.
- * @param speechNames The names of the speech the `SPEAK` commands use.
+ * @param sink The names of the script.
  */
-function scanScriptOf(
-  text: string,
-  entity: Pick<ArxInteractiveObject, 'name'>,
-  models: Set<string>,
-  tweakNames: Set<string>,
-  textureNames: Set<string>,
-  iconNames: Set<string>,
-  soundNames: Set<string>,
-  speechNames: Set<string>,
-): void {
+function scanScriptOf(text: string, sink: ScriptAssetSink): void {
   for (const line of aslLinesOf(text)) {
     for (let index = 0; index < line.length; index = index + 1) {
       const token = line[index]
@@ -265,121 +467,7 @@ function scanScriptOf(
         continue
       }
 
-      const command = normalizedOf(token.text)
-
-      if (command === 'usemesh') {
-        const parameter = nextParameterOf(line, index + 1)
-
-        if (parameter === undefined) {
-          continue
-        }
-
-        const value = literalOf(parameter.token)
-
-        if (value !== undefined) {
-          models.add(modelPathOfUseMeshOf(entity, value))
-        }
-
-        continue
-      }
-
-      if (command === 'play' || command === 'speak') {
-        const parameter = nextParameterOf(line, index + 1)
-
-        if (parameter === undefined) {
-          continue
-        }
-
-        const value = audioNameOf(parameter.token)
-
-        if (value === undefined) {
-          continue
-        }
-
-        if (command === 'play') {
-          soundNames.add(value)
-        } else {
-          speechNames.add(value)
-        }
-
-        continue
-      }
-
-      if (command !== 'tweak') {
-        continue
-      }
-
-      const subcommandParameter = nextParameterOf(line, index + 1)
-
-      if (subcommandParameter === undefined) {
-        continue
-      }
-
-      const subcommand = literalOf(subcommandParameter.token)
-
-      if (subcommand === undefined) {
-        continue
-      }
-
-      const subcommandName = normalizedOf(subcommand)
-
-      if (subcommandName === 'skin') {
-        const first = nextParameterOf(line, subcommandParameter.index + 1)
-        let second: CommandParameter | undefined
-
-        if (first !== undefined) {
-          second = nextParameterOf(line, first.index + 1)
-        }
-
-        if (first === undefined || second === undefined) {
-          continue
-        }
-
-        const oldName = literalOf(first.token)
-        const newName = literalOf(second.token)
-
-        if (oldName !== undefined) {
-          textureNames.add(oldName)
-        }
-
-        if (newName !== undefined) {
-          textureNames.add(newName)
-        }
-
-        continue
-      }
-
-      if (subcommandName === 'icon') {
-        const parameter = nextParameterOf(line, subcommandParameter.index + 1)
-
-        if (parameter === undefined) {
-          continue
-        }
-
-        const value = literalOf(parameter.token)
-
-        if (value !== undefined) {
-          iconNames.add(value)
-        }
-
-        continue
-      }
-
-      if (!BODY_TWEAKS.has(subcommandName)) {
-        continue
-      }
-
-      const parameter = nextParameterOf(line, subcommandParameter.index + 1)
-
-      if (parameter === undefined) {
-        continue
-      }
-
-      const value = literalOf(parameter.token)
-
-      if (value !== undefined) {
-        tweakNames.add(value)
-      }
+      COMMAND_SCANNERS.get(normalizedOf(token.text))?.(line, index, sink)
     }
   }
 }
@@ -413,12 +501,22 @@ export function entityScriptAssetsOf(
   const soundNames = new Set<string>()
   const speechNames = new Set<string>()
 
+  const sink: ScriptAssetSink = {
+    entity,
+    models,
+    tweakNames,
+    textureNames,
+    iconNames,
+    soundNames,
+    speechNames,
+  }
+
   for (const script of scripts) {
     if (script === undefined) {
       continue
     }
 
-    scanScriptOf(decoder.decode(script), entity, models, tweakNames, textureNames, iconNames, soundNames, speechNames)
+    scanScriptOf(decoder.decode(script), sink)
   }
 
   const baseModels = [...models]

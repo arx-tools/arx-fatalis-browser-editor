@@ -6,7 +6,7 @@ import type { SlicePlane } from '../../../generator/roomsDsl/slice.ts'
 import { mergeLightsOf } from '../../../generator/roomsDsl/lights.ts'
 import { parseRooms } from '../../../generator/roomsDsl/parse.ts'
 import { documentSignatureOf } from '../../../generator/roomsDsl/signature.ts'
-import type { RoomsDiagnostic } from '../../../generator/roomsDsl/types.ts'
+import type { RoomsDiagnostic, RoomsDocument } from '../../../generator/roomsDsl/types.ts'
 import { history } from '../history/history.ts'
 import { bumpLevelRevision, levelRevision } from '../level/edit/editing.ts'
 import { bakeLighting } from '../level/edit/lighting.ts'
@@ -332,6 +332,203 @@ function lightsWithoutOf(lights: readonly ArxLight[], sourceLights: readonly Arx
 }
 
 /**
+ * The answer of a rebuild that found the same source, so it did not touch the level.
+ *
+ * @param map The level on the screen.
+ * @param build The build of the previous source.
+ * @param diagnostics The diagnostics of the source.
+ *
+ * @returns The answer of the rebuild.
+ */
+function unchangedRebuildOf(map: ArxMap, build: RoomsBuild, diagnostics: readonly RoomsDiagnostic[]): RoomsRebuild {
+  return {
+    ok: true,
+    unchanged: true,
+    faceCount: map.polygons.length,
+    roomLines: build.roomLines,
+    lightOffset: build.lightOffset,
+    elements: build.elements,
+    diagnostics,
+    partial: diagnostics.some((diagnostic) => {
+      return diagnostic.severity === 'error'
+    }),
+  }
+}
+
+/**
+ * How the lights of the level are replaced by the lights of the build.
+ */
+type LightReplaceOptions = {
+  /**
+   * Whether the source adds to the level of its files.
+   */
+  readonly additive: boolean
+  /**
+   * The lights of the level that stay before the lights of the source.
+   */
+  readonly baseLights: readonly ArxLight[]
+}
+
+/**
+ * Puts the lights of the build into the level.
+ *
+ * @param map The level to change.
+ * @param level The build of the source.
+ * @param sourceLights The lights of the build.
+ * @param options Whether the build adds to the level, and the lights that stay.
+ */
+function replaceLightsOf(
+  map: ArxMap,
+  level: RoomsLevel,
+  sourceLights: readonly ArxLight[],
+  options: LightReplaceOptions,
+): void {
+  if (options.additive) {
+    map.replaceLights([...options.baseLights, ...sourceLights])
+    map.arxTextureNames = new Set([...map.arxTextureNames, ...level.arxTextures])
+
+    return
+  }
+
+  map.replaceLights(sourceLights)
+  map.arxTextureNames = new Set(level.arxTextures)
+}
+
+/**
+ * Puts the portals of the build into the level.
+ *
+ * @param map The level to change.
+ * @param portals The portals of the build.
+ * @param additive Whether the source adds to the level of its files.
+ * @param sourcePortalsBefore How many portals the build before made.
+ */
+function replacePortalsOf(
+  map: ArxMap,
+  portals: RoomsLevel['portals'],
+  additive: boolean,
+  sourcePortalsBefore: number,
+): void {
+  if (additive) {
+    const basePortals = map.portals.slice(0, Math.max(0, map.portals.length - sourcePortalsBefore))
+
+    map.setPortals([...basePortals, ...portals])
+
+    return
+  }
+
+  map.setPortals(portals)
+}
+
+/**
+ * Reads the line of every room of the source.
+ *
+ * @param document The document the source built.
+ * @param additive Whether the source adds to the level of its files.
+ * @param firstRoom The first room of the source.
+ *
+ * @returns The line of every room, by the number of the room.
+ */
+function roomLinesOf(document: RoomsDocument, additive: boolean, firstRoom: number): ReadonlyArray<number | undefined> {
+  const sourceRoomLines = document.operations
+    .filter((operation) => {
+      return operation.type === 'room'
+    })
+    .map((operation) => {
+      return operation.line
+    })
+
+  if (!additive) {
+    return sourceRoomLines
+  }
+
+  return roomLinesInRoomsOf(sourceRoomLines, firstRoom)
+}
+
+/**
+ * The base of a rebuild that adds to the level of its files.
+ *
+ * @param map The level on the screen.
+ * @param previous The build of the source before.
+ * @param additive Whether the source adds to the level of its files.
+ *
+ * @returns The faces that stay, and the first room of the source.
+ */
+function baseOfAdditive(
+  map: ArxMap,
+  previous: RoomsBuild | undefined,
+  additive: boolean,
+): { readonly basePolygons: readonly ArxPolygon[]; readonly firstRoom: number } {
+  if (!additive) {
+    return { basePolygons: [], firstRoom: 1 }
+  }
+
+  // the base of a source that adds to a level: the level without the faces the build before made, so a face the author
+  // edited stays (the source's own faces are the ones the build makes again)
+  const sourcePolygonsBefore = new Set(previous?.sourcePolygons)
+  const basePolygons = map.polygons.filter((polygon) => {
+    return !sourcePolygonsBefore.has(polygon)
+  })
+
+  return { basePolygons, firstRoom: firstRoomOf(basePolygons) }
+}
+
+/**
+ * The planes of the previous build, when the level was not edited since.
+ *
+ * @param lastBuild The build of the source before.
+ * @param map The level on the screen.
+ * @param revision The revision of the level on the screen.
+ *
+ * @returns The planes of the previous build, or `undefined` when they can not be reused.
+ */
+function planesOf(
+  lastBuild: RoomsBuild | undefined,
+  map: ArxMap,
+  revision: number,
+): ReadonlyMap<string, SlicePlane> | undefined {
+  if (lastBuild?.map === map && lastBuild.revision === revision) {
+    return lastBuild.planes
+  }
+
+  return undefined
+}
+
+/**
+ * The lights of the level and of the source before the replacement.
+ *
+ * @param map The level on the screen.
+ * @param level The build of the source.
+ * @param previous The build of the source before.
+ * @param additive Whether the source adds to the level of its files.
+ *
+ * @returns The lights that stay, the lights of the source and the offset of the source lights.
+ */
+function lightsOfRebuild(
+  map: ArxMap,
+  level: RoomsLevel,
+  previous: RoomsBuild | undefined,
+  additive: boolean,
+): {
+  readonly baseLights: readonly ArxLight[]
+  readonly sourceLights: readonly ArxLight[]
+  readonly lightOffset: number
+} {
+  const previousSourceLights = previous?.sourceLights ?? []
+  const previousSourceOnlyLights = previous?.sourceOnlyLights ?? []
+  let baseLights: readonly ArxLight[] = []
+  let sourceLights = mergeLightsOf(level.lights, map.llf.lights, previousSourceOnlyLights)
+  let lightOffset = 0
+
+  if (additive) {
+    baseLights = lightsWithoutOf(map.llf.lights, previousSourceLights)
+    sourceLights = mergeLightsOf(level.lights, previousSourceLights, previousSourceOnlyLights)
+    lightOffset = baseLights.length
+  }
+
+  return { baseLights, sourceLights, lightOffset }
+}
+
+/**
  * Rebuilds the geometry of the level from the text of the `.rooms` editor.
  *
  * @remarks
@@ -376,18 +573,7 @@ export async function rebuildLevelFromRooms(
   // a source that reads the same builds the same level: the geometry, the selection, the rooms and the history stay
   // (2026-12-08, the owner: a press of Enter, a comment and the whitespace are not a rebuild)
   if (lastBuild?.map === map && lastBuild.signature === signature) {
-    return {
-      ok: true,
-      unchanged: true,
-      faceCount: map.polygons.length,
-      roomLines: lastBuild.roomLines,
-      lightOffset: lastBuild.lightOffset,
-      elements: lastBuild.elements,
-      diagnostics: parsed.diagnostics,
-      partial: parsed.diagnostics.some((diagnostic) => {
-        return diagnostic.severity === 'error'
-      }),
-    }
+    return unchangedRebuildOf(map, lastBuild, parsed.diagnostics)
   }
 
   let previous: RoomsBuild | undefined
@@ -396,29 +582,14 @@ export async function rebuildLevelFromRooms(
     previous = lastBuild
   }
 
-  // the base of a source that adds to a level: the level without the faces the build before made, so a face the author
-  // edited stays (the source's own faces are the ones the build makes again)
-  const sourcePolygonsBefore = new Set(previous?.sourcePolygons)
-  let basePolygons: readonly ArxPolygon[] = []
-  let firstRoom = 1
-
-  if (additive) {
-    basePolygons = map.polygons.filter((polygon) => {
-      return !sourcePolygonsBefore.has(polygon)
-    })
-    firstRoom = firstRoomOf(basePolygons)
-  }
+  const { basePolygons, firstRoom } = baseOfAdditive(map, previous, additive)
 
   let level: RoomsLevel
 
   // the planes of the level of this map: a source with an edit keeps the planes it does not reach (TODO 436). A level the
   // editor changed after the build (a dragged face) is not the source any more, and its faces are not the ones the planes
   // of the build keep
-  let planes: ReadonlyMap<string, SlicePlane> | undefined
-
-  if (lastBuild?.map === map && lastBuild.revision === levelRevision.value) {
-    planes = lastBuild.planes
-  }
+  const planes = planesOf(lastBuild, map, levelRevision.value)
 
   try {
     level = buildRoomsLevel(parsed.document, {
@@ -459,23 +630,8 @@ export async function rebuildLevelFromRooms(
   // values (a color, an intensity or a falloff the author set on it), because the line of the source only makes the
   // light, the level owns it after that (TODO 392). A room edit still moves the light, and the values the author did
   // not touch follow the source (TODO 476)
-  const previousSourceLights = previous?.sourceLights ?? []
-  const previousSourceOnlyLights = previous?.sourceOnlyLights ?? []
-  let baseLights: readonly ArxLight[] = []
-  let sourceLights = mergeLightsOf(level.lights, map.llf.lights, previousSourceOnlyLights)
-  let lightOffset = 0
-
-  if (additive) {
-    baseLights = lightsWithoutOf(map.llf.lights, previousSourceLights)
-    sourceLights = mergeLightsOf(level.lights, previousSourceLights, previousSourceOnlyLights)
-    lightOffset = baseLights.length
-
-    map.replaceLights([...baseLights, ...sourceLights])
-    map.arxTextureNames = new Set([...map.arxTextureNames, ...level.arxTextures])
-  } else {
-    map.replaceLights(sourceLights)
-    map.arxTextureNames = new Set(level.arxTextures)
-  }
+  const { baseLights, sourceLights, lightOffset } = lightsOfRebuild(map, level, previous, additive)
+  replaceLightsOf(map, level, sourceLights, { additive, baseLights })
 
   map.replaceTextureContainers(containers)
 
@@ -483,13 +639,7 @@ export async function rebuildLevelFromRooms(
   // after the base's, so a portal of the source names two rooms of the level (2026-12-08, 2026-12-13, the owners)
   const sourcePortalsBefore = previous?.sourcePortalCount ?? 0
 
-  if (additive) {
-    const basePortals = map.portals.slice(0, Math.max(0, map.portals.length - sourcePortalsBefore))
-
-    map.setPortals([...basePortals, ...level.portals])
-  } else {
-    map.setPortals(level.portals)
-  }
+  replacePortalsOf(map, level.portals, additive, sourcePortalsBefore)
 
   // the two attributes the paint owns follow the new triangles: the colors of the vertices (the light of the level) and
   // the groups of the materials (the faces of one texture in one run). The textures themselves are the same files, so
@@ -512,18 +662,7 @@ export async function rebuildLevelFromRooms(
     await repaintLevelTextures()
   }
 
-  const sourceRoomLines = parsed.document.operations
-    .filter((operation) => {
-      return operation.type === 'room'
-    })
-    .map((operation) => {
-      return operation.line
-    })
-  let roomLines: ReadonlyArray<number | undefined> = sourceRoomLines
-
-  if (additive) {
-    roomLines = roomLinesInRoomsOf(sourceRoomLines, firstRoom)
-  }
+  const roomLines = roomLinesOf(parsed.document, additive, firstRoom)
 
   lastBuild = {
     map,

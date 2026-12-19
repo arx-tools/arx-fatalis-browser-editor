@@ -40,23 +40,29 @@ void describe('averageColorOfPixels', () => {
 })
 
 /**
+ * The column and the row of a pixel.
+ */
+type PixelPosition = {
+  readonly x: number
+  readonly y: number
+}
+
+/**
  * Puts a pixel into a buffer of an image.
  *
  * @param pixels The pixels, RGBA, four bytes each.
  * @param width The width of the image, in pixels.
- * @param x The column of the pixel.
- * @param y The row of the pixel.
+ * @param position The column and the row of the pixel.
  * @param color The color and the alpha of the pixel.
  */
 function setPixel(
   pixels: Uint8ClampedArray,
   width: number,
-  x: number,
-  y: number,
+  position: PixelPosition,
   color: readonly [number, number, number, number],
 ): void {
-  const row = y * width
-  const column = row + x
+  const row = position.y * width
+  const column = row + position.x
   const offset = column * 4
 
   pixels[offset] = color[0]
@@ -101,7 +107,7 @@ void describe('antialiasColorKey', () => {
 
     for (let y = 0; y < 3; y = y + 1) {
       for (let x = 0; x < 3; x = x + 1) {
-        setPixel(pixels, 3, x, y, [255, 255, 255, 255])
+        setPixel(pixels, 3, { x, y }, [255, 255, 255, 255])
       }
     }
 
@@ -122,8 +128,8 @@ void describe('antialiasColorKey', () => {
     // two covered pixels on the diagonal of a 2x2 block: the antialiaser assumes a 1:1 line between them
     const pixels = transparentImageOf(2, 2)
 
-    setPixel(pixels, 2, 0, 0, [255, 255, 255, 255])
-    setPixel(pixels, 2, 1, 1, [255, 255, 255, 255])
+    setPixel(pixels, 2, { x: 0, y: 0 }, [255, 255, 255, 255])
+    setPixel(pixels, 2, { x: 1, y: 1 }, [255, 255, 255, 255])
 
     antialiasColorKey(pixels, 2, 2)
 
@@ -136,7 +142,7 @@ void describe('antialiasColorKey', () => {
   void it('leaves a single pixel alone', () => {
     const pixels = transparentImageOf(3, 3)
 
-    setPixel(pixels, 3, 1, 1, [255, 255, 255, 255])
+    setPixel(pixels, 3, { x: 1, y: 1 }, [255, 255, 255, 255])
 
     antialiasColorKey(pixels, 3, 3)
 
@@ -152,7 +158,7 @@ void describe('antialiasColorKey', () => {
     for (let y = 0; y < size; y = y + 1) {
       for (let x = 0; x < size; x = x + 1) {
         if (Math.abs(x - 4) + Math.abs(y - 4) <= 3) {
-          setPixel(pixels, size, x, y, [255, 255, 255, 255])
+          setPixel(pixels, size, { x, y }, [255, 255, 255, 255])
         }
       }
     }
@@ -213,7 +219,7 @@ void describe('applyColorKey', () => {
     const pixels = transparentImageOf(size, size)
 
     for (let index = 0; index < size; index = index + 1) {
-      setPixel(pixels, size, index, index, [255, 255, 255, 255])
+      setPixel(pixels, size, { x: index, y: index }, [255, 255, 255, 255])
     }
 
     applyColorKey(pixels, size, size)

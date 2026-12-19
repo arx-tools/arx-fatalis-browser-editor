@@ -391,25 +391,17 @@ function copiedGroupOf(): ClipboardContent['group'] {
 }
 
 /**
- * Copies the selection into the clipboard: the faces, the lights and the entities of it.
+ * The copied faces of the selection, with their colors and containers.
  *
- * @remarks
- * The copy is the deep clone of the content of the level: the vertices, the room, the texture, the uv, the flags and
- * the normals of a face, and the whole light and entity objects travel with it. An empty selection leaves the clipboard
- * alone, so a stray `Ctrl+C` does not throw away what the author copied before.
+ * @param map The level on the screen.
  *
- * The three kinds are read in their own order (the faces, then the lights and the entities by their index), so the same
- * selection gives the same clipboard. The copy takes the **source** level and the **names** of the textures too: the
- * inspector says where the faces came from, and a paste on another level has the names the new level may not have
- * (TODO 303).
+ * @returns The copied polygons, their corner colors and the containers they use.
  */
-export function copySelection(): void {
-  const map = levelStore.map.value
-
-  if (map === undefined) {
-    return
-  }
-
+function copiedFacesOf(map: ArxMap): {
+  readonly polygons: ArxPolygon[]
+  readonly colors: ArxColor[]
+  readonly containerIds: Set<number>
+} {
   const polygons: ArxPolygon[] = []
   const colors: ArxColor[] = []
   const containerIds = new Set<number>()
@@ -438,8 +430,18 @@ export function copySelection(): void {
     }
   }
 
+  return { polygons, colors, containerIds }
+}
+
+/**
+ * The copied lights of the selection.
+ *
+ * @param map The level on the screen.
+ *
+ * @returns The copies of the selected lights.
+ */
+function copiedLightsOf(map: ArxMap): ArxLight[] {
   const lights: ArxLight[] = []
-  const entities: ArxInteractiveObject[] = []
 
   for (const index of [...selectionStore.lights.value].toSorted((one, other) => {
     return one - other
@@ -451,6 +453,19 @@ export function copySelection(): void {
     }
   }
 
+  return lights
+}
+
+/**
+ * The copied entities of the selection.
+ *
+ * @param map The level on the screen.
+ *
+ * @returns The copies of the selected entities.
+ */
+function copiedEntitiesOf(map: ArxMap): ArxInteractiveObject[] {
+  const entities: ArxInteractiveObject[] = []
+
   for (const index of [...selectionStore.entities.value].toSorted((one, other) => {
     return one - other
   })) {
@@ -461,10 +476,18 @@ export function copySelection(): void {
     }
   }
 
-  if (polygons.length === 0 && lights.length === 0 && entities.length === 0) {
-    return
-  }
+  return entities
+}
 
+/**
+ * The names of the containers a copy uses.
+ *
+ * @param map The level on the screen.
+ * @param containerIds The containers of the copied faces.
+ *
+ * @returns The names, by the id of the container.
+ */
+function textureNamesOf(map: ArxMap, containerIds: ReadonlySet<number>): Map<number, string> {
   const textureNames = new Map<number, string>()
 
   for (const id of containerIds) {
@@ -474,6 +497,39 @@ export function copySelection(): void {
       textureNames.set(id, name)
     }
   }
+
+  return textureNames
+}
+
+/**
+ * Copies the selection into the clipboard: the faces, the lights and the entities of it.
+ *
+ * @remarks
+ * The copy is the deep clone of the content of the level: the vertices, the room, the texture, the uv, the flags and
+ * the normals of a face, and the whole light and entity objects travel with it. An empty selection leaves the clipboard
+ * alone, so a stray `Ctrl+C` does not throw away what the author copied before.
+ *
+ * The three kinds are read in their own order (the faces, then the lights and the entities by their index), so the same
+ * selection gives the same clipboard. The copy takes the **source** level and the **names** of the textures too: the
+ * inspector says where the faces came from, and a paste on another level has the names the new level may not have
+ * (TODO 303).
+ */
+export function copySelection(): void {
+  const map = levelStore.map.value
+
+  if (map === undefined) {
+    return
+  }
+
+  const { polygons, colors, containerIds } = copiedFacesOf(map)
+  const lights = copiedLightsOf(map)
+  const entities = copiedEntitiesOf(map)
+
+  if (polygons.length === 0 && lights.length === 0 && entities.length === 0) {
+    return
+  }
+
+  const textureNames = textureNamesOf(map, containerIds)
 
   let content: ClipboardContent = {
     colors,

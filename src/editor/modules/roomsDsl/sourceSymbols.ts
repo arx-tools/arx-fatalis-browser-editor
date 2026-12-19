@@ -203,6 +203,14 @@ function valueOfWords(
 }
 
 /**
+ * A word of a line with the sign whether it was written or came from a variable.
+ */
+type ExpandedWord = {
+  readonly word: LineWord
+  readonly literal: boolean
+}
+
+/**
  * Reads the words of a line the way the parser reads them: a variable stands for the words of its value.
  *
  * @param words The words of the line.
@@ -213,8 +221,8 @@ function valueOfWords(
 function expandedWordsOf(
   words: readonly LineWord[],
   variables: ReadonlyMap<string, readonly string[]>,
-): Array<{ readonly word: LineWord; readonly literal: boolean }> {
-  const expanded: Array<{ readonly word: LineWord; readonly literal: boolean }> = []
+): ExpandedWord[] {
+  const expanded: ExpandedWord[] = []
 
   for (const word of words) {
     if (!word.value.startsWith('$')) {
@@ -262,6 +270,97 @@ function variableNameOfLine(words: readonly LineWord[]): string | undefined {
 }
 
 /**
+ * The symbols of one line of the source, with the place it starts at and its number.
+ */
+type RoomsSymbolPlace = {
+  readonly start: number
+  readonly number: number
+  readonly symbols: RoomsSymbol[]
+}
+
+/**
+ * Reads the uses of variables in the words of a line.
+ *
+ * @param words The words of the line.
+ * @param definition The declaration of the line, when it declares a variable.
+ * @param place The place and the symbols of the line.
+ */
+function variableUseSymbolsOf(
+  words: readonly LineWord[],
+  definition: RoomsSymbol | undefined,
+  place: RoomsSymbolPlace,
+): void {
+  for (const word of words) {
+    if (!word.value.startsWith('$') || word.value.length < 2) {
+      continue
+    }
+
+    const use = symbolOf('variable', word, place.start, place.number)
+
+    if (definition?.from === use.from) {
+      continue
+    }
+
+    place.symbols.push(use)
+  }
+}
+
+/**
+ * Reads the definition, room and cursor names of a line.
+ *
+ * @param first The first word of the line.
+ * @param words The words of the line.
+ * @param expanded The words with the variables of the source expanded.
+ * @param place The place and the symbols of the line.
+ */
+function commandSymbolsOf(
+  first: LineWord,
+  words: readonly LineWord[],
+  expanded: readonly ExpandedWord[],
+  place: RoomsSymbolPlace,
+): void {
+  if (first.value === 'define') {
+    const name = words[1]
+
+    if (name !== undefined) {
+      place.symbols.push(symbolOf('definition', name, place.start, place.number))
+    }
+
+    return
+  }
+
+  if (first.value === 'room') {
+    // `room add <x> <y> <z> <definition> [alignments...]`: the fifth word the parser reads is the definition, and a
+    // variable of the sizes steps the words in front of it. A definition the author writes with a variable of a name
+    // is a use of that variable, and its place is the word of the variable
+    const reference = expanded[5]
+
+    if (reference?.literal) {
+      place.symbols.push(symbolOf('definition-reference', reference.word, place.start, place.number))
+    }
+
+    return
+  }
+
+  if (first.value !== 'cursor') {
+    return
+  }
+
+  const action = expanded[1]
+  const name = expanded[2]
+
+  if (!name?.literal) {
+    return
+  }
+
+  if (action?.word.value === 'save') {
+    place.symbols.push(symbolOf('cursor-save', name.word, place.start, place.number))
+  } else if (action?.word.value === 'restore') {
+    place.symbols.push(symbolOf('cursor-restore', name.word, place.start, place.number))
+  }
+}
+
+/**
  * Reads the names a `.rooms` source writes, with the place of each.
  *
  * @remarks
@@ -292,6 +391,7 @@ export function roomsSymbolsOf(source: string): RoomsSymbols {
 
     const variableName = variableNameOfLine(words)
     const expanded = expandedWordsOf(words, wordsOfVariables)
+    const place: RoomsSymbolPlace = { start: line.start, number: lineNumber, symbols }
     let definition: RoomsSymbol | undefined
 
     if (variableName !== undefined) {
@@ -299,19 +399,7 @@ export function roomsSymbolsOf(source: string): RoomsSymbols {
     }
 
     // the word of every `$name` is a use of the variable: the declaration of the line excepted, which is not a use
-    for (const word of words) {
-      if (!word.value.startsWith('$') || word.value.length < 2) {
-        continue
-      }
-
-      const use = symbolOf('variable', word, line.start, lineNumber)
-
-      if (definition?.from === use.from) {
-        continue
-      }
-
-      symbols.push(use)
-    }
+    variableUseSymbolsOf(words, definition, place)
 
     if (definition !== undefined && variableName !== undefined) {
       const valueWords = words.slice(2)
@@ -329,37 +417,7 @@ export function roomsSymbolsOf(source: string): RoomsSymbols {
       continue
     }
 
-    if (first.value === 'define') {
-      const name = words[1]
-
-      if (name !== undefined) {
-        symbols.push(symbolOf('definition', name, line.start, lineNumber))
-      }
-
-      continue
-    }
-
-    if (first.value === 'room') {
-      // `room add <x> <y> <z> <definition> [alignments...]`: the fifth word the parser reads is the definition, and a
-      // variable of the sizes steps the words in front of it. A definition the author writes with a variable of a name
-      // is a use of that variable, and its place is the word of the variable
-      const reference = expanded[5]
-
-      if (reference?.literal) {
-        symbols.push(symbolOf('definition-reference', reference.word, line.start, lineNumber))
-      }
-    } else if (first.value === 'cursor') {
-      const action = expanded[1]
-      const name = expanded[2]
-
-      if (name?.literal) {
-        if (action?.word.value === 'save') {
-          symbols.push(symbolOf('cursor-save', name.word, line.start, lineNumber))
-        } else if (action?.word.value === 'restore') {
-          symbols.push(symbolOf('cursor-restore', name.word, line.start, lineNumber))
-        }
-      }
-    }
+    commandSymbolsOf(first, words, expanded, place)
   }
 
   return {

@@ -299,6 +299,115 @@ const appliedHiddenMembers = new WeakMap<ArxMap, HiddenGroupMembers>()
 const emptyHiddenMembers: HiddenGroupMembers = { entities: new Set(), faces: new Set(), lights: new Set() }
 
 /**
+ * The members of a set that the previous set did not hold.
+ *
+ * @param previous The set before the change.
+ * @param next The set after the change.
+ *
+ * @returns The members that just went into the set.
+ */
+function newlyHiddenOf<T>(previous: ReadonlySet<T>, next: ReadonlySet<T>): T[] {
+  return [...next].filter((member) => {
+    return !previous.has(member)
+  })
+}
+
+/**
+ * The members that went into or out of a set.
+ *
+ * @param previous The set before the change.
+ * @param next The set after the change.
+ *
+ * @returns The members that changed their place in the set.
+ */
+function changedOf<T>(previous: ReadonlySet<T>, next: ReadonlySet<T>): T[] {
+  return [
+    ...[...previous].filter((member) => {
+      return !next.has(member)
+    }),
+    ...[...next].filter((member) => {
+      return !previous.has(member)
+    }),
+  ]
+}
+
+/**
+ * Reads the indices of the objects that left a hidden set.
+ *
+ * @param objects The objects that just became hidden.
+ * @param indexOf The index of every object in its list.
+ *
+ * @returns The indices of the objects that are still in the list.
+ */
+function indicesOfHiddenOf<T>(objects: readonly T[], indexOf: ReadonlyMap<T, number>): number[] {
+  const indices: number[] = []
+
+  for (const object of objects) {
+    const index = indexOf.get(object)
+
+    if (index !== undefined) {
+      indices.push(index)
+    }
+  }
+
+  return indices
+}
+
+/**
+ * Takes the faces that just became hidden out of the selection.
+ *
+ * @param map The level on the screen.
+ * @param faces The faces that just became hidden.
+ */
+function removeHiddenFacesOf(map: ArxMap, faces: readonly ArxPolygon[]): void {
+  if (faces.length === 0 || selectionStore.faces.value.size === 0) {
+    return
+  }
+
+  const taken = indicesOfHiddenOf(faces, indexMapOf(map))
+
+  if (taken.length > 0) {
+    selectionStore.selectFaces(taken, 'remove')
+  }
+}
+
+/**
+ * Takes the lights that just became hidden out of the selection.
+ *
+ * @param map The level on the screen.
+ * @param lights The lights that just became hidden.
+ */
+function removeHiddenLightsOf(map: ArxMap, lights: readonly ArxLight[]): void {
+  if (lights.length === 0 || selectionStore.lights.value.size === 0) {
+    return
+  }
+
+  const taken = indicesOfHiddenOf(lights, objectIndexMapOf(map.lights))
+
+  if (taken.length > 0) {
+    selectionStore.selectLights(taken, 'remove')
+  }
+}
+
+/**
+ * Takes the entities that just became hidden out of the selection.
+ *
+ * @param map The level on the screen.
+ * @param entities The entities that just became hidden.
+ */
+function removeHiddenEntitiesOf(map: ArxMap, entities: readonly ArxInteractiveObject[]): void {
+  if (entities.length === 0 || selectionStore.entities.value.size === 0) {
+    return
+  }
+
+  const taken = indicesOfHiddenOf(entities, objectIndexMapOf(map.entities))
+
+  if (taken.length > 0) {
+    selectionStore.selectEntities(taken, 'remove')
+  }
+}
+
+/**
  * Applies the visibility of the groups to the level on the screen.
  *
  * @remarks
@@ -325,23 +434,10 @@ export function applyGroupVisibility(): void {
   const lights = hiddenLightsOf(groups)
   const entities = hiddenEntitiesOf(groups)
   const previous = appliedHiddenMembers.get(map) ?? emptyHiddenMembers
-  const newlyHiddenFaces = [...faces].filter((face) => {
-    return !previous.faces.has(face)
-  })
-  const newlyHiddenLights = [...lights].filter((light) => {
-    return !previous.lights.has(light)
-  })
-  const newlyHiddenEntities = [...entities].filter((entity) => {
-    return !previous.entities.has(entity)
-  })
-  const changedLights = [
-    ...[...previous.lights].filter((light) => {
-      return !lights.has(light)
-    }),
-    ...[...lights].filter((light) => {
-      return !previous.lights.has(light)
-    }),
-  ]
+  const newlyHiddenFaces = newlyHiddenOf(previous.faces, faces)
+  const newlyHiddenLights = newlyHiddenOf(previous.lights, lights)
+  const newlyHiddenEntities = newlyHiddenOf(previous.entities, entities)
+  const changedLights = changedOf(previous.lights, lights)
 
   const facesChanged = map.setHiddenPolygons(faces)
   const lightsChanged = map.setHiddenLights(lights)
@@ -349,56 +445,9 @@ export function applyGroupVisibility(): void {
   appliedHiddenMembers.set(map, { entities, faces, lights })
 
   // a hidden face cannot be picked, so it leaves the selection: the gizmo would move a face that is not on the screen
-  if (newlyHiddenFaces.length > 0 && selectionStore.faces.value.size > 0) {
-    const indexOf = indexMapOf(map)
-    const taken: number[] = []
-
-    for (const face of newlyHiddenFaces) {
-      const index = indexOf.get(face)
-
-      if (index !== undefined) {
-        taken.push(index)
-      }
-    }
-
-    if (taken.length > 0) {
-      selectionStore.selectFaces(taken, 'remove')
-    }
-  }
-
-  if (newlyHiddenLights.length > 0 && selectionStore.lights.value.size > 0) {
-    const indexOf = objectIndexMapOf(map.lights)
-    const taken: number[] = []
-
-    for (const light of newlyHiddenLights) {
-      const index = indexOf.get(light)
-
-      if (index !== undefined) {
-        taken.push(index)
-      }
-    }
-
-    if (taken.length > 0) {
-      selectionStore.selectLights(taken, 'remove')
-    }
-  }
-
-  if (newlyHiddenEntities.length > 0 && selectionStore.entities.value.size > 0) {
-    const indexOf = objectIndexMapOf(map.entities)
-    const taken: number[] = []
-
-    for (const entity of newlyHiddenEntities) {
-      const index = indexOf.get(entity)
-
-      if (index !== undefined) {
-        taken.push(index)
-      }
-    }
-
-    if (taken.length > 0) {
-      selectionStore.selectEntities(taken, 'remove')
-    }
-  }
+  removeHiddenFacesOf(map, newlyHiddenFaces)
+  removeHiddenLightsOf(map, newlyHiddenLights)
+  removeHiddenEntitiesOf(map, newlyHiddenEntities)
 
   // the lights of a hidden group do not light: the corners their reach holds are baked again with the hidden set of the
   // map above, and the cache of the palette is dropped even when the profile of the moment reads no lights

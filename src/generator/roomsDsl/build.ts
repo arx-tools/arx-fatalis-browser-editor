@@ -992,6 +992,15 @@ const FACE_SIDES: Record<RoomsFace, 'min' | 'max'> = {
 }
 
 /**
+ * The room, the shape and the drawing of the faces of a box.
+ */
+type BoxSurfacePlace = {
+  readonly room: number
+  readonly shape: RoomsRoomShape
+  readonly missingDrawn: boolean
+}
+
+/**
  * Builds the six faces of a box as the surface of a level reads them.
  *
  * @remarks
@@ -1003,31 +1012,23 @@ const FACE_SIDES: Record<RoomsFace, 'min' | 'max'> = {
  *
  * @param bounds The six sides of the box.
  * @param definition The definition of its faces.
- * @param room The room the faces belong to.
- * @param shape How the faces are cut, and where their textures go.
- * @param missingDrawn Whether a face the definition leaves out is a surface of the level.
+ * @param place The room, the shape and whether a face the definition leaves out is a surface of the level.
  *
  * @returns The six faces of the box, in the order of the builder.
  */
-function boxSurfaceOf(
-  bounds: RoomsBounds,
-  definition: RoomsDefinition,
-  room: number,
-  shape: RoomsRoomShape,
-  missingDrawn: boolean,
-): SliceFace[] {
+function boxSurfaceOf(bounds: RoomsBounds, definition: RoomsDefinition, place: BoxSurfacePlace): SliceFace[] {
   const faces: SliceFace[] = []
 
   for (const frame of faceFramesOf(bounds)) {
     const named = definition.faces.get(frame.face)
-    const texture = named ?? shape.fillTexture ?? DEFAULT_ROOMS_TEXTURE
+    const texture = named ?? place.shape.fillTexture ?? DEFAULT_ROOMS_TEXTURE
     const factors = uvFactorsOf(texture, frame.uSize, frame.vSize)
 
     faces.push({
       axis: FACE_AXES[frame.face],
       side: FACE_SIDES[frame.face],
-      room,
-      drawn: named !== undefined || missingDrawn,
+      room: place.room,
+      drawn: named !== undefined || place.missingDrawn,
       filename: texture.filename,
       corner: frame.corner,
       uAxis: frame.uAxis,
@@ -1391,7 +1392,7 @@ function removeElementOf(remove: RoomsRemove): RoomsCutLine | undefined {
     cut: {
       bounds,
       room: lastRoom,
-      faces: boxSurfaceOf(bounds, definition, lastRoom, shape, true),
+      faces: boxSurfaceOf(bounds, definition, { room: lastRoom, shape, missingDrawn: true }),
       signature: `cut:${operation.line},${bounds.x0},${bounds.x1},${bounds.yFloor},${bounds.yCeil},${bounds.z0},${bounds.z1},${definitionSignatureOf(definition)}`,
       through: cut.through,
       order,
@@ -1580,7 +1581,11 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
       rooms.push({
         bounds,
         room,
-        faces: boxSurfaceOf(bounds, definition, room, { tileSize, tiledUvs, containers }, false),
+        faces: boxSurfaceOf(bounds, definition, {
+          room,
+          shape: { tileSize, tiledUvs, containers },
+          missingDrawn: false,
+        }),
         signature: roomKeyOf(bounds, room, definition, { tileSize, tiledUvs }),
         order,
       })

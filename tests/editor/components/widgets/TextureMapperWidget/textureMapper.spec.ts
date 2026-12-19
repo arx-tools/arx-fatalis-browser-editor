@@ -115,9 +115,9 @@ void describe('pageOfTextureOf', () => {
       'custom',
     )
 
-    assert.equal(pageOfTextureOf(entries, ANY_TEXTURE, 'a00.png', 'custom', 25), 1)
-    assert.equal(pageOfTextureOf(entries, ANY_TEXTURE, 'a30.png', 'custom', 25), 2)
-    assert.equal(pageOfTextureOf(entries, ANY_TEXTURE, 'a59.png', 'custom', 25), 3)
+    assert.equal(pageOfTextureOf(entries, ANY_TEXTURE, { name: 'a00.png', source: 'custom' }, 25), 1)
+    assert.equal(pageOfTextureOf(entries, ANY_TEXTURE, { name: 'a30.png', source: 'custom' }, 25), 2)
+    assert.equal(pageOfTextureOf(entries, ANY_TEXTURE, { name: 'a59.png', source: 'custom' }, 25), 3)
   })
 
   void it('falls back to the first page when the filter, or the source, does not keep the texture', () => {
@@ -129,7 +129,10 @@ void describe('pageOfTextureOf', () => {
       'custom',
     )
 
-    assert.equal(pageOfTextureOf(entries, { ...ANY_TEXTURE, query: 'zzz' }, 'a30.png', 'custom', 25), 1)
-    assert.equal(pageOfTextureOf(entries, ANY_TEXTURE, 'a30.png', 'arx', 25), 1)
+    assert.equal(
+      pageOfTextureOf(entries, { ...ANY_TEXTURE, query: 'zzz' }, { name: 'a30.png', source: 'custom' }, 25),
+      1,
+    )
+    assert.equal(pageOfTextureOf(entries, ANY_TEXTURE, { name: 'a30.png', source: 'arx' }, 25), 1)
   })
 })

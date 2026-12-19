@@ -225,6 +225,24 @@ type SliceMark = {
 }
 
 /**
+ * A rectangle of a plane in the coordinates of its two axes.
+ */
+type SliceRectangle = {
+  readonly p0: number
+  readonly p1: number
+  readonly q0: number
+  readonly q1: number
+}
+
+/**
+ * A range of cells in one row or column of a plane.
+ */
+type SliceRange = {
+  readonly from: number
+  readonly to: number
+}
+
+/**
  * Rounds a place of a level to the precision of the grid.
  *
  * @param value The place to round.
@@ -409,10 +427,7 @@ function sameMarkOf(one: SliceMark | undefined, other: SliceMark | undefined): b
  * @param face The face of the piece.
  * @param axis The axis of the plane.
  * @param place The place of the plane.
- * @param p0 The start of the first axis.
- * @param p1 The end of the first axis.
- * @param q0 The start of the second axis.
- * @param q1 The end of the second axis.
+ * @param rectangle The rectangle of the plane.
  *
  * @returns The part of the face, along its two axes.
  */
@@ -420,13 +435,10 @@ function partOfFace(
   face: SliceFace,
   axis: SliceAxis,
   place: number,
-  p0: number,
-  p1: number,
-  q0: number,
-  q1: number,
+  rectangle: SliceRectangle,
 ): { readonly u0: number; readonly u1: number; readonly v0: number; readonly v1: number } {
-  const one = pointOf(axis, place, p0, q0)
-  const other = pointOf(axis, place, p1, q1)
+  const one = pointOf(axis, place, rectangle.p0, rectangle.q0)
+  const other = pointOf(axis, place, rectangle.p1, rectangle.q1)
   const uOne = alongOf(one, face.corner, face.uAxis)
   const uOther = alongOf(other, face.corner, face.uAxis)
   const vOne = alongOf(one, face.corner, face.vAxis)
@@ -714,8 +726,7 @@ function marksOfPlane(
  *
  * @param row The marks of the row.
  * @param mark The piece the rectangle is made of.
- * @param from The first cell of the rectangle in the row.
- * @param to The cell after the last one.
+ * @param range The cells of the rectangle in the row.
  * @param used The cells the pieces took.
  *
  * @returns True when the row is the same piece, and every cell of it is free.
@@ -723,15 +734,14 @@ function marksOfPlane(
 function rowOfMarkOf(
   row: ReadonlyArray<SliceMark | undefined> | undefined,
   mark: SliceMark,
-  from: number,
-  to: number,
+  range: SliceRange,
   used: readonly boolean[] | undefined,
 ): boolean {
   if (row === undefined || used === undefined) {
     return false
   }
 
-  for (let at = from; at < to; at = at + 1) {
+  for (let at = range.from; at < range.to; at = at + 1) {
     if ((used[at] ?? false) || !sameMarkOf(row[at], mark)) {
       return false
     }
@@ -763,37 +773,102 @@ function piecesOfPlane(plane: SlicePlaneInput, ps: readonly number[], qs: readon
     })
   })
 
+  /**
+   * Reads the mark of a free cell.
+   *
+   * @param qi The row of the cell.
+   * @param pi The column of the cell.
+   *
+   * @returns The mark, or `undefined` when the cell is outside the grid or already used.
+   */
+  function freeMarkAt(qi: number, pi: number): SliceMark | undefined {
+    const mark = marks[qi]?.[pi]
+
+    if (mark === undefined || (used[qi]?.[pi] ?? false)) {
+      return undefined
+    }
+
+    return mark
+  }
+
+  /**
+   * Reads the end of the rectangle along the first axis.
+   *
+   * @param qi The row of the rectangle.
+   * @param pi The start of the rectangle.
+   * @param mark The mark of the rectangle.
+   *
+   * @returns The cell after the last one of the rectangle.
+   */
+  function pEndOf(qi: number, pi: number, mark: SliceMark): number {
+    let end = pi + 1
+
+    while (end < ps.length - 1 && !(used[qi]?.[end] ?? false) && sameMarkOf(marks[qi]?.[end], mark)) {
+      end = end + 1
+    }
+
+    return end
+  }
+
+  /**
+   * Reads the end of the rectangle along the second axis.
+   *
+   * @param qi The row of the rectangle.
+   * @param pi The start of the rectangle.
+   * @param pEnd The cell after the last one along the first axis.
+   * @param mark The mark of the rectangle.
+   *
+   * @returns The row after the last one of the rectangle.
+   */
+  function qEndOf(qi: number, pi: number, pEnd: number, mark: SliceMark): number {
+    let end = qi + 1
+
+    while (end < qs.length - 1 && rowOfMarkOf(marks[end], mark, { from: pi, to: pEnd }, used[end])) {
+      end = end + 1
+    }
+
+    return end
+  }
+
+  /**
+   * Marks the cells of a rectangle as used.
+   *
+   * @param qi The row of the rectangle.
+   * @param pi The start of the rectangle.
+   * @param pEnd The cell after the last one along the first axis.
+   * @param qEnd The row after the last one along the second axis.
+   */
+  function markUsed(qi: number, pi: number, pEnd: number, qEnd: number): void {
+    for (let q = qi; q < qEnd; q = q + 1) {
+      for (let p = pi; p < pEnd; p = p + 1) {
+        const row = used[q]
+
+        if (row !== undefined) {
+          row[p] = true
+        }
+      }
+    }
+  }
+
   for (let qi = 0; qi < qs.length - 1; qi = qi + 1) {
     for (let pi = 0; pi < ps.length - 1; pi = pi + 1) {
-      const mark = marks[qi]?.[pi]
+      const mark = freeMarkAt(qi, pi)
 
-      if (mark === undefined || (used[qi]?.[pi] ?? false)) {
+      if (mark === undefined) {
         continue
       }
 
-      let pEnd = pi + 1
+      const pEnd = pEndOf(qi, pi, mark)
+      const qEnd = qEndOf(qi, pi, pEnd, mark)
 
-      while (pEnd < ps.length - 1 && !(used[qi]?.[pEnd] ?? false) && sameMarkOf(marks[qi]?.[pEnd], mark)) {
-        pEnd = pEnd + 1
-      }
+      markUsed(qi, pi, pEnd, qEnd)
 
-      let qEnd = qi + 1
-
-      while (qEnd < qs.length - 1 && rowOfMarkOf(marks[qEnd], mark, pi, pEnd, used[qEnd])) {
-        qEnd = qEnd + 1
-      }
-
-      for (let q = qi; q < qEnd; q = q + 1) {
-        for (let p = pi; p < pEnd; p = p + 1) {
-          const row = used[q]
-
-          if (row !== undefined) {
-            row[p] = true
-          }
-        }
-      }
-
-      const part = partOfFace(mark.face, axis, place, ps[pi] ?? 0, ps[pEnd] ?? 0, qs[qi] ?? 0, qs[qEnd] ?? 0)
+      const part = partOfFace(mark.face, axis, place, {
+        p0: ps[pi] ?? 0,
+        p1: ps[pEnd] ?? 0,
+        q0: qs[qi] ?? 0,
+        q1: qs[qEnd] ?? 0,
+      })
 
       pieces.push({
         face: mark.face,

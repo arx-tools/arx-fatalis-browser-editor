@@ -41,6 +41,7 @@ import {
   changedSourceOf,
   isChangeOfSource,
   type RoomsSourceChange,
+  type RoomsSourceFolds,
 } from '../../../modules/history/records/roomsSource.ts'
 import {
   createRoomsDraftWriter,
@@ -726,17 +727,10 @@ function applySourceFromHistory(change: RoomsSourceChange, caret: number, target
  * @param from The source before the change.
  * @param to The source after the change.
  * @param cursor The place of the caret in the source after the change, as an offset from the start of the text.
- * @param foldsBefore The folds of the source before the change.
- * @param foldsAfter The folds of the source after the change.
+ * @param sourceFolds The folds of the source before and after the change.
  */
-function recordSource(
-  from: string,
-  to: string,
-  cursor: number,
-  foldsBefore?: readonly FoldMark[],
-  foldsAfter?: readonly FoldMark[],
-): void {
-  const record = createRoomsSourceRecord(from, to, cursor, foldsBefore, foldsAfter)
+function recordSource(from: string, to: string, cursor: number, sourceFolds: RoomsSourceFolds = {}): void {
+  const record = createRoomsSourceRecord(from, to, cursor, sourceFolds)
   const command = roomsSourceCommandOf(record)
 
   if (command === undefined) {
@@ -804,7 +798,7 @@ function applySource(): void {
         diagnostics.value = result.diagnostics
 
         if (!fromHistory && source !== lastAppliedSource) {
-          recordSource(lastAppliedSource, source, caret, foldsBefore, foldsAfter)
+          recordSource(lastAppliedSource, source, caret, { before: foldsBefore, after: foldsAfter })
         }
 
         lastAppliedSource = source
@@ -1010,7 +1004,7 @@ function commitPendingSource(): void {
   const foldsBefore = editFoldsBefore
   const foldsAfter = editFoldsAfter
 
-  recordSource(lastAppliedSource, text.value, caret, foldsBefore, foldsAfter)
+  recordSource(lastAppliedSource, text.value, caret, { before: foldsBefore, after: foldsAfter })
   lastAppliedSource = text.value
   editCaret = undefined
   editFoldsBefore = undefined

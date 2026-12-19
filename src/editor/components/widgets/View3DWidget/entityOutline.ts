@@ -261,7 +261,7 @@ export type EntityOutline = {
  *
  * @returns The group of the model of the entity, or `undefined`.
  */
-function instanceOf(instances: Map<number, Object3D>, index: number | undefined): Object3D | undefined {
+function instanceOf(instances: ReadonlyMap<number, Object3D>, index: number | undefined): Object3D | undefined {
   if (index === undefined) {
     return undefined
   }
@@ -486,6 +486,140 @@ function syncMaskMatrices(pairs: readonly MaskMesh[]): boolean {
 }
 
 /**
+ * The models of the entities of a level, by their index in the DLF.
+ *
+ * @param models The group of the entity models of the level.
+ *
+ * @returns The instance of every visible model, or an empty map.
+ */
+function instancesOf(models: Group | undefined): Map<number, Object3D> {
+  if (models?.visible === true) {
+    return entityInstanceIndex(models)
+  }
+
+  return new Map()
+}
+
+/**
+ * The free focus models and the models of the selected group members.
+ */
+type OutlineFocus = {
+  readonly focus: Object3D[]
+  readonly groupFocus: Object3D[]
+}
+
+/**
+ * The states of the crosshair hover.
+ */
+type HoverState = {
+  readonly hover: number | undefined
+  readonly hoverGroup: readonly number[]
+  readonly player: PlayerOutline | undefined
+}
+
+/**
+ * Splits the selected entities into the free ones and the members of a selected group.
+ *
+ * @param instances The models of the entities, by their index.
+ * @param selected The indices of the selected entities.
+ * @param selectedGroup The selected entities that belong to a group.
+ * @param player The player model and its states.
+ *
+ * @returns The free focus models and the group focus models.
+ */
+function focusModelsOf(
+  instances: ReadonlyMap<number, Object3D>,
+  selected: readonly number[],
+  selectedGroup: readonly number[],
+  player: PlayerOutline | undefined,
+): OutlineFocus {
+  const focus: Object3D[] = []
+  const groupFocus: Object3D[] = []
+  const grouped = new Set(selectedGroup)
+
+  for (const index of selected) {
+    const model = instanceOf(instances, index)
+
+    if (model === undefined) {
+      continue
+    }
+
+    if (grouped.has(index)) {
+      groupFocus.push(model)
+
+      continue
+    }
+
+    focus.push(model)
+  }
+
+  if (player?.selected === true) {
+    focus.push(player.group)
+  }
+
+  return { focus, groupFocus }
+}
+
+/**
+ * Reads the models under the crosshair, keeping the selected states stronger than the hover.
+ *
+ * @param instances The models of the entities, by their index.
+ * @param states The states of the crosshair hover.
+ * @param focusModels The free focus models and the group focus models.
+ *
+ * @returns The hover models and whether they are a group.
+ */
+function hoverModelsOf(
+  instances: ReadonlyMap<number, Object3D>,
+  states: HoverState,
+  focusModels: OutlineFocus,
+): { readonly hover: Object3D[]; readonly isGroup: boolean } {
+  const nextHover: Object3D[] = []
+  let isGroup = false
+
+  for (const index of states.hoverGroup) {
+    const model = instanceOf(instances, index)
+
+    if (model === undefined) {
+      continue
+    }
+
+    nextHover.push(model)
+    isGroup = true
+  }
+
+  if (!isGroup) {
+    let single: Object3D | undefined
+
+    if (states.player?.hover === true) {
+      single = states.player.group
+    } else {
+      single = instanceOf(instances, states.hover)
+    }
+
+    if (single !== undefined && !focusModels.focus.includes(single) && !focusModels.groupFocus.includes(single)) {
+      nextHover.push(single)
+    }
+  }
+
+  return { hover: nextHover, isGroup }
+}
+
+/**
+ * Builds the mask clones of a list of models.
+ *
+ * @param models The models to outline.
+ * @param paint The paint of the state.
+ *
+ * @returns The clones of the visible meshes of the models.
+ */
+function maskPairsOf(models: readonly Object3D[], paint: MaskPaint): MaskMesh[] {
+  return models.flatMap((model) => {
+    return maskMeshesOf(model, paint, true)
+  })
+}
+
+/**
  * Builds the outline of the entities of a level.
  *
  * @remarks
@@ -549,85 +683,32 @@ export function createEntityOutline(renderer: WebGLRenderer): EntityOutline {
       // states are the same ones: the mask is drawn again on the next frame
       pass.markDirty()
 
-      // the models of the entities may be off the frame while the player is still drawn: the two sources are read on
-      // their own, and the player is the stronger one when both are picked (the two selections exclude each other)
-      let instances = new Map<number, Object3D>()
-
-      if (models?.visible === true) {
-        instances = entityInstanceIndex(models)
-      }
-
-      const nextFocus: Object3D[] = []
-      const nextGroupFocus: Object3D[] = []
-      const grouped = new Set(selectedGroup)
-
-      for (const index of selected) {
-        const model = instanceOf(instances, index)
-
-        if (model === undefined) {
-          continue
-        }
-
-        if (grouped.has(index)) {
-          nextGroupFocus.push(model)
-
-          continue
-        }
-
-        nextFocus.push(model)
-      }
-
-      if (player?.selected === true) {
-        nextFocus.push(player.group)
-      }
-
-      let nextHover: Object3D[] = []
-      let nextHoverIsGroup = false
-
-      for (const index of hoverGroupIndices) {
-        const model = instanceOf(instances, index)
-
-        if (model === undefined) {
-          continue
-        }
-
-        nextHover.push(model)
-        nextHoverIsGroup = true
-      }
-
-      // the selection is the stronger state for a free item: a thing that is both picked and under the crosshair is the
-      // selected one. A group under the crosshair keeps its green line, even around a selected member
-      if (!nextHoverIsGroup) {
-        let single: Object3D | undefined
-
-        if (player?.hover === true) {
-          single = player.group
-        } else {
-          single = instanceOf(instances, hover)
-        }
-
-        if (single !== undefined && !nextFocus.includes(single) && !nextGroupFocus.includes(single)) {
-          nextHover = [single]
-        }
-      }
+      const instances = instancesOf(models)
+      const focusModels = focusModelsOf(instances, selected, selectedGroup, player)
+      const { focus, groupFocus } = focusModels
+      const { hover: nextHover, isGroup: nextHoverIsGroup } = hoverModelsOf(
+        instances,
+        { hover, hoverGroup: hoverGroupIndices, player },
+        focusModels,
+      )
 
       if (
         !force &&
         nextHoverIsGroup === hoverIsGroup &&
         sameModelsOf(nextHover, hovered) &&
-        sameModelsOf(nextFocus, focused) &&
-        sameModelsOf(nextGroupFocus, groupFocused)
+        sameModelsOf(focus, focused) &&
+        sameModelsOf(groupFocus, groupFocused)
       ) {
         return
       }
 
       hovered = nextHover
       hoverIsGroup = nextHoverIsGroup
-      focused = nextFocus
-      groupFocused = nextGroupFocus
-      hoverPairs = []
-      focusPairs = []
-      groupFocusPairs = []
+      focused = focus
+      groupFocused = groupFocus
+      hoverPairs = maskPairsOf(nextHover, hoverPaint)
+      focusPairs = maskPairsOf(focus, focusPaint)
+      groupFocusPairs = maskPairsOf(groupFocus, groupFocusPaint)
 
       const hoverUniform = pass.material.uniforms.hover as { value: Color }
 
@@ -635,19 +716,6 @@ export function createEntityOutline(renderer: WebGLRenderer): EntityOutline {
         hoverUniform.value.copy(GROUP_HOVER_COLOR)
       } else {
         hoverUniform.value.copy(HOVER_COLOR)
-      }
-
-      // a hidden group keeps its models off the view, and the selected or hovered member of it is still outlined
-      for (const model of nextHover) {
-        hoverPairs = [...hoverPairs, ...maskMeshesOf(model, hoverPaint, true)]
-      }
-
-      for (const model of nextFocus) {
-        focusPairs = [...focusPairs, ...maskMeshesOf(model, focusPaint, true)]
-      }
-
-      for (const model of nextGroupFocus) {
-        groupFocusPairs = [...groupFocusPairs, ...maskMeshesOf(model, groupFocusPaint, true)]
       }
 
       fill(hoverMaskGroup, hoverPairs)

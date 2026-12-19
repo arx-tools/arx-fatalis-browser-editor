@@ -469,6 +469,146 @@ function frontFacingOf(corners: readonly TurnedCorner[], normal: ArxVector3): Tu
 }
 
 /**
+ * The normal a corner takes when the file gives it none.
+ */
+const DEFAULT_NORMAL: ArxVector3 = { x: 0, y: 0, z: 1 }
+
+/**
+ * Puts a place of the file into the game's space: the mirror of the Y, the scale, the turns and the origin.
+ *
+ * @param position The place in the file.
+ * @param options How the mesh is put into the level.
+ * @param rotation The turn of the mesh.
+ *
+ * @returns The place in the game's coordinates.
+ */
+function placedOf(position: Vector3, options: ObjImportOptions, rotation: Quaternion): Vector3 {
+  return new Vector3(position.x, -position.y, position.z).multiplyScalar(options.scale).applyQuaternion(rotation)
+}
+
+/**
+ * Turns a normal of the file into the game's space, the way the places are turned.
+ *
+ * @param normal The normal, in the space of the file.
+ * @param rotation The turn of the mesh.
+ *
+ * @returns The normal in the game's space, as the polygon of the level holds it.
+ */
+function turnedOf(normal: Vector3, rotation: Quaternion): ArxVector3 {
+  const turned = new Vector3(normal.x, -normal.y, normal.z).applyQuaternion(rotation).normalize()
+
+  // a plain object: the record of the step goes to the storage as JSON, and a three.js vector would bring its class
+  return { x: turned.x, y: turned.y, z: turned.z }
+}
+
+/**
+ * The texture container of a face of the file.
+ *
+ * @param material The material of the face, when the file named one.
+ * @param options How the mesh is put into the level.
+ *
+ * @returns The container of the material, or the one the import option names.
+ */
+function textureContainerIdOf(material: string | undefined, options: ObjImportOptions): number {
+  if (material === undefined || options.textureContainerIdOfMaterial === undefined) {
+    return options.textureContainerId
+  }
+
+  return options.textureContainerIdOfMaterial(material) ?? options.textureContainerId
+}
+
+/**
+ * The normal the corners of a face make, when the file gives no normal for it.
+ *
+ * @param ordered The corners of the polygon, in the order of the FTS.
+ *
+ * @returns The normal of the face in the space of the file.
+ */
+function faceNormalOf(ordered: OrderedCorners): Vector3 {
+  const [a, b, c] = ordered
+
+  return new Vector3()
+    .subVectors(b.position, a.position)
+    .cross(new Vector3().subVectors(c.position, a.position))
+    .normalize()
+}
+
+/**
+ * The normal of one corner of a polygon, or the default when the corner is missing.
+ *
+ * @param corners The corners of the polygon.
+ * @param index The position of the corner.
+ *
+ * @returns The normal of the corner.
+ */
+function normalOf(corners: readonly TurnedCorner[], index: number): ArxVector3 {
+  return corners[index]?.normal ?? { ...DEFAULT_NORMAL }
+}
+
+/**
+ * Builds one polygon of the file.
+ *
+ * @param part The corners of the polygon, in the order of the file.
+ * @param options How the mesh is put into the level.
+ * @param rotation The turn of the mesh.
+ * @param origin The origin of the level.
+ *
+ * @returns The polygon, or `undefined` when the part has no corners.
+ */
+function polygonOfPart(
+  part: readonly ObjCorner[],
+  options: ObjImportOptions,
+  rotation: Quaternion,
+  origin: Vector3,
+): ArxPolygon | undefined {
+  const isQuad = part.length === 4
+  const ordered = orderedOf(part)
+
+  if (ordered === undefined) {
+    return undefined
+  }
+
+  const faceNormal = faceNormalOf(ordered)
+  const turned = ordered.map((corner) => {
+    return {
+      place: placedOf(corner.position, options, rotation).add(origin),
+      normal: turnedOf(corner.normal ?? faceNormal, rotation),
+      uv: corner.uv,
+    }
+  })
+  const corners = frontFacingOf(turned, normalOf(turned, 0))
+  const places = corners.map((corner) => {
+    return corner.place
+  })
+  let flags = IMPORT_POLYGON_FLAGS
+
+  if (isQuad) {
+    flags = flags | ArxPolygonFlags.Quad
+  }
+
+  const normals = [0, 1, 2, 3].map((index) => {
+    return normalOf(corners, index)
+  }) as NonNullable<ArxPolygon['normals']>
+
+  return {
+    vertices: [0, 1, 2, 3].map((index): ArxVertex => {
+      const place = places[index]
+      const corner = corners[index]
+
+      return { x: place.x, y: place.y, z: place.z, u: corner?.uv.u ?? 0, v: corner?.uv.v ?? 0 }
+    }) as ArxPolygon['vertices'],
+    textureContainerId: textureContainerIdOf(ordered[0]?.material, options),
+    norm: normals[0],
+    norm2: normals[2],
+    normals,
+    transval: 0,
+    area: areaOf(places),
+    flags,
+    room: options.room,
+  }
+}
+
+/**
  * Builds the polygons of a mesh from the text of an OBJ file.
  *
  * @remarks
@@ -489,90 +629,13 @@ export function polygonsOfObj(raw: string, options: ObjImportOptions): ArxPolygo
   const origin = new Vector3(options.origin.x, options.origin.y, options.origin.z)
   const polygons: ArxPolygon[] = []
 
-  /**
-   * Puts a place of the file into the game's space: the mirror of the Y, the scale, the turns and the origin.
-   *
-   * @param position The place in the file.
-   *
-   * @returns The place in the game's coordinates.
-   */
-  function placedOf(position: Vector3): Vector3 {
-    return new Vector3(position.x, -position.y, position.z)
-      .multiplyScalar(options.scale)
-      .applyQuaternion(rotation)
-      .add(origin)
-  }
-
-  /**
-   * Turns a normal of the file into the game's space, the way the places are turned.
-   *
-   * @param normal The normal, in the space of the file.
-   *
-   * @returns The normal in the game's space, as the polygon of the level holds it.
-   */
-  function turnedOf(normal: Vector3): ArxVector3 {
-    const turned = new Vector3(normal.x, -normal.y, normal.z).applyQuaternion(rotation).normalize()
-
-    // a plain object: the record of the step goes to the storage as JSON, and a three.js vector would bring its class
-    return { x: turned.x, y: turned.y, z: turned.z }
-  }
-
   for (const face of facesOf(raw)) {
     for (const part of partsOf(face)) {
-      const isQuad = part.length === 4
-      const ordered = orderedOf(part)
+      const polygon = polygonOfPart(part, options, rotation, origin)
 
-      if (ordered === undefined) {
-        continue
+      if (polygon !== undefined) {
+        polygons.push(polygon)
       }
-
-      const [a, b, c] = ordered
-      const material = ordered[0]?.material
-      let { textureContainerId } = options
-
-      if (material !== undefined && options.textureContainerIdOfMaterial !== undefined) {
-        textureContainerId = options.textureContainerIdOfMaterial(material) ?? textureContainerId
-      }
-
-      // a file without `vn` still has faces: the corners of the polygon make the normal of it, in the space of the file
-      const faceNormal = new Vector3()
-        .subVectors(b.position, a.position)
-        .cross(new Vector3().subVectors(c.position, a.position))
-        .normalize()
-      const turned = ordered.map((corner) => {
-        return { place: placedOf(corner.position), normal: turnedOf(corner.normal ?? faceNormal), uv: corner.uv }
-      })
-      const corners = frontFacingOf(turned, turned[0]?.normal ?? { x: 0, y: 0, z: 1 })
-      const places = corners.map((corner) => {
-        return corner.place
-      })
-      let flags = IMPORT_POLYGON_FLAGS
-
-      if (isQuad) {
-        flags = flags | ArxPolygonFlags.Quad
-      }
-
-      polygons.push({
-        vertices: [0, 1, 2, 3].map((index): ArxVertex => {
-          const place = places[index]
-          const corner = corners[index]
-
-          return { x: place.x, y: place.y, z: place.z, u: corner?.uv.u ?? 0, v: corner?.uv.v ?? 0 }
-        }) as ArxPolygon['vertices'],
-        textureContainerId,
-        norm: corners[0]?.normal ?? { x: 0, y: 0, z: 1 },
-        norm2: corners[2]?.normal ?? { x: 0, y: 0, z: 1 },
-        normals: [
-          corners[0]?.normal ?? { x: 0, y: 0, z: 1 },
-          corners[1]?.normal ?? { x: 0, y: 0, z: 1 },
-          corners[2]?.normal ?? { x: 0, y: 0, z: 1 },
-          corners[3]?.normal ?? { x: 0, y: 0, z: 1 },
-        ],
-        transval: 0,
-        area: areaOf(places),
-        flags,
-        room: options.room,
-      })
     }
   }
 

@@ -25,6 +25,20 @@ export type RoomsSourceChange = {
 }
 
 /**
+ * The folds of the source before and after a step.
+ */
+export type RoomsSourceFolds = {
+  /**
+   * The folds before the step.
+   */
+  readonly before?: readonly FoldMark[]
+  /**
+   * The folds after the step.
+   */
+  readonly after?: readonly FoldMark[]
+}
+
+/**
  * Reads the place two sources of the editor differ at.
  *
  * @remarks
@@ -98,8 +112,7 @@ export function changeOfSources(from: string, to: string): RoomsSourceChange {
  * @param from The source of the editor before the step.
  * @param to The source of the editor after the step.
  * @param cursor The place of the caret in the source after the step, as an offset from the start of the text.
- * @param foldsBefore The folds of the source before the step.
- * @param foldsAfter The folds of the source after the step.
+ * @param folds The folds of the source before and after the step.
  *
  * @returns The record of the step.
  */
@@ -107,16 +120,15 @@ export function createRoomsSourceRecord(
   from: string,
   to: string,
   cursor: number,
-  foldsBefore?: readonly FoldMark[],
-  foldsAfter?: readonly FoldMark[],
+  folds: RoomsSourceFolds = {},
 ): RoomsSourceRecord {
   return {
     version: HISTORY_RECORD_VERSION,
     kind: 'roomsSource',
     ...changeOfSources(from, to),
     cursor,
-    ...(foldsBefore && { foldsBefore }),
-    ...(foldsAfter && { foldsAfter }),
+    ...(folds.before && { foldsBefore: folds.before }),
+    ...(folds.after && { foldsAfter: folds.after }),
   }
 }
 

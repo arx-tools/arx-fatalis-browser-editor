@@ -45,7 +45,7 @@ void describe('createRoomsSourceRecord', () => {
   void it('keeps the folds of the source on both sides of the step', () => {
     const before: FoldMark[] = []
     const after: FoldMark[] = [{ line: 1, text: 'define room {' }]
-    const record = createRoomsSourceRecord('a\n', 'a\nb\n', 3, before, after)
+    const record = createRoomsSourceRecord('a\n', 'a\nb\n', 3, { before, after })
 
     assert.deepEqual(record.foldsBefore, before)
     assert.deepEqual(record.foldsAfter, after)
@@ -141,7 +141,7 @@ void describe('roomsSourceCommandOf', () => {
     const edited = source.replace('a.jpg', 'b.jpg')
     const foldsBefore: FoldMark[] = []
     const foldsAfter: FoldMark[] = [{ line: 1, text: 'define room {' }]
-    const record = createRoomsSourceRecord(source, edited, edited.length, foldsBefore, foldsAfter)
+    const record = createRoomsSourceRecord(source, edited, edited.length, { before: foldsBefore, after: foldsAfter })
     const command = roomsSourceCommandOf(structuredClone(record))
     const seen: Array<readonly FoldMark[] | undefined> = []
 

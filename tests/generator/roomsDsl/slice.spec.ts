@@ -11,33 +11,31 @@ import {
 } from '../../../src/generator/roomsDsl/slice.ts'
 
 /**
+ * The geometry, the room and the drawing of a face of a test box.
+ */
+type FaceSpec = {
+  readonly axis: 'x' | 'y' | 'z'
+  readonly side: 'min' | 'max'
+  readonly room: number
+  readonly corner: ArxVector3
+  readonly uAxis: ArxVector3
+  readonly vAxis: ArxVector3
+  readonly uSize: number
+  readonly vSize: number
+  readonly drawn?: boolean
+  readonly windUFirst?: boolean
+}
+
+/**
  * A face of a box of a test: the geometry only, with a texture of its own.
  *
- * @param axis Which of the three axes the plane of the face crosses.
- * @param side Which end of the box the face stands on.
- * @param room The number the polygons of the face carry.
- * @param corner The place the face starts from.
- * @param uAxis Which way the first coordinate of the face counts.
- * @param vAxis Which way the second coordinate counts.
- * @param uSize How long the face is along the first coordinate.
- * @param vSize How long it is along the second.
- * @param drawn Whether the level draws the face, or it only closes the brush.
- * @param windUFirst Whether the corners wind along the first coordinate first.
+ * @param spec The geometry, the room and the drawing of the face.
  *
  * @returns The face of the box, ready for the surface.
  */
-function faceOf(
-  axis: 'x' | 'y' | 'z',
-  side: 'min' | 'max',
-  room: number,
-  corner: ArxVector3,
-  uAxis: ArxVector3,
-  vAxis: ArxVector3,
-  uSize: number,
-  vSize: number,
-  drawn = true,
-  windUFirst = true,
-): SliceFace {
+function faceOf(spec: FaceSpec): SliceFace {
+  const { axis, side, room, corner, uAxis, vAxis, uSize, vSize, drawn = true, windUFirst = true } = spec
+
   return {
     axis,
     side,
@@ -90,12 +88,69 @@ function facesOf(
     west: { x: bounds.x0, y: bounds.yFloor, z: bounds.z0 },
   }
   const all: SliceFace[] = [
-    faceOf('y', 'max', room, corners.floor, east, north, width, depth, true, true),
-    faceOf('z', 'max', room, corners.north, east, up, width, height, true, true),
-    faceOf('x', 'max', room, corners.east, north, up, depth, height, true, false),
-    faceOf('z', 'min', room, corners.south, east, up, width, height, true, false),
-    faceOf('x', 'min', room, corners.west, north, up, depth, height, true, true),
-    faceOf('y', 'min', room, corners.ceiling, east, north, width, depth, true, false),
+    faceOf({
+      axis: 'y',
+      side: 'max',
+      room,
+      corner: corners.floor,
+      uAxis: east,
+      vAxis: north,
+      uSize: width,
+      vSize: depth,
+    }),
+    faceOf({
+      axis: 'z',
+      side: 'max',
+      room,
+      corner: corners.north,
+      uAxis: east,
+      vAxis: up,
+      uSize: width,
+      vSize: height,
+    }),
+    faceOf({
+      axis: 'x',
+      side: 'max',
+      room,
+      corner: corners.east,
+      uAxis: north,
+      vAxis: up,
+      uSize: depth,
+      vSize: height,
+      windUFirst: false,
+    }),
+    faceOf({
+      axis: 'z',
+      side: 'min',
+      room,
+      corner: corners.south,
+      uAxis: east,
+      vAxis: up,
+      uSize: width,
+      vSize: height,
+      windUFirst: false,
+    }),
+    faceOf({
+      axis: 'x',
+      side: 'min',
+      room,
+      corner: corners.west,
+      uAxis: north,
+      vAxis: up,
+      uSize: depth,
+      vSize: height,
+    }),
+    faceOf({
+      axis: 'y',
+      side: 'min',
+      room,
+      corner: corners.ceiling,
+      uAxis: east,
+      vAxis: north,
+      uSize: width,
+      vSize: depth,
+      windUFirst: false,
+    }),
   ]
 
   return all.filter((_face, at) => {

@@ -1,11 +1,8 @@
 <script setup lang="ts">
-import { Redo2, Undo2, UndoDot } from 'lucide-vue-next'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import Modal from '../../Modal.vue'
-import RowActionButton from '../../RowActionButton.vue'
-import ScriptSourceBadge from '../../ScriptSourceBadge.vue'
-import CodeEditorFooter from '../../codeEditor/CodeEditorFooter.vue'
-import CodeMirrorEditor from '../../codeEditor/CodeMirrorEditor.vue'
+import RenamePopup from '../../RenamePopup.vue'
+import type { RenamePopupRequest } from '../../renamePopup.ts'
 import { zipFilesWithAssetsOf } from '../../../modules/level/assets/assetFiles.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { readDataFile } from '../../../modules/level/source/dataDir.ts'
@@ -48,6 +45,7 @@ import {
   type AslRenameRequest,
 } from '../../../modules/asl/symbolActions.ts'
 import { jumpTargetHighlightsOf, occurrenceHighlightsOf } from '../../../modules/asl/symbolHighlights.ts'
+import ScriptPanel from './ScriptPanel.vue'
 
 /**
  * The scripts of an entity, and the editor of them.
@@ -244,8 +242,8 @@ const openedTexts = shallowRef<{ readonly main: string; readonly instance: strin
 /**
  * The fields of the two panels, so the footer of a panel puts the caret on a problem of it.
  */
-const mainCore = useTemplateRef<InstanceType<typeof CodeMirrorEditor>>('mainCore')
-const instanceCore = useTemplateRef<InstanceType<typeof CodeMirrorEditor>>('instanceCore')
+const mainPanel = useTemplateRef<InstanceType<typeof ScriptPanel>>('mainPanel')
+const instancePanel = useTemplateRef<InstanceType<typeof ScriptPanel>>('instancePanel')
 
 /**
  * What the dialog has to say of the files.
@@ -445,15 +443,15 @@ async function load(): Promise<void> {
     instance = await readScriptOf(instancePath)
   }
 
-  let instancePanel = EMPTY_PANEL
+  let instanceContent = EMPTY_PANEL
 
   if (instance !== undefined) {
-    instancePanel = panelOf(instance, records.value?.instance, historyKeys.value?.instance)
+    instanceContent = panelOf(instance, records.value?.instance, historyKeys.value?.instance)
   }
 
   panels.value = {
     main: panelOf(main, records.value?.main, historyKeys.value?.main),
-    instance: instancePanel,
+    instance: instanceContent,
   }
   openedTexts.value = { main: panels.value.main.text, instance: panels.value.instance.text }
   state.value = 'ready'
@@ -502,60 +500,25 @@ const instanceSegments = computed<readonly AslSegment[]>(() => {
 })
 
 /**
- * The rename of a name the author pressed `F2` on: the panel it stands in, and the name with the places of it.
+ * The rename of a name the author pressed `F2` on, with the places of it.
  */
-const rename = ref<{ readonly panel: AslPanel; readonly request: AslRenameRequest } | null>(null)
-
-/**
- * The new word of the rename, the way the author types it.
- */
-const renameValue = ref('')
-
-/**
- * The input of the new word, so it takes the keyboard when the rename opens.
- */
-const renameInput = useTemplateRef<HTMLInputElement>('renameInput')
-
-/**
- * Whether the new word of the rename can be written.
- *
- * @remarks
- * A word of a script ends at a space, a quote, a brace or a tilde: a new name with one of them would end the word at
- * the wrong place. The same word is not a rename.
- */
-const canRename = computed(() => {
-  const next = renameValue.value.trim()
-  const current = rename.value
-
-  if (current === null || next === '' || next === current.request.name) {
-    return false
-  }
-
-  return !/[\s"{}~]/u.test(next)
-})
+const rename = ref<RenamePopupRequest | null>(null)
 
 /**
  * Opens the input of a rename at the name the author pressed `F2` on.
  *
- * @param panel The panel the name stands in.
  * @param request The name of the editor, with the places of it.
  */
-function openRename(panel: AslPanel, request: AslRenameRequest): void {
+function openRename(request: AslRenameRequest): void {
   rename.value = {
-    panel,
-    request: {
-      ...request,
-      left: Math.max(8, Math.min(request.left, window.innerWidth - 288)),
-      top: Math.max(8, Math.min(request.top + 6, window.innerHeight - 104)),
-    },
+    name: request.name,
+    label: request.name,
+    count: request.count,
+    left: request.left,
+    top: request.top,
+    invalidPattern: /[\s"{}~]/u,
+    apply: request.apply,
   }
-  renameValue.value = request.name
-  nextTick(() => {
-    renameInput.value?.focus()
-    renameInput.value?.select()
-  }).catch(() => {
-    // the dialog may go before the tick: there is no input to focus
-  })
 }
 
 /**
@@ -563,20 +526,6 @@ function openRename(panel: AslPanel, request: AslRenameRequest): void {
  */
 function closeRename(): void {
   rename.value = null
-}
-
-/**
- * Writes the new word into every place of the script the author asks for.
- */
-function applyRename(): void {
-  const current = rename.value
-
-  if (current === null || !canRename.value) {
-    return
-  }
-
-  current.request.apply(renameValue.value.trim())
-  closeRename()
 }
 
 /**
@@ -601,7 +550,7 @@ function mainDefinitionOf(symbol: AslSymbol): AslSymbol | undefined {
  * @param target The definition in the main script.
  */
 function jumpToMainOf(target: AslSymbol): void {
-  mainCore.value?.revealPosition(target.line, target.column)
+  mainPanel.value?.revealPosition(target.line, target.column)
 }
 
 /**
@@ -615,9 +564,7 @@ const mainSymbolExtensions = [
   definitionJumpsOf(),
   variableTooltipsOf(),
   commandTooltipsOf(),
-  renamesOf((request) => {
-    openRename('main', request)
-  }),
+  renamesOf(openRename),
 ]
 
 const instanceSymbolExtensions = [
@@ -626,9 +573,7 @@ const instanceSymbolExtensions = [
   definitionJumpsOf({ targetOf: mainDefinitionOf, jumpTo: jumpToMainOf }),
   variableTooltipsOf(),
   commandTooltipsOf(),
-  renamesOf((request) => {
-    openRename('instance', request)
-  }),
+  renamesOf(openRename),
 ]
 
 /**
@@ -874,13 +819,13 @@ function toggleWhitespaceOf(panel: AslPanel): void {
  * @param diagnostic The problem the author clicked.
  */
 function goToProblemOf(panel: 'main' | 'instance', diagnostic: CodeDiagnostic): void {
-  let core = instanceCore.value
+  let target = instancePanel.value
 
   if (panel === 'main') {
-    core = mainCore.value
+    target = mainPanel.value
   }
 
-  core?.revealPosition(diagnostic.line, diagnostic.column)
+  target?.revealPosition(diagnostic.line, diagnostic.column)
 }
 
 onMounted(() => {
@@ -904,219 +849,61 @@ onBeforeUnmount(() => {
       :data-state="state"
       :data-entity="entityIndex"
     >
-      <section class="panel" data-panel="main">
-        <header>
-          <div class="titles">
-            <div class="heading">
-              <h3>{{ mainTitle }}</h3>
-              <ScriptSourceBadge :source="panels.main.source" />
-              <span
-                v-if="canRevertOf('main')"
-                class="edited-badge"
-                data-mark="edited"
-                v-tooltip="'The text of this panel differs from the original script'"
-              >
-                edited
-              </span>
-            </div>
-            <p class="path" data-script-path="main">{{ paths.main }}</p>
-          </div>
-          <div class="marks">
-            <span v-if="!panels.main.found" class="mark is-missing" data-mark="missing">Not in the data directory</span>
-            <div class="panel-actions">
-              <RowActionButton
-                class="revert"
-                label="Revert to the data directory"
-                :disabled="!canRevertOf('main')"
-                @click="revertOf('main')"
-              >
-                <UndoDot :size="14" />
-              </RowActionButton>
-              <RowActionButton
-                class="history-undo"
-                data-history="undo"
-                label="Undo the main script"
-                tooltip="Undo the main script (Ctrl+Z)"
-                :disabled="!canUndoOfPanel('main')"
-                @click="undoInPanel('main')"
-              >
-                <Undo2 :size="14" />
-              </RowActionButton>
-              <RowActionButton
-                class="history-redo"
-                data-history="redo"
-                label="Redo the main script"
-                tooltip="Redo the main script (Ctrl+Y)"
-                :disabled="!canRedoOfPanel('main')"
-                @click="redoInPanel('main')"
-              >
-                <Redo2 :size="14" />
-              </RowActionButton>
-            </div>
-          </div>
-        </header>
-        <CodeMirrorEditor
-          ref="mainCore"
-          class="code"
-          data-script="main"
-          language="asl"
-          :text="panels.main.text"
-          :segments="mainSegments"
-          :completion-source="completionSource"
-          field-label="The main script"
-          :extra-extensions="mainSymbolExtensions"
-          :gutter-min-digits="4"
-          :whitespace-visible="aslWhitespace.main"
-          guides-visible
-          host-history
-          :read-only="state !== 'ready'"
-          @update:text="updateTextOf('main', $event)"
-          @undo="undoInPanel('main')"
-          @redo="redoInPanel('main')"
-        />
-        <CodeEditorFooter
-          :summary="footerSummaryOf(panels.main.text)"
-          :whitespace-visible="aslWhitespace.main"
-          whitespace-label="Show whitespace"
-          @toggle-whitespace="toggleWhitespaceOf('main')"
-          @go-to="goToProblemOf('main', $event)"
-        />
-      </section>
-      <section v-if="instancePath !== undefined" class="panel" data-panel="instance">
-        <header>
-          <div class="titles">
-            <div class="heading">
-              <h3>Instance script</h3>
-              <ScriptSourceBadge :source="panels.instance.source" />
-              <span
-                v-if="canRevertOf('instance')"
-                class="edited-badge"
-                data-mark="edited"
-                v-tooltip="'The text of this panel differs from the original script'"
-              >
-                edited
-              </span>
-            </div>
-            <p class="path" data-script-path="instance">{{ paths.instance }}</p>
-          </div>
-          <div class="marks">
-            <span v-if="!panels.instance.found" class="mark is-missing" data-mark="missing">
-              Not in the data directory
-            </span>
-            <div class="panel-actions">
-              <RowActionButton
-                class="revert"
-                label="Revert to the data directory"
-                :disabled="!canRevertOf('instance')"
-                @click="revertOf('instance')"
-              >
-                <UndoDot :size="14" />
-              </RowActionButton>
-              <RowActionButton
-                class="history-undo"
-                data-history="undo"
-                label="Undo the instance script"
-                tooltip="Undo the instance script (Ctrl+Z)"
-                :disabled="!canUndoOfPanel('instance')"
-                @click="undoInPanel('instance')"
-              >
-                <Undo2 :size="14" />
-              </RowActionButton>
-              <RowActionButton
-                class="history-redo"
-                data-history="redo"
-                label="Redo the instance script"
-                tooltip="Redo the instance script (Ctrl+Y)"
-                :disabled="!canRedoOfPanel('instance')"
-                @click="redoInPanel('instance')"
-              >
-                <Redo2 :size="14" />
-              </RowActionButton>
-            </div>
-          </div>
-        </header>
-        <CodeMirrorEditor
-          ref="instanceCore"
-          class="code"
-          data-script="instance"
-          language="asl"
-          :text="panels.instance.text"
-          :segments="instanceSegments"
-          :completion-source="completionSource"
-          field-label="The instance script"
-          :extra-extensions="instanceSymbolExtensions"
-          :gutter-min-digits="4"
-          :whitespace-visible="aslWhitespace.instance"
-          guides-visible
-          host-history
-          :read-only="state !== 'ready'"
-          @update:text="updateTextOf('instance', $event)"
-          @undo="undoInPanel('instance')"
-          @redo="redoInPanel('instance')"
-        />
-        <CodeEditorFooter
-          :summary="footerSummaryOf(panels.instance.text)"
-          :whitespace-visible="aslWhitespace.instance"
-          whitespace-label="Show whitespace"
-          @toggle-whitespace="toggleWhitespaceOf('instance')"
-          @go-to="goToProblemOf('instance', $event)"
-        />
-      </section>
+      <ScriptPanel
+        ref="mainPanel"
+        panel-key="main"
+        :title="mainTitle"
+        :panel="panels.main"
+        :path="paths.main"
+        :summary="footerSummaryOf(panels.main.text)"
+        :can-revert="canRevertOf('main')"
+        :can-undo="canUndoOfPanel('main')"
+        :can-redo="canRedoOfPanel('main')"
+        :segments="mainSegments"
+        :whitespace-visible="aslWhitespace.main"
+        :read-only="state !== 'ready'"
+        :completion-source="completionSource"
+        :extensions="mainSymbolExtensions"
+        @revert="revertOf('main')"
+        @undo="undoInPanel('main')"
+        @redo="redoInPanel('main')"
+        @update:text="updateTextOf('main', $event)"
+        @toggle-whitespace="toggleWhitespaceOf('main')"
+        @go-to="goToProblemOf('main', $event)"
+      />
+      <ScriptPanel
+        v-if="instancePath !== undefined"
+        ref="instancePanel"
+        panel-key="instance"
+        title="Instance script"
+        :panel="panels.instance"
+        :path="paths.instance"
+        :summary="footerSummaryOf(panels.instance.text)"
+        :can-revert="canRevertOf('instance')"
+        :can-undo="canUndoOfPanel('instance')"
+        :can-redo="canRedoOfPanel('instance')"
+        :segments="instanceSegments"
+        :whitespace-visible="aslWhitespace.instance"
+        :read-only="state !== 'ready'"
+        :completion-source="completionSource"
+        :extensions="instanceSymbolExtensions"
+        @revert="revertOf('instance')"
+        @undo="undoInPanel('instance')"
+        @redo="redoInPanel('instance')"
+        @update:text="updateTextOf('instance', $event)"
+        @toggle-whitespace="toggleWhitespaceOf('instance')"
+        @go-to="goToProblemOf('instance', $event)"
+      />
     </div>
     <!-- the input of the rename of a name: F2 opens it on the name the caret stands on, and Enter writes the word into
     every place of the script (2026-12-14, the owner) -->
     <Teleport to="body">
-      <div v-if="rename !== null" class="asl-rename-scrim" @mousedown.self="closeRename" />
-      <div
-        v-if="rename !== null"
-        class="asl-rename"
-        :style="{ top: `${rename.request.top}px`, left: `${rename.request.left}px` }"
-        @mousedown.stop
-      >
-        <label class="asl-rename-label" for="asl-rename-input">
-          Rename <code>{{ rename.request.name }}</code> in {{ rename.request.count }}
-          {{ rename.request.count === 1 ? 'place' : 'places' }}
-        </label>
-        <input
-          id="asl-rename-input"
-          ref="renameInput"
-          v-model="renameValue"
-          class="asl-rename-input"
-          :aria-invalid="!canRename"
-          spellcheck="false"
-          autocomplete="off"
-          @keydown.enter.prevent="applyRename"
-          @keydown.esc.prevent="closeRename"
-        />
-        <p class="asl-rename-hint">Enter to rename, Esc to cancel</p>
-      </div>
+      <RenamePopup v-if="rename !== null" :request="rename" input-id="asl-rename-input" @close="closeRename" />
     </Teleport>
   </Modal>
 </template>
 
 <style scoped lang="scss">
-@use '../../../palette' as *;
-
-.heading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.edited-badge {
-  padding: 1px 7px;
-  border-radius: 999px;
-  color: $accent;
-  background: rgba($accent, 0.16);
-  font-family: inherit;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1.5;
-  letter-spacing: 0.02em;
-  text-transform: lowercase;
-  user-select: none;
-}
-
 .scripts {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1128,196 +915,5 @@ onBeforeUnmount(() => {
   &.is-single {
     grid-template-columns: 1fr;
   }
-}
-
-.panel {
-  // the look of the shared editor: the panel is a little denser than the `.rooms` widget, so the two scripts fit beside
-  // each other (the colors, the marks and the guides come from the editor, the size and the padding from here)
-  --code-font-size: 11px;
-  --code-line-height: 1.35;
-  --code-padding: 6px 8px 6px 6px;
-  --code-gutter-padding: 6px 6px 6px 8px;
-  --code-gutter-color: #{$syntax-gutter};
-  --code-gutter-background: #{$surface-app};
-  --code-gutter-border: 1px solid #{$border-dark};
-  --code-marks-color: #{$syntax-whitespace};
-  --code-guides-color: #{$syntax-guide};
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-
-  // the header takes no line under it: the border of the panels says where the text starts (2026-12-04, the owner)
-  header {
-    display: flex;
-    flex: none;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 0 2px 6px;
-  }
-
-  .titles {
-    min-width: 0;
-  }
-
-  h3 {
-    margin: 0;
-    color: $text;
-    font-size: 12px;
-    font-weight: 600;
-  }
-
-  .path {
-    margin: 3px 0 0;
-    color: $text-muted;
-    font-family: monospace;
-    font-size: 10px;
-    overflow-wrap: anywhere;
-  }
-
-  // the actions of the panel over the editor: the reset, the undo and the redo of the script in one row, and the badge
-  // of a file the data directory does not have
-  .marks {
-    display: flex;
-    flex: none;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 6px;
-  }
-
-  .mark {
-    padding: 1px 6px;
-    font-size: 10px;
-    line-height: 1.5;
-    white-space: nowrap;
-    border: 1px solid;
-    border-radius: 999px;
-  }
-
-  .is-pending {
-    color: $danger-muted;
-    border-color: rgba($danger-muted, 0.45);
-  }
-
-  .is-missing {
-    color: $text-muted;
-    border-color: $border-dark;
-  }
-
-  // the reset and the two steps of the script: one row over the editor, with the missing badge of a file the data
-  // directory does not have (2026-12-14, the owner)
-  .panel-actions {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 6px;
-  }
-
-  // the actions of the panel that take a step back: the same bright icon as the reset of the undo widget when they have
-  // something to do, and the muted one when they have not (2026-12-14, the owner)
-  .revert,
-  .history-undo,
-  .history-redo {
-    color: $text-icon;
-
-    &:disabled {
-      color: $text-subtle;
-    }
-  }
-
-  // the script: the shared editor of the sources (the text, the numbers of the lines, the colors and the aids)
-  .code {
-    margin: 6px 0 0;
-    border: 1px solid $border-dark;
-    border-radius: 3px;
-    background: $surface-app;
-
-    // the panel the author is typing in says so, so the two fields of the dialog are told apart
-    &:focus-within {
-      border-color: $accent;
-    }
-  }
-}
-// the name the caret stands on: its other places take a light box, the one under the caret a step stronger, the way the
-// VS Code marks the occurrences of a word (2026-12-14, the owner)
-:deep(.asl-occurrence) {
-  background: rgba($accent, 0.16);
-  border-radius: 2px;
-}
-
-:deep(.asl-occurrence-current) {
-  background: rgba($accent, 0.3);
-}
-
-// the name under the pointer while the control key is held: a link, underlined, the way the VS Code shows the one a
-// Ctrl+click opens
-:deep(.asl-jump-target) {
-  text-decoration-line: underline;
-  text-decoration-thickness: 1px;
-  text-decoration-color: $accent;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-
-// the input of a rename: the box of the name the author pressed F2 on, the way the .rooms editor opens it
-.asl-rename-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 1001;
-}
-
-.asl-rename {
-  position: fixed;
-  z-index: 1002;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: 272px;
-  padding: 8px 10px;
-  color: $text;
-  background: $surface-float;
-  border: 1px solid $border-dark;
-  border-radius: 3px;
-  box-shadow: 0 4px 12px rgba($ink, 0.4);
-  font-size: 11px;
-  line-height: 1.4;
-}
-
-.asl-rename-label {
-  color: $text-muted;
-
-  code {
-    color: $text;
-    font-family: monospace;
-  }
-}
-
-.asl-rename-input {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 3px 6px;
-  color: $text;
-  background: $surface-app;
-  border: 1px solid $border-dark;
-  border-radius: 2px;
-  font-family: monospace;
-  font-size: 12px;
-  outline: none;
-
-  &:focus {
-    border-color: $accent;
-  }
-
-  &[aria-invalid='true'] {
-    border-color: $diagnostic-warning;
-  }
-}
-
-.asl-rename-hint {
-  margin: 0;
-  color: $text-muted;
-  font-size: 10px;
 }
 </style>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
-import { OrthographicCamera, Vector2, Vector3 } from 'three'
+import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { OrthographicCamera, Vector2 } from 'three'
 import type { ArxPolygon } from 'arx-convert/types'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
@@ -12,8 +12,6 @@ import { lightingProfile } from '../../../modules/level/edit/lightingProfile.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { hiddenEntitiesRevision, hiddenLightsRevision } from '../../../modules/groups/groupVisibility.ts'
 import { isTexturesVisible } from '../../../modules/level/edit/levelTextures.ts'
-import { centerOfBounds } from '../shared/cameraBounds.ts'
-import { gamePositionToWorld } from '../camera/cameraPose.ts'
 import { addPreviewLights } from '../shared/levelScene.ts'
 import {
   isEntitiesVisible,
@@ -39,24 +37,15 @@ import {
   selectedRooms,
 } from '../../../modules/rooms/roomStore.ts'
 import { pickRoom } from '../../../modules/rooms/roomSelection.ts'
-import { DISABLED_MARKER_GRAY, DISABLED_MARKER_OPACITY, isLightDisabled, isLightMuted } from '../shared/lightMarkers.ts'
 import { entitiesRevision } from '../../../modules/level/edit/entityEditing.ts'
 import { lightsRevision } from '../../../modules/level/edit/lightEditing.ts'
 import { pickPolygonAt } from '../View3DWidget/polygonSelection.ts'
-import {
-  FIELD_OF_VIEW,
-  createViewScene,
-  disposeViewScene,
-  resizeViewScene,
-  type ViewScene,
-} from '../shared/viewScene.ts'
+import { createViewScene, disposeViewScene, resizeViewScene, type ViewScene } from '../shared/viewScene.ts'
 import type { CameraViewMode } from './cameraAlign.ts'
-import { frameFixedView } from './fixedView.ts'
-import { offsetOnPlane, type PixelOffset } from './fixedViewTarget.ts'
 import { createFixedViewLevel, type FixedViewLevel } from './fixedViewLevel.ts'
 import { useFixedViewPointer } from './useFixedViewPointer.ts'
-import { markerPoint, markerState, type MarkerState } from './cameraMarker.ts'
-import { FOG_MARK_FILL, FOG_MARK_LINE_WIDTH, FOG_MARK_STROKE, fogCirclesOf } from './fogMarks.ts'
+import { drawFixedViewMarks } from './fixedViewMarks.ts'
+import { useFixedViewCamera } from './useFixedViewCamera.ts'
 
 /**
  * The direction the widget shows the level from.
@@ -73,43 +62,6 @@ const props = defineProps<{
 const host = useTemplateRef<HTMLElement>('host')
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 const lightsCanvas = useTemplateRef<HTMLCanvasElement>('lights')
-
-/**
- * Where the camera marker sits on the canvas, in CSS pixels, and whether it is in front of the camera.
- *
- * @remarks
- * The marker follows the camera of the walkable view, so it is recomputed when that camera reports a pose
- * (a step, a jump), and when the framing of this view changes (a resize, a level). It is a plain element
- * over the canvas (not a sprite of the scene), so the geometry never covers it and it stays sharp at every
- * size.
- */
-const marker = ref<MarkerState>({ x: 0, y: 0, visible: false, clamped: false, degrees: 0, arrow: false })
-
-/**
- * How far this view is zoomed in: `1` is the framed view, the whole level.
- *
- * @remarks
- * Every fixed view has its own zoom, and the wheel of the pointer changes it. Above `1` the camera walks in
- * along its own line, toward the marker of the walkable camera, so the place we stand stays in the middle
- * of the small view until the author pans it.
- */
-const zoom = ref(1)
-
-/**
- * The offset of the zoomed view from the marker, in the space of the meshes.
- *
- * @remarks
- * Dragging a zoomed fixed view pans it: the camera keeps its direction and walks sideways, so the scene follows the
- * pointer. A zoomed view returns to the marker when the camera of the walkable view moves or the view zooms out.
- */
-let panOffset = new Vector3()
-
-/**
- * The zoom as the corner of the view shows it.
- */
-const zoomLabel = computed(() => {
-  return `${zoom.value.toFixed(1)}×`
-})
 
 let view: ViewScene<OrthographicCamera> | undefined
 
@@ -140,259 +92,6 @@ const FRAME_WATCHDOG_IN_MS = 250
 let watchdog: ReturnType<typeof setTimeout> | undefined
 let stopWatching: (() => void) | undefined
 let stopWatchingCamera: (() => void) | undefined
-
-/**
- * The color of the dot of a light, in the fixed views.
- *
- * @remarks
- * One color for every light: the plan of the level says where the lights are, and the shape and the color of a light
- * are the business of the walkable view and of the Light Inspector (2026-11-19, the owner).
- */
-const LIGHT_DOT_COLOR = '#ffd54a'
-
-/**
- * The radius of a dot of a light, in pixels.
- */
-const LIGHT_DOT_RADIUS = 1.5
-
-/**
- * The lilac of the mark of the lines of the caret of the `.rooms` editor.
- *
- * @remarks
- * The same lilac the walkable view fills the faces with (`scriptPreviewOverlay`), so the ring of a light and the fill of
- * the box of a line of the source read as one mark (2026-12-08, the owner).
- */
-const SCRIPT_PREVIEW_COLOR = '#d295e4'
-
-/**
- * The color of the dot of an entity, in the fixed views.
- *
- * @remarks
- * The yellow is the light and the blue is the fog on the plan: the entity takes a red of its own, so the three reads of
- * the level are apart at a glance (2026-12-01, the owner).
- */
-const ENTITY_DOT_COLOR = '#ff4a4a'
-
-/**
- * The radius of a dot of an entity, in pixels.
- */
-const ENTITY_DOT_RADIUS = 1.5
-
-/**
- * Draws the dots of the entities into the overlay, or nothing while their switch is off.
- *
- * @remarks
- * A fixed view has no models of the entities: the dot says where an entity stands, at the place of the DLF (the feet of
- * the model, not its middle), so the plan reads like the map of the level (2026-12-01, the owner). The dots go **under**
- * the dots of the lights: an entity and a light at the same place are two reads, and the smaller mark wins.
- *
- * @param context The 2D context of the overlay.
- * @param target The view whose camera projects the entities.
- * @param width The width of the canvas, in pixels.
- * @param height The height of the canvas, in pixels.
- */
-function drawEntityDots(
-  context: CanvasRenderingContext2D,
-  target: ViewScene<OrthographicCamera>,
-  width: number,
-  height: number,
-): void {
-  if (!isEntitiesVisible.value) {
-    return
-  }
-
-  const map = levelStore.map.value
-  const halfWidth = width / 2
-  const halfHeight = height / 2
-
-  context.fillStyle = ENTITY_DOT_COLOR
-
-  for (const mark of level?.entityMarks() ?? []) {
-    if (map?.isHiddenEntity(mark.entity) === true) {
-      continue
-    }
-
-    const point = mark.position.clone().project(target.camera)
-
-    if (Math.abs(point.z) > 1) {
-      continue
-    }
-
-    const x = Math.round((point.x + 1) * halfWidth)
-    const y = Math.round((1 - point.y) * halfHeight)
-
-    if (x < 0 || y < 0 || x >= width || y >= height) {
-      continue
-    }
-
-    context.beginPath()
-    context.arc(x, y, ENTITY_DOT_RADIUS, 0, Math.PI * 2)
-    context.fill()
-  }
-}
-
-/**
- * Draws the dots of the lights into the overlay, or nothing while their switch is off.
- *
- * @remarks
- * A dot is a small **circle**: the square of the first round read as a pixel of the map at some zooms (2026-11-19, the
- * owner). A light of a switched off layer is not drawn at all: its gray dot was unreadable on the gray faces of the plan,
- * and the author reads the layers that are on (2026-12-01, the owner). A static light of a profile with a light of its
- * own keeps a gray, half transparent dot: it is in the level, and the author has to find it.
- *
- * @param context The 2D context of the overlay.
- * @param target The view whose camera projects the lights.
- * @param width The width of the canvas, in pixels.
- * @param height The height of the canvas, in pixels.
- */
-function drawLightDots(
-  context: CanvasRenderingContext2D,
-  target: ViewScene<OrthographicCamera>,
-  width: number,
-  height: number,
-): void {
-  if (!isLightsVisible.value) {
-    return
-  }
-
-  const map = levelStore.map.value
-  const halfWidth = width / 2
-  const halfHeight = height / 2
-
-  let previewLights = new Set<number>()
-
-  if (isScriptPreviewOn.value) {
-    previewLights = new Set(scriptPreview.value.lights)
-  }
-
-  for (const [index, mark] of (level?.lightMarks() ?? []).entries()) {
-    if (map?.isHiddenLight(mark.light) === true) {
-      continue
-    }
-
-    const point = mark.position.clone().project(target.camera)
-
-    if (Math.abs(point.z) > 1) {
-      continue
-    }
-
-    const x = Math.round((point.x + 1) * halfWidth)
-    const y = Math.round((1 - point.y) * halfHeight)
-
-    if (x < 0 || y < 0 || x >= width || y >= height) {
-      continue
-    }
-
-    // a light of a switched off layer is not on the plan: the dot of the layer that is off would say the opposite
-    if (isLightDisabled(mark.light)) {
-      continue
-    }
-
-    // a static light of a profile with a light of its own is not lit there: its dot stays, half transparent, so the
-    // author finds it and can turn it into a semi-dynamic one (2026-11-23, the owner)
-    let color = LIGHT_DOT_COLOR
-    let alpha = 1
-
-    if (isLightMuted(mark.light)) {
-      color = DISABLED_MARKER_GRAY
-      alpha = DISABLED_MARKER_OPACITY
-    }
-
-    context.globalAlpha = alpha
-    context.fillStyle = color
-    context.beginPath()
-    context.arc(x, y, LIGHT_DOT_RADIUS, 0, Math.PI * 2)
-    context.fill()
-
-    // the light of a `with light` line of the caret of the `.rooms` editor takes the ring of the mark (TODO 426)
-    if (previewLights.has(index)) {
-      context.globalAlpha = 1
-      context.strokeStyle = SCRIPT_PREVIEW_COLOR
-      context.lineWidth = 2
-      context.beginPath()
-      context.arc(x, y, LIGHT_DOT_RADIUS + 3, 0, Math.PI * 2)
-      context.stroke()
-    }
-  }
-
-  context.globalAlpha = 1
-}
-
-/**
- * Draws a circle of the fogs of the level into the overlay, or nothing while their switch is off.
- *
- * @remarks
- * A circle faces the camera, so the plan of the volume is the same in a top view and in a front one (2026-12-01, the
- * owner). It is drawn **after** the dots of the lights: the fog is over them in the overlay, and its translucent fill
- * leaves the dots readable under it.
- *
- * @param context The 2D context of the overlay.
- * @param target The view whose camera projects the fogs.
- */
-function drawFogCircles(context: CanvasRenderingContext2D, target: ViewScene<OrthographicCamera>): void {
-  if (!isFogsVisible.value) {
-    return
-  }
-
-  const stage = target.renderer.domElement
-  const circles = fogCirclesOf({
-    marks: level?.fogMarks() ?? [],
-    camera: target.camera,
-    width: stage.clientWidth,
-    height: stage.clientHeight,
-  })
-
-  context.strokeStyle = FOG_MARK_STROKE
-  context.fillStyle = FOG_MARK_FILL
-  context.lineWidth = FOG_MARK_LINE_WIDTH
-
-  for (const circle of circles) {
-    context.beginPath()
-    context.arc(circle.x, circle.y, circle.radius, 0, Math.PI * 2)
-    context.fill()
-    context.stroke()
-  }
-}
-
-/**
- * Draws the marks of the level over the scene: the dots of the entities, the dots of the lights and the circles of the
- * fogs.
- *
- * @remarks
- * The marks are reads of the level on a 2D canvas above the scene, so they stay a pixel wide at every zoom of the view.
- * The order is the size of the marks: the entities under the lights, and the fog over both.
- * The frame is redrawn on every change of a switch, and the canvas is cleared first: a mark that is switched off leaves
- * nothing behind.
- *
- * @param target The view whose camera projects the marks.
- */
-function drawMarks(target: ViewScene<OrthographicCamera>): void {
-  const overlay = lightsCanvas.value
-
-  if (overlay === null) {
-    return
-  }
-
-  const stage = target.renderer.domElement
-  const width = stage.clientWidth
-  const height = stage.clientHeight
-
-  if (overlay.width !== width || overlay.height !== height) {
-    overlay.width = width
-    overlay.height = height
-  }
-
-  const context = overlay.getContext('2d')
-
-  if (context === null) {
-    return
-  }
-
-  context.clearRect(0, 0, overlay.width, overlay.height)
-  drawEntityDots(context, target, width, height)
-  drawLightDots(context, target, width, height)
-  drawFogCircles(context, target)
-}
 
 /**
  * Draws the next frame, at most once per animation frame.
@@ -446,130 +145,26 @@ function requestRender(): void {
       const target = view
 
       target.renderer.render(target.scene, target.camera)
-      drawMarks(target)
+      drawFixedViewMarks(target, lightsCanvas.value, level)
     }
   })
 }
 
 /**
- * Projects the camera onto the canvas of the framed view.
- *
- * @param target The view the marker belongs to.
+ * The camera of the view: the marker of the walkable camera, the zoom and the framing of the level.
  */
-function updateMarker(target: ViewScene<OrthographicCamera>): void {
-  const player = level?.player()
-  const scenePosition = level?.scenePosition()
-
-  if (player === undefined || scenePosition === undefined) {
-    marker.value = { x: 0, y: 0, visible: false, clamped: false, degrees: 0, arrow: false }
-
-    return
-  }
-
-  marker.value = markerState({
-    pose: cameraStore.pose.value,
-    player,
-    scene: scenePosition,
-    camera: target.camera,
-    width: target.renderer.domElement.clientWidth,
-    height: target.renderer.domElement.clientHeight,
-    mode: props.mode,
-  })
-}
-
-/**
- * The point the view is a window on, in the space of the meshes.
- *
- * @remarks
- * The framed (`1×`) view covers the whole level, so it is anchored to the **center of the level**: it never
- * moves, and the marker moves inside the window (a click or a step does not shift the picture).
- *
- * A **zoomed** view is a magnifier around the camera, so it is anchored to the **marker**: the mesh follows
- * the camera and the marker stays in the middle of the canvas, which is where a zoomed view is read from. A drag
- * moves the anchor across the scene.
- *
- * @returns The point to frame, or `undefined` while there is nothing to frame.
- */
-function viewTarget(): Vector3 | undefined {
-  const player = level?.player()
-  const scenePosition = level?.scenePosition()
-
-  if (zoom.value > 1) {
-    if (player === undefined || scenePosition === undefined) {
-      return undefined
-    }
-
-    return markerPoint(cameraStore.pose.value, player, scenePosition).add(panOffset)
-  }
-
-  const bounds = level?.bounds()
-
-  if (bounds === undefined || scenePosition === undefined) {
-    return undefined
-  }
-
-  return gamePositionToWorld(centerOfBounds(bounds), scenePosition)
-}
-
-/**
- * Puts the camera to the direction of the widget, for the current size of the canvas.
- *
- * @remarks
- * The level's own `?position`/`?rotation` never reach this camera: the view is always the framed
- * direction, so a link that carries a walkable pose does not move the previews.
- */
-function frameView(): void {
-  if (zoom.value <= 1) {
-    panOffset = new Vector3()
-  }
-
-  const bounds = level?.bounds()
-  const scenePosition = level?.scenePosition()
-
-  if (view === undefined || bounds === undefined || scenePosition === undefined) {
-    return
-  }
-
-  const box = view.renderer.domElement
-  let aspect = 1
-
-  if (box.clientHeight > 0) {
-    aspect = box.clientWidth / box.clientHeight
-  }
-
-  frameFixedView(view.camera, {
-    mode: props.mode,
-    bounds,
-    scene: scenePosition,
-    fieldOfView: FIELD_OF_VIEW,
-    aspect,
-    zoom: zoom.value,
-    target: viewTarget(),
-  })
-  updateMarker(view)
-  requestRender()
-}
-
-/**
- * Pans the zoomed view by the offset of the pointer.
- *
- * @param pixels The offset since the previous pointer event.
- */
-function panBy(pixels: PixelOffset): void {
-  if (view === undefined || zoom.value <= 1) {
-    return
-  }
-
-  const height = view.renderer.domElement.clientHeight
-
-  if (height <= 0) {
-    return
-  }
-
-  // the scene follows the pointer, so the camera walks against it
-  panOffset.add(offsetOnPlane(new Vector3(), view.camera, { x: -pixels.x, y: -pixels.y }, height))
-  frameView()
-}
+const { marker, zoom, zoomLabel, frameView, panBy, followCamera } = useFixedViewCamera({
+  viewOf: () => {
+    return view
+  },
+  levelOf: () => {
+    return level
+  },
+  modeOf: () => {
+    return props.mode
+  },
+  requestRender,
+})
 
 /**
  * The pointer of the view: the jump and the drag of the walkable camera, the pan of a zoomed view, the wheel of the zoom,
@@ -791,14 +386,7 @@ onMounted(() => {
       // zoomed in, the view is a magnifier around the camera: the mesh is framed again, so the marker stays
       // in the middle of the canvas. The framed view does not move with the camera: there only the marker is
       // updated, which keeps the picture still
-      if (zoom.value > 1) {
-        panOffset = new Vector3()
-        frameView()
-
-        return
-      }
-
-      updateMarker(view)
+      followCamera(view)
     },
   )
 })

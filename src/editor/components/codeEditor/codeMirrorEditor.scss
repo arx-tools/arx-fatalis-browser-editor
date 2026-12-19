@@ -1,0 +1,327 @@
+@use '../../palette' as *;
+
+// the field fills the widget it is in: the editor of the code mirror is the box, and its scroller is what moves
+.CodeMirrorEditor {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  margin: var(--code-field-margin, 0);
+  background: $surface-app;
+
+  :deep(.cm-editor) {
+    width: 100%;
+    height: 100%;
+    color: $text;
+    background: $surface-app;
+    font-family: monospace;
+    font-size: var(--code-font-size, 12px);
+    line-height: var(--code-line-height, 1.5);
+    outline: none;
+  }
+
+  :deep(.cm-scroller) {
+    font-family: inherit;
+    line-height: inherit;
+  }
+
+  :deep(.cm-content) {
+    padding: var(--code-padding, 0);
+    caret-color: $text;
+  }
+
+  // the base theme of the code mirror keeps 6px on the left and 2px on the right of every line, so its caret is not cut
+  // at the edge; the field keeps the inset in the padding of the content, and the two added up to a gap between the
+  // gutter and the text (2026-12-10, the owner: the text started too far from the gutter)
+  :deep(.cm-editor .cm-line) {
+    padding: 0;
+  }
+
+  // the numbers of the lines: the column of the gutter, in the look of the field
+  :deep(.cm-gutters) {
+    color: var(--code-gutter-color, #{$syntax-gutter});
+    background: var(--code-gutter-background, #{$surface-app});
+    border-right: var(--code-gutter-border, 1px solid #{$border-dark});
+  }
+
+  // the numbers keep the side padding of the field, and no top or bottom one: the code mirror lays the column out with
+  // the rows themselves, and a spacer of its own has a height of zero, which a vertical padding would grow into a row
+  // (2026-12-09, the owner: the numbers were a line under the text). The left side keeps the lane of the diagnostics:
+  // the dot of a problem stands in it, at the left of the number, the way the field drew it (14 px lane, 2 px in)
+  :deep(.cm-lineNumbers .cm-gutterElement) {
+    position: relative;
+    padding: 0 6px 0 22px;
+  }
+
+  // the width of the numbers: the host may keep room for more digits than the draft has (`gutterMinDigits`), and the
+  // `.rooms` editor measures the gutter itself (`gutterWidth`); the code mirror widens the column when the numbers need
+  // more room than the two ask for
+  :deep(.cm-lineNumbers) {
+    min-width: max(var(--code-gutter-width, 0px), calc(var(--code-gutter-min-digits, 0) * 1ch + 28px));
+  }
+
+  // the dot of a problem, in the lane the numbers keep at their left: the middle of the row of the number
+  :deep(.cm-lineNumbers .cm-gutterElement.diagnostic-line::before) {
+    position: absolute;
+    top: 50%;
+    left: 10px;
+    width: 4px;
+    height: 4px;
+    background: $diagnostic-error;
+    border-radius: 50%;
+    content: '';
+    transform: translateY(-50%);
+  }
+
+  :deep(.cm-lineNumbers .cm-gutterElement.diagnostic-line-warning::before) {
+    background: $diagnostic-warning;
+  }
+
+  // the control of a fold: a caret in the strip the gutter keeps for it, which the pointer shows
+  :deep(.cm-foldGutter) {
+    width: 1.4em;
+  }
+
+  :deep(.fold-control) {
+    cursor: pointer;
+    color: $text-muted;
+    font-size: 13px;
+  }
+
+  :deep(.fold-control-open) {
+    opacity: 0;
+  }
+
+  :deep(.cm-foldGutter:hover .fold-control-open) {
+    opacity: 1;
+  }
+
+  :deep(.fold-control-closed) {
+    opacity: 1;
+  }
+
+  // the place of the folded text: a graphic of its own at the end of the line that opens it
+  :deep(.cm-foldPlaceholder) {
+    margin-left: 3px;
+    padding: 0 3px;
+    color: $syntax-gutter;
+    background: $surface-widget;
+    border: 1px solid $border-dark;
+    border-radius: 3px;
+    font-size: 10px;
+    line-height: 1.4;
+  }
+
+  // the hint of an empty field: a sample of the language, and not a text of the field
+  //
+  // The sample is more than one row. In the flow of the line it made the row of the caret as tall as the sample, and the
+  // two markers of the row stood at the top and the bottom of the sample (2026-12-13, the owner). It draws over the
+  // field from the first row instead, and the row keeps the height of one line.
+  :deep(.cm-line) {
+    position: relative;
+  }
+
+  :deep(.cm-placeholder) {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+
+  // the guide of a line: a line at every tab stop below its indentation, from its start to the end of the indentation.
+  // The image is not repeated: the stops past the indentation would draw a line under the text too (2026-12-09)
+  :deep(.cm-line[style*='--guides']) {
+    background-image: repeating-linear-gradient(to right, $syntax-guide 0 1px, transparent 1px 2ch);
+    background-repeat: no-repeat;
+    background-size: calc(var(--guides) * 2ch) 100%;
+  }
+
+  // the row of the caret: a faint line at its top and its bottom, from the end of the text of the row (the measure of
+  // the plugin), the way the field drew it (2026-12-06, the owner)
+  //
+  // The two lines are pseudo elements and not the background of the row: the guides of the indentation are a
+  // `background-image` of the line too, and the two sets of layers were drawn in each other's place (the vertical
+  // guide of an indented row appeared at its end, 2026-12-13, the owner). The background of the line stays the one of
+  // the guides, and the markers of the row sit on the pseudo elements, which take no place in the layout.
+  :deep(.cm-activeLine) {
+    position: relative;
+    background-color: transparent;
+
+    &::before,
+    &::after {
+      position: absolute;
+      right: 0;
+      left: var(--active-line-from, 0px);
+      height: 1px;
+      background: rgba($text, 0.2);
+      content: '';
+      pointer-events: none;
+    }
+
+    &::before {
+      top: 0;
+    }
+
+    &::after {
+      bottom: 0;
+    }
+  }
+
+  :deep(.cm-activeLineGutter) {
+    color: $text;
+    background: transparent;
+  }
+
+  // the colors of the tokens of the two languages: one class per kind of the highlighter of a host
+  :deep(.segment-comment) {
+    color: $syntax-comment;
+  }
+
+  :deep(.segment-string) {
+    color: $syntax-string;
+  }
+
+  :deep(.segment-number) {
+    color: $syntax-number;
+  }
+
+  :deep(.segment-keyword) {
+    color: $syntax-command;
+  }
+
+  :deep(.segment-source) {
+    color: $syntax-command;
+  }
+
+  :deep(.segment-modifier) {
+    color: $syntax-rooms-alignment;
+  }
+
+  :deep(.segment-alignment) {
+    color: $syntax-rooms-alignment;
+  }
+
+  :deep(.segment-variable) {
+    color: $syntax-rooms-variable;
+  }
+
+  :deep(.segment-cursor-name) {
+    color: $syntax-rooms-cursor-name;
+  }
+
+  :deep(.segment-texture) {
+    color: $syntax-rooms-texture;
+  }
+
+  :deep(.segment-brace) {
+    color: $syntax-punctuation;
+  }
+
+  :deep(.segment-asl-comment) {
+    color: $syntax-comment;
+    font-style: italic;
+  }
+
+  :deep(.segment-asl-command) {
+    color: $syntax-command;
+  }
+
+  :deep(.segment-asl-event) {
+    color: $syntax-event;
+  }
+
+  :deep(.segment-asl-flow) {
+    color: $syntax-flow;
+  }
+
+  :deep(.segment-asl-variable) {
+    color: $syntax-variable;
+  }
+
+  :deep(.segment-asl-string) {
+    color: $syntax-string;
+  }
+
+  :deep(.segment-asl-number) {
+    color: $syntax-number;
+  }
+
+  :deep(.segment-asl-label) {
+    color: $syntax-label;
+  }
+
+  :deep(.segment-asl-flag) {
+    color: $syntax-flag;
+  }
+
+  :deep(.segment-asl-operator) {
+    color: $syntax-operator;
+  }
+
+  :deep(.segment-asl-punctuation) {
+    color: $syntax-punctuation;
+  }
+
+  :deep(.segment-asl-interpolation) {
+    color: $syntax-interpolation;
+  }
+
+  // the word a problem marks: the color of its token stays, and a wavy line goes under it, red for an error and orange
+  // for a warning (2026-12-10, the owner)
+  :deep(.segment-error),
+  :deep(.segment-warning) {
+    text-decoration-line: underline;
+    text-decoration-style: wavy;
+    text-decoration-skip-ink: none;
+    text-underline-offset: 2px;
+    pointer-events: auto;
+  }
+
+  :deep(.segment-error) {
+    text-decoration-color: $diagnostic-error;
+  }
+
+  :deep(.segment-warning) {
+    text-decoration-color: $diagnostic-warning;
+  }
+
+  // the dot of a space: one dot per cell of the monospace font, in the color of the marks of the host (`1ch` is the
+  // width of a character, so a run of spaces gets a dot under every one of them). The dot is 2px at the 12px font (the
+  // ink of the `·` glyph of the field before the code mirror: 2x2, and the VS Code shows the same), and it scales with
+  // the font. The box of the gradient is one cell, not a square: a circle in a tall box grew with the box (2026-12-10,
+  // the owner: 2.8px was too big, 1px too thin)
+  :deep(.cm-highlightSpace) {
+    background: radial-gradient(
+        circle at 50% 55%,
+        var(--code-marks-color, #{$syntax-guide}) 0.083em,
+        transparent 0.083em
+      )
+      repeat-x;
+    background-size: 1ch 100%;
+    background-position: 0 0;
+  }
+
+  // the arrow of a tab: the glyph of the code mirror, in the color of the marks of the field (the default one is a gray
+  // of its own, and the arrow stood apart from the dots)
+  :deep(.cm-highlightTab) {
+    background: var(--code-marks-color, #{$syntax-guide});
+    mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='20'><path stroke='black' stroke-width='1' fill='none' d='M1 10H196L190 5M190 15L196 10M197 4L197 16'/></svg>");
+    mask-size: auto 100%;
+    mask-position: right 90%;
+    mask-repeat: no-repeat;
+  }
+
+  // the selection and the caret: the accent is the color of the author's hand, the way the field of the trade draws it.
+  // The `cm-editor` prefix is there for the rules of the theme of the code mirror, which carry a class of their own
+  :deep(.cm-editor .cm-selectionBackground) {
+    background: rgba($accent, 0.25);
+  }
+
+  :deep(.cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground) {
+    background: rgba($accent, 0.32);
+  }
+
+  :deep(.cm-editor .cm-cursor) {
+    border-left-color: $text;
+    border-left-width: 2px;
+  }
+}

@@ -1,0 +1,167 @@
+@use '../../../palette' as *;
+
+// the text of the draft fills the widget: a code field is a canvas and not a form row, so it takes every pixel the
+// dock gives it, and the row of the numbers under it keeps its line at the bottom
+.RoomsEditorWidget {
+  // the look of the shared editor: the widget is a code field, so the source is set in the size and the padding the owner
+  // asked for (2026-12-05). The field fills the widget, and the padding keeps the text off the edges of it: a margin
+  // around the field showed the background of the widget as a border (2026-12-10, the owner)
+  --code-font-size: 12px;
+  --code-line-height: 1.5;
+  --code-field-margin: 0;
+  --code-padding: 8px 10px 8px 4px;
+  --code-gutter-padding: 8px 6px 8px 8px;
+  --code-gutter-color: #{$syntax-gutter};
+  --code-gutter-background: #{$surface-app};
+  --code-gutter-border: 1px solid #{$border-dark};
+  --code-marks-color: #{$syntax-guide};
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: $surface-widget;
+
+  // the eye of the mark: a small switch over the corner of the field, so the pointer finds it without a row of its own.
+  // The switch has a plate of its own: it stands over the text, and the guides of the field showed through the
+  // transparent button (2026-12-10, the owner)
+  .preview-toggle {
+    position: absolute;
+    top: 8px;
+    right: 12px;
+    z-index: 1;
+    background: $surface-app;
+
+    &:hover {
+      background: $surface-panel;
+    }
+  }
+
+  // the name the caret stands on: its other places take a light box, the one under the caret a step stronger, the way
+  // the VS Code marks the occurrences of a word (2026-12-12, the owner)
+  :deep(.rooms-occurrence) {
+    background: rgba($accent, 0.16);
+    border-radius: 2px;
+  }
+
+  :deep(.rooms-occurrence-current) {
+    background: rgba($accent, 0.3);
+  }
+
+  // the name under the pointer while the control key is held: a link, underlined, the way the VS Code shows the one a
+  // Ctrl+click opens (2026-12-12, the owner)
+  :deep(.rooms-jump-target) {
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-decoration-color: $accent;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+
+  // the icon of the room preview after the name of a definition: a small `Box` of the lucide set, the pointer opens the
+  // turning room of the definition (2026-12-12, the owner)
+  :deep(.rooms-define-preview-icon) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    margin-left: 4px;
+    padding: 0;
+    vertical-align: middle;
+    color: $text-muted;
+    cursor: pointer;
+    background: transparent;
+    border: 1px solid $border-dark;
+    border-radius: 2px;
+
+    svg {
+      display: block;
+    }
+
+    &:hover {
+      color: $text;
+      border-color: $accent;
+    }
+  }
+
+  // the thumbnail of a texture beside the name of the face: a button of the picture of the texture, which opens the
+  // picker of the widget (2026-12-12, the owner)
+  :deep(.rooms-texture-thumb) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    margin-left: 4px;
+    padding: 0;
+    vertical-align: middle;
+    cursor: pointer;
+    background: transparent;
+    border: 1px solid $border-dark;
+    border-radius: 2px;
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    &:hover {
+      border-color: $accent;
+    }
+
+    // the question mark of a texture the editor has no file for, in the box of the thumbnail
+    &.is-missing::before {
+      content: '?';
+      font-size: 10px;
+      font-weight: 600;
+      color: $text-muted;
+    }
+  }
+}
+
+// the reset of the source in the footer: the small action of the bar, the way the switch of the whitespace is
+.reset-source {
+  flex: none;
+  padding: 0;
+  color: $text-muted;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+
+  &:hover {
+    color: $text;
+  }
+}
+
+// the cover of the history reset: the level is built while the field is locked, and the whole editor waits with it,
+// the way the load of a level does
+.history-reset-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  background: rgba($ink, 0.45);
+  color: $on-veil;
+}
+
+.history-reset-message {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.95rem;
+  text-shadow: 0 1px 3px $ink;
+
+  .spinner {
+    animation: history-reset-spin 1s linear infinite;
+  }
+}
+
+@keyframes history-reset-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

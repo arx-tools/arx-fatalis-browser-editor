@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { ScanSearch, Trash2 } from 'lucide-vue-next'
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
 import { deleteSelectedLights } from '../../../modules/level/edit/editing.ts'
 import { lightIndexLabelOf, lightsRevision } from '../../../modules/level/edit/lightEditing.ts'
+import { nextFrame } from '../../../modules/nextFrame.ts'
 import { selectionModeOf, selectionStore } from '../../../modules/selection/selectionStore.ts'
 import type { LightMarkerShape } from '../shared/lightMarkers.ts'
 import { createRevealGate, revealRowIn } from '../shared/revealRow.ts'
+import { useOpenSections } from '../shared/useOpenSections.ts'
 import AccordionRow from '../../AccordionRow.vue'
 import IconButton from '../../IconButton.vue'
 import RowActionButton from '../../RowActionButton.vue'
@@ -105,7 +107,7 @@ const shown = computed(() => {
  * level the author opened the widget for (2026-11-24, the owner). The headers stay after a fold, so a section is a click
  * away again.
  */
-const openSections = reactive(new Set<LightSection>(['static', 'dynamic']))
+const sectionToggles = useOpenSections<LightSection>(['static', 'dynamic'])
 
 /**
  * Tells whether the rows of a section are shown.
@@ -115,7 +117,7 @@ const openSections = reactive(new Set<LightSection>(['static', 'dynamic']))
  * @returns True while the section is open.
  */
 function isSectionOpen(section: LightSection): boolean {
-  return openSections.has(section)
+  return sectionToggles.isOpenOf(section)
 }
 
 /**
@@ -124,13 +126,7 @@ function isSectionOpen(section: LightSection): boolean {
  * @param section The section to flip.
  */
 function toggleSection(section: LightSection): void {
-  if (openSections.has(section)) {
-    openSections.delete(section)
-
-    return
-  }
-
-  openSections.add(section)
+  sectionToggles.toggleOf(section)
 }
 
 /**
@@ -338,19 +334,6 @@ const revealGate = createRevealGate()
 const REVEAL_PASSES = 3
 
 /**
- * The frame that waits for the list to draw the window of the row the reveal went to.
- *
- * @returns A promise that resolves on the next frame.
- */
-function nextFrame(): Promise<void> {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => {
-      resolve()
-    })
-  })
-}
-
-/**
  * Reads the row of a light the window of the list drew.
  *
  * @param index The index of the light in `map.lights`.
@@ -411,7 +394,7 @@ async function revealSelected(): Promise<void> {
     shape.value = 'all'
   }
 
-  openSections.add(row.section)
+  sectionToggles.openOf(row.section)
 
   // the filter and the fold are written on the state, the list is drawn from it on the next tick
   await nextTick()

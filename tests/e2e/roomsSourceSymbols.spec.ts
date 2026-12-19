@@ -256,7 +256,7 @@ test('F2 renames every place of a variable (447)', async ({ page }) => {
 
   const input = await openRenameOf(page, field, use)
 
-  await expect(page.locator('.rooms-rename-label')).toContainText('Rename $size in 2 places')
+  await expect(page.locator('.rename-label')).toContainText('Rename $size in 2 places')
 
   await input.fill('width')
   await input.press('Enter')
@@ -454,7 +454,7 @@ test('the input of the rename stands inside its panel (447)', async ({ page }) =
   await openRenameOf(page, field, referenceOfCorridor())
 
   const input = await renameInput(page).boundingBox()
-  const panel = await page.locator('.rooms-rename').boundingBox()
+  const panel = await page.locator('.rename-popup').boundingBox()
 
   expect(input).not.toBeNull()
   expect(panel).not.toBeNull()

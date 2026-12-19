@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Camera, CodeXml, Eye, EyeOff, ListFilter, ScanSearch, Trash2 } from 'lucide-vue-next'
-import { computed, nextTick, onMounted, reactive, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import EmptyMessage from '../../EmptyMessage.vue'
 import SearchField from '../../SearchField.vue'
 import WidgetHeading from '../../WidgetHeading.vue'
@@ -16,7 +16,9 @@ import { createSetSpawnRecord } from '../../../modules/history/records/spawn.ts'
 import { commandOf } from '../../../modules/history/commands.ts'
 import { deleteSelectedEntities, runStep } from '../../../modules/level/edit/editing.ts'
 import { entitiesRevision } from '../../../modules/level/edit/entityEditing.ts'
+import { nextFrame } from '../../../modules/nextFrame.ts'
 import { createRevealGate, revealRowIn } from '../shared/revealRow.ts'
+import { useOpenSections } from '../shared/useOpenSections.ts'
 import IconButton from '../../IconButton.vue'
 import RowActionButton from '../../RowActionButton.vue'
 import ToggleButton from '../../ToggleButton.vue'
@@ -116,7 +118,7 @@ const playerSelected = computed<boolean>(() => {
  * reads as the five folders until the author opens one or types into the search (a search opens every section, so the
  * rows it found are on the screen).
  */
-const openSections = reactive(new Set<EntityCategory>())
+const sectionToggles = useOpenSections<EntityCategory>()
 
 /**
  * Tells whether the rows of a category are shown.
@@ -131,7 +133,7 @@ function isSectionOpen(category: EntityCategory): boolean {
     return true
   }
 
-  return openSections.has(category)
+  return sectionToggles.isOpenOf(category)
 }
 
 /**
@@ -140,13 +142,7 @@ function isSectionOpen(category: EntityCategory): boolean {
  * @param category The category to flip.
  */
 function toggleSection(category: EntityCategory): void {
-  if (openSections.has(category)) {
-    openSections.delete(category)
-
-    return
-  }
-
-  openSections.add(category)
+  sectionToggles.toggleOf(category)
 }
 
 /**
@@ -384,19 +380,6 @@ const playerRow = useTemplateRef<HTMLLIElement>('playerRow')
 const REVEAL_PASSES = 3
 
 /**
- * The frame that waits for a box the dock has not laid out yet.
- *
- * @returns A promise that resolves on the next frame.
- */
-function nextFrame(): Promise<void> {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => {
-      resolve()
-    })
-  })
-}
-
-/**
  * Reads the line of an entity the category box drew.
  *
  * @param index The index of the entity in the DLF list.
@@ -504,7 +487,7 @@ async function revealSelectedEntity(): Promise<void> {
     onlyEdited.value = false
   }
 
-  openSections.add(row.category)
+  sectionToggles.openOf(row.category)
 
   // the folder and the search are written on the state, the list is drawn from it on the next tick
   await nextTick()

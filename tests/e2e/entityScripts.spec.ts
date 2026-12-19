@@ -1316,7 +1316,7 @@ test('F2 renames the places of one sigil, and the sigil of the new word takes th
   await putCaretOf(main, offsetIn(source, '$count', offsetIn(source, 'set $count')))
   await page.keyboard.press('F2')
 
-  const panel = page.locator('.asl-rename')
+  const panel = page.locator('.rename-popup')
 
   await expect(panel).toBeVisible()
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Check, Eye, EyeOff, Pencil, Trash2 } from 'lucide-vue-next'
-import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 import { levelRevision } from '../../../modules/level/edit/editing.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import {
@@ -40,6 +40,8 @@ import SectionTitle from '../../SectionTitle.vue'
 import ToggleButton from '../../ToggleButton.vue'
 import WidgetHeading from '../../WidgetHeading.vue'
 import { isMeshVisible, isRoomColorsVisible, toggleRoomColors } from '../shared/levelDisplay.ts'
+import InlineNameInput from '../shared/InlineNameInput.vue'
+import { useInlineRename } from '../shared/useInlineRename.ts'
 import { roomProblemsOf, type RoomProblem } from '../../../modules/rooms/roomProblems.ts'
 
 const props = defineProps<{
@@ -373,15 +375,31 @@ function isPicked(room: number): boolean {
 }
 
 /**
- * The room of the row being renamed, and the text of the field.
+ * The rename of a room in its row.
  *
  * @remarks
  * A double click on a row opens the field **in the row**, so the list is renamed where it reads: the field under the
  * list is gone (2026-11-15, the owner). The row is still the pick, and the two clicks of a double click toggle the
- * pick twice, so the pick of the row is what it was before the rename.
+ * pick twice, so the pick of the row is what it was before the rename. The field starts with the name the room **has**,
+ * and an unnamed one starts empty: the placeholder says what the room is, but it is not a value, so a click away does
+ * not name the room `Unnamed area` (2026-11-15, the owner's catch).
  */
-const renaming = shallowRef<number | undefined>(undefined)
-const draft = shallowRef('')
+const { renaming, draft, startRename, commitRename, cancelRename } = useInlineRename({
+  allowedOf: (room) => {
+    return room !== NO_ROOM
+  },
+  valueOf: (room) => {
+    return roomNameOf(room) ?? ''
+  },
+  highlightOf: (room) => {
+    renamingRoom.value = room
+  },
+  commitOf: (room, value) => {
+    if (value !== (roomNameOf(room) ?? '')) {
+      renameRoomAsStep(room, value)
+    }
+  },
+})
 
 // the picked room is an id of a level: another level has other ids, so neither the pick, the hover nor the rename
 // survives it (a half step left on the map would name a room of another level)
@@ -391,89 +409,6 @@ watch(levelStore.map, () => {
   renaming.value = undefined
   renamingRoom.value = undefined
 })
-
-/**
- * The field of the row being renamed, so it can take the focus.
- *
- * @remarks
- * A plain variable with a function ref, and not `useTemplateRef`: the field sits in a `v-for` row, where a string ref
- * may arrive as the array of the rows, and the focus would go nowhere.
- */
-let nameField: HTMLInputElement | undefined
-
-/**
- * Takes the field of the row being renamed, and lets it go when the row closes.
- *
- * @param element The element the ref points at, or `null` when it unmounts.
- */
-function captureNameField(element: unknown): void {
-  if (element instanceof HTMLInputElement) {
-    nameField = element
-
-    return
-  }
-
-  nameField = undefined
-}
-
-/**
- * Opens the field of a row.
- *
- * @remarks
- * The field takes the focus and selects the name, so a double click and a typing is a rename: the author does not
- * have to clear the old name first.
- *
- * The field starts with the name the room **has**, and an unnamed one starts empty: the placeholder says what the room
- * is, but it is not a value, so a click away does not name the room `Unnamed area` (2026-11-15, the owner's catch).
- *
- * @param room The id of the room.
- */
-async function startRename(room: number): Promise<void> {
-  // the faces no room holds have no name to write
-  if (room === NO_ROOM) {
-    return
-  }
-
-  renaming.value = room
-  // the room map paints the room a half step toward its hover while the name is typed (TODO 378)
-  renamingRoom.value = room
-  draft.value = roomNameOf(room) ?? ''
-
-  await nextTick()
-
-  nameField?.focus()
-  nameField?.select()
-}
-
-/**
- * Writes the name the author typed on the row, and closes the field.
- *
- * @remarks
- * An empty field takes the name away (the row says {@link UNNAMED_ROOM} again). A field that was closed by the Escape
- * has no room any more, so the blur that follows the unmount writes nothing.
- */
-function commitRename(): void {
-  const room = renaming.value
-
-  if (room === undefined) {
-    return
-  }
-
-  renaming.value = undefined
-  renamingRoom.value = undefined
-
-  if (draft.value !== (roomNameOf(room) ?? '')) {
-    renameRoomAsStep(room, draft.value)
-  }
-}
-
-/**
- * Closes the field of a row, and keeps the name it had.
- */
-function cancelRename(): void {
-  renaming.value = undefined
-  renamingRoom.value = undefined
-}
 
 /**
  * Picks a room, or clears the pick when the picked room is clicked again.
@@ -591,19 +526,13 @@ function removeRowRoom(room: number): void {
           {{ roomLabelOf(row.room) }}
           <template v-if="renaming === row.room">
             ·
-            <input
-              id="room-name"
-              :ref="captureNameField"
+            <InlineNameInput
               v-model="draft"
-              class="rename"
-              type="text"
+              input-id="room-name"
               :placeholder="UNNAMED_ROOM"
-              :aria-label="`The name of room ${row.room}`"
-              @click.stop
-              @dblclick.stop
-              @keydown.enter="commitRename"
-              @keydown.esc="cancelRename"
-              @blur="commitRename"
+              :label="`The name of room ${row.room}`"
+              @commit="commitRename"
+              @cancel="cancelRename"
             />
           </template>
           <template v-else-if="roomNameOf(row.room) !== undefined"> · {{ nameOf(row.room) }}</template>
@@ -748,27 +677,6 @@ function removeRowRoom(room: number): void {
   &.is-selected {
     color: $text;
     background: rgba($accent, 0.15);
-  }
-}
-
-// the field of a row being renamed: it takes the room of the name, and the click on it stays in the field (the row is
-// the pick). A name longer than the row is cut with the ellipsis in the list, but the field must be whole: the row of
-// the name turns into a flex line, the field takes the rest of it, and the ring of its focus is the whole field (the
-// ellipsis of the row would cut the field and its ring, 2026-11-15, the owner's catch)
-.rename {
-  flex: 1;
-  min-width: 0;
-  height: 20px;
-  padding: 0 4px;
-  color: $text;
-  font: inherit;
-  background: $surface-panel;
-  border: 1px solid $border;
-  border-radius: 3px;
-
-  &:focus {
-    border-color: $interactive;
-    outline: 1px solid $interactive;
   }
 }
 

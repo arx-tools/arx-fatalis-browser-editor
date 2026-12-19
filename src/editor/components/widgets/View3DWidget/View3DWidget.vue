@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import { Magnet } from 'lucide-vue-next'
-import { Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, type Material, type Vector3 } from 'three'
+import { PerspectiveCamera, Raycaster, type Group, type Mesh, type Vector3 } from 'three'
 import Crosshair from '../../Crosshair.vue'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
-import { GENERATOR_FOG_TEXTURES, GENERATOR_MODELS } from '../../../../generator/assets.ts'
-import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
 import { registerDynamicLightsView } from '../../../modules/level/edit/dynamicLights.ts'
 import { registerParticlesView } from '../../../modules/particles/controller.ts'
 import { registerFlareView } from '../../../modules/lightFlares/controller.ts'
@@ -48,11 +46,7 @@ import type { ScriptDialogContentChange } from '../../../modules/entities/entity
 import { isPlayerHovered, spawnRevision } from '../../../modules/level/entities/playerSpawn.ts'
 import { entityHoverStore } from '../../../modules/selection/entityHoverStore.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
-import { isEntitiesVisible, isFogsVisible, showHiddenEntities } from '../shared/levelDisplay.ts'
-import {
-  disposeModelGroups,
-  loadInteractiveModelViews,
-} from '../../../modules/level/entities/interactiveModel/views.ts'
+import { isEntitiesVisible, showHiddenEntities } from '../shared/levelDisplay.ts'
 import type { CameraControls } from './cameraControls.ts'
 import { createFrameLoop } from './frameLoop.ts'
 import { useSelectionDrag } from './useSelectionDrag.ts'
@@ -65,7 +59,9 @@ import { cancelNormalsRebuild, type OverlayHost } from './overlays.ts'
 import { hasLevel, hud, roomReadout, snapActive, status, toggleMagnet } from './readout.ts'
 import { bindViewWatches, type ViewWatchesHost } from './viewWatches.ts'
 import type { EntityOutline, PlayerOutline } from './entityOutline.ts'
+import { createEntityModelCache } from './entityModelCache.ts'
 import { attachLevel, detachEntityModels, detachLevel, loadEntityModelsOf } from './levelAttach.ts'
+import { createFogModels } from './fogModels.ts'
 import { loadPlayerModel, type PlayerModel } from './playerModel.ts'
 
 const host = useTemplateRef<HTMLElement>('host')
@@ -186,123 +182,15 @@ let modelsGeneration = 0
 let entityModelsGeneration = 0
 
 /**
- * The groups of entity models the view keeps for the lists it showed before.
- *
- * @remarks
- * An undo or a redo of a step that changes the list of the entities (a delete, a paste) brings back a list the view
- * already built. The group of the models stands on the same entity objects, so it is kept out of the scene with the
- * key of its list: the way back puts it on the scene at once, without reading the files of every model again.
+ * The model groups of the lists the view showed before, and the key of the present list.
  */
-const ENTITY_MODEL_CACHE_LIMIT = 4
-const entityModelCache = new Map<string, Group>()
-const entityObjectIds = new WeakMap<object, number>()
-let nextEntityObjectId = 0
-let entityModelsKey: string | undefined
-
-/**
- * The stable number of an entity object: the undo puts the same objects back, so the number follows them.
- *
- * @param entity The entity of the DLF.
- *
- * @returns The number of the object.
- */
-function entityObjectIdOf(entity: object): number {
-  const known = entityObjectIds.get(entity)
-
-  if (known !== undefined) {
-    return known
-  }
-
-  const id = nextEntityObjectId
-
-  nextEntityObjectId = nextEntityObjectId + 1
-  entityObjectIds.set(entity, id)
-
-  return id
-}
-
-/**
- * The key of the list of entities of a level, for the cache of the models.
- *
- * @param map The level whose list is read.
- *
- * @returns The key of the order of the entity objects.
- */
-function entityListKeyOf(map: ArxMap): string {
-  return map.entities.map(entityObjectIdOf).join(',')
-}
-
-/**
- * Takes a group of entity models out of the scene, and puts it into the cache.
- *
- * @param key The key of the list the group was built for.
- * @param group The group of the models.
- * @param scene The scene of the view.
- */
-function cacheEntityModelGroup(key: string | undefined, group: Group, scene: ViewScene<PerspectiveCamera>): void {
-  scene.scene.remove(group)
-
-  if (key === undefined) {
-    disposeModelGroups(group)
-
-    return
-  }
-
-  const previous = entityModelCache.get(key)
-
-  if (previous !== undefined && previous !== group) {
-    disposeModelGroups(previous)
-  }
-
-  entityModelCache.delete(key)
-  entityModelCache.set(key, group)
-
-  while (entityModelCache.size > ENTITY_MODEL_CACHE_LIMIT) {
-    const oldest = entityModelCache.entries().next()
-
-    if (oldest.done) {
-      break
-    }
-
-    entityModelCache.delete(oldest.value[0])
-    disposeModelGroups(oldest.value[1])
-  }
-}
-
-/**
- * Takes a cached group of entity models out of the cache.
- *
- * @param key The key of the list of the group.
- *
- * @returns The group, or `undefined` when the list was not built before.
- */
-function takeCachedEntityModelGroup(key: string): Group | undefined {
-  const group = entityModelCache.get(key)
-
-  if (group !== undefined) {
-    entityModelCache.delete(key)
-  }
-
-  return group
-}
-
-/**
- * Frees the cached groups of entity models: a new level, a data directory or a script change makes them stale.
- */
-function clearEntityModelCache(): void {
-  for (const group of entityModelCache.values()) {
-    disposeModelGroups(group)
-  }
-
-  entityModelCache.clear()
-  entityModelsKey = undefined
-}
+const entityModelCache = createEntityModelCache()
 
 let entityOutline: EntityOutline | undefined
 let portalLines: PortalOverlay | undefined
 let zones: ZoneOverlay | undefined
 let fogs: FogOverlay | undefined
-let fogModels: Group | undefined
+const fogModels = createFogModels()
 
 /**
  * Hands the states of the entity models and of the player to the outline.
@@ -538,7 +426,7 @@ const watchHost: ViewWatchesHost = {
     return entityModels
   },
   fogModels: () => {
-    return fogModels
+    return fogModels.modelOf()
   },
   reloadEntityModels: () => {
     // eslint-disable-next-line no-use-before-define -- the read of the models is below with the level it reads
@@ -723,119 +611,6 @@ function createScene(): void {
 }
 
 /**
- * Loads the models of the entities and of the player over the level that is already in the scene.
- *
- * @remarks
- * The models read the data directory of the session, and the folder can arrive **after** the level: a custom level of
- * the game opens without it (its textures and its models are the placeholders), and the folder picked later is what the
- * models have to follow (`TODO 352`). The textures follow the directory on their own (the texture catalog watches it),
- * the models are read again here. Every load takes a generation: a directory that changes again under a load makes the
- * older one drop what it read, and the last one writes the scene.
- *
- * @param map The level of the scene.
- */
-/**
- * Loads the model of the fog generator at every fog of the level.
- *
- * @remarks
- * The game's debug view draws `editor/obj3d/fog_generator.teo` at the center of every fog, beside the blue sphere. The
- * editor reads the same FTL from the data directory: the blue circles are the volume, and the model says where the
- * center is. A data directory without the file leaves the circles only, which is not an error of the view (2026-12-01,
- * the owner).
- *
- * @param map The level of the scene.
- * @param scene The scene of the view.
- * @param generation The generation of the loads of the models.
- */
-/**
- * Makes the model of the fog generator red when its texture did not arrive.
- *
- * @remarks
- * The FTL carries one material for every slot of the model, so a mesh can hold an array of them: every material is
- * read, not just a single one. The asset of the texture is red with its gradient; without the map the model is flat
- * red, the marker of the fog in either case (2026-12-01, the owner).
- *
- * @param model The model of the fog generator.
- */
-function ensureFogModelRed(model: Group): void {
-  model.traverse((child) => {
-    if (!(child instanceof Mesh)) {
-      return
-    }
-
-    let materials: Material[] = [child.material]
-
-    if (Array.isArray(child.material)) {
-      materials = child.material
-    }
-
-    for (const material of materials) {
-      if (!(material instanceof MeshBasicMaterial)) {
-        continue
-      }
-
-      if (material.map === null) {
-        material.color.set(0xff_00_00)
-        material.needsUpdate = true
-      }
-    }
-  })
-}
-
-function loadFogModelsOf(map: ArxMap, scene: ViewScene<PerspectiveCamera>, generation: number): void {
-  if (map.dlf.fogs.length === 0) {
-    return
-  }
-
-  const modelPath = 'editor/obj3d/fog_generator.ftl'
-
-  loadInteractiveModelViews(modelPath, '', fetch, {
-    modelUrl: GENERATOR_MODELS[modelPath],
-    textureUrls: GENERATOR_FOG_TEXTURES,
-  })
-    .then((views) => {
-      const template = views?.group
-
-      if (template === undefined) {
-        return
-      }
-
-      if (loadedMap !== map || generation !== modelsGeneration) {
-        disposeModelGroups(template)
-
-        return
-      }
-
-      ensureFogModelRed(template)
-
-      const group = new Group()
-
-      group.name = 'fog-models'
-
-      for (const fog of map.dlf.fogs) {
-        const instance = template.clone(true)
-
-        instance.position.copy(arxVector3toVector3(fog.position))
-        group.add(instance)
-      }
-
-      if (group.children.length === 0) {
-        disposeModelGroups(template)
-
-        return
-      }
-
-      group.visible = isFogsVisible.value
-      scene.scene.add(group)
-      fogModels = group
-      loop.requestRender()
-    })
-    .catch((error: unknown) => {
-      console.warn('[fog-models] the model of the fog generator could not be loaded.', error)
-    })
-}
-
-/**
  * Reads the models of the entities of a level into the scene.
  *
  * @remarks
@@ -854,10 +629,10 @@ function loadEntityModelsFor(map: ArxMap, dropped: boolean): void {
 
   const scene = view
   const generation = ++entityModelsGeneration
-  const requestedKey = entityListKeyOf(map)
+  const requestedKey = entityModelCache.listKeyOf(map)
 
   if (dropped && entityModels !== undefined) {
-    cacheEntityModelGroup(entityModelsKey, entityModels, scene)
+    entityModelCache.store(entityModels, scene)
     entityModels = undefined
     entityModelCount.value = 0
     missingModelCount.value = 0
@@ -867,12 +642,12 @@ function loadEntityModelsFor(map: ArxMap, dropped: boolean): void {
   }
 
   if (dropped) {
-    const nextKey = entityListKeyOf(map)
-    const cached = takeCachedEntityModelGroup(nextKey)
+    const nextKey = entityModelCache.listKeyOf(map)
+    const cached = entityModelCache.take(nextKey)
 
     if (cached !== undefined) {
       entityModels = cached
-      entityModelsKey = nextKey
+      entityModelCache.key = nextKey
       updateEntityModels(cached, map.entities)
       updateEntityModelVisibility(cached, map, showHiddenEntities.value)
       cached.visible = isEntitiesVisible.value
@@ -910,7 +685,7 @@ function loadEntityModelsFor(map: ArxMap, dropped: boolean): void {
       }
 
       entityModels = group
-      entityModelsKey = requestedKey
+      entityModelCache.key = requestedKey
       entityModelCount.value = group.children.length
       missingModelCount.value = group.children.filter((child) => {
         return child.name === 'missing-model'
@@ -968,7 +743,7 @@ function refreshEntityModelsOfCurrentMap(change: ScriptDialogContentChange): voi
     return
   }
 
-  clearEntityModelCache()
+  entityModelCache.clear()
 
   const generation = entityModelsGeneration
 
@@ -997,19 +772,23 @@ function loadModelsOf(map: ArxMap): void {
     return
   }
 
-  clearEntityModelCache()
+  entityModelCache.clear()
 
   const scene = view
   const generation = ++modelsGeneration
 
   // a data directory that changes rereads the model of the fog generator too: the old group goes before the new one
-  if (fogModels !== undefined) {
-    scene.scene.remove(fogModels)
-    disposeModelGroups(fogModels)
-    fogModels = undefined
-  }
-
-  loadFogModelsOf(map, scene, generation)
+  fogModels.clear(scene)
+  fogModels.load(
+    map,
+    scene,
+    () => {
+      return loadedMap === map && generation === modelsGeneration
+    },
+    () => {
+      loop.requestRender()
+    },
+  )
 
   loadEntityModelsFor(map, false)
 
@@ -1149,15 +928,11 @@ function hideMap(): void {
   hasPlayerModel.value = false
   loadedMap = undefined
   entityModels = undefined
-  clearEntityModelCache()
+  entityModelCache.clear()
   // a load of the entities that is on its way drops its group: the level it reads is gone
   entityModelsGeneration = entityModelsGeneration + 1
 
-  if (fogModels !== undefined) {
-    view?.scene.remove(fogModels)
-    disposeModelGroups(fogModels)
-    fogModels = undefined
-  }
+  fogModels.clear(view)
 
   entityModelCount.value = 0
   zoneCount.value = 0

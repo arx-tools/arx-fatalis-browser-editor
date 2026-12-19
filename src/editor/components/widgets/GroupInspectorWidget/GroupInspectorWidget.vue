@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ChevronDown, Pencil, Plus, Power, ScanSearch, Trash2 } from 'lucide-vue-next'
-import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue'
 import {
   createGroupFromSelection,
   deleteFaceGroups,
@@ -20,6 +20,8 @@ import IconButton from '../../IconButton.vue'
 import RowActionButton from '../../RowActionButton.vue'
 import WidgetHeading from '../../WidgetHeading.vue'
 import { cameraStore } from '../camera/cameraStore.ts'
+import InlineNameInput from '../shared/InlineNameInput.vue'
+import { useInlineRename } from '../shared/useInlineRename.ts'
 import {
   faceGroupJumpPoseOf,
   groupCountLabelOf,
@@ -125,43 +127,40 @@ watch(currentMapId, () => {
 })
 
 /**
- * The id of the group being renamed, and the text of the field.
+ * The rename of a group in its row.
  *
  * @remarks
- * The ids are the ids of the level on the screen, which is the only level the widget lists. The field sits in the row,
- * the way the room inspector renames.
+ * The ids are the ids of the level on the screen, which is the only level the widget lists. The view paints the group
+ * while the name is typed (TODO 376), and the row keeps its label when the field closes without a new name.
  */
-const renaming = shallowRef<number | undefined>(undefined)
-const draft = shallowRef('')
+const { renaming, draft, startRename, commitRename, cancelRename } = useInlineRename({
+  valueOf: (id) => {
+    return (
+      rows.value.find((row) => {
+        return row.id === id
+      })?.label ?? ''
+    )
+  },
+  highlightOf: (id) => {
+    renamingFaceGroup.value = id
+  },
+  commitOf: (id, value) => {
+    const group = rows.value.find((row) => {
+      return row.id === id
+    })
 
-/**
- * The field of the row being renamed, so it can take the focus.
- *
- * @remarks
- * A plain variable with a function ref, and not `useTemplateRef`: the field sits in a `v-for` row, where a string ref may
- * arrive as the array of the rows.
- */
-let nameField: HTMLInputElement | undefined
+    if (group === undefined || value === group.label) {
+      return
+    }
+
+    renameFaceGroup(currentMapId.value, group.id, value)
+  },
+})
 
 /**
  * The list of the groups, so a click in it can take the focus (the `Delete` of the inspector acts on the picked rows).
  */
 const list = useTemplateRef<HTMLUListElement>('groupList')
-
-/**
- * Takes the field of the row being renamed, and lets it go when the row closes.
- *
- * @param element The element the ref points at, or `null` when it unmounts.
- */
-function captureNameField(element: unknown): void {
-  if (element instanceof HTMLInputElement) {
-    nameField = element
-
-    return
-  }
-
-  nameField = undefined
-}
 
 /**
  * Puts the focus into the list, so the next `Delete` belongs to the groups.
@@ -185,57 +184,6 @@ function createGroup(): void {
  */
 function pick(row: FaceGroupRow, event: MouseEvent): void {
   pickFaceGroup(row.id, event)
-}
-
-/**
- * Opens the field of a row.
- *
- * @param row The group of the row.
- */
-async function startRename(row: FaceGroupRow): Promise<void> {
-  renaming.value = row.id
-  // the view paints the group while the name is typed, so the author reads which one the name belongs to (TODO 376)
-  renamingFaceGroup.value = row.id
-  // the field carries what the row shows, so the default name is there to type over, not only as a placeholder under an
-  // empty field
-  draft.value = row.label
-
-  await nextTick()
-
-  nameField?.focus()
-  nameField?.select()
-}
-
-/**
- * Writes the name the author typed on the row, and closes the field.
- */
-function commitRename(): void {
-  const id = renaming.value
-
-  if (id === undefined) {
-    return
-  }
-
-  renaming.value = undefined
-  renamingFaceGroup.value = undefined
-
-  const group = rows.value.find((row) => {
-    return row.id === id
-  })
-
-  if (group === undefined || draft.value === group.label) {
-    return
-  }
-
-  renameFaceGroup(currentMapId.value, group.id, draft.value)
-}
-
-/**
- * Closes the field of a row, and keeps the name it had.
- */
-function cancelRename(): void {
-  renaming.value = undefined
-  renamingFaceGroup.value = undefined
 }
 
 /**
@@ -356,7 +304,7 @@ function removeGroup(row: FaceGroupRow): void {
         @mouseenter="hoverFaceGroup(row.id)"
         @mouseleave="hoverFaceGroup(undefined)"
       >
-        <div class="line" @click="pick(row, $event)" @dblclick="startRename(row)">
+        <div class="line" @click="pick(row, $event)" @dblclick="startRename(row.id)">
           <RowActionButton
             :label="row.visible ? `Hide ${row.label}` : `Show ${row.label}`"
             :tooltip="visibilityTooltip(row)"
@@ -375,26 +323,20 @@ function removeGroup(row: FaceGroupRow): void {
           >
             <ChevronDown :size="14" class="chevron" :class="{ 'is-open': isExpandedOf(row) }" />
           </RowActionButton>
-          <input
+          <InlineNameInput
             v-if="renaming === row.id"
-            :ref="captureNameField"
             v-model="draft"
-            class="rename"
-            type="text"
             :placeholder="row.label"
-            :aria-label="`The name of group ${row.label}`"
-            @click.stop
-            @dblclick.stop
-            @keydown.enter="commitRename"
-            @keydown.esc="cancelRename"
-            @blur="commitRename"
+            :label="`The name of group ${row.label}`"
+            @commit="commitRename"
+            @cancel="cancelRename"
           />
           <span v-else class="name" v-tooltip="row.label">{{ row.label }}</span>
           <span class="count">{{ groupCountLabelOf(row) }}</span>
           <RowActionButton :label="`Jump to ${row.label}`" muted @click.stop="jumpTo(row)" @dblclick.stop>
             <ScanSearch :size="14" />
           </RowActionButton>
-          <RowActionButton :label="`Rename ${row.label}`" muted @click.stop="startRename(row)" @dblclick.stop>
+          <RowActionButton :label="`Rename ${row.label}`" muted @click.stop="startRename(row.id)" @dblclick.stop>
             <Pencil :size="14" />
           </RowActionButton>
           <RowActionButton :label="`Delete ${row.label}`" muted danger @click.stop="removeGroup(row)">
@@ -525,24 +467,6 @@ function removeGroup(row: FaceGroupRow): void {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-// the field of a row being renamed: it takes the rest of the line, and the click on it stays in the field
-.rename {
-  flex: 1;
-  min-width: 0;
-  height: 20px;
-  padding: 0 4px;
-  color: $text;
-  font: inherit;
-  background: $surface-panel;
-  border: 1px solid $border;
-  border-radius: 3px;
-
-  &:focus {
-    border-color: $interactive;
-    outline: 1px solid $interactive;
-  }
 }
 
 .count {

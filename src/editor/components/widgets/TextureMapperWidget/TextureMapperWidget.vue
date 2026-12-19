@@ -24,6 +24,7 @@ import {
   textureCatalog,
 } from '../../../modules/textures/textureCatalog.ts'
 import type { TextureEntry } from '../../../modules/textures/textureEntry.ts'
+import { nextFrame } from '../../../modules/nextFrame.ts'
 import EmptyMessage from '../../EmptyMessage.vue'
 import Pager from '../../Pager.vue'
 import TextureThumb from '../../TextureThumb.vue'
@@ -147,19 +148,6 @@ function isSelected(entry: TextureEntry): boolean {
   }
 
   return usedKeys.value.has(key)
-}
-
-/**
- * The frame that waits for the list to draw the page the reveal went to.
- *
- * @returns A promise that resolves on the next frame.
- */
-function nextFrame(): Promise<void> {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => {
-      resolve()
-    })
-  })
 }
 
 /**

@@ -1,69 +1,33 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
+import { Annotation, Compartment, EditorState, RangeSet, type Extension } from '@codemirror/state'
 import {
-  Annotation,
-  Compartment,
-  EditorState,
-  RangeSet,
-  StateEffect,
-  StateField,
-  type Extension,
-  type Range,
-} from '@codemirror/state'
-import {
-  Decoration,
   EditorView,
   GutterMarker,
-  ViewPlugin,
   drawSelection,
   gutterLineClass,
   highlightActiveLine,
   highlightWhitespace,
-  hoverTooltip,
   keymap,
   lineNumbers,
   placeholder as codePlaceholder,
   tooltips,
-  type DecorationSet,
   type KeyBinding,
-  type ViewUpdate,
 } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
-import { acceptCompletion, autocompletion, completionKeymap, type CompletionSource } from '@codemirror/autocomplete'
-import {
-  codeFolding,
-  foldEffect,
-  foldGutter,
-  foldKeymap,
-  foldService,
-  foldedRanges,
-  indentUnit,
-  unfoldEffect,
-} from '@codemirror/language'
-import { diagnosticRangesOf, type CodeDiagnostic, type DiagnosticRange } from '../../modules/editorText/diagnostics.ts'
-import {
-  aslFoldBlocksOf,
-  roomsFoldBlocksOf,
-  type FoldBlock,
-  type FoldMark,
-} from '../../modules/editorText/foldBlocks.ts'
+import { completionKeymap, type CompletionSource } from '@codemirror/autocomplete'
+import { codeFolding, foldGutter, foldKeymap, indentUnit } from '@codemirror/language'
+import type { CodeDiagnostic } from '../../modules/editorText/diagnostics.ts'
+import type { FoldMark } from '../../modules/editorText/foldBlocks.ts'
 import { INDENT_SIZE, indentChangeOf, type IndentDirection } from '../../modules/editorText/indent.ts'
 import { commentToggleOf, moveLinesOf, type LineBlockEdit } from '../../modules/editorText/lineEdits.ts'
 import { lineIndicesOfRange } from '../../modules/editorText/lines.ts'
-
-/**
- * The renderers the completion adds to its rows: the type of the `addToOptions` of the autocompletion, which the package
- * does not export on its own.
- */
-type CompletionAddToOptions = NonNullable<NonNullable<Parameters<typeof autocompletion>[0]>['addToOptions']>
-
-/**
- * One piece of the text, with the kind of its color.
- */
-type CodeSegment = {
-  readonly kind: string
-  readonly text: string
-}
+import { createDiagnosticsLayer } from './codeMirrorDiagnostics.ts'
+import { completionExtensionOf, completionTabKeymap, type CompletionAddToOptions } from './codeMirrorCompletion.ts'
+import { createFoldLayer } from './codeMirrorFolds.ts'
+import { createSegmentsLayer, type CodeSegment } from './codeMirrorSegments.ts'
+import { guidesLayer } from './codeMirrorGuides.ts'
+import { activeLineMeasure } from './codeMirrorActiveLine.ts'
 
 const props = withDefaults(
   defineProps<{
@@ -227,166 +191,24 @@ const view = shallowRef<EditorView>()
 const external = Annotation.define<boolean>()
 
 /**
- * The offsets of a problem of the source, in the text of the editor.
- *
- * @param text The text of the source.
- * @param diagnostics The problems to read.
- *
- * @returns The places of the problems, in the order of the source.
+ * The diagnostics of the field: the places, the underline, the gutter marks and the tooltip of the problems.
  */
-function placesOfDiagnostics(text: string, diagnostics: readonly CodeDiagnostic[]): readonly DiagnosticRange[] {
-  return diagnosticRangesOf(text, diagnostics)
-}
-
-/**
- * The decorations of the pieces of the text.
- *
- * @param segments The pieces of the text, in the order of the text.
- *
- * @returns The marks, one for every piece.
- */
-function decorationsOfSegments(segments: readonly CodeSegment[]): DecorationSet {
-  const ranges: Array<Range<Decoration>> = []
-  let at = 0
-
-  for (const segment of segments) {
-    const from = at
-    const to = at + segment.text.length
-
-    if (to > from) {
-      ranges.push(Decoration.mark({ class: `segment-${segment.kind}` }).range(from, to))
-    }
-
-    at = to
-  }
-
-  return Decoration.set(ranges, true)
-}
-
-/**
- * The pieces of the text the host gives, as a decoration of the editor.
- */
-const setSegments = StateEffect.define<readonly CodeSegment[]>()
-
-/**
- * The marks of the pieces of the text, kept from the effect the host sends.
- */
-const segmentsField = StateField.define<DecorationSet>({
-  create: () => {
-    return decorationsOfSegments(props.segments)
-  },
-  update: (decorations, transaction) => {
-    for (const effect of transaction.effects) {
-      if (effect.is(setSegments)) {
-        return decorationsOfSegments(effect.value)
-      }
-    }
-
-    if (transaction.docChanged) {
-      return decorations.map(transaction.changes)
-    }
-
-    return decorations
-  },
+const diagnosticsLayer = createDiagnosticsLayer(() => {
+  return { text: props.text, diagnostics: props.diagnostics ?? [] }
 })
 
 /**
- * The problems of the source the host gives, as the places they cover.
+ * The folds of the field: the blocks of the language, the service, the marks and the effects of them.
  */
-const setDiagnostics = StateEffect.define<readonly CodeDiagnostic[]>()
-
-/**
- * The places of the problems, kept from the effect the host sends.
- */
-const diagnosticsField = StateField.define<readonly DiagnosticRange[]>({
-  create: () => {
-    return placesOfDiagnostics(props.text, props.diagnostics ?? [])
-  },
-  update: (ranges, transaction) => {
-    for (const effect of transaction.effects) {
-      if (effect.is(setDiagnostics)) {
-        return placesOfDiagnostics(transaction.state.doc.toString(), effect.value)
-      }
-    }
-
-    // a place of a problem names the text it was read from: a text that changed drops them, and the host sends the
-    // problems of the new text. Without it a range of the old text stood on the new one, and the next update of the
-    // decorations threw at the place of it (2026-12-14, the owner: the reset of the source left the field in an error)
-    if (transaction.docChanged) {
-      return []
-    }
-
-    return ranges
-  },
+const foldLayer = createFoldLayer(() => {
+  return props.language
 })
 
 /**
- * The underline of the problems of the source.
+ * The pieces of the text the host gives, as the decorations of the field.
  */
-const diagnosticsDecorations = EditorView.decorations.compute([diagnosticsField], (state) => {
-  const ranges = state.field(diagnosticsField)
-  const marks = ranges.map((range) => {
-    let className = 'segment-error'
-
-    if (range.severity === 'warning') {
-      className = 'segment-warning'
-    }
-
-    return Decoration.mark({ class: className }).range(range.start, range.end)
-  })
-
-  return Decoration.set(marks, true)
-})
-
-/**
- * The mark of the numbers of a line a problem covers: the lane of the gutter keeps a dot for it.
- *
- * @remarks
- * The class goes on the element of the number, and the CSS draws the dot in the lane the number keeps at its left. The
- * lane is there without a problem too, so the numbers do not move when one comes.
- */
-const diagnosticLineMarker = new (class extends GutterMarker {
-  /**
-   * The class the element of the line gets.
-   */
-  readonly elementClass = 'diagnostic-line'
-})()
-
-/**
- * The mark of a line a warning covers: the same dot as an error, in the colour of a warning.
- */
-const diagnosticWarningLineMarker = new (class extends GutterMarker {
-  /**
-   * The class the element of the line gets.
-   */
-  readonly elementClass = 'diagnostic-line diagnostic-line-warning'
-})()
-
-/**
- * The lines the problems of the source cover, as the classes of their gutter elements: a line with an error and a
- * warning gets the dot of the error.
- */
-const diagnosticLines = gutterLineClass.compute([diagnosticsField], (state) => {
-  const byLine = new Map<number, 'error' | 'warning'>()
-
-  for (const range of state.field(diagnosticsField)) {
-    const { from } = state.doc.lineAt(range.start)
-    const known = byLine.get(from)
-
-    if (known !== 'error') {
-      byLine.set(from, range.severity)
-    }
-  }
-
-  const ranges: Array<Range<GutterMarker>> = [...byLine].map(([from, severity]) => {
-    if (severity === 'warning') {
-      return diagnosticWarningLineMarker.range(from)
-    }
-
-    return diagnosticLineMarker.range(from)
-  })
-
-  return RangeSet.of(ranges, true)
+const segmentsLayer = createSegmentsLayer(() => {
+  return props.segments
 })
 
 /**
@@ -424,421 +246,6 @@ const selectionLines = gutterLineClass.compute(['selection'], (state) => {
 
   return RangeSet.of(ranges, true)
 })
-
-/**
- * The tooltip of a problem: its message, over the word it is about.
- */
-const diagnosticsTooltip = hoverTooltip((editor, pos) => {
-  const range = editor.state.field(diagnosticsField).find((candidate) => {
-    return pos >= candidate.start && pos < candidate.end
-  })
-
-  if (range === undefined) {
-    return null
-  }
-
-  return {
-    pos: range.start,
-    end: range.end,
-    above: true,
-    create: (): { dom: HTMLElement } => {
-      const dom = document.createElement('div')
-      const message = document.createElement('p')
-
-      dom.className = 'diagnostic-popup'
-      message.className = 'diagnostic-popup-message'
-      message.textContent = range.message
-      dom.append(message)
-
-      return { dom }
-    },
-  }
-})
-
-/**
- * The braces of the source, as the lexer of its language reads them.
- *
- * @param text The text of the source.
- *
- * @returns The blocks of the braces.
- */
-function blocksOf(text: string): readonly FoldBlock[] {
-  if (props.language === 'asl') {
-    return aslFoldBlocksOf(text)
-  }
-
-  return roomsFoldBlocksOf(text)
-}
-
-/**
- * The blocks of the source, read again when the text changes.
- */
-const foldBlocks = StateField.define<readonly FoldBlock[]>({
-  create: (state) => {
-    return blocksOf(state.doc.toString())
-  },
-  update: (value, transaction) => {
-    if (transaction.docChanged) {
-      return blocksOf(transaction.state.doc.toString())
-    }
-
-    return value
-  },
-})
-
-/**
- * The fold of a block, at the line that opens it.
- *
- * @remarks
- * The block runs from the opening brace to the closing one: the fold hides the part between them, and the closing line
- * stays on the screen. A block on one line has nothing to hide, and the fold of it is left out.
- */
-const foldBlocksService = foldService.of((state, lineStart, lineEnd) => {
-  const block = state.field(foldBlocks, false)?.find((candidate) => {
-    return candidate.openOffset >= lineStart && candidate.openOffset <= lineEnd
-  })
-
-  if (block === undefined) {
-    return null
-  }
-
-  const from = block.openOffset + 1
-  // the closing line stays on the screen, the way the editor of the VS Code folds a block: the fold hides the lines
-  // between the two braces, and the line of the closing one keeps its number
-  const to = state.doc.lineAt(block.closeOffset).from - 1
-
-  if (from >= to) {
-    return null
-  }
-
-  if (state.doc.lineAt(block.openOffset).number >= state.doc.lineAt(to).number) {
-    return null
-  }
-
-  return { from, to }
-})
-
-/**
- * The marks of the folds the field has collapsed: the line of the opening brace of each, and the text of the line.
- *
- * @param state The state of the editor.
- *
- * @returns The marks, in the order of the source.
- */
-function foldMarksOf(state: EditorState): readonly FoldMark[] {
-  const marks: FoldMark[] = []
-
-  foldedRanges(state).between(0, state.doc.length, (from) => {
-    const line = state.doc.lineAt(from)
-
-    marks.push({ line: line.number, text: line.text })
-  })
-
-  return marks
-}
-
-/**
- * The signature of the marks of the folds: the text of the opening line of each, in the order of the source.
- *
- * @remarks
- * The line numbers move with the text written above a block, so the signature leaves them out: typing above a collapsed
- * block is not a change of the folds, and the host is not told about it.
- *
- * @param marks The text of the opening line of each fold, in the order of the source.
- *
- * @returns The signature of the marks.
- */
-function foldsSignatureOf(marks: readonly FoldMark[]): string {
-  return marks
-    .map((mark) => {
-      return mark.text
-    })
-    .join('\u{0}')
-}
-
-/**
- * Finds the block a mark of a fold is about.
- *
- * @param state The state to read.
- * @param mark The mark to find.
- * @param used The opening offsets of the blocks the marks before it found.
- *
- * @returns The block, or nothing when the text has no such block any more.
- */
-function blockOfFoldMark(state: EditorState, mark: FoldMark, used: ReadonlySet<number>): FoldBlock | undefined {
-  const blocks = state
-    .field(foldBlocks)
-    .filter((block) => {
-      return !used.has(block.openOffset) && state.doc.lineAt(block.openOffset).text === mark.text
-    })
-    .toSorted((one, other) => {
-      const oneLine = state.doc.lineAt(one.openOffset).number
-      const otherLine = state.doc.lineAt(other.openOffset).number
-
-      return Math.abs(oneLine - mark.line) - Math.abs(otherLine - mark.line)
-    })
-
-  return blocks[0]
-}
-
-/**
- * Builds the effects that close the blocks of the given marks.
- *
- * @param editor The editor the blocks are read from.
- * @param marks The marks whose blocks are closed.
- *
- * @returns The fold effects of the marks the text still has.
- */
-function foldEffectsOf(editor: EditorView, marks: readonly FoldMark[]): Array<ReturnType<typeof foldEffect.of>> {
-  const used = new Set<number>()
-  const effects: Array<ReturnType<typeof foldEffect.of>> = []
-
-  for (const mark of marks) {
-    const block = blockOfFoldMark(editor.state, mark, used)
-
-    if (block === undefined) {
-      continue
-    }
-
-    used.add(block.openOffset)
-
-    const from = block.openOffset + 1
-    const to = editor.state.doc.lineAt(block.closeOffset).from - 1
-
-    if (from >= to) {
-      continue
-    }
-
-    effects.push(foldEffect.of({ from, to }))
-  }
-
-  return effects
-}
-
-/**
- * Opens the field with the folds the host kept.
- *
- * @remarks
- * The field reads the marks once, on the mount, and finds the block of each by the text of its opening line: a text the
- * author changed since drops the fold, a text that is unchanged brings it back.
- */
-function applyFoldsOfHost(): void {
-  const editor = view.value
-  const marks = props.folds
-
-  if (editor === undefined || marks === undefined || marks.length === 0) {
-    return
-  }
-
-  const effects = foldEffectsOf(editor, marks)
-
-  if (effects.length > 0) {
-    editor.dispatch({ effects })
-  }
-}
-
-/**
- * The control of the fold of a line: the caret of the gutter, which the pointer of the gutter shows.
- *
- * @param open Whether the block of the line is open (the caret points down) or folded (it points right).
- *
- * @returns The element of the control.
- */
-function foldControlOf(open: boolean): HTMLElement {
-  const control = document.createElement('span')
-
-  let className = 'fold-control fold-control-closed'
-  let glyph = '›'
-  let title = 'Click to expand the range.'
-
-  if (open) {
-    className = 'fold-control fold-control-open'
-    glyph = '⌄'
-    title = 'Click to collapse the range.'
-  }
-
-  control.className = className
-  control.textContent = glyph
-  control.title = title
-
-  return control
-}
-
-/**
- * The guides of the indentation, drawn at the tabs of a line.
- *
- * @param editor The editor to read.
- *
- * @returns The decoration of every visible line that has an indentation.
- */
-function guidesOf(editor: EditorView): DecorationSet {
-  const ranges: Array<Range<Decoration>> = []
-
-  for (const { from, to } of editor.visibleRanges) {
-    for (let pos = from; pos <= to;) {
-      const line = editor.state.doc.lineAt(pos)
-      let columns = 0
-
-      for (const character of line.text) {
-        if (character === ' ') {
-          columns = columns + 1
-
-          continue
-        }
-
-        if (character === '\t') {
-          columns = columns + INDENT_SIZE
-
-          continue
-        }
-
-        break
-      }
-
-      // the guide of a tab stop below the indentation: one space of a two space level still starts a guide (the rule of the
-      // field before the code mirror, 2026-12-04)
-      const guides = Math.ceil(columns / INDENT_SIZE)
-
-      if (guides > 0) {
-        ranges.push(Decoration.line({ attributes: { style: `--guides: ${guides}` } }).range(line.from))
-      }
-
-      pos = line.to + 1
-    }
-  }
-
-  return Decoration.set(ranges, true)
-}
-
-/**
- * The layer of the guides of the indentation, which follows the lines on the screen.
- */
-const guidesLayer = ViewPlugin.fromClass(
-  class {
-    /**
-     * The guides of the lines the view shows.
-     */
-    decorations: DecorationSet
-
-    constructor(editor: EditorView) {
-      this.decorations = guidesOf(editor)
-    }
-
-    update(update: ViewUpdate): void {
-      if (update.docChanged || update.viewportChanged) {
-        this.decorations = guidesOf(update.view)
-      }
-    }
-  },
-  {
-    decorations: (plugin) => {
-      return plugin.decorations
-    },
-  },
-)
-
-/**
- * The place the faint lines of the row of the caret start at: the end of the text of the line.
- *
- * @remarks
- * The field marks the row of the caret with a faint line at its top and its bottom, from the end of the text of the
- * row to the end of the field, the way the editors of the trade show where the caret stands. The code mirror draws the
- * class of the row, but its box starts at the left of the content; the plugin measures the end of the text and passes
- * it to the CSS (2026-12-09, the owner).
- */
-const activeLineMeasure = ViewPlugin.fromClass(
-  class {
-    /**
-     * The editor the plugin measures.
-     */
-    private readonly editor: EditorView
-    /**
-     * Whether the next frame is already asked for.
-     */
-    private scheduled = false
-    /**
-     * Whether the plugin is gone: the frame it asked for says nothing any more.
-     */
-    private gone = false
-    /**
-     * The measure of the row, bound for the listener of the scroll.
-     */
-    private readonly measure: () => void
-
-    constructor(editor: EditorView) {
-      this.editor = editor
-      this.measure = (): void => {
-        this.schedule()
-      }
-
-      editor.scrollDOM.addEventListener('scroll', this.measure)
-      // the plugins are built before the view has its document, and a measure of a row is not allowed during an update:
-      // the field measures itself on the frame after the change (2026-12-09)
-      this.schedule()
-    }
-
-    update(update: ViewUpdate): void {
-      if (update.selectionSet || update.docChanged || update.geometryChanged || update.viewportChanged) {
-        this.schedule()
-      }
-    }
-
-    destroy(): void {
-      this.gone = true
-      this.editor.scrollDOM.removeEventListener('scroll', this.measure)
-    }
-
-    /**
-     * Asks for a measure on the next frame, once, however many changes come in one.
-     */
-    schedule(): void {
-      if (this.scheduled) {
-        return
-      }
-
-      this.scheduled = true
-      requestAnimationFrame(() => {
-        this.scheduled = false
-
-        if (!this.gone) {
-          this.mark(this.editor)
-        }
-      })
-    }
-
-    /**
-     * Puts the place of the end of the text of the row of the caret on the element of the row.
-     *
-     * @param editor The editor to measure.
-     */
-    mark(editor: EditorView): void {
-      const line = editor.state.doc.lineAt(editor.state.selection.main.head)
-      const { node } = editor.domAtPos(line.from)
-      let start = node.parentElement
-
-      if (node.nodeType === Node.ELEMENT_NODE) {
-        start = node as HTMLElement
-      }
-
-      const dom = start?.closest<HTMLElement>('.cm-line')
-
-      if (dom === null || dom === undefined) {
-        return
-      }
-
-      const end = editor.coordsAtPos(line.to)
-
-      if (end === null) {
-        return
-      }
-
-      const rect = dom.getBoundingClientRect()
-      const offset = Math.max(0, Math.round(end.left - rect.left))
-
-      dom.style.setProperty('--active-line-from', `${offset.toString()}px`)
-    }
-  },
-)
 
 /**
  * Moves the lines of the selection, as one step of the history.
@@ -927,16 +334,6 @@ function indentSelectionOf(editor: EditorView, direction: IndentDirection): bool
 }
 
 /**
- * The Tab of the completion list: it takes the choice under the cursor.
- *
- * @remarks
- * The list of the choices is accepted with Enter, the way the code mirror has it, and the author of a source types with
- * Tab as well: the Tab of the list takes the choice, and a Tab without a list falls through to the indentation of the
- * field below it (2026-12-14, the owner: the Tab indented the whole line at the end of a completion).
- */
-const completionTabKeymap = keymap.of([{ key: 'Tab', run: acceptCompletion }])
-
-/**
  * The keys of the editing of a source: the lines of a selection, its comment, its indentation, and the undo.
  */
 const codeKeymap = keymap.of([
@@ -1007,18 +404,18 @@ const updateListener = EditorView.updateListener.of((update) => {
     return transaction.annotation(external) === true
   })
 
-  const folds = foldMarksOf(update.state)
+  const folds = foldLayer.marksOf(update.state)
 
   if (!fromTheHost && update.docChanged) {
     emit('update:text', update.state.doc.toString())
-    emit('update:edit-folds', foldMarksOf(update.startState), folds)
+    emit('update:edit-folds', foldLayer.marksOf(update.startState), folds)
   }
 
   if (update.docChanged || update.selectionSet) {
     emit('update:lines', linesOfSelection(update.state))
   }
 
-  const signature = foldsSignatureOf(folds)
+  const signature = foldLayer.signatureOf(folds)
 
   if (!applyingFolds && signature !== lastFoldSignature) {
     lastFoldSignature = signature
@@ -1045,29 +442,6 @@ function extensionsOfSwitch(on: boolean, extension: Extension): Extension[] {
   }
 
   return [extension]
-}
-
-/**
- * Reads the extension of the completions of the field.
- *
- * @param source The source the host gives, or nothing when it has no completions.
- * @param addToOptions The renderers the rows of the list take, or nothing when the host has none.
- *
- * @returns The extension of the list, or nothing when the host has no source.
- */
-function extensionsOfCompletion(
-  source: CompletionSource | undefined,
-  addToOptions: CompletionAddToOptions | undefined,
-): Extension[] {
-  if (source === undefined) {
-    return []
-  }
-
-  if (addToOptions === undefined) {
-    return [autocompletion({ override: [source] })]
-  }
-
-  return [autocompletion({ override: [source], addToOptions })]
 }
 
 /**
@@ -1141,27 +515,26 @@ function baseKeymapOf(): KeyBinding[] {
  */
 const extensions = [
   lineNumbers(),
-  foldGutter({ markerDOM: foldControlOf }),
+  foldGutter({ markerDOM: foldLayer.controlOf }),
   codeFolding({ placeholderText: '...' }),
-  foldBlocksService,
-  foldBlocks,
+  foldLayer.service,
+  foldLayer.field,
   ...extensionsOfSwitch(!props.hostHistory, history()),
   drawSelection(),
   highlightActiveLine(),
   activeLineMeasure,
   indentUnit.of('  '),
   EditorState.tabSize.of(INDENT_SIZE),
-  segmentsField,
-  EditorView.decorations.from(segmentsField),
-  diagnosticsField,
-  diagnosticsDecorations,
-  diagnosticLines,
+  ...segmentsLayer.extension,
+  diagnosticsLayer.field,
+  diagnosticsLayer.decorations,
+  diagnosticsLayer.lines,
   selectionLines,
-  diagnosticsTooltip,
+  diagnosticsLayer.tooltip,
   // the message of a problem stands over the widgets of the dock too: a widget of the same dock that paints above the
   // field would cover a box placed inside it (2026-12-09, the owner)
   tooltips({ parent: document.body }),
-  ...extensionsOfCompletion(props.completionSource, props.completionAddToOptions),
+  ...completionExtensionOf(props.completionSource, props.completionAddToOptions),
   // the list of the choices comes before the keys of the field: the Tab of an open list takes the choice, and the Tab
   // of a closed one is the indent of the line
   completionTabKeymap,
@@ -1205,7 +578,7 @@ watch(
     return props.segments
   },
   (segments) => {
-    view.value?.dispatch({ effects: setSegments.of(segments) })
+    view.value?.dispatch({ effects: segmentsLayer.setSegments.of(segments) })
   },
 )
 
@@ -1214,7 +587,7 @@ watch(
     return props.diagnostics
   },
   (diagnostics) => {
-    view.value?.dispatch({ effects: setDiagnostics.of(diagnostics ?? []) })
+    view.value?.dispatch({ effects: diagnosticsLayer.diagnosticsEffect.of(diagnostics ?? []) })
   },
 )
 
@@ -1261,9 +634,9 @@ onMounted(() => {
 
   // the folds of the host come after the state is on the screen, so the blocks are read from the text the field opened
   applyingFolds = true
-  applyFoldsOfHost()
+  foldLayer.applyOfHost(editor, props.folds)
   applyingFolds = false
-  lastFoldSignature = foldsSignatureOf(foldMarksOf(editor.state))
+  lastFoldSignature = foldLayer.signatureOf(foldLayer.marksOf(editor.state))
 
   emit('update:lines', linesOfSelection(editor.state))
 })
@@ -1369,21 +742,7 @@ function setFolds(marks: readonly FoldMark[]): void {
     return
   }
 
-  const unfold: Array<ReturnType<typeof unfoldEffect.of>> = []
-
-  foldedRanges(editor.state).between(0, editor.state.doc.length, (from, to) => {
-    unfold.push(unfoldEffect.of({ from, to }))
-  })
-
-  if (unfold.length > 0) {
-    editor.dispatch({ effects: unfold })
-  }
-
-  const effects = foldEffectsOf(editor, marks)
-
-  if (effects.length > 0) {
-    editor.dispatch({ effects })
-  }
+  foldLayer.setOf(editor, marks)
 }
 
 defineExpose({ caretOffset, replaceRange, revealLine, revealPosition, setFolds })
@@ -1400,332 +759,4 @@ defineExpose({ caretOffset, replaceRange, revealLine, revealPosition, setFolds }
   />
 </template>
 
-<style scoped lang="scss">
-@use '../../palette' as *;
-
-// the field fills the widget it is in: the editor of the code mirror is the box, and its scroller is what moves
-.CodeMirrorEditor {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  margin: var(--code-field-margin, 0);
-  background: $surface-app;
-
-  :deep(.cm-editor) {
-    width: 100%;
-    height: 100%;
-    color: $text;
-    background: $surface-app;
-    font-family: monospace;
-    font-size: var(--code-font-size, 12px);
-    line-height: var(--code-line-height, 1.5);
-    outline: none;
-  }
-
-  :deep(.cm-scroller) {
-    font-family: inherit;
-    line-height: inherit;
-  }
-
-  :deep(.cm-content) {
-    padding: var(--code-padding, 0);
-    caret-color: $text;
-  }
-
-  // the base theme of the code mirror keeps 6px on the left and 2px on the right of every line, so its caret is not cut
-  // at the edge; the field keeps the inset in the padding of the content, and the two added up to a gap between the
-  // gutter and the text (2026-12-10, the owner: the text started too far from the gutter)
-  :deep(.cm-editor .cm-line) {
-    padding: 0;
-  }
-
-  // the numbers of the lines: the column of the gutter, in the look of the field
-  :deep(.cm-gutters) {
-    color: var(--code-gutter-color, #{$syntax-gutter});
-    background: var(--code-gutter-background, #{$surface-app});
-    border-right: var(--code-gutter-border, 1px solid #{$border-dark});
-  }
-
-  // the numbers keep the side padding of the field, and no top or bottom one: the code mirror lays the column out with
-  // the rows themselves, and a spacer of its own has a height of zero, which a vertical padding would grow into a row
-  // (2026-12-09, the owner: the numbers were a line under the text). The left side keeps the lane of the diagnostics:
-  // the dot of a problem stands in it, at the left of the number, the way the field drew it (14 px lane, 2 px in)
-  :deep(.cm-lineNumbers .cm-gutterElement) {
-    position: relative;
-    padding: 0 6px 0 22px;
-  }
-
-  // the width of the numbers: the host may keep room for more digits than the draft has (`gutterMinDigits`), and the
-  // `.rooms` editor measures the gutter itself (`gutterWidth`); the code mirror widens the column when the numbers need
-  // more room than the two ask for
-  :deep(.cm-lineNumbers) {
-    min-width: max(var(--code-gutter-width, 0px), calc(var(--code-gutter-min-digits, 0) * 1ch + 28px));
-  }
-
-  // the dot of a problem, in the lane the numbers keep at their left: the middle of the row of the number
-  :deep(.cm-lineNumbers .cm-gutterElement.diagnostic-line::before) {
-    position: absolute;
-    top: 50%;
-    left: 10px;
-    width: 4px;
-    height: 4px;
-    background: $diagnostic-error;
-    border-radius: 50%;
-    content: '';
-    transform: translateY(-50%);
-  }
-
-  :deep(.cm-lineNumbers .cm-gutterElement.diagnostic-line-warning::before) {
-    background: $diagnostic-warning;
-  }
-
-  // the control of a fold: a caret in the strip the gutter keeps for it, which the pointer shows
-  :deep(.cm-foldGutter) {
-    width: 1.4em;
-  }
-
-  :deep(.fold-control) {
-    cursor: pointer;
-    color: $text-muted;
-    font-size: 13px;
-  }
-
-  :deep(.fold-control-open) {
-    opacity: 0;
-  }
-
-  :deep(.cm-foldGutter:hover .fold-control-open) {
-    opacity: 1;
-  }
-
-  :deep(.fold-control-closed) {
-    opacity: 1;
-  }
-
-  // the place of the folded text: a graphic of its own at the end of the line that opens it
-  :deep(.cm-foldPlaceholder) {
-    margin-left: 3px;
-    padding: 0 3px;
-    color: $syntax-gutter;
-    background: $surface-widget;
-    border: 1px solid $border-dark;
-    border-radius: 3px;
-    font-size: 10px;
-    line-height: 1.4;
-  }
-
-  // the hint of an empty field: a sample of the language, and not a text of the field
-  //
-  // The sample is more than one row. In the flow of the line it made the row of the caret as tall as the sample, and the
-  // two markers of the row stood at the top and the bottom of the sample (2026-12-13, the owner). It draws over the
-  // field from the first row instead, and the row keeps the height of one line.
-  :deep(.cm-line) {
-    position: relative;
-  }
-
-  :deep(.cm-placeholder) {
-    position: absolute;
-    top: 0;
-    left: 0;
-  }
-
-  // the guide of a line: a line at every tab stop below its indentation, from its start to the end of the indentation.
-  // The image is not repeated: the stops past the indentation would draw a line under the text too (2026-12-09)
-  :deep(.cm-line[style*='--guides']) {
-    background-image: repeating-linear-gradient(to right, $syntax-guide 0 1px, transparent 1px 2ch);
-    background-repeat: no-repeat;
-    background-size: calc(var(--guides) * 2ch) 100%;
-  }
-
-  // the row of the caret: a faint line at its top and its bottom, from the end of the text of the row (the measure of
-  // the plugin), the way the field drew it (2026-12-06, the owner)
-  //
-  // The two lines are pseudo elements and not the background of the row: the guides of the indentation are a
-  // `background-image` of the line too, and the two sets of layers were drawn in each other's place (the vertical
-  // guide of an indented row appeared at its end, 2026-12-13, the owner). The background of the line stays the one of
-  // the guides, and the markers of the row sit on the pseudo elements, which take no place in the layout.
-  :deep(.cm-activeLine) {
-    position: relative;
-    background-color: transparent;
-
-    &::before,
-    &::after {
-      position: absolute;
-      right: 0;
-      left: var(--active-line-from, 0px);
-      height: 1px;
-      background: rgba($text, 0.2);
-      content: '';
-      pointer-events: none;
-    }
-
-    &::before {
-      top: 0;
-    }
-
-    &::after {
-      bottom: 0;
-    }
-  }
-
-  :deep(.cm-activeLineGutter) {
-    color: $text;
-    background: transparent;
-  }
-
-  // the colors of the tokens of the two languages: one class per kind of the highlighter of a host
-  :deep(.segment-comment) {
-    color: $syntax-comment;
-  }
-
-  :deep(.segment-string) {
-    color: $syntax-string;
-  }
-
-  :deep(.segment-number) {
-    color: $syntax-number;
-  }
-
-  :deep(.segment-keyword) {
-    color: $syntax-command;
-  }
-
-  :deep(.segment-source) {
-    color: $syntax-command;
-  }
-
-  :deep(.segment-modifier) {
-    color: $syntax-rooms-alignment;
-  }
-
-  :deep(.segment-alignment) {
-    color: $syntax-rooms-alignment;
-  }
-
-  :deep(.segment-variable) {
-    color: $syntax-rooms-variable;
-  }
-
-  :deep(.segment-cursor-name) {
-    color: $syntax-rooms-cursor-name;
-  }
-
-  :deep(.segment-texture) {
-    color: $syntax-rooms-texture;
-  }
-
-  :deep(.segment-brace) {
-    color: $syntax-punctuation;
-  }
-
-  :deep(.segment-asl-comment) {
-    color: $syntax-comment;
-    font-style: italic;
-  }
-
-  :deep(.segment-asl-command) {
-    color: $syntax-command;
-  }
-
-  :deep(.segment-asl-event) {
-    color: $syntax-event;
-  }
-
-  :deep(.segment-asl-flow) {
-    color: $syntax-flow;
-  }
-
-  :deep(.segment-asl-variable) {
-    color: $syntax-variable;
-  }
-
-  :deep(.segment-asl-string) {
-    color: $syntax-string;
-  }
-
-  :deep(.segment-asl-number) {
-    color: $syntax-number;
-  }
-
-  :deep(.segment-asl-label) {
-    color: $syntax-label;
-  }
-
-  :deep(.segment-asl-flag) {
-    color: $syntax-flag;
-  }
-
-  :deep(.segment-asl-operator) {
-    color: $syntax-operator;
-  }
-
-  :deep(.segment-asl-punctuation) {
-    color: $syntax-punctuation;
-  }
-
-  :deep(.segment-asl-interpolation) {
-    color: $syntax-interpolation;
-  }
-
-  // the word a problem marks: the color of its token stays, and a wavy line goes under it, red for an error and orange
-  // for a warning (2026-12-10, the owner)
-  :deep(.segment-error),
-  :deep(.segment-warning) {
-    text-decoration-line: underline;
-    text-decoration-style: wavy;
-    text-decoration-skip-ink: none;
-    text-underline-offset: 2px;
-    pointer-events: auto;
-  }
-
-  :deep(.segment-error) {
-    text-decoration-color: $diagnostic-error;
-  }
-
-  :deep(.segment-warning) {
-    text-decoration-color: $diagnostic-warning;
-  }
-
-  // the dot of a space: one dot per cell of the monospace font, in the color of the marks of the host (`1ch` is the
-  // width of a character, so a run of spaces gets a dot under every one of them). The dot is 2px at the 12px font (the
-  // ink of the `·` glyph of the field before the code mirror: 2x2, and the VS Code shows the same), and it scales with
-  // the font. The box of the gradient is one cell, not a square: a circle in a tall box grew with the box (2026-12-10,
-  // the owner: 2.8px was too big, 1px too thin)
-  :deep(.cm-highlightSpace) {
-    background: radial-gradient(
-        circle at 50% 55%,
-        var(--code-marks-color, #{$syntax-guide}) 0.083em,
-        transparent 0.083em
-      )
-      repeat-x;
-    background-size: 1ch 100%;
-    background-position: 0 0;
-  }
-
-  // the arrow of a tab: the glyph of the code mirror, in the color of the marks of the field (the default one is a gray
-  // of its own, and the arrow stood apart from the dots)
-  :deep(.cm-highlightTab) {
-    background: var(--code-marks-color, #{$syntax-guide});
-    mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='20'><path stroke='black' stroke-width='1' fill='none' d='M1 10H196L190 5M190 15L196 10M197 4L197 16'/></svg>");
-    mask-size: auto 100%;
-    mask-position: right 90%;
-    mask-repeat: no-repeat;
-  }
-
-  // the selection and the caret: the accent is the color of the author's hand, the way the field of the trade draws it.
-  // The `cm-editor` prefix is there for the rules of the theme of the code mirror, which carry a class of their own
-  :deep(.cm-editor .cm-selectionBackground) {
-    background: rgba($accent, 0.25);
-  }
-
-  :deep(.cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground) {
-    background: rgba($accent, 0.32);
-  }
-
-  :deep(.cm-editor .cm-cursor) {
-    border-left-color: $text;
-    border-left-width: 2px;
-  }
-}
-</style>
+<style scoped lang="scss" src="./codeMirrorEditor.scss"></style>

@@ -8,6 +8,7 @@ import type { ImportMeshTexture } from '../modules/history/records/types.ts'
 import { runStep } from '../modules/level/edit/editing.ts'
 import { registerLevelTexture } from '../modules/level/edit/levelTextures.ts'
 import { levelStore } from '../modules/level/edit/levelStore.ts'
+import { nextFrame } from '../modules/nextFrame.ts'
 import { fileNameOfPath, mtllibsOfObj, parseMtl, type MtlMaterial } from '../modules/level/import/objMaterials.ts'
 import { DEFAULT_OBJ_SCALE, polygonsOfObj } from '../modules/level/import/objPolygons.ts'
 import { NO_ROOM } from '../modules/rooms/roomList.ts'
@@ -143,19 +144,6 @@ async function readFile(event: Event): Promise<void> {
   fileName.value = file.name
   selectedFiles.value = files
   raw.value = await file.text()
-}
-
-/**
- * Waits for the next frame, so a long step shows the dialog of its state before it runs.
- *
- * @returns A promise that resolves on the next frame.
- */
-function nextFrame(): Promise<void> {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => {
-      resolve()
-    })
-  })
 }
 
 /**

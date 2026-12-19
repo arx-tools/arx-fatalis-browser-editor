@@ -1,7 +1,7 @@
 import { watch } from 'vue'
-import type { ArxMap } from '../../../generator/ArxMap.ts'
 import { levelStore } from '../level/edit/levelStore.ts'
 import { applyRoomsDraftOfLevel, levelOpened } from '../level/source/maps.ts'
+import { hasRoomsSourceApplier } from './sourceHistory.ts'
 
 /**
  * Builds the level of the `.rooms` draft the author left, when a level opens.
@@ -13,19 +13,24 @@ import { applyRoomsDraftOfLevel, levelOpened } from '../level/source/maps.ts'
  * level, and only a layout with the rooms editor brought it back (2026-12-09, the owner). This reads the draft once the
  * level is open, whichever widgets the layout has.
  *
- * The level has the steps of its history replayed by then (the store publishes a map before it replays), so the draft is
- * the last word on the faces, the way it is in the rooms editor.
+ * A rooms editor on the screen builds the draft itself, before the history of the level comes back: this watcher leaves
+ * that case alone, so the same additive source is not built twice (2026-12-19, the owner: a source of a level of the
+ * files after a map switch).
+ *
+ * The level has the steps of its history replayed by the time the level is opened (the store publishes a map before it
+ * replays), so the draft is the last word on the faces, the way it is in the rooms editor. The watcher follows
+ * `levelOpened` alone: a watcher on the map would run twice (once when the map lands and once when its history is back),
+ * and the two additive builds could put the source rooms in the level twice.
  */
 export function startRoomsDraft(): void {
   watch(
-    [
-      (): ArxMap | undefined => {
-        return levelStore.map.value
-      },
-      levelOpened,
-    ],
-    ([map]): void => {
-      if (map === undefined) {
+    levelOpened,
+    (): void => {
+      if (levelStore.map.value === undefined) {
+        return
+      }
+
+      if (hasRoomsSourceApplier()) {
         return
       }
 

@@ -14,6 +14,7 @@ import {
   sourceFieldOf,
   sourceOf,
   statOf,
+  waitForLayoutSettled,
   waitForRoomsEditor,
   waitForLevel,
 } from './support/editor.ts'
@@ -2819,6 +2820,113 @@ test('a level of the files takes the source on it, and keeps the geometry of its
     .toBe(facesBefore)
 
   expect(await statOf(page, 'Rooms')).toBe(roomsBefore)
+})
+
+test('the source of a level of the files survives a map switch and the reset of the other map', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto(editorUrlForLevel(8))
+
+  await waitForLevel(page)
+  await waitForRoomsEditor(page)
+
+  const field = sourceFieldOf(page)
+  const maps = page.getByRole('combobox', { name: /The maps the editor can open/u })
+  const facesBefore = await statOf(page, 'Total faces')
+  const source = 'room add 100 300 100 default\n'
+
+  await setSourceOf(field, source)
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBeGreaterThan(facesBefore ?? 0)
+
+  const facesWithSource = await statOf(page, 'Total faces')
+
+  // the level of the files is left for the flat blank map, and the source of that map is reset before coming back
+  await maps.selectOption('blank:flat')
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(121)
+
+  await page.locator('[data-widget-kind="rooms-editor"] .reset-source').click()
+
+  const dialog = page.locator('.Modal .dialog')
+
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Reset the source' }).click()
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toContain('define plane')
+
+  // the level of the files is back: its own geometry stays, and the source adds to it once
+  await maps.selectOption('arx:8')
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(facesWithSource)
+
+  expect(await sourceOf(field)).toBe(source)
+})
+
+test('the source of a level of the files survives a map switch without the rooms editor', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
+  await page.goto(editorUrlForLevel(8))
+
+  await waitForLevel(page)
+  await waitForRoomsEditor(page)
+
+  const maps = page.getByRole('combobox', { name: /The maps the editor can open/u })
+  const facesBefore = await statOf(page, 'Total faces')
+
+  await setSourceOf(sourceFieldOf(page), 'room add 100 300 100 default\n')
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBeGreaterThan(facesBefore ?? 0)
+
+  const facesWithSource = await statOf(page, 'Total faces')
+
+  // the source widget goes, and the statistics of the Rooms preset take its place: the draft stays in the browser
+  await page.locator('header button[aria-label="Presets"]').click()
+  await page.locator('.preset-menu .preset-row', { hasText: /^Rooms/ }).click()
+  await waitForLayoutSettled(page)
+
+  await expect(page.locator(`[data-widget-kind="${WIDGET_KINDS.roomsEditor}"]`)).toHaveCount(0)
+  await expect(page.locator('[data-widget-kind="map-statistics"]')).toBeVisible()
+  expect(await statOf(page, 'Total faces')).toBe(facesWithSource)
+
+  // the map switch builds the draft of the level of the files once, and its own geometry stays
+  await maps.selectOption('blank:flat')
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(121)
+
+  await maps.selectOption('arx:8')
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(facesWithSource)
 })
 
 test('a source with a problem of a level of the files keeps the level', async ({ page }) => {

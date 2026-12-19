@@ -71,10 +71,13 @@ export type LevelStore = {
    *
    * @param source Where the files of the new level come from.
    * @param prepare A step that runs on the map before the views get it.
+   * @param beforePublish A step that runs in the same turn as the map is published, for the metadata of the map that has
+   * to be read with the map itself (the `.rooms` editor reads the source mode of the new level when the map lands).
    */
   openLevel: (
     source: LevelSource,
     prepare?: (map: ArxMap, onProgress: LoadProgressHandler) => Promise<void>,
+    beforePublish?: () => void,
   ) => Promise<void>
 }
 
@@ -122,8 +125,12 @@ export function createLevelStore(options: LevelStoreOptions = {}): LevelStore {
    * the cover and takes the new words.
    *
    * @param build The step that produces the map.
+   * @param beforePublish The step that updates the metadata of the map in the same turn as the map is published.
    */
-  async function load(build: (onProgress: LoadProgressHandler) => ArxMap | Promise<ArxMap>): Promise<void> {
+  async function load(
+    build: (onProgress: LoadProgressHandler) => ArxMap | Promise<ArxMap>,
+    beforePublish?: () => void,
+  ): Promise<void> {
     status.value = 'loading'
     progress.value = progressOfStep('start')
 
@@ -132,7 +139,12 @@ export function createLevelStore(options: LevelStoreOptions = {}): LevelStore {
     }
 
     try {
-      map.value = await build(onProgress)
+      const loaded = await build(onProgress)
+
+      // the map and the metadata of the map have to change in the same turn: a watcher that reads the map and the map id
+      // together (the .rooms editor) would see the map of one level with the id and the source mode of the one before
+      beforePublish?.()
+      map.value = loaded
       error.value = undefined
       status.value = 'ready'
     } catch (error_) {
@@ -158,6 +170,7 @@ export function createLevelStore(options: LevelStoreOptions = {}): LevelStore {
     openLevel: async (
       source: LevelSource,
       prepare?: (map: ArxMap, onProgress: LoadProgressHandler) => Promise<void>,
+      beforePublish?: () => void,
     ): Promise<void> => {
       // one level at a time: a load that is already running finishes first, so the two do not race for the map
       await pending
@@ -169,7 +182,7 @@ export function createLevelStore(options: LevelStoreOptions = {}): LevelStore {
         await prepare?.(map, onProgress)
 
         return map
-      })
+      }, beforePublish)
       await pending
     },
   }

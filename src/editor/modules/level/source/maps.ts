@@ -921,9 +921,18 @@ export async function openMap(id: string, options: OpenMapOptions = {}): Promise
     zipData = source.data()
   }
 
-  await levelStore.openLevel(source, async (map, onProgress): Promise<void> => {
-    await prepareLoadedMap(map, zipData, onProgress)
-  })
+  await levelStore.openLevel(
+    source,
+    async (map, onProgress): Promise<void> => {
+      await prepareLoadedMap(map, zipData, onProgress)
+    },
+    () => {
+      // the map and its id and source mode change in the same turn: the .rooms editor reads all three when a map opens
+      currentMapId.value = id
+      currentMapManifest.value = zipManifestOf(source)
+      currentMapSettings.value = zipSettingsOf(source)
+    },
+  )
 
   // the map of the link is not missing any more: the notice of the view has nothing to say
   mapNeedingDataDir.value = undefined
@@ -933,9 +942,6 @@ export async function openMap(id: string, options: OpenMapOptions = {}): Promise
     return
   }
 
-  currentMapId.value = id
-  currentMapManifest.value = zipManifestOf(source)
-  currentMapSettings.value = zipSettingsOf(source)
   adoptHistoryOf(id, source, levelStore.map.value?.fingerprint)
   adoptEditorFilesOf(id, source, levelStore.map.value?.fingerprint)
 

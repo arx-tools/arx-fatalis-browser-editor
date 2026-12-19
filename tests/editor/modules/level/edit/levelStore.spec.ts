@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { watch } from 'vue'
+import { nextTick, watch } from 'vue'
 import type { ArxMap } from '../../../../../src/generator/ArxMap.ts'
 import { MINIMAL_PRESET } from '../../../../../src/editor/modules/level/blankLevel.ts'
 import { createLevelStore } from '../../../../../src/editor/modules/level/edit/levelStore.ts'
@@ -72,6 +72,24 @@ void describe('createLevelStore', () => {
     assert.equal(store.status.value, 'ready')
     assert.equal(store.map.value, map)
     assert.equal(store.error.value, undefined)
+  })
+
+  void it('publishes the metadata with the map, so a watcher reads both together', async () => {
+    const store = createLevelStore()
+    const source = createBlankLevelSource(MINIMAL_PRESET)
+    const seen: string[] = []
+    let metadata = 'old'
+
+    watch(store.map, () => {
+      seen.push(metadata)
+    })
+
+    await store.openLevel(source, undefined, () => {
+      metadata = 'new'
+    })
+    await nextTick()
+
+    assert.deepEqual(seen, ['new'])
   })
 
   void it('keeps the message of a failure', async () => {

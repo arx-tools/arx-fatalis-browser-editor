@@ -128,6 +128,20 @@ export function clearRoomsSourceApplier(owner: RoomsSourceApplier): void {
 }
 
 /**
+ * Tells whether a `.rooms` editor on the screen builds the drafts of the levels.
+ *
+ * @remarks
+ * The editor applies the draft of a level it opens by itself. The watcher that builds the drafts of the layouts without
+ * the editor must leave the level alone while an editor is on the screen: the two would build the same additive source
+ * into the level twice.
+ *
+ * @returns True when a `.rooms` editor has registered its applier.
+ */
+export function hasRoomsSourceApplier(): boolean {
+  return applier !== undefined
+}
+
+/**
  * Applies a change to the source on the editor on the screen.
  *
  * @param change The change of the step, in the direction the step goes.

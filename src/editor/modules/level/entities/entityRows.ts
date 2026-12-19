@@ -7,6 +7,7 @@ import {
   entityNameOf,
   type EntityCategory,
 } from '../../../../generator/arxMap/entityNames.ts'
+import { entityScriptPathsOf } from './interactiveModel/paths.ts'
 
 /**
  * How far the camera stands from an entity when the list jumps to it.
@@ -173,5 +174,33 @@ export function searchRows(rows: readonly EntityRow[], query: string): EntityRow
 
   return rows.filter((row) => {
     return row.name.toLowerCase().includes(text) || row.entityName.includes(text)
+  })
+}
+
+/**
+ * Tells whether either script of an entity has a local edit.
+ *
+ * @param row The row to read.
+ * @param editedPaths The paths of the scripts this level has an edit of.
+ *
+ * @returns True when the main or the instance script of the entity is edited.
+ */
+export function isEntityScriptEdited(row: EntityRow, editedPaths: ReadonlySet<string>): boolean {
+  const paths = entityScriptPathsOf(row)
+
+  return editedPaths.has(paths.main) || editedPaths.has(paths.instance)
+}
+
+/**
+ * Keeps the rows whose main or instance script has a local edit.
+ *
+ * @param rows The rows to filter.
+ * @param editedPaths The paths of the scripts this level has an edit of.
+ *
+ * @returns The edited rows, in the order they came in.
+ */
+export function editedRowsOf(rows: readonly EntityRow[], editedPaths: ReadonlySet<string>): EntityRow[] {
+  return rows.filter((row) => {
+    return isEntityScriptEdited(row, editedPaths)
   })
 }

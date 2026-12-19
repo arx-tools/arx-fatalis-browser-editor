@@ -30,6 +30,7 @@ import {
   createScriptHistory,
   createScriptHistoryWriter,
   redoOf,
+  revertHistoryOf,
   scriptHistoryKeyOf,
   scriptHistoryStore,
   stateOf,
@@ -65,8 +66,8 @@ import { jumpTargetHighlightsOf, occurrenceHighlightsOf } from '../../../modules
  *
  * The text goes into the browser storage as the author types it ({@link scriptEditStore}), a record for the level and
  * the path, so a reload of the page does not lose the work. The file of the data directory is the baseline of the
- * **Edited** mark: the mark says the text of the panel is not the one of the game any more. A panel can be reverted to
- * the file, which forgets the record.
+ * **edited** badge: the badge says the text of the panel is not the one of the game any more. A panel can be reverted
+ * to the file, which forgets the record but keeps the history so the redo can bring the edit back.
  *
  * A panel reads its file from the **assets of the level** first, and from the data directory after it: the assets are the
  * files of the zip the level came from (a mod's `marker.asl` beside its model) and the files a copied entity brought
@@ -717,8 +718,9 @@ function updateTextOf(key: PanelKey, text: string): void {
  * Reverts a panel to the file of the data directory.
  *
  * @remarks
- * It is the way back of an edit the author does not want: the record goes, and the panel shows the file again. A file
- * the data directory does not have is an empty text, which is what the panel goes back to.
+ * It is the way back of an edit the author does not want: the record goes, and the panel shows the file again. The
+ * history stays: the file becomes its current state, and the edited states stay on its redo side. A file the data
+ * directory does not have is an empty text, which is what the panel goes back to.
  *
  * @param key The panel to revert.
  */
@@ -729,22 +731,14 @@ function revertOf(key: PanelKey): void {
     return
   }
 
-  const recordKey = records.value?.[key]
-  const historyKey = historyKeys.value?.[key]
-
-  if (recordKey !== undefined) {
-    writer.forgetOf(recordKey)
-  }
-
-  if (historyKey !== undefined) {
-    historyWriter.forgetOf(historyKey)
-  }
+  const history = revertHistoryOf(panel.history, panel.fileText)
 
   lastTypedAt[key] = 0
   panels.value = {
     ...panels.value,
-    [key]: { ...panel, text: panel.fileText, history: createScriptHistory(panel.fileText) },
+    [key]: { ...panel, text: panel.fileText, history },
   }
+  saveOf(key, panel.fileText, history)
 }
 
 /**
@@ -916,6 +910,14 @@ onBeforeUnmount(() => {
             <div class="heading">
               <h3>{{ mainTitle }}</h3>
               <ScriptSourceBadge :source="panels.main.source" />
+              <span
+                v-if="canRevertOf('main')"
+                class="edited-badge"
+                data-mark="edited"
+                v-tooltip="'The text of this panel differs from the original script'"
+              >
+                edited
+              </span>
             </div>
             <p class="path" data-script-path="main">{{ paths.main }}</p>
           </div>
@@ -986,6 +988,14 @@ onBeforeUnmount(() => {
             <div class="heading">
               <h3>Instance script</h3>
               <ScriptSourceBadge :source="panels.instance.source" />
+              <span
+                v-if="canRevertOf('instance')"
+                class="edited-badge"
+                data-mark="edited"
+                v-tooltip="'The text of this panel differs from the original script'"
+              >
+                edited
+              </span>
             </div>
             <p class="path" data-script-path="instance">{{ paths.instance }}</p>
           </div>
@@ -1091,6 +1101,20 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.edited-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  color: $accent;
+  background: rgba($accent, 0.16);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  text-transform: lowercase;
+  user-select: none;
 }
 
 .scripts {

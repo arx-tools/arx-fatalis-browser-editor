@@ -349,6 +349,7 @@ test('the panel of a script edits with the colors of the language and the undo o
   await expect(dialog.locator('[data-script="main"] .segment-asl-comment').first()).toBeVisible()
   await expect(dialog.locator('[data-script="main"] .segment-asl-variable').first()).toBeVisible()
   await expect(dialog.locator('[data-panel="main"] .revert')).toBeDisabled()
+  await expect(dialog.locator('[data-panel="main"] [data-mark="edited"]')).toHaveCount(0)
 
   // the aids of the reading (2026-12-04, the owner): a dot for every space, an arrow for every tab, and a line at every
   // tab stop below the indentation of a line. The file of the fixture has both spaces and tabs, and the language reads
@@ -484,6 +485,7 @@ test('the panel of a script edits with the colors of the language and the undo o
     .toBe(true)
 
   await expect(dialog.locator('[data-panel="main"] .revert')).toBeEnabled()
+  await expect(dialog.locator('[data-panel="main"] [data-mark="edited"]')).toHaveText('edited')
 
   // the reset, the undo and the redo of the panel stand in one row in its header (2026-12-14, the owner)
   const header = dialog.locator('[data-panel="main"] header')
@@ -501,6 +503,7 @@ test('the panel of a script edits with the colors of the language and the undo o
     })
     .toBe(true)
   await expect(dialog.locator('[data-panel="main"] .revert')).toBeDisabled()
+  await expect(dialog.locator('[data-panel="main"] [data-mark="edited"]')).toHaveCount(0)
 })
 
 test('a pasted text keeps its line ends as newlines', async ({ page }) => {
@@ -614,6 +617,114 @@ test('an edit of a script survives a reload, and the revert of the panel takes i
       })
     })
     .toBe(0)
+})
+
+test('the reset of a panel keeps the redo of its edited text', async ({ page }) => {
+  const { dialog, list, main } = await openTheScripts(page)
+
+  await expect
+    .poll(async () => {
+      const text = await textOf(main)
+
+      return text.includes('TRAMPLE_ATTACK')
+    })
+    .toBe(true)
+
+  const original = await textOf(main)
+
+  await putCaretAtEndOf(main)
+  await page.keyboard.type(MARKER)
+  await expect
+    .poll(async () => {
+      const text = await textOf(main)
+
+      return text.includes(MARKER)
+    })
+    .toBe(true)
+
+  const edited = await textOf(main)
+  const reset = dialog.locator('[data-panel="main"] .revert')
+
+  await expect(reset).toBeEnabled()
+  await expect(dialog.locator('[data-panel="main"] [data-mark="edited"]')).toHaveText('edited')
+  await reset.click()
+
+  await expect
+    .poll(async () => {
+      return await textOf(main)
+    })
+    .toBe(original)
+  await expect(reset).toBeDisabled()
+  await expect(dialog.locator('[data-panel="main"] [data-mark="edited"]')).toHaveCount(0)
+
+  const redo = dialog.locator('[data-panel="main"] .history-redo')
+
+  await expect(redo).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+
+  // the close keeps the history of the reset, and opening the script again leaves the redo side on the screen
+  const reopened = await openTheScriptsOfList(page, list)
+
+  await expect
+    .poll(async () => {
+      return await textOf(reopened.main)
+    })
+    .toBe(original)
+
+  const reopenedRedo = reopened.dialog.locator('[data-panel="main"] .history-redo')
+
+  await expect(reopenedRedo).toBeEnabled()
+  await reopenedRedo.click()
+  await expect
+    .poll(async () => {
+      return await textOf(reopened.main)
+    })
+    .toBe(edited)
+  await expect(reopened.dialog.locator('[data-panel="main"] [data-mark="edited"]')).toHaveText('edited')
+})
+
+test('the entity list filters the rows whose script has an edit', async ({ page }) => {
+  const { dialog, list, main } = await openTheScripts(page)
+
+  await putCaretAtEndOf(main)
+  await page.keyboard.type(MARKER)
+  await expect(dialog.locator('[data-panel="main"] .revert')).toBeEnabled()
+  await dialog.locator('button[aria-label="Close"]').click()
+  await expect(dialog).toHaveCount(0)
+
+  const editedRows = list.locator('.row[data-scripts-edited="true"]')
+
+  await expect(editedRows.first()).toBeVisible()
+
+  const editedCount = await editedRows.count()
+
+  expect(editedCount).toBeGreaterThan(0)
+
+  const editedFilter = list.getByRole('button', { name: 'Show only entities with an edited script' })
+
+  await editedFilter.click()
+  await expect(editedFilter).toHaveAttribute('aria-pressed', 'true')
+
+  // the search is cleared, and the filter opens every folder it found rows in
+  await list.getByRole('searchbox', { name: 'Search entities' }).fill('')
+  await expect(list.locator('.row:not(.player-row)')).toHaveCount(editedCount)
+  await expect(list.locator('.row:not([data-scripts-edited="true"])')).toHaveCount(0)
+  await expect(list.locator('.player-row')).toHaveCount(0)
+
+  // a search that only finds unedited rows keeps nothing while the filter is on
+  await list.getByRole('searchbox', { name: 'Search entities' }).fill('system')
+  await expect(list.locator('.row:not(.player-row)')).toHaveCount(0)
+  await expect(list).toContainText('No edited entity matches the search.')
+
+  // switching the filter off brings the searched rows back
+  await editedFilter.click()
+  await expect(editedFilter).toHaveAttribute('aria-pressed', 'false')
+  await expect
+    .poll(async () => {
+      return await list.locator('.row:not(.player-row)').count()
+    })
+    .toBeGreaterThan(0)
 })
 
 test('a script the data directory does not have starts empty, and its edit is kept', async ({ page }) => {

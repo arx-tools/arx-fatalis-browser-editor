@@ -144,6 +144,18 @@ test('the entity list shows the entities of the level, and the search filters th
 
   await expect(list.locator('.row:not(.player-row)')).toHaveCount(0)
   await expect(list).toContainText('No entity matches the search.')
+
+  // the edited-script filter hides the player and says when no entity has an edited script
+  await list.getByRole('searchbox', { name: 'Search entities' }).fill('')
+
+  const editedFilter = list.getByRole('button', { name: 'Show only entities with an edited script' })
+
+  await expect(editedFilter).toHaveAttribute('aria-pressed', 'false')
+  await editedFilter.click()
+  await expect(editedFilter).toHaveAttribute('aria-pressed', 'true')
+  await expect(list.locator('.AccordionRow')).toHaveCount(0)
+  await expect(list.locator('.player-row')).toHaveCount(0)
+  await expect(list).toContainText('No entity has an edited script.')
 })
 
 /**

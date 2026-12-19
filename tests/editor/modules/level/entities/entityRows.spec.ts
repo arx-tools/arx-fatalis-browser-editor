@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { ArxMap } from '../../../../../src/generator/ArxMap.ts'
+import { entityScriptPathsOf } from '../../../../../src/editor/modules/level/entities/interactiveModel/paths.ts'
 import {
+  editedRowsOf,
   entityRowsOf,
   entitySectionsOf,
   searchRows,
@@ -192,6 +194,43 @@ void describe('searchRows', () => {
         return row.identifier
       }),
       [113],
+    )
+  })
+})
+
+void describe('editedRowsOf', () => {
+  const rows = entityRowsOf(
+    mapWith([
+      ['items/provisions/pie', 3],
+      ['npc/human_base', 36],
+    ]),
+  )
+  const editedPaths = new Set([
+    entityScriptPathsOf({ name: 'items/provisions/pie', identifier: 3 }).main,
+    entityScriptPathsOf({ name: 'npc/human_base', identifier: 36 }).instance,
+  ])
+
+  void it('keeps the rows whose main or instance script has an edit', () => {
+    assert.deepStrictEqual(
+      editedRowsOf(rows, editedPaths)
+        .map((row) => {
+          return row.entityName
+        })
+        .toSorted(),
+      ['human_base_0036', 'pie_0003'],
+    )
+  })
+
+  void it('keeps no row when no script has an edit', () => {
+    assert.deepStrictEqual(editedRowsOf(rows, new Set()), [])
+  })
+
+  void it('combines with the search', () => {
+    assert.deepStrictEqual(
+      editedRowsOf(searchRows(rows, 'human'), editedPaths).map((row) => {
+        return row.entityName
+      }),
+      ['human_base_0036'],
     )
   })
 })

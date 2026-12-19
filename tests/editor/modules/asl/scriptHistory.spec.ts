@@ -7,6 +7,7 @@ import {
   createScriptHistoryStore,
   createScriptHistoryWriter,
   redoOf,
+  revertHistoryOf,
   scriptHistoryKeyOf,
   stateOf,
   undoOf,
@@ -101,6 +102,52 @@ void describe('withScriptState', () => {
     assert.equal(history.states.length, 20)
     assert.equal(stateOf(history), '25')
     assert.equal(history.states[0], '6')
+  })
+})
+
+void describe('revertHistoryOf', () => {
+  void it('rewinds to the file and keeps the states for the redo', () => {
+    let history = createScriptHistory('start')
+
+    history = withScriptState(history, 'one', false)
+    history = withScriptState(history, 'two', false)
+
+    const reverted = revertHistoryOf(history, 'start')
+
+    assert.deepEqual(reverted.states, ['start', 'one', 'two'])
+    assert.equal(stateOf(reverted), 'start')
+    assert.equal(canUndoOf(reverted), false)
+    assert.equal(canRedoOf(reverted), true)
+    assert.equal(stateOf(redoOf(reverted)), 'one')
+  })
+
+  void it('keeps the history when it is already on the file', () => {
+    const history = createScriptHistory('start')
+
+    assert.equal(revertHistoryOf(history, 'start'), history)
+  })
+
+  void it('puts the file back when the history trimmed it away', () => {
+    let history = createScriptHistory('start')
+
+    for (let index = 1; index <= 25; index++) {
+      history = withScriptState(history, `${index}`, false)
+    }
+
+    const reverted = revertHistoryOf(history, 'start')
+
+    assert.equal(stateOf(reverted), 'start')
+    assert.equal(reverted.states[0], 'start')
+    assert.equal(canRedoOf(reverted), true)
+    assert.equal(stateOf(redoOf(reverted)), '7')
+  })
+
+  void it('puts the file before the states when the author stands on the oldest one', () => {
+    const reverted = revertHistoryOf(createScriptHistory('old'), 'file')
+
+    assert.deepEqual(reverted.states, ['file', 'old'])
+    assert.equal(reverted.index, 0)
+    assert.equal(stateOf(redoOf(reverted)), 'old')
   })
 })
 

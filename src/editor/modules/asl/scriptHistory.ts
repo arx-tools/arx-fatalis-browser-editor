@@ -219,6 +219,44 @@ export function withScriptState(history: ScriptHistory, text: string, coalesce: 
 }
 
 /**
+ * Rewinds a history to the state of the file without discarding the states after it.
+ *
+ * @remarks
+ * The reset of a panel is a step back in its history, not a new history: the states the author made stay, so the redo
+ * can bring the edited text back. A history whose file state was trimmed away gets a file state in place of its oldest
+ * state (or before its states when the author stands on the oldest one).
+ *
+ * @param history The history to rewind.
+ * @param fileText The text of the file of the data directory.
+ *
+ * @returns The history whose current state is the file, with the later states kept for redo.
+ */
+export function revertHistoryOf(history: ScriptHistory, fileText: string): ScriptHistory {
+  if (stateOf(history) === fileText) {
+    return history
+  }
+
+  let { index } = history
+
+  for (; index >= 0; index--) {
+    if (history.states[index] === fileText) {
+      return { states: history.states, index }
+    }
+  }
+
+  // the file state is not in the history any more (it was trimmed): keep the states that lead to the current text
+  if (history.index > 0) {
+    const states = [...history.states]
+
+    states[0] = fileText
+
+    return { states, index: 0 }
+  }
+
+  return { states: [fileText, ...history.states], index: 0 }
+}
+
+/**
  * Reads a history of the storage, tolerating a value that is not one.
  *
  * @param raw The text of the storage entry.

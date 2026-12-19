@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Camera, CodeXml, Eye, EyeOff, ScanSearch, Trash2 } from 'lucide-vue-next'
+import { Camera, CodeXml, Eye, EyeOff, ListFilter, ScanSearch, Trash2 } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, reactive, shallowRef, useTemplateRef, watch } from 'vue'
 import EmptyMessage from '../../EmptyMessage.vue'
 import SearchField from '../../SearchField.vue'
@@ -22,14 +22,15 @@ import RowActionButton from '../../RowActionButton.vue'
 import ToggleButton from '../../ToggleButton.vue'
 import {
   ENTITY_JUMP_DISTANCE,
+  editedRowsOf,
   entityRowsOf,
   entitySectionsOf,
+  isEntityScriptEdited,
   searchRows,
   type EntityRow,
 } from '../../../modules/level/entities/entityRows.ts'
 import type { EntityCategory } from '../../../../generator/arxMap/entityNames.ts'
 import { openEntityScriptsOf } from '../../../modules/entities/entityScriptDialog.ts'
-import { entityScriptPathsOf } from '../../../modules/level/entities/interactiveModel/paths.ts'
 import { scriptEditStore } from '../../../modules/asl/scriptEdits.ts'
 import { isEntitiesVisible, showHiddenEntities } from '../shared/levelDisplay.ts'
 
@@ -59,6 +60,11 @@ const revealGate = createRevealGate()
  * The text of the search field.
  */
 const query = shallowRef('')
+
+/**
+ * Whether the list shows only the entities with an edited script.
+ */
+const onlyEdited = shallowRef(false)
 
 /**
  * How many entities are picked: the input of the delete of the heading.
@@ -120,8 +126,8 @@ const openSections = reactive(new Set<EntityCategory>())
  * @returns True while the section is open.
  */
 function isSectionOpen(category: EntityCategory): boolean {
-  // a search shows what it found: the author typed to see the rows, so the sections open while the field has text
-  if (query.value.trim() !== '') {
+  // a search or the edited-script filter shows what it found: the author asked for those rows, so the sections open
+  if (query.value.trim() !== '' || onlyEdited.value) {
     return true
   }
 
@@ -144,13 +150,6 @@ function toggleSection(category: EntityCategory): void {
 }
 
 /**
- * The rows the search lets through.
- */
-const shown = computed(() => {
-  return searchRows(rows.value, query.value)
-})
-
-/**
  * The paths of the scripts of this level the author has an edit of.
  *
  * @remarks
@@ -169,6 +168,19 @@ const editedScriptPaths = computed<ReadonlySet<string>>(() => {
 })
 
 /**
+ * The rows the search and the edited-script filter let through.
+ */
+const shown = computed(() => {
+  const searched = searchRows(rows.value, query.value)
+
+  if (!onlyEdited.value) {
+    return searched
+  }
+
+  return editedRowsOf(searched, editedScriptPaths.value)
+})
+
+/**
  * Tells whether a row has an edited script.
  *
  * @param row The row to read.
@@ -176,10 +188,19 @@ const editedScriptPaths = computed<ReadonlySet<string>>(() => {
  * @returns True when the main or the instance script of the entity has a record.
  */
 function isScriptEdited(row: EntityRow): boolean {
-  const paths = entityScriptPathsOf(row)
-
-  return editedScriptPaths.value.has(paths.main) || editedScriptPaths.value.has(paths.instance)
+  return isEntityScriptEdited(row, editedScriptPaths.value)
 }
+
+/**
+ * What the edited-script filter says as the next action.
+ */
+const editedFilterTooltip = computed(() => {
+  if (onlyEdited.value) {
+    return 'Show all entities'
+  }
+
+  return 'Show only entities with an edited script'
+})
 
 /**
  * The sections of the list: one per category the shown rows hold.
@@ -480,6 +501,7 @@ async function revealSelectedEntity(): Promise<void> {
 
   if (hidden) {
     query.value = ''
+    onlyEdited.value = false
   }
 
   openSections.add(row.category)
@@ -510,6 +532,7 @@ async function revealSelectedPlayer(): Promise<void> {
     return
   }
 
+  onlyEdited.value = false
   isPlayerOpen.value = true
 
   await nextTick()
@@ -590,9 +613,26 @@ onMounted(() => {
         </IconButton>
       </template>
     </WidgetHeading>
-    <SearchField v-if="rows.length > 0" v-model="query" placeholder="Search entities" label="Search entities" />
+    <div v-if="rows.length > 0" class="filters">
+      <SearchField v-model="query" placeholder="Search entities" label="Search entities" />
+      <ToggleButton
+        class="edited-filter"
+        :pressed="onlyEdited"
+        label="Show only entities with an edited script"
+        :tooltip="editedFilterTooltip"
+        @update:pressed="onlyEdited = $event"
+      >
+        <ListFilter :size="14" aria-hidden="true" />
+      </ToggleButton>
+    </div>
     <div ref="scroller" class="sections">
-      <AccordionRow label="Player" value="spawn" :open="isPlayerOpen" @toggle="isPlayerOpen = !isPlayerOpen">
+      <AccordionRow
+        v-if="!onlyEdited"
+        label="Player"
+        value="spawn"
+        :open="isPlayerOpen"
+        @toggle="isPlayerOpen = !isPlayerOpen"
+      >
         <ul class="rows">
           <li
             ref="playerRow"
@@ -661,6 +701,10 @@ onMounted(() => {
       </template>
     </div>
     <EmptyMessage v-if="rows.length === 0">This level has no entities.</EmptyMessage>
+    <EmptyMessage v-else-if="shown.length === 0 && onlyEdited && query.trim() !== ''">
+      No edited entity matches the search.
+    </EmptyMessage>
+    <EmptyMessage v-else-if="shown.length === 0 && onlyEdited">No entity has an edited script.</EmptyMessage>
     <EmptyMessage v-else-if="shown.length === 0">No entity matches the search.</EmptyMessage>
   </div>
 </template>
@@ -680,6 +724,18 @@ onMounted(() => {
   .total {
     color: $text-muted;
     font-size: 11px;
+  }
+
+  .filters {
+    display: flex;
+    flex: none;
+    gap: 6px;
+
+    // the field takes the room the filter button leaves
+    .SearchField {
+      flex: 1;
+      min-width: 0;
+    }
   }
 
   .sections {

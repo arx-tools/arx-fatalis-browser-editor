@@ -50,10 +50,15 @@ export function colorCountOf(polygon: ArxPolygon): number {
  *
  * @param polygon The face whose corners are read.
  * @param index The position of the corner in the face, from zero.
+ * @param flat Whether the face's normal stands for every corner.
  *
  * @returns The direction the face points at that corner, as the file gave it.
  */
-export function normalOfCorner(polygon: ArxPolygon, index: number): ArxPolygon['norm'] {
+export function normalOfCorner(polygon: ArxPolygon, index: number, flat = false): ArxPolygon['norm'] {
+  if (flat) {
+    return polygon.norm
+  }
+
   const baked = polygon.normals?.[index]
 
   if (baked !== undefined) {

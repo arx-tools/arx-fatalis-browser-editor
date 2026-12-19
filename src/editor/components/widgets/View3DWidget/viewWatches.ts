@@ -20,7 +20,7 @@ import { updateEntityModelVisibility, updateEntityModels } from '../../../module
 import { hiddenEntitiesRevision, hiddenLightsRevision } from '../../../modules/groups/groupVisibility.ts'
 import { lightsRevision } from '../../../modules/level/edit/lightEditing.ts'
 import { isDynamicLightsVisible, isStaticLightsVisible } from '../../../modules/level/edit/dynamicLights.ts'
-import { lightingProfile } from '../../../modules/level/edit/lightingProfile.ts'
+import { flatNormals, lightingProfile } from '../../../modules/level/edit/lightingProfile.ts'
 import { fallEndSphereVisible, fallStartSphereVisible } from '../../../modules/level/edit/lightSpheres.ts'
 import { portalRevision } from '../../../modules/rooms/portalSync.ts'
 import { roomRevision } from '../../../modules/rooms/roomRevision.ts'
@@ -175,6 +175,14 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
 
   const stopNormalsLayers = watch(normalsLayers, (layers) => {
     host.normals()?.setLayers(layers)
+    host.loop().requestRender()
+  })
+
+  // the flat normals switch changes what the corner normal lines draw: the two layers of one face share the face normal
+  // when it is on, and the corner normals of the game when it is off
+
+  const stopFlatNormals = watch(flatNormals, (flat) => {
+    host.normals()?.setFlat(flat)
     host.loop().requestRender()
   })
 
@@ -463,6 +471,7 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
     stopWireframe,
     stopNormals,
     stopNormalsLayers,
+    stopFlatNormals,
     stopEdit,
     stopRoomRevision,
     stopMesh,

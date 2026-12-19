@@ -12,6 +12,7 @@ import { entityHoverStore } from '../../../modules/selection/entityHoverStore.ts
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { isScriptPreviewOn, scriptPreview } from '../../../modules/roomsDsl/scriptPreview.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
+import { flatNormals } from '../../../modules/level/edit/lightingProfile.ts'
 import {
   isEntitiesVisible,
   isLightsVisible,
@@ -157,6 +158,7 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
   const normals = attachNormals(view.scene)
 
   normals.setLayers(normalsLayers.value)
+  normals.setFlat(flatNormals.value)
   normals.setSource(map.visiblePolygons, arxVector3toVector3(map.scenePosition), selectedPolygonsOf(map))
   normals.setVisible(isNormalsVisible.value)
 

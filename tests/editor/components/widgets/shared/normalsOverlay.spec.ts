@@ -285,6 +285,33 @@ void describe('vertexNormalLines', () => {
     assert.ok((second[1][0] ?? 0) < (second[0][0] ?? 0))
   })
 
+  void it('uses the face normal for every corner in flat mode', () => {
+    const curved = polygonOf(
+      [
+        [0, 0, 0],
+        [10, 0, 0],
+        [10, 0, 10],
+        [0, 0, 10],
+      ],
+      [0, -1, 0],
+      [
+        [0, -1, 0],
+        [1, 0, 0],
+        [0, 0, 1],
+        [0, 1, 0],
+      ],
+    )
+
+    const lines = linesOf(vertexNormalLines([curved], new Vector3(), true))
+    const second = lines[1]
+
+    assert.equal(lines.length, 4)
+    assert.notStrictEqual(second, undefined)
+    // every line now runs along the face normal, which the mirror turns into +Y
+    assert.equal(second[1][0], second[0][0])
+    assert.ok((second[1][1] ?? 0) > (second[0][1] ?? 0))
+  })
+
   void it('draws three lines on a triangle, not four', () => {
     assert.equal(vertexNormalLines([flatTriangle()], new Vector3()).length, 18)
   })
@@ -494,6 +521,40 @@ void describe('attachNormals', () => {
     const { face } = layersOf(scene)
 
     assert.equal(face.geometry.getAttribute('position').count, 4)
+  })
+
+  void it('rebuilds the corner lines when setFlat changes', () => {
+    const scene = new Scene()
+    const normals = attachNormals(scene)
+    const curved = polygonOf(
+      [
+        [0, 0, 0],
+        [10, 0, 0],
+        [10, 0, 10],
+        [0, 0, 10],
+      ],
+      [0, -1, 0],
+      [
+        [0, -1, 0],
+        [1, 0, 0],
+        [0, 0, 1],
+        [0, 1, 0],
+      ],
+    )
+
+    normals.setSource([curved], new Vector3(), new Set())
+    normals.setVisible(true)
+    normals.setLayers({ face: false, vertex: true })
+
+    const { vertex } = layersOf(scene)
+    const before = linesOf(new Float32Array(vertex.geometry.getAttribute('position').array))
+
+    normals.setFlat(true)
+
+    const after = linesOf(new Float32Array(vertex.geometry.getAttribute('position').array))
+
+    assert.notDeepEqual(after[1], before[1])
+    assert.equal(after[1]?.[1][0], after[1]?.[0][0])
   })
 
   void it('waits with the build while it is hidden, and builds when it is shown', () => {

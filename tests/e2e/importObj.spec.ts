@@ -24,6 +24,15 @@ test.setTimeout(120_000)
 const CUBE_OBJ = fileURLToPath(new URL('fixtures/import/cube.obj', import.meta.url))
 
 /**
+ * The OBJ, its material library and the texture of the material, for the MTL import.
+ */
+const TEXTURED_OBJ = fileURLToPath(new URL('fixtures/import/textured.obj', import.meta.url))
+const TEXTURED_MTL = fileURLToPath(new URL('fixtures/import/textured.mtl', import.meta.url))
+const TEXTURED_TEXTURE = fileURLToPath(
+  new URL('fixtures/textures/npc_human_chainmail_sacred_body.jpg', import.meta.url),
+)
+
+/**
  * The faces of the cube: one per side.
  */
 const CUBE_FACES = 6
@@ -224,4 +233,41 @@ test('an OBJ file comes into the level, and the undo takes it out', async ({ pag
       return await selectionCount(page)
     })
     .toBe(0)
+})
+
+test('an OBJ with an MTL brings its material text', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 850 })
+  await seedLayout(page, testLayout)
+  await page.goto('/?map=blank-flat')
+
+  const before = await waitForLevel(page)
+
+  await page.locator('header button[aria-label="Import a mesh from an OBJ file"]').click()
+
+  const dialog = page.locator('[role="dialog"][aria-label="Import OBJ"]')
+
+  await expect(dialog).toBeVisible()
+  await page.locator('.ImportObj input[type="file"]').setInputFiles([TEXTURED_OBJ, TEXTURED_MTL, TEXTURED_TEXTURE])
+  await expect(dialog.locator('.file-name')).toHaveText('textured.obj (+2 file(s))')
+
+  await dialog.locator('footer button').click()
+  await expect(dialog).toBeHidden()
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(before + 1)
+
+  const imported = await exportedLevelOf(page)
+  const face = imported.polygons.find((polygon) => {
+    return polygon.room === NO_ROOM
+  })
+  const container = imported.fts.textureContainers.find((entry) => {
+    return entry.filename === 'npc_human_chainmail_sacred_body.jpg'
+  })
+
+  expect(container).toBeDefined()
+  expect(face?.textureContainerId).toBe(container?.id)
+  expect(imported.fts.textureContainers.length).toBe(2)
 })

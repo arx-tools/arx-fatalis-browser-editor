@@ -42,6 +42,7 @@ import {
   localBoundsOfEntityModel,
   refreshEntityModelsOf,
   updateEntityModelVisibility,
+  updateEntityModels,
 } from '../../../modules/level/entities/entityModels.ts'
 import type { ScriptDialogContentChange } from '../../../modules/entities/entityScriptDialog.ts'
 import { isPlayerHovered, spawnRevision } from '../../../modules/level/entities/playerSpawn.ts'
@@ -183,6 +184,119 @@ let modelsGeneration = 0
  * (TODO 372).
  */
 let entityModelsGeneration = 0
+
+/**
+ * The groups of entity models the view keeps for the lists it showed before.
+ *
+ * @remarks
+ * An undo or a redo of a step that changes the list of the entities (a delete, a paste) brings back a list the view
+ * already built. The group of the models stands on the same entity objects, so it is kept out of the scene with the
+ * key of its list: the way back puts it on the scene at once, without reading the files of every model again.
+ */
+const ENTITY_MODEL_CACHE_LIMIT = 4
+const entityModelCache = new Map<string, Group>()
+const entityObjectIds = new WeakMap<object, number>()
+let nextEntityObjectId = 0
+let entityModelsKey: string | undefined
+
+/**
+ * The stable number of an entity object: the undo puts the same objects back, so the number follows them.
+ *
+ * @param entity The entity of the DLF.
+ *
+ * @returns The number of the object.
+ */
+function entityObjectIdOf(entity: object): number {
+  const known = entityObjectIds.get(entity)
+
+  if (known !== undefined) {
+    return known
+  }
+
+  const id = nextEntityObjectId
+
+  nextEntityObjectId = nextEntityObjectId + 1
+  entityObjectIds.set(entity, id)
+
+  return id
+}
+
+/**
+ * The key of the list of entities of a level, for the cache of the models.
+ *
+ * @param map The level whose list is read.
+ *
+ * @returns The key of the order of the entity objects.
+ */
+function entityListKeyOf(map: ArxMap): string {
+  return map.entities.map(entityObjectIdOf).join(',')
+}
+
+/**
+ * Takes a group of entity models out of the scene, and puts it into the cache.
+ *
+ * @param key The key of the list the group was built for.
+ * @param group The group of the models.
+ * @param scene The scene of the view.
+ */
+function cacheEntityModelGroup(key: string | undefined, group: Group, scene: ViewScene<PerspectiveCamera>): void {
+  scene.scene.remove(group)
+
+  if (key === undefined) {
+    disposeModelGroups(group)
+
+    return
+  }
+
+  const previous = entityModelCache.get(key)
+
+  if (previous !== undefined && previous !== group) {
+    disposeModelGroups(previous)
+  }
+
+  entityModelCache.delete(key)
+  entityModelCache.set(key, group)
+
+  while (entityModelCache.size > ENTITY_MODEL_CACHE_LIMIT) {
+    const oldest = entityModelCache.entries().next()
+
+    if (oldest.done) {
+      break
+    }
+
+    entityModelCache.delete(oldest.value[0])
+    disposeModelGroups(oldest.value[1])
+  }
+}
+
+/**
+ * Takes a cached group of entity models out of the cache.
+ *
+ * @param key The key of the list of the group.
+ *
+ * @returns The group, or `undefined` when the list was not built before.
+ */
+function takeCachedEntityModelGroup(key: string): Group | undefined {
+  const group = entityModelCache.get(key)
+
+  if (group !== undefined) {
+    entityModelCache.delete(key)
+  }
+
+  return group
+}
+
+/**
+ * Frees the cached groups of entity models: a new level, a data directory or a script change makes them stale.
+ */
+function clearEntityModelCache(): void {
+  for (const group of entityModelCache.values()) {
+    disposeModelGroups(group)
+  }
+
+  entityModelCache.clear()
+  entityModelsKey = undefined
+}
 
 let entityOutline: EntityOutline | undefined
 let portalLines: PortalOverlay | undefined
@@ -740,15 +854,39 @@ function loadEntityModelsFor(map: ArxMap, dropped: boolean): void {
 
   const scene = view
   const generation = ++entityModelsGeneration
+  const requestedKey = entityListKeyOf(map)
 
   if (dropped && entityModels !== undefined) {
-    detachEntityModels(entityModels, scene)
+    cacheEntityModelGroup(entityModelsKey, entityModels, scene)
     entityModels = undefined
     entityModelCount.value = 0
     missingModelCount.value = 0
     // the outline stands on the models of the moment: without them it would keep the lines of the entities that are gone
     syncEntityOutline(true)
     selectionGizmo?.refresh()
+  }
+
+  if (dropped) {
+    const nextKey = entityListKeyOf(map)
+    const cached = takeCachedEntityModelGroup(nextKey)
+
+    if (cached !== undefined) {
+      entityModels = cached
+      entityModelsKey = nextKey
+      updateEntityModels(cached, map.entities)
+      updateEntityModelVisibility(cached, map, showHiddenEntities.value)
+      cached.visible = isEntitiesVisible.value
+      scene.scene.add(cached)
+      entityModelCount.value = cached.children.length
+      missingModelCount.value = cached.children.filter((child) => {
+        return child.name === 'missing-model'
+      }).length
+      syncEntityOutline(true)
+      selectionGizmo?.refresh()
+      loop.requestRender()
+
+      return
+    }
   }
 
   loadEntityModelsOf(
@@ -772,6 +910,7 @@ function loadEntityModelsFor(map: ArxMap, dropped: boolean): void {
       }
 
       entityModels = group
+      entityModelsKey = requestedKey
       entityModelCount.value = group.children.length
       missingModelCount.value = group.children.filter((child) => {
         return child.name === 'missing-model'
@@ -829,6 +968,8 @@ function refreshEntityModelsOfCurrentMap(change: ScriptDialogContentChange): voi
     return
   }
 
+  clearEntityModelCache()
+
   const generation = entityModelsGeneration
 
   refreshEntityModelsOf(models, map, change, showHiddenEntities.value)
@@ -855,6 +996,8 @@ function loadModelsOf(map: ArxMap): void {
   if (view === undefined) {
     return
   }
+
+  clearEntityModelCache()
 
   const scene = view
   const generation = ++modelsGeneration
@@ -1006,6 +1149,7 @@ function hideMap(): void {
   hasPlayerModel.value = false
   loadedMap = undefined
   entityModels = undefined
+  clearEntityModelCache()
   // a load of the entities that is on its way drops its group: the level it reads is gone
   entityModelsGeneration = entityModelsGeneration + 1
 

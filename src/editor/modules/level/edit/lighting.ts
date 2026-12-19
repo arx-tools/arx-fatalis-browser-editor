@@ -9,6 +9,7 @@ import { setFlatLight } from './lightingFlat.ts'
 import { litLlfOf } from './lightingLights.ts'
 import {
   castsShadowsOf,
+  flatNormals,
   flatLightOfProfile,
   flatLuminosity,
   lightingProfile,
@@ -54,6 +55,7 @@ export {
   hasLuminosity,
   isLightingProfile,
   isRainbowProfile,
+  flatNormals,
   lightingProfile,
   paletteBakeOptionsOf,
   paletteKeyOf,
@@ -160,7 +162,7 @@ async function bakeLightingOnce(map: ArxMap): Promise<void> {
 
   setFlatLight(map, flatLightOfProfile(profile, flatLuminosity.value))
 
-  const key = paletteKeyOf(profile, flatLuminosity.value, rainbowLuminosity.value)
+  const key = paletteKeyOf(profile, flatLuminosity.value, rainbowLuminosity.value, flatNormals.value)
   // a step may append colors while the chunks of the bake run: the palette of the start is not the palette of the end
   const lengthAtStart = map.llf.colors.length
   const cached = cachedPaletteOf(map, key)
@@ -276,7 +278,11 @@ export async function bakeLoadedMap(map: ArxMap, onProgress?: LoadProgressHandle
     }
 
     map.llf.colors = colors
-    rememberPaletteOf(map, paletteKeyOf(lightingProfile.value, flatLuminosity.value, rainbowLuminosity.value), colors)
+    rememberPaletteOf(
+      map,
+      paletteKeyOf(lightingProfile.value, flatLuminosity.value, rainbowLuminosity.value, flatNormals.value),
+      colors,
+    )
 
     await announceProgress(onProgress, progressOfStep('baked'))
 
@@ -333,7 +339,7 @@ export function startLighting(): void {
     void bakeLighting()
   })
 
-  watch([flatLuminosity, rainbowLuminosity], () => {
+  watch([flatLuminosity, rainbowLuminosity, flatNormals], () => {
     void bakeLighting()
   })
 

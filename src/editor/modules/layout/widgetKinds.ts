@@ -95,6 +95,10 @@ export const WIDGET_KINDS = {
    */
   selectionInspector: 'selection-inspector',
   /**
+   * The flags, the blend mode and the triangle merge of the selected faces.
+   */
+  faceFlagMapper: 'face-flag-mapper',
+  /**
    * The faces the last copy took: the source level, the numbers of the faces and their textures, and the paste and the
    * clear of the clipboard.
    */

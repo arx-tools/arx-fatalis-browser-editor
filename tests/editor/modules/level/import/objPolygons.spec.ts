@@ -215,6 +215,24 @@ f 1 2 9
     assert.equal(polygons.length, 1)
   })
 
+  void it('uses the container of the material of a face, when the import brings its MTL', () => {
+    const textured = SQUARE.replace('f 1', 'usemtl wood\nf 1')
+    const polygons = polygonsOfObj(
+      textured,
+      optionsOf({
+        textureContainerIdOfMaterial: (material) => {
+          if (material === 'wood') {
+            return 42
+          }
+
+          return undefined
+        },
+      }),
+    )
+
+    assert.equal(polygons[0]?.textureContainerId, 42)
+  })
+
   void it('gives no polygon for a file without a face', () => {
     assert.deepEqual(polygonsOfObj('v 0 0 0\n', optionsOf()), [])
   })

@@ -283,6 +283,7 @@ export function bakeContextOf(
 
   return {
     grid,
+    flatNormals: options.flatNormals === true,
     corner: {
       position: new Vector3(),
       normal: new Vector3(),
@@ -316,7 +317,7 @@ function moveCornerOf(context: BakeContext, scenePosition: ArxVector3, polygon: 
 
   corner.position.set(-vertex.x + scenePosition.x, -vertex.y + scenePosition.y, vertex.z - scenePosition.z)
 
-  const normal = normalOfCorner(polygon, index)
+  const normal = normalOfCorner(polygon, index, context.flatNormals)
 
   corner.normal.set(-normal.x, -normal.y, normal.z).normalize()
 }

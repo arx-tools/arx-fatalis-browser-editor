@@ -18,6 +18,17 @@ export type LightingOptions = {
    */
   readonly mode: LightingCalculatorMode
   /**
+   * Whether the bake uses the normal of the face for every corner instead of the normal of the corner.
+   *
+   * @remarks
+   * The game stores one normal for a corner, and the curved faces use that to smooth the light across them: the corners
+   * of a curve carry normals of their own. With flat normals every corner of a face takes the face's first normal, so
+   * the light stops at the edge of the face.
+   *
+   * @default false
+   */
+  readonly flatNormals?: boolean
+  /**
    * The light of the `Flat` profile, from 0 (dark) to 1 (the brightest), in steps of 0.1 on the widget.
    *
    * @remarks
@@ -182,6 +193,10 @@ export type BakeContext = {
    * The grid of the lights, when the walk fills the lights of a corner from it.
    */
   readonly grid: LightGrid | undefined
+  /**
+   * Whether the walk gives every corner the normal of its face.
+   */
+  readonly flatNormals: boolean
 }
 
 /**
@@ -196,6 +211,13 @@ export type CornerSpots = {
    * The normal of every corner, three channels each, in the frame of the scene.
    */
   readonly normals: Float32Array
+  /**
+   * The flat normal of every corner, three channels each, when the spots carry it.
+   *
+   * @remarks
+   * The same array as {@link normals}, but every corner of a face has the face's first normal.
+   */
+  readonly flatNormals?: Float32Array
   /**
    * Whether the face of the corner is drawn from both sides, so its normal turned away still takes the light.
    */

@@ -3,6 +3,7 @@ import ClipboardWidget from './components/widgets/ClipboardWidget/ClipboardWidge
 import RoomInspectorWidget from './components/widgets/RoomInspectorWidget/RoomInspectorWidget.vue'
 import EntityListWidget from './components/widgets/EntityListWidget/EntityListWidget.vue'
 import EntityEditorWidget from './components/widgets/EntityEditorWidget/EntityEditorWidget.vue'
+import FaceFlagMapperWidget from './components/widgets/FaceFlagMapperWidget/FaceFlagMapperWidget.vue'
 import GroupInspectorWidget from './components/widgets/GroupInspectorWidget/GroupInspectorWidget.vue'
 import CameraControlsWidget from './components/widgets/CameraControlsWidget/CameraControlsWidget.vue'
 import FixedViewWidget from './components/widgets/FixedViewWidget/FixedViewWidget.vue'
@@ -234,6 +235,14 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
     group: 'info',
     create: (label): Widget => {
       return new VueWidget(SelectionInspectorWidget, { label })
+    },
+  },
+  {
+    kind: WIDGET_KINDS.faceFlagMapper,
+    label: 'Face Flag Mapper',
+    group: 'controls',
+    create: (label): Widget => {
+      return new VueWidget(FaceFlagMapperWidget, { label })
     },
   },
   {

@@ -186,6 +186,74 @@ export type SetTextureRecord = {
 }
 
 /**
+ * The step that changes the flags of faces.
+ */
+export type SetFlagsRecord = {
+  readonly version: number
+  readonly kind: 'setFlags'
+  /**
+   * The faces the step changes, by their index in the level, sorted.
+   */
+  readonly faces: readonly number[]
+  /**
+   * The flags of every face before the step, in the order of {@link SetFlagsRecord.faces}.
+   */
+  readonly before: readonly number[]
+  /**
+   * The flags of every face after the step, in the order of {@link SetFlagsRecord.faces}.
+   */
+  readonly after: readonly number[]
+}
+
+/**
+ * The step that changes how faces blend with what is behind them.
+ *
+ * @remarks
+ * The blend mode of the game is the `Transparent` bit of the flags and the `transval` of the face together, so the step
+ * carries both states of both numbers.
+ */
+export type SetBlendRecord = {
+  readonly version: number
+  readonly kind: 'setBlend'
+  /**
+   * The faces the step changes, by their index in the level, sorted.
+   */
+  readonly faces: readonly number[]
+  /**
+   * The flags of every face before the step.
+   */
+  readonly beforeFlags: readonly number[]
+  /**
+   * The `transval` of every face before the step.
+   */
+  readonly beforeTransval: readonly number[]
+  /**
+   * The flags of every face after the step.
+   */
+  readonly afterFlags: readonly number[]
+  /**
+   * The `transval` of every face after the step.
+   */
+  readonly afterTransval: readonly number[]
+}
+
+/**
+ * The step that merges two triangles into one quad.
+ */
+export type MergeTrianglesRecord = {
+  readonly version: number
+  readonly kind: 'mergeTriangles'
+  /**
+   * The two triangles, by their index in the level, sorted.
+   */
+  readonly faces: readonly number[]
+  /**
+   * The quad that takes their place.
+   */
+  readonly polygon: ArxPolygon
+}
+
+/**
  * The step that moves faces into a room.
  *
  * @remarks
@@ -634,6 +702,28 @@ export type ImportMeshRecord = {
    * Whether the step adds the container to the level (the level had no container with that name).
    */
   readonly addedTexture: boolean
+  /**
+   * The containers the materials of the imported file use, when it brought more than one.
+   *
+   * @remarks
+   * The old field of the single container stays for the records written before the MTL import: a record with this list
+   * adds every container of it that was not in the level, and takes them away on the undo.
+   */
+  readonly textures?: readonly ImportMeshTexture[]
+}
+
+/**
+ * A texture container an import uses.
+ */
+export type ImportMeshTexture = {
+  /**
+   * The container the face of the material draws with.
+   */
+  readonly texture: TextureReference
+  /**
+   * Whether the step adds the container to the level.
+   */
+  readonly addedTexture: boolean
 }
 
 /**
@@ -842,6 +932,7 @@ export type HistoryRecord =
   | DeleteLightsRecord
   | DeleteRoomsRecord
   | ImportMeshRecord
+  | MergeTrianglesRecord
   | PasteFacesRecord
   | RenameFaceGroupRecord
   | RoomsSourceRecord
@@ -850,6 +941,8 @@ export type HistoryRecord =
   | SetEntityAndSpawnTransformRecord
   | SetEntityPositionRecord
   | SetEntityTransformRecord
+  | SetBlendRecord
+  | SetFlagsRecord
   | SetLightRecord
   | SetRoomNameRecord
   | SetSpawnRecord

@@ -7,7 +7,7 @@ import { gamePositionToWorld, worldPositionToGame } from '../camera/cameraPose.t
 import type { ViewScene } from '../shared/viewScene.ts'
 import type { CameraViewMode } from './cameraAlign.ts'
 import { MAX_ZOOM } from './fixedView.ts'
-import { planePointAt, targetPositionOf } from './fixedViewTarget.ts'
+import { planePointAt, targetPositionOf, type PixelOffset } from './fixedViewTarget.ts'
 
 /**
  * How much one pixel of the wheel turns the zoom.
@@ -17,6 +17,11 @@ import { planePointAt, targetPositionOf } from './fixedViewTarget.ts'
  * inverse of the wheel in.
  */
 const WHEEL_STEP = 0.0015
+
+/**
+ * How far the pointer has to move before a press of a zoomed view becomes a pan, in CSS pixels.
+ */
+const PAN_THRESHOLD = 4
 
 /**
  * A point of the canvas of a fixed view, and the size of the canvas.
@@ -67,6 +72,12 @@ export type FixedViewPointerContext = {
    */
   readonly zoom: Ref<number>
   /**
+   * Pans the zoomed view by the offset of the pointer, in CSS pixels.
+   *
+   * @param pixels The offset since the previous pointer event.
+   */
+  readonly panBy: (pixels: PixelOffset) => void
+  /**
    * Frames the view again, after the zoom changed.
    */
   readonly frameView: () => void
@@ -104,7 +115,7 @@ export type FixedViewPointerContext = {
  */
 export type FixedViewPointer = {
   /**
-   * Starts the pointer on the view: a press jumps, and a drag follows the pointer.
+   * Starts the pointer on the view: a press jumps in the framed view, and a drag pans a zoomed view.
    *
    * @remarks
    * A `Shift` press on a room of the map does not move the camera: it adds the faces of the room to the selection, the
@@ -168,15 +179,15 @@ export type FixedViewPointer = {
  * @remarks
  * The framed (`1×`) view is a map of the whole level: the pointer is read on the plane of the walkable camera, and only
  * the two axes the view shows change — the marker lands under the pointer and the height (or the distance from the
- * level) stays. A drag uses the same mapping, so it follows the pointer; a zoomed view only jumps on a press, because
- * every move of the camera reframes it and the level would slide under the pointer.
+ * level) stays. A drag uses the same mapping, so it follows the pointer. A click of a zoomed view still jumps the
+ * camera, while a drag pans the view across the scene.
  *
  * @param context What the pointer reads from the widget.
  *
  * @returns The handlers the widget binds.
  */
 export function useFixedViewPointer(context: FixedViewPointerContext): FixedViewPointer {
-  const { view, scenePosition, mode, zoom, frameView, roomAt, hoverRoom, selectRoom, isRoomMapVisible } = context
+  const { view, scenePosition, mode, zoom, panBy, frameView, roomAt, hoverRoom, selectRoom, isRoomMapVisible } = context
 
   /**
    * Whether the pointer is down on the view.
@@ -192,6 +203,13 @@ export function useFixedViewPointer(context: FixedViewPointerContext): FixedView
    * Whether `Shift` is held down, as the last pointer or key event reported it.
    */
   let shiftHeld = false
+
+  /**
+   * The last pixel of the current press, and whether the press already moved into a pan.
+   */
+  let dragPixel: { x: number; y: number } | undefined
+
+  let panning = false
 
   /**
    * The last point of the canvas the pointer was on: the room of a `Shift` press comes from it.
@@ -314,7 +332,13 @@ export function useFixedViewPointer(context: FixedViewPointerContext): FixedView
       inside = true
       lastPixel = canvasOf(event)
       hoverRoom(undefined)
-      moveToPointer(event)
+
+      if (zoom.value > 1) {
+        dragPixel = canvasPixel(event)
+        panning = false
+      } else {
+        moveToPointer(event)
+      }
 
       const stage = event.currentTarget as HTMLElement
       stage.setPointerCapture(event.pointerId)
@@ -335,13 +359,34 @@ export function useFixedViewPointer(context: FixedViewPointerContext): FixedView
       }
 
       if (!pressing || zoom.value > 1) {
+        if (dragPixel !== undefined && pressing && zoom.value > 1) {
+          const pixel = canvasPixel(event)
+          const delta = { x: pixel.x - dragPixel.x, y: pixel.y - dragPixel.y }
+
+          if (!panning && Math.hypot(delta.x, delta.y) < PAN_THRESHOLD) {
+            return
+          }
+
+          panning = true
+          panBy(delta)
+          dragPixel = pixel
+        }
+
         return
       }
 
       moveToPointer(event)
     },
     onPointerUp: (event): void => {
+      const isClickOfZoomedView = event.type === 'pointerup' && pressing && !panning && zoom.value > 1
+
+      if (isClickOfZoomedView) {
+        moveToPointer(event)
+      }
+
       pressing = false
+      dragPixel = undefined
+      panning = false
 
       const stage = event.currentTarget as HTMLElement
 

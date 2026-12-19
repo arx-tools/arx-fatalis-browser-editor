@@ -49,6 +49,14 @@ export type ObjImportOptions = {
    */
   readonly origin: ArxVector3
   readonly textureContainerId: number
+  /**
+   * The container of the texture of a material of the file, when the import brought its MTL.
+   *
+   * @param material The name of the material of the face.
+   *
+   * @returns The id of its container, or `undefined` to use {@link textureContainerId}.
+   */
+  readonly textureContainerIdOfMaterial?: (material: string) => number | undefined
   readonly room: number
 }
 
@@ -59,6 +67,7 @@ type ObjCorner = {
   readonly position: Vector3
   readonly uv: { readonly u: number; readonly v: number }
   readonly normal: Vector3 | undefined
+  readonly material?: string
 }
 
 /**
@@ -213,10 +222,11 @@ function cornerOf(token: string, lists: ObjLists): ObjCorner | undefined {
  *
  * @param rest The corners of the line.
  * @param lists The lists the corners name.
+ * @param material The material of the face, from the last `usemtl`.
  *
  * @returns The corners of the face, or an empty list when one of them names something the file does not have.
  */
-function readFaceOf(rest: readonly string[], lists: ObjLists): ObjCorner[] {
+function readFaceOf(rest: readonly string[], lists: ObjLists, material: string | undefined): ObjCorner[] {
   const corners: ObjCorner[] = []
 
   for (const token of rest) {
@@ -227,7 +237,7 @@ function readFaceOf(rest: readonly string[], lists: ObjLists): ObjCorner[] {
       return []
     }
 
-    corners.push(corner)
+    corners.push({ ...corner, material })
   }
 
   return corners
@@ -237,9 +247,9 @@ function readFaceOf(rest: readonly string[], lists: ObjLists): ObjCorner[] {
  * Reads the faces of an OBJ file.
  *
  * @remarks
- * Only the four lines the mesh needs are read: the places (`v`), the uvs (`vt`), the normals (`vn`) and the faces (`f`).
- * The rest (`g`, `o`, `s`, `usemtl`, `mtllib`, `l`) is left out: the materials are the MTL of TODO 305, and a line of
- * the file is not a face. A face that names something the file does not have is dropped rather than guessed at.
+ * The lines of the mesh are read: the places (`v`), the uvs (`vt`), the normals (`vn`), the faces (`f`), and the material
+ * of a face (`usemtl`). The rest (`g`, `o`, `s`, `l`) is left out: a line of the file is not a face. A face that names
+ * something the file does not have is dropped rather than guessed at.
  *
  * @param raw The text of the file.
  *
@@ -248,6 +258,7 @@ function readFaceOf(rest: readonly string[], lists: ObjLists): ObjCorner[] {
 function facesOf(raw: string): ObjCorner[][] {
   const lists: ObjLists = { positions: [], uvs: [], normals: [] }
   const faces: ObjCorner[][] = []
+  let material: string | undefined
 
   // a line of the file may be broken with a backslash, the way an OBJ keeps its lines short
   for (const line of raw.replaceAll(/\\\r?\n/g, ' ').split(/\r?\n/)) {
@@ -277,8 +288,20 @@ function facesOf(raw: string): ObjCorner[][] {
       continue
     }
 
+    if (command === 'usemtl') {
+      const name = rest.join(' ').trim()
+
+      if (name === '') {
+        material = undefined
+      } else {
+        material = name
+      }
+
+      continue
+    }
+
     if (command === 'f') {
-      const corners = readFaceOf(rest, lists)
+      const corners = readFaceOf(rest, lists, material)
 
       if (corners.length >= 3) {
         faces.push(corners)
@@ -504,6 +527,12 @@ export function polygonsOfObj(raw: string, options: ObjImportOptions): ArxPolygo
       }
 
       const [a, b, c] = ordered
+      const material = ordered[0]?.material
+      let { textureContainerId } = options
+
+      if (material !== undefined && options.textureContainerIdOfMaterial !== undefined) {
+        textureContainerId = options.textureContainerIdOfMaterial(material) ?? textureContainerId
+      }
 
       // a file without `vn` still has faces: the corners of the polygon make the normal of it, in the space of the file
       const faceNormal = new Vector3()
@@ -530,7 +559,7 @@ export function polygonsOfObj(raw: string, options: ObjImportOptions): ArxPolygo
 
           return { x: place.x, y: place.y, z: place.z, u: corner?.uv.u ?? 0, v: corner?.uv.v ?? 0 }
         }) as ArxPolygon['vertices'],
-        textureContainerId: options.textureContainerId,
+        textureContainerId,
         norm: corners[0]?.normal ?? { x: 0, y: 0, z: 1 },
         norm2: corners[2]?.normal ?? { x: 0, y: 0, z: 1 },
         normals: [

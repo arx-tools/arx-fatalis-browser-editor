@@ -1,5 +1,10 @@
 import type { ArxColor, ArxPolygon } from 'arx-convert/types'
-import { HISTORY_RECORD_VERSION, type ImportMeshRecord, type TextureReference } from './types.ts'
+import {
+  HISTORY_RECORD_VERSION,
+  type ImportMeshRecord,
+  type ImportMeshTexture,
+  type TextureReference,
+} from './types.ts'
 
 /**
  * Builds the record of an imported mesh, the way a step writes it down.
@@ -13,6 +18,7 @@ import { HISTORY_RECORD_VERSION, type ImportMeshRecord, type TextureReference } 
  * @param texture The container the faces draw with.
  * @param addedTexture Whether the step adds the container to the level.
  * @param colors The colors of the corners, when the import brings them.
+ * @param textures The containers of the materials, when the import brings more than the one container.
  *
  * @returns The record of the step.
  */
@@ -21,6 +27,7 @@ export function createImportMeshRecord(
   texture: TextureReference,
   addedTexture: boolean,
   colors?: readonly ArxColor[],
+  textures?: readonly ImportMeshTexture[],
 ): ImportMeshRecord {
   const record: ImportMeshRecord = {
     version: HISTORY_RECORD_VERSION,
@@ -32,14 +39,25 @@ export function createImportMeshRecord(
     addedTexture,
   }
 
-  if (colors === undefined) {
-    return record
+  let next = record
+
+  if (colors !== undefined) {
+    next = {
+      ...next,
+      colors: colors.map((color) => {
+        return { ...color }
+      }),
+    }
   }
 
-  return {
-    ...record,
-    colors: colors.map((color) => {
-      return { ...color }
-    }),
+  if (textures !== undefined) {
+    next = {
+      ...next,
+      textures: textures.map((entry) => {
+        return { texture: { ...entry.texture }, addedTexture: entry.addedTexture }
+      }),
+    }
   }
+
+  return next
 }

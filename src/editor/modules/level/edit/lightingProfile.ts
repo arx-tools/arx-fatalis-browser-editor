@@ -77,6 +77,29 @@ export const lightingProfile = persistedRef<LightingProfile>({
 })
 
 /**
+ * Whether the light is baked with the normal of the face instead of the normal of the corner.
+ *
+ * @remarks
+ * The game stores a normal for every corner, which smooths a curved face. Flat normals take the face's first normal for
+ * every corner and make the light stop at the edges of the faces. It is a fact of the author, like the profile: the
+ * next map and the next visit keep it.
+ */
+export const flatNormals = persistedRef<boolean>({
+  key: 'flatNormals',
+  defaultValue: false,
+  persistInLocalStorage: true,
+  deserialize: (raw: string): boolean | undefined => {
+    const value = parseJson(raw)
+
+    if (typeof value === 'boolean') {
+      return value
+    }
+
+    return undefined
+  },
+})
+
+/**
  * The light of the `Flat` profile, from 0 (dark) to 1 (the brightest).
  *
  * @remarks
@@ -189,16 +212,26 @@ export function flatLightOfProfile(profile: LightingProfile, luminosity: number)
  * @param profile Which profile bakes the map now.
  * @param flatLight The slider of the flat profile, 0 to 1.
  * @param rainbowLight The slider of the rainbow profile, 0 to 1.
+ * @param flatNormals Whether the bake uses the normals of the faces.
  *
  * @returns The key the cache stores the palette under.
  */
-export function paletteKeyOf(profile: LightingProfile, flatLight: number, rainbowLight: number): string {
+export function paletteKeyOf(
+  profile: LightingProfile,
+  flatLight: number,
+  rainbowLight: number,
+  flatNormals: boolean,
+): string {
   if (profile === 'Flat') {
     return `Flat:${flatLight.toFixed(1)}`
   }
 
   if (profile === 'TextureRainbow') {
     return `TextureRainbow:${rainbowLight.toFixed(1)}`
+  }
+
+  if (flatNormals) {
+    return `${profile}:flat-normals`
   }
 
   return profile
@@ -236,6 +269,7 @@ export function castsShadowsOf(profile: LightingProfile): boolean {
 export function paletteBakeOptionsOf(map: ArxMap): LightingOptions {
   return {
     mode: lightingProfile.value,
+    flatNormals: flatNormals.value,
     flatLuminosity: flatLuminosity.value,
     rainbowLuminosity: rainbowLuminosity.value,
     occluders: map.solidMeshes,

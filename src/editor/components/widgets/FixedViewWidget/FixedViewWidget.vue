@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
-import { OrthographicCamera, Vector2, type Vector3 } from 'three'
+import { OrthographicCamera, Vector2, Vector3 } from 'three'
 import type { ArxPolygon } from 'arx-convert/types'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
@@ -52,6 +52,7 @@ import {
 } from '../shared/viewScene.ts'
 import type { CameraViewMode } from './cameraAlign.ts'
 import { frameFixedView } from './fixedView.ts'
+import { offsetOnPlane, type PixelOffset } from './fixedViewTarget.ts'
 import { createFixedViewLevel, type FixedViewLevel } from './fixedViewLevel.ts'
 import { useFixedViewPointer } from './useFixedViewPointer.ts'
 import { markerPoint, markerState, type MarkerState } from './cameraMarker.ts'
@@ -90,9 +91,18 @@ const marker = ref<MarkerState>({ x: 0, y: 0, visible: false, clamped: false, de
  * @remarks
  * Every fixed view has its own zoom, and the wheel of the pointer changes it. Above `1` the camera walks in
  * along its own line, toward the marker of the walkable camera, so the place we stand stays in the middle
- * of the small view.
+ * of the small view until the author pans it.
  */
 const zoom = ref(1)
+
+/**
+ * The offset of the zoomed view from the marker, in the space of the meshes.
+ *
+ * @remarks
+ * Dragging a zoomed fixed view pans it: the camera keeps its direction and walks sideways, so the scene follows the
+ * pointer. A zoomed view returns to the marker when the camera of the walkable view moves or the view zooms out.
+ */
+let panOffset = new Vector3()
 
 /**
  * The zoom as the corner of the view shows it.
@@ -475,7 +485,8 @@ function updateMarker(target: ViewScene<OrthographicCamera>): void {
  * moves, and the marker moves inside the window (a click or a step does not shift the picture).
  *
  * A **zoomed** view is a magnifier around the camera, so it is anchored to the **marker**: the mesh follows
- * the camera and the marker stays in the middle of the canvas, which is where a zoomed view is read from.
+ * the camera and the marker stays in the middle of the canvas, which is where a zoomed view is read from. A drag
+ * moves the anchor across the scene.
  *
  * @returns The point to frame, or `undefined` while there is nothing to frame.
  */
@@ -488,7 +499,7 @@ function viewTarget(): Vector3 | undefined {
       return undefined
     }
 
-    return markerPoint(cameraStore.pose.value, player, scenePosition)
+    return markerPoint(cameraStore.pose.value, player, scenePosition).add(panOffset)
   }
 
   const bounds = level?.bounds()
@@ -508,6 +519,10 @@ function viewTarget(): Vector3 | undefined {
  * direction, so a link that carries a walkable pose does not move the previews.
  */
 function frameView(): void {
+  if (zoom.value <= 1) {
+    panOffset = new Vector3()
+  }
+
   const bounds = level?.bounds()
   const scenePosition = level?.scenePosition()
 
@@ -536,8 +551,29 @@ function frameView(): void {
 }
 
 /**
- * The pointer of the view: the jump and the drag of the walkable camera, the wheel of the zoom, and the Shift gestures
- * of the room map.
+ * Pans the zoomed view by the offset of the pointer.
+ *
+ * @param pixels The offset since the previous pointer event.
+ */
+function panBy(pixels: PixelOffset): void {
+  if (view === undefined || zoom.value <= 1) {
+    return
+  }
+
+  const height = view.renderer.domElement.clientHeight
+
+  if (height <= 0) {
+    return
+  }
+
+  // the scene follows the pointer, so the camera walks against it
+  panOffset.add(offsetOnPlane(new Vector3(), view.camera, { x: -pixels.x, y: -pixels.y }, height))
+  frameView()
+}
+
+/**
+ * The pointer of the view: the jump and the drag of the walkable camera, the pan of a zoomed view, the wheel of the zoom,
+ * and the Shift gestures of the room map.
  *
  * @remarks
  * The gesture has its own module (`useFixedViewPointer.ts`): this is where the widget binds the scene, the level, the
@@ -554,6 +590,7 @@ const pointer = useFixedViewPointer({
     return props.mode
   },
   zoom,
+  panBy,
   frameView,
   roomAt: (pixel) => {
     const target = view
@@ -755,6 +792,7 @@ onMounted(() => {
       // in the middle of the canvas. The framed view does not move with the camera: there only the marker is
       // updated, which keeps the picture still
       if (zoom.value > 1) {
+        panOffset = new Vector3()
         frameView()
 
         return

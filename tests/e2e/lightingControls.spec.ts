@@ -49,6 +49,36 @@ test('the Lighter preset brings the lighting controls, and the profile stays in 
   await expect(page.locator('[data-widget-kind="lighting-controls"] select')).toHaveValue('Realistic')
 })
 
+test('the flat normals switch stays with the browser', async ({ page }) => {
+  await seedLightingProfile(page, 'Arx')
+  await page.goto(editorUrl())
+
+  await page.locator('header button[aria-label="Presets"]').click()
+  await page.locator('.preset-menu .preset-row', { hasText: 'Lighter' }).click()
+  await waitForLayoutSettled(page)
+
+  const controls = page.locator('[data-widget-kind="lighting-controls"]')
+  const toggle = controls.getByRole('button', { name: 'Flat normals' })
+
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  await expect
+    .poll(async () => {
+      return await page.evaluate(() => {
+        return localStorage.getItem('flatNormals')
+      })
+    })
+    .toBe('true')
+
+  await page.reload()
+  await waitForLayoutSettled(page)
+
+  await expect(
+    page.locator('[data-widget-kind="lighting-controls"]').getByRole('button', { name: 'Flat normals' }),
+  ).toHaveAttribute('aria-pressed', 'true')
+})
+
 /**
  * The picker lists the categories side by side.
  *

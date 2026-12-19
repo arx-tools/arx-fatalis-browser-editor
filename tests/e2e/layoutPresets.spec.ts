@@ -23,7 +23,7 @@ import {
  * statistics at 350 x 200, the
  * inspector at 350 x 180 and the undo and redo row at 350 x 60
  * (2026-11-09), and the painter (2026-11-04) with the polygon inspector at 350 x 185 and the uv mapper at 350 x 430
- * (both columns are 350 wide, 2026-11-22, the owner);
+ * (both columns are 350 wide, 2026-11-22, the owner), and the Face Flag Mapper at 350 x 350 (2026-12-19);
  * the keys left the painter (2026-11-16), and the selection inspector takes their place. The rooms preset came with the round (2026-11-13): the statistics at 350 x 200 and the
  * top view at 350 x 260 (the room mapper went with its content into the room inspector, 2026-11-15); the statistics
  * are 350 wide too. The widgets the owner did not
@@ -147,7 +147,7 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   await page.locator('header button[aria-label="Presets"]').click()
   await page.locator('.preset-menu .preset-row', { hasText: /^Editor/ }).click()
 
-  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(9)
+  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(8)
   await expect
     .poll(async () => {
       return await presetName(page)
@@ -161,7 +161,6 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   const view = await boxOf(page, '3d-view')
   const undo = await boxOf(page, 'undo-redo')
   const settings = await boxOf(page, 'edit-settings')
-  const normals = await boxOf(page, 'normals-controls')
   const csg = await boxOf(page, 'csg-operations')
   const groups = await boxOf(page, 'group-inspector')
 
@@ -182,25 +181,21 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   await expect(page.locator('[data-widget-kind="camera-controls"]')).toHaveCount(0)
   await expect(page.locator('[data-widget-kind="jump-to-location"]')).toHaveCount(0)
 
-  // the right column: the undo row to 50, the settings to 160, the normals to 100, the CSG operations to 200, and the
-  // groups take the rest
+  // the right column: the undo row to 50, the settings to 160, the CSG operations to 200, and the groups take the rest
   expect(undo.width).toBe(350)
   expect(undo.height).toBe(50)
   expect(settings.width).toBe(350)
   expect(settings.height).toBe(160)
   expect(settings.top).toBe(undo.top + undo.height + 4)
-  expect(normals.width).toBe(350)
-  expect(normals.height).toBe(100)
-  expect(normals.top).toBe(settings.top + settings.height + 4)
   expect(csg.width).toBe(350)
   expect(csg.height).toBe(200)
-  expect(csg.top).toBe(normals.top + normals.height + 4)
+  expect(csg.top).toBe(settings.top + settings.height + 4)
   expect(groups.top).toBe(csg.top + csg.height + 4)
   expect(groups.width).toBe(350)
   expect(groups.height).toBeGreaterThan(200)
   expect(await page.locator('[data-widget-kind="undo-redo"]').getAttribute('data-locked-height')).toBe('50')
   expect(await page.locator('[data-widget-kind="edit-settings"]').getAttribute('data-locked-height')).toBe('160')
-  expect(await page.locator('[data-widget-kind="normals-controls"]').getAttribute('data-locked-height')).toBe('100')
+  await expect(page.locator('[data-widget-kind="normals-controls"]')).toHaveCount(0)
   expect(await page.locator('[data-widget-kind="csg-operations"]').getAttribute('data-locked-height')).toBe('200')
   expect(await page.locator('[data-widget-kind="group-inspector"]').getAttribute('data-locked-height')).toBeNull()
 
@@ -213,14 +208,12 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   const viewAfter = await boxOf(page, '3d-view')
   const undoAfter = await boxOf(page, 'undo-redo')
   const settingsAfter = await boxOf(page, 'edit-settings')
-  const normalsAfter = await boxOf(page, 'normals-controls')
   const groupsAfter = await boxOf(page, 'group-inspector')
 
   expect(await presetName(page)).toBe('Editor')
   expect(planAfter.height).toBe(300)
   expect(undoAfter.height).toBe(50)
   expect(settingsAfter.height).toBe(160)
-  expect(normalsAfter.height).toBe(100)
   expect(leftAfter.height).toBeGreaterThan(left.height)
   expect(viewAfter.height).toBeGreaterThan(view.height)
   expect(groupsAfter.height).toBeGreaterThan(groups.height)
@@ -287,7 +280,7 @@ test('the painter preset comes with the sizes the owner measured', async ({ page
   await page.locator('header button[aria-label="Presets"]').click()
   await page.locator('.preset-menu .preset-row', { hasText: 'Painter' }).click()
 
-  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(6)
+  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(7)
   await expect
     .poll(async () => {
       return await presetName(page)
@@ -313,18 +306,23 @@ test('the painter preset comes with the sizes the owner measured', async ({ page
   expect(undo.height).toBe(60)
   expect(await page.locator('[data-widget-kind="undo-redo"]').getAttribute('data-locked-height')).toBe('60')
 
-  // the selection inspector and the texture list are free: they take what the two locked neighbors leave
+  // the selection inspector and the texture list are free: they take what the locked neighbors leave
   expect(await page.locator('[data-widget-kind="selection-inspector"]').getAttribute('data-locked-height')).toBeNull()
   expect(await page.locator('[data-widget-kind="textures"]').getAttribute('data-locked-height')).toBeNull()
 
   const selection = await boxOf(page, 'selection-inspector')
+  const flags = await boxOf(page, 'face-flag-mapper')
   const textures = await boxOf(page, 'textures')
 
   expect(selection.top).toBe(inspector.top + inspector.height + 4)
   expect(selection.left).toBe(inspector.left)
   expect(selection.width).toBe(inspector.width)
-  // the selection inspector takes the height the keys had (2026-11-16): the left column has no third row any more
-  expect(selection.height).toBeGreaterThan(520)
+  // the selection inspector takes the rest under the polygon inspector, and the Face Flag Mapper is locked under it
+  expect(selection.height).toBeGreaterThan(100)
+  expect(await page.locator('[data-widget-kind="face-flag-mapper"]').getAttribute('data-locked-height')).toBe('350')
+  expect(flags.width).toBe(350)
+  expect(flags.height).toBe(350)
+  expect(flags.top).toBe(selection.top + selection.height + 4)
   expect(undo.top).toBe(mapper.top + mapper.height + 4)
   expect(textures.top).toBe(undo.top + undo.height + 4)
 
@@ -333,6 +331,36 @@ test('the painter preset comes with the sizes the owner measured', async ({ page
 
   expect(view.width).toBeGreaterThan(400)
   expect(view.top).toBe(inspector.top)
+})
+
+test('the lighter preset has the lighting controls at 180 and the normals under them', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 850 })
+  await page.goto(editorUrl())
+
+  await page.locator('header button[aria-label="Presets"]').click()
+  await page.locator('.preset-menu .preset-row', { hasText: 'Lighter' }).click()
+
+  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(8)
+  await expect
+    .poll(async () => {
+      return await presetName(page)
+    })
+    .toBe('Lighter')
+  await waitForLayoutSettled(page)
+
+  const lighting = await boxOf(page, 'lighting-controls')
+  const normals = await boxOf(page, 'normals-controls')
+  const top = await boxOf(page, 'top-view')
+
+  expect(lighting.width).toBe(350)
+  expect(lighting.height).toBe(180)
+  expect(normals.width).toBe(350)
+  expect(normals.height).toBe(120)
+  expect(normals.top).toBe(lighting.top + lighting.height + 4)
+  expect(top.top).toBe(normals.top + normals.height + 4)
+  expect(await page.locator('[data-widget-kind="lighting-controls"]').getAttribute('data-locked-height')).toBe('180')
+  expect(await page.locator('[data-widget-kind="normals-controls"]').getAttribute('data-locked-height')).toBe('120')
+  expect(await page.locator('[data-widget-kind="top-view"]').getAttribute('data-locked-height')).toBeNull()
 })
 
 test('every layout keeps its own history, and the steps of the menu take it back', async ({ page }) => {

@@ -268,10 +268,11 @@ export function faceNormalLines(polygons: readonly ArxPolygon[], offset: Vector3
  *
  * @param polygons The faces to draw, in their own order.
  * @param offset The scene position of the level, already mirrored.
+ * @param flat Whether every corner takes the normal of its face.
  *
  * @returns The points of the lines, six numbers per line.
  */
-export function vertexNormalLines(polygons: readonly ArxPolygon[], offset: Vector3): Float32Array {
+export function vertexNormalLines(polygons: readonly ArxPolygon[], offset: Vector3, flat = false): Float32Array {
   const positions: number[] = []
 
   for (const polygon of polygons) {
@@ -285,7 +286,12 @@ export function vertexNormalLines(polygons: readonly ArxPolygon[], offset: Vecto
     const length = frame.radius * NORMAL_LENGTH_FACTOR
 
     for (const [index, corner] of frame.corners.entries()) {
-      const normal = cornerNormals[index]
+      let normal = cornerNormals[index]
+
+      if (flat) {
+        normal = polygon.norm
+      }
+
       const direction = directionOf([normal.x, normal.y, normal.z])
 
       if (direction === undefined) {
@@ -315,6 +321,12 @@ export type NormalsOverlay = {
    * @param layers The layers to show.
    */
   readonly setLayers: (layers: NormalsLayers) => void
+  /**
+   * Chooses whether the corner normals draw the smooth normals or the flat ones of their faces.
+   *
+   * @param flat Whether the corner lines follow the face normals.
+   */
+  readonly setFlat: (flat: boolean) => void
   /**
    * Takes the polygons the lines are built from, and builds the lines of the shown layers again.
    *
@@ -412,6 +424,7 @@ export function attachNormals(scene: Scene): NormalsOverlay {
   let layers: NormalsLayers = { face: true, vertex: false }
   let source: { readonly polygons: readonly ArxPolygon[]; readonly offset: Vector3 } | undefined
   let selection: ReadonlySet<ArxPolygon> = new Set()
+  let flat = false
   let revision = 0
 
   /**
@@ -473,8 +486,13 @@ export function attachNormals(scene: Scene): NormalsOverlay {
 
     buildLayer(face, layers.face, plain, faceNormalLines)
     buildLayer(selectedFace, layers.face, highlighted, faceNormalLines)
-    buildLayer(vertex, layers.vertex, plain, vertexNormalLines)
-    buildLayer(selectedVertex, layers.vertex, highlighted, vertexNormalLines)
+
+    function buildVertex(polygons: readonly ArxPolygon[], offset: Vector3): Float32Array {
+      return vertexNormalLines(polygons, offset, flat)
+    }
+
+    buildLayer(vertex, layers.vertex, plain, buildVertex)
+    buildLayer(selectedVertex, layers.vertex, highlighted, buildVertex)
   }
 
   applyLayers()
@@ -487,6 +505,15 @@ export function attachNormals(scene: Scene): NormalsOverlay {
     setLayers: (next: NormalsLayers): void => {
       layers = next
       applyLayers()
+      buildShownLayers()
+    },
+    setFlat: (next: boolean): void => {
+      if (flat === next) {
+        return
+      }
+
+      flat = next
+      revision = revision + 1
       buildShownLayers()
     },
     setSource: (polygons: readonly ArxPolygon[], offset: Vector3, selected: ReadonlySet<ArxPolygon>): void => {

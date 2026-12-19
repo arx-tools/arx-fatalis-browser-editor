@@ -315,7 +315,10 @@ const LIGHT_KEEPING_STEPS = new Set<HistoryRecord['kind']>([
   'deleteFaces',
   'deleteRooms',
   'importMesh',
+  'mergeTriangles',
   'renameFaceGroup',
+  'setBlend',
+  'setFlags',
   'setRoom',
   'setRoomName',
   'setSpawn',
@@ -666,7 +669,7 @@ function dropSelectionsOf(record: HistoryRecord): void {
     return
   }
 
-  if (['csgFaces', 'deleteFaces', 'importMesh'].includes(record.kind)) {
+  if (['csgFaces', 'deleteFaces', 'importMesh', 'mergeTriangles'].includes(record.kind)) {
     selectionStore.clearFaces()
 
     return

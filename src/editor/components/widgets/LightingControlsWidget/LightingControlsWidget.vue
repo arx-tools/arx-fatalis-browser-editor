@@ -7,6 +7,7 @@ import { isDynamicLightsVisible, isStaticLightsVisible } from '../../../modules/
 import { particlesVisible } from '../../../modules/particles/controller.ts'
 import {
   flatLuminosity,
+  flatNormals,
   hasLuminosity,
   isBakingLighting,
   LIGHTING_PROFILES,
@@ -131,6 +132,29 @@ const staticLights = computed<boolean>({
   set: (value: boolean): void => {
     isStaticLightsVisible.value = value
   },
+})
+
+/**
+ * Whether the bake uses the flat normals of the faces, bound to the switch.
+ */
+const flatNormalShading = computed<boolean>({
+  get: (): boolean => {
+    return flatNormals.value
+  },
+  set: (value: boolean): void => {
+    flatNormals.value = value
+  },
+})
+
+/**
+ * The text of the tooltip of the flat normals: what the next click does.
+ */
+const flatNormalsTooltip = computed<string>(() => {
+  if (flatNormalShading.value) {
+    return 'Bake the light with the smooth corner normals'
+  }
+
+  return 'Bake the light with the flat face normals'
 })
 
 /**
@@ -285,6 +309,20 @@ const particlesTooltip = computed<string>(() => {
           @update:pressed="particles = $event"
         >
           <Eye :size="14" aria-hidden="true" />
+        </ToggleButton>
+      </div>
+    </FieldLabel>
+
+    <FieldLabel v-if="showsStaticSwitch" class="field" inline label="Flat normals" for="flat-normals">
+      <div class="row">
+        <ToggleButton
+          id="flat-normals"
+          :pressed="flatNormalShading"
+          label="Flat normals"
+          :tooltip="flatNormalsTooltip"
+          @update:pressed="flatNormalShading = $event"
+        >
+          <Power :size="14" aria-hidden="true" />
         </ToggleButton>
       </div>
     </FieldLabel>

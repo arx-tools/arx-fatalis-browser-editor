@@ -1,0 +1,4 @@
+newmtl wood
+Ka 0.1 0.1 0.1
+Kd 1 1 1
+map_Kd npc_human_chainmail_sacred_body.jpg

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { X } from 'lucide-vue-next'
-import { onBeforeUnmount, onMounted } from 'vue'
+import { onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 
 /**
  * A dialog over the whole editor, with a cover that keeps the clicks away from what is under it.
@@ -12,7 +12,7 @@ import { onBeforeUnmount, onMounted } from 'vue'
  * not wait for a critical answer gets out of the way by a click) — and a dialog that needs an answer puts its buttons in
  * the `actions` slot.
  */
-defineProps<{
+const props = defineProps<{
   readonly title: string
   /**
    * Whether the dialog needs the wider box: a long path in an input has to be read whole (2026-11-10, the owner).
@@ -23,11 +23,81 @@ defineProps<{
    * (2026-12-03, the owner's script viewer).
    */
   readonly wider?: boolean
+  /**
+   * Whether the focus stays in the dialog while it is open, and returns to the element that opened it on close.
+   */
+  readonly trapFocus?: boolean
 }>()
 
 const emit = defineEmits<{
   close: []
 }>()
+
+const dialog = useTemplateRef<HTMLDivElement>('dialog')
+let previousFocus: HTMLElement | undefined
+
+/**
+ * The elements of the dialog the Tab key can reach.
+ *
+ * @returns The focusable elements that are on the screen.
+ */
+function focusablesOf(): HTMLElement[] {
+  const root = dialog.value
+
+  if (root === null) {
+    return []
+  }
+
+  const elements = root.querySelectorAll<HTMLElement>(
+    'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])',
+  )
+
+  return [...elements].filter((element) => {
+    return !element.hasAttribute('disabled') && element.getClientRects().length > 0
+  })
+}
+
+/**
+ * Keeps the Tab key of the dialog inside it.
+ *
+ * @param event The key press of the window.
+ */
+function onTab(event: KeyboardEvent): void {
+  if (event.key !== 'Tab') {
+    return
+  }
+
+  const root = dialog.value
+
+  if (root === null) {
+    return
+  }
+
+  const items = focusablesOf()
+  const first = items[0]
+  const last = items.at(-1)
+
+  if (first === undefined || last === undefined) {
+    event.preventDefault()
+    root.focus()
+
+    return
+  }
+
+  const active = document.activeElement
+
+  if (event.shiftKey && (active === first || !(active instanceof Node && root.contains(active)))) {
+    event.preventDefault()
+    last.focus()
+
+    return
+  }
+
+  if (!event.shiftKey && (active === last || !(active instanceof Node && root.contains(active)))) {
+    event.preventDefault()
+    first.focus()
+  }
+}
 
 /**
  * Tells whether a completion list of a code field is open.
@@ -67,10 +137,26 @@ function onKey(event: KeyboardEvent): void {
 
 onMounted(() => {
   globalThis.addEventListener('keydown', onKey, { capture: true })
+
+  if (props.trapFocus) {
+    if (document.activeElement instanceof HTMLElement) {
+      previousFocus = document.activeElement
+    } else {
+      previousFocus = undefined
+    }
+
+    globalThis.addEventListener('keydown', onTab, { capture: true })
+    focusablesOf()[0]?.focus()
+  }
 })
 
 onBeforeUnmount(() => {
   globalThis.removeEventListener('keydown', onKey, { capture: true })
+
+  if (props.trapFocus) {
+    globalThis.removeEventListener('keydown', onTab, { capture: true })
+    previousFocus?.focus()
+  }
 })
 </script>
 
@@ -81,8 +167,10 @@ onBeforeUnmount(() => {
     <div class="Modal">
       <div class="cover" @click="emit('close')" />
       <div
+        ref="dialog"
         class="dialog"
         :class="{ 'is-wide': wide === true, 'is-wider': wider === true }"
+        tabindex="-1"
         role="dialog"
         aria-modal="true"
         :aria-label="title"

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { ArxLight, ArxPortal } from 'arx-convert/types'
+import { ArxPolygonFlags, type ArxLight, type ArxPortal } from 'arx-convert/types'
 import { fakeLevel, entity, light, triangle } from '../../../support/historyRecords.ts'
 import { commandOf } from '../../../../src/editor/modules/history/commands.ts'
 import { lightingCacheVersion } from '../../../../src/editor/modules/level/edit/lightingCache.ts'
@@ -27,6 +27,10 @@ import {
   createSetEntityTransformRecord,
 } from '../../../../src/editor/modules/history/records/entities.ts'
 import { createImportMeshRecord } from '../../../../src/editor/modules/history/records/import.ts'
+import {
+  createSetBlendRecord,
+  createSetFlagsRecord,
+} from '../../../../src/editor/modules/history/records/faceAppearance.ts'
 import { createDeleteRoomsRecord } from '../../../../src/editor/modules/history/records/rooms.ts'
 import { createSetTextureRecord, createSetUvRecord } from '../../../../src/editor/modules/history/records/textures.ts'
 
@@ -1236,6 +1240,65 @@ void describe('commandOf an import', () => {
     assert.equal(polygons[2]?.room, 3)
     // the level has the container 1 already: the step does not touch it, so the undo must not take it away
     assert.notEqual(level.llf.colors.length, 0)
+  })
+
+  void it('adds and removes every container of an import that brought materials', () => {
+    const { level, containers } = fakeLevel(2)
+    const record = createImportMeshRecord([triangle(7)], { id: 9, name: 'wood.bmp' }, true, undefined, [
+      { texture: { id: 9, name: 'wood.bmp' }, addedTexture: true },
+      { texture: { id: 10, name: 'stone.bmp' }, addedTexture: true },
+    ])
+    const command = commandOf(record, level)
+
+    command?.apply()
+    assert.equal(containers.get(9), 'wood.bmp')
+    assert.equal(containers.get(10), 'stone.bmp')
+
+    command?.revert()
+    assert.equal(containers.get(9), undefined)
+    assert.equal(containers.get(10), undefined)
+  })
+})
+
+void describe('commandOf a face appearance', () => {
+  void it('changes and restores the flags of the faces', () => {
+    const { level, polygons } = fakeLevel(2)
+    const command = commandOf(
+      createSetFlagsRecord([
+        { index: 1, before: ArxPolygonFlags.None, after: ArxPolygonFlags.NoShadow | ArxPolygonFlags.DoubleSided },
+      ]),
+      level,
+    )
+
+    command?.apply()
+    assert.equal(polygons[1]?.flags, ArxPolygonFlags.NoShadow | ArxPolygonFlags.DoubleSided)
+
+    command?.revert()
+    assert.equal(polygons[1]?.flags, ArxPolygonFlags.None)
+  })
+
+  void it('changes and restores the blend of the faces', () => {
+    const { level, polygons } = fakeLevel(2)
+    const command = commandOf(
+      createSetBlendRecord([
+        {
+          index: 1,
+          beforeFlags: ArxPolygonFlags.None,
+          beforeTransval: 0,
+          afterFlags: ArxPolygonFlags.Transparent,
+          afterTransval: 1.5,
+        },
+      ]),
+      level,
+    )
+
+    command?.apply()
+    assert.equal(polygons[1]?.flags, ArxPolygonFlags.Transparent)
+    assert.equal(polygons[1]?.transval, 1.5)
+
+    command?.revert()
+    assert.equal(polygons[1]?.flags, ArxPolygonFlags.None)
+    assert.equal(polygons[1]?.transval, 0)
   })
 })
 

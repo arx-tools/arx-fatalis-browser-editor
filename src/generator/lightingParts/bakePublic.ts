@@ -130,7 +130,13 @@ export function bakeLlfColorsAt(
     const at = entry * 3
 
     corner.position.set(spots.positions[at] ?? 0, spots.positions[at + 1] ?? 0, spots.positions[at + 2] ?? 0)
-    corner.normal.set(spots.normals[at] ?? 0, spots.normals[at + 1] ?? 0, spots.normals[at + 2] ?? 0).normalize()
+    let { normals } = spots
+
+    if (options.flatNormals === true && spots.flatNormals !== undefined) {
+      normals = spots.flatNormals
+    }
+
+    corner.normal.set(normals[at] ?? 0, normals[at + 1] ?? 0, normals[at + 2] ?? 0).normalize()
 
     if (grid !== undefined) {
       fillCandidatesOf(context, grid)

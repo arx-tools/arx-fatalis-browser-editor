@@ -4,11 +4,15 @@ import { computed, ref } from 'vue'
 import { BLANK_LEVEL_TEXTURE } from '../../generator/assets.ts'
 import { commandOf } from '../modules/history/commands.ts'
 import { createImportMeshRecord } from '../modules/history/records/import.ts'
+import type { ImportMeshTexture } from '../modules/history/records/types.ts'
 import { runStep } from '../modules/level/edit/editing.ts'
+import { registerLevelTexture } from '../modules/level/edit/levelTextures.ts'
 import { levelStore } from '../modules/level/edit/levelStore.ts'
+import { fileNameOfPath, mtllibsOfObj, parseMtl, type MtlMaterial } from '../modules/level/import/objMaterials.ts'
 import { DEFAULT_OBJ_SCALE, polygonsOfObj } from '../modules/level/import/objPolygons.ts'
 import { NO_ROOM } from '../modules/rooms/roomList.ts'
 import { selectionStore } from '../modules/selection/selectionStore.ts'
+import { addDroppedTextures, entryOfName, stemOf } from '../modules/textures/textureCatalog.ts'
 import Button from './Button.vue'
 import Modal from './Modal.vue'
 
@@ -23,9 +27,10 @@ import Modal from './Modal.vue'
  * the room map reads the new mesh as one piece. After the step the new faces are the **selection**, so the gizmos, the
  * texture mapper and the selection inspector work on them right away.
  *
- * The texture is the **missing texture of the generator** (`jorge-[stone].jpg`, the placeholder of a face without a
- * texture), and the painting is a step of its own: the MTL of the file is TODO 305, and a hand painted face is a
- * `setTexture` step the editor already has.
+ * The material libraries of the file come with the OBJ: the author picks the `.mtl` and its texture files beside the
+ * OBJ, and the faces take the container of their material's `map_Kd` texture. A material without a texture (or a
+ * texture the editor cannot find) keeps the **missing texture of the generator** (`jorge-[stone].jpg`), and a hand
+ * painted face is a `setTexture` step the editor already has.
  */
 const isOpen = ref(false)
 
@@ -35,6 +40,11 @@ const fileName = ref('')
  * The text of the file, ready for the step.
  */
 const raw = ref<string>()
+
+/**
+ * The files the author chose, the OBJ and the companions of its materials.
+ */
+const selectedFiles = ref<File[]>([])
 
 /**
  * How much a unit of the file grows, in the units of the game.
@@ -69,6 +79,12 @@ const fileNameLabel = computed(() => {
     return 'no file chosen'
   }
 
+  const companions = selectedFiles.value.length - 1
+
+  if (companions > 0) {
+    return `${fileName.value} (+${companions} file(s))`
+  }
+
   return fileName.value
 })
 
@@ -95,6 +111,10 @@ function close(): void {
 }
 
 function chooseFile(): void {
+  if (fileInput.value !== undefined) {
+    fileInput.value.value = ''
+  }
+
   fileInput.value?.click()
 }
 
@@ -105,14 +125,23 @@ function chooseFile(): void {
  */
 async function readFile(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
+  const files = [...(input.files ?? [])]
+  const file = files.find((entry) => {
+    return entry.name.toLowerCase().endsWith('.obj')
+  })
 
   if (file === undefined) {
+    fileName.value = ''
+    raw.value = undefined
+    selectedFiles.value = []
+    failure.value = 'Choose an .obj file.'
+
     return
   }
 
   failure.value = ''
   fileName.value = file.name
+  selectedFiles.value = files
   raw.value = await file.text()
 }
 
@@ -130,12 +159,96 @@ function nextFrame(): Promise<void> {
 }
 
 /**
+ * The extensions of the texture files an OBJ may draw with.
+ */
+const TEXTURE_FILE_END = /\.(?:jpe?g|bmp|png|tga)$/iu
+
+/**
+ * Tells whether a file of the selection is a texture.
+ *
+ * @param file The file of the selection.
+ *
+ * @returns True when it is an image.
+ */
+function isTextureFile(file: File): boolean {
+  return file.type.startsWith('image/') || TEXTURE_FILE_END.test(file.name)
+}
+
+/**
+ * Reads the materials of the MTL files beside an OBJ.
+ *
+ * @remarks
+ * The OBJ names its material libraries in `mtllib`; the author picks those `.mtl` files with the OBJ. A missing library
+ * is an error of the import, because the faces would silently keep the placeholder instead of the material's texture.
+ *
+ * @param objText The OBJ source, as the author chose it.
+ * @param files The files the author selected.
+ *
+ * @returns The materials, by their name.
+ *
+ * @throws {Error} When the OBJ names a library and the selection has no matching MTL file.
+ */
+async function selectedMaterialsOf(objText: string, files: readonly File[]): Promise<Map<string, MtlMaterial>> {
+  const libraries = mtllibsOfObj(objText)
+  const mtlFiles = files.filter((file) => {
+    return file.name.toLowerCase().endsWith('.mtl')
+  })
+  let chosen = mtlFiles
+
+  if (libraries.length > 0) {
+    chosen = mtlFiles.filter((file) => {
+      return libraries.some((name) => {
+        return fileNameOfPath(name).toLowerCase() === file.name.toLowerCase()
+      })
+    })
+
+    if (chosen.length === 0) {
+      throw new Error(`The OBJ names its material library (${libraries.join(', ')}), choose the .mtl file with it.`)
+    }
+  }
+
+  const materials = new Map<string, MtlMaterial>()
+
+  for (const file of chosen) {
+    const parsed = parseMtl(await file.text())
+
+    for (const [name, material] of parsed) {
+      materials.set(name, material)
+    }
+  }
+
+  return materials
+}
+
+/**
+ * The texture of a material, when the editor can find its file.
+ *
+ * @param material The material of the MTL.
+ * @param imageFiles The texture files the author selected.
+ *
+ * @returns The name of the texture the editor knows, or `undefined` when it has no file for it.
+ */
+function textureNameOfMaterial(material: MtlMaterial, imageFiles: readonly File[]): string | undefined {
+  if (material.textureName === undefined) {
+    return undefined
+  }
+
+  const path = fileNameOfPath(material.textureName)
+  const selected = imageFiles.find((file) => {
+    return stemOf(file.name) === stemOf(path)
+  })
+  const entry = entryOfName(selected?.name ?? path)
+
+  return entry?.name
+}
+
+/**
  * Builds the faces of the file into the level, as one step of the history.
  *
  * @remarks
- * The container of the missing texture is the one of the level when it has one (a blank level does: its floor draws with
- * it), and a new one otherwise (a level of the game, where the author never used that texture). The step adds it and the
- * undo takes it away with the faces, so the two halves are one.
+ * The containers of the materials are the ones the level has for their textures, and new ones otherwise (the level
+ * keeps them after the step, and the undo takes the ones this step added away with the faces). The material without a
+ * texture, and the one whose texture the editor does not have, draw with the missing texture of the generator.
  */
 async function importMesh(): Promise<void> {
   const level = map.value
@@ -152,13 +265,86 @@ async function importMesh(): Promise<void> {
   await nextFrame()
 
   try {
-    const containerId = level.textureContainerIdOfName(BLANK_LEVEL_TEXTURE)
-    const texture = { id: containerId ?? level.nextTextureContainerId(), name: BLANK_LEVEL_TEXTURE }
+    const files = selectedFiles.value
+    const materials = await selectedMaterialsOf(text, files)
+    const imageFiles = files.filter(isTextureFile)
+
+    if (imageFiles.length > 0) {
+      await addDroppedTextures(imageFiles)
+    }
+
+    const textureNames = new Map<string, string>()
+
+    for (const [name, material] of materials) {
+      const textureName = textureNameOfMaterial(material, imageFiles)
+
+      if (textureName !== undefined) {
+        textureNames.set(name, textureName)
+      }
+    }
+
+    for (const textureName of new Set(textureNames.values())) {
+      const file = imageFiles.find((entry) => {
+        return stemOf(entry.name) === stemOf(textureName)
+      })
+
+      if (file !== undefined) {
+        await registerLevelTexture(textureName, await file.arrayBuffer())
+      }
+    }
+
+    let nextContainerId = level.nextTextureContainerId()
+    const containers = new Map<number, ImportMeshTexture>()
+    const idsByName = new Map<string, number>()
+
+    /**
+     * The container of a texture, the one of the level or a new one.
+     *
+     * @param name The name of the texture.
+     *
+     * @returns The id of the container.
+     */
+    function containerOf(name: string): number {
+      const existing = level?.textureContainerIdOfName(name)
+
+      if (existing !== undefined) {
+        if (!containers.has(existing)) {
+          containers.set(existing, { texture: { id: existing, name }, addedTexture: false })
+        }
+
+        return existing
+      }
+
+      const known = idsByName.get(name)
+
+      if (known !== undefined) {
+        return known
+      }
+
+      const id = nextContainerId
+
+      nextContainerId = nextContainerId + 1
+      idsByName.set(name, id)
+      containers.set(id, { texture: { id, name }, addedTexture: true })
+
+      return id
+    }
+
+    const defaultContainer = containerOf(BLANK_LEVEL_TEXTURE)
     const polygons = polygonsOfObj(text, {
       scale: scale.value,
       rotation: rotation.value,
       origin: level.scenePosition,
-      textureContainerId: texture.id,
+      textureContainerId: defaultContainer,
+      textureContainerIdOfMaterial: (material): number => {
+        const textureName = textureNames.get(material)
+
+        if (textureName === undefined) {
+          return defaultContainer
+        }
+
+        return containerOf(textureName)
+      },
       // the faces of the mesh are in no room: the game draws the polygons from the rooms of the level, so a face in no
       // room has a collision and no picture (2026-11-27, the owner's test). A room of its own does not help, because the
       // faces of the level are in theirs: the author puts the mesh into the rooms of the level it stands in (the Room
@@ -173,7 +359,19 @@ async function importMesh(): Promise<void> {
     }
 
     const first = level.polygons.length
-    const command = commandOf(createImportMeshRecord(polygons, texture, containerId === undefined), level)
+    const usedContainers = containers.values().toArray()
+    const primary = usedContainers[0]
+
+    if (primary === undefined) {
+      failure.value = 'The file has no texture container the editor can import.'
+
+      return
+    }
+
+    const command = commandOf(
+      createImportMeshRecord(polygons, primary.texture, primary.addedTexture, undefined, usedContainers),
+      level,
+    )
 
     if (command === undefined) {
       failure.value = 'The level can not take the mesh.'
@@ -220,7 +418,8 @@ async function importMesh(): Promise<void> {
       ref="fileInput"
       class="file-input"
       type="file"
-      accept=".obj,text/plain"
+      accept=".obj,.mtl,.bmp,.jpg,.jpeg,.png,.tga,image/*,text/plain"
+      multiple
       aria-label="An OBJ file"
       @change="readFile"
     />
@@ -233,8 +432,9 @@ async function importMesh(): Promise<void> {
           <span class="file-name" :class="{ 'is-empty': !hasFileName }">{{ fileNameLabel }}</span>
         </div>
         <p class="helper">
-          The mesh goes to the origin of the level, in a room of its own, with the missing texture. Paint the faces with
-          the Texture Mapper after the import.
+          Choose the .obj with its .mtl and texture files. The mesh goes to the origin of the level, in a room of its
+          own, and the faces take the textures of their materials. A material without a texture keeps the missing
+          texture.
         </p>
       </div>
 

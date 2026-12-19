@@ -9,7 +9,12 @@ import {
   parseLayoutNode,
   type LayoutNode,
 } from '../../../../src/editor/modules/layout/layoutNode.ts'
-import { editorLayout, painterLayout, viewerLayout } from '../../../../src/editor/modules/layout/layoutPresets.ts'
+import {
+  editorLayout,
+  lighterLayout,
+  painterLayout,
+  viewerLayout,
+} from '../../../../src/editor/modules/layout/layoutPresets.ts'
 
 /**
  * A widget leaf of the test trees.
@@ -118,7 +123,6 @@ void describe('the editor preset', () => {
       '3d-view',
       'undo-redo',
       'edit-settings',
-      'normals-controls',
       'csg-operations',
       'group-inspector',
     ])
@@ -128,7 +132,6 @@ void describe('the editor preset', () => {
     assert.deepEqual(lockOfKind(editorLayout, 'top-view'), { width: 350, height: 300 })
     assert.deepEqual(lockOfKind(editorLayout, 'undo-redo'), { width: 350, height: 50 })
     assert.deepEqual(lockOfKind(editorLayout, 'edit-settings'), { width: 350, height: 160 })
-    assert.deepEqual(lockOfKind(editorLayout, 'normals-controls'), { width: 350, height: 100 })
   })
 
   void it('leaves the widgets the owner did not size free', () => {
@@ -194,11 +197,21 @@ void describe('the viewer preset', () => {
 
 void describe('the painter preset', () => {
   void it('gives the place of the keys to the selection inspector', () => {
-    // 2026-11-16, the owner: the keys left the preset, and the selection inspector takes the full height under the
-    // polygon inspector
+    // 2026-11-16, the owner: the keys left the preset, and the selection inspector takes the room under the polygon
+    // inspector; the Face Flag Mapper joined under it, locked to 350 high
     assert.equal(collectKinds(painterLayout).includes('keyboard-shortcuts'), false)
     assert.deepEqual(lockOfKind(painterLayout, 'polygon-inspector'), { width: 350, height: 185 })
     assert.equal(lockOfKind(painterLayout, 'selection-inspector'), undefined)
+    assert.equal(collectKinds(painterLayout).includes('face-flag-mapper'), true)
+    assert.deepEqual(lockOfKind(painterLayout, 'face-flag-mapper'), { width: 350, height: 350 })
+  })
+})
+
+void describe('the lighter preset', () => {
+  void it('puts the normals under the global lighting controls, locked', () => {
+    assert.equal(collectKinds(lighterLayout).includes('normals-controls'), true)
+    assert.deepEqual(lockOfKind(lighterLayout, 'lighting-controls'), { width: 350, height: 180 })
+    assert.deepEqual(lockOfKind(lighterLayout, 'normals-controls'), { width: 350, height: 120 })
   })
 })
 
@@ -211,7 +224,6 @@ void describe('collectKinds', () => {
       'front-view',
       'group-inspector',
       'left-view',
-      'normals-controls',
       'top-view',
       'undo-redo',
     ])

@@ -319,6 +319,18 @@ export function labelOf(record: HistoryRecord): string {
     return `Set texture on ${record.faces.length} face(s)`
   }
 
+  if (record.kind === 'setFlags') {
+    return `Change the flags of ${record.faces.length} face(s)`
+  }
+
+  if (record.kind === 'setBlend') {
+    return `Set the blend of ${record.faces.length} face(s)`
+  }
+
+  if (record.kind === 'mergeTriangles') {
+    return 'Merge two triangles into a quad'
+  }
+
   if (record.kind === 'setRoom') {
     if (record.to === -1) {
       return `Take ${record.faces.length} face(s) out of their room`

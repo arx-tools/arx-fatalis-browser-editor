@@ -32,6 +32,33 @@ const ENTITY_LAYOUT = {
 } as const
 
 /**
+ * The layout of the history test: the entity list, the undo row and the view.
+ */
+const ENTITY_HISTORY_LAYOUT = {
+  type: 'split',
+  orientation: 'horizontal',
+  sizes: [
+    { kind: 'fixed', px: 360 },
+    { kind: 'auto', ratio: 1 },
+  ],
+  children: [
+    { type: 'widget', kind: WIDGET_KINDS.entityList },
+    {
+      type: 'split',
+      orientation: 'vertical',
+      sizes: [
+        { kind: 'fixed', px: 50 },
+        { kind: 'auto', ratio: 1 },
+      ],
+      children: [
+        { type: 'widget', kind: WIDGET_KINDS.undoRedo },
+        { type: 'widget', kind: WIDGET_KINDS.view3d },
+      ],
+    },
+  ],
+} as const
+
+/**
  * The layout of the selection: the list of the entities on the left, the selection inspector next to it.
  */
 const ENTITY_SELECTION_LAYOUT = {
@@ -240,6 +267,69 @@ test('the copied entity pastes at the end of the list, and the copy is the selec
     })
     .toBe(total)
   await expect(list.locator(`[data-entity-index="${String(total)}"]`)).toHaveCount(0)
+})
+
+test('the undo of a deleted entity brings its model back in the same frame', async ({ page }) => {
+  test.setTimeout(120_000)
+
+  await page.setViewportSize({ width: 1631, height: 850 })
+  await seedLayout(page, ENTITY_HISTORY_LAYOUT)
+  await page.goto(editorUrlForLevel(8))
+
+  const list = page.locator('[data-widget-kind="entity-list"]')
+  const view = page.locator('[data-widget-kind="3d-view"] [data-entity-models]').first()
+
+  await expect(list).toBeVisible()
+
+  const total = await waitForTotalOf(list)
+
+  await expect
+    .poll(
+      async () => {
+        return Number(await view.getAttribute('data-entity-models'))
+      },
+      { timeout: 60_000 },
+    )
+    .toBeGreaterThan(0)
+
+  const models = Number(await view.getAttribute('data-entity-models'))
+
+  await list.locator('input[aria-label="Search entities"]').fill('human_base')
+  await list.locator('input[aria-label="Search entities"]').blur()
+  await list.locator('[data-entity-index]').first().click()
+  await list.locator('.delete').click()
+
+  await expect
+    .poll(async () => {
+      return await totalOf(list)
+    })
+    .toBe(total - 1)
+
+  // the history takes its step after the interval of two actions, not while the delete is still in front of it
+  await page.waitForTimeout(600)
+
+  // the undo runs in the page, and the next frame already shows the cached group of the models
+  const restored = await page.evaluate(async () => {
+    const button = globalThis.document.querySelector<HTMLButtonElement>(
+      '[data-widget-kind="undo-redo"] button[aria-label^="Undo"]',
+    )
+
+    if (button === null) {
+      throw new Error('the undo button is not on the screen')
+    }
+
+    button.click()
+
+    return await new Promise<string | null>((resolve) => {
+      globalThis.requestAnimationFrame(() => {
+        const widget = globalThis.document.querySelector('[data-widget-kind="3d-view"] [data-entity-models]')
+
+        resolve((widget as HTMLElement | null)?.dataset.entityModels ?? null)
+      })
+    })
+  })
+
+  expect(Number(restored)).toBe(models)
 })
 
 test('the picked lights are deleted and copied from the inspector', async ({ page }) => {

@@ -29,6 +29,7 @@ import {
   type HistoryRecord,
   type ImportMeshRecord,
   type LightInsertion,
+  type MergeTrianglesRecord,
   type MutableLevel,
   type PasteFacesRecord,
   type RotateFacesRecord,
@@ -36,11 +37,14 @@ import {
   type SetEntityAndSpawnTransformRecord,
   type SetEntityPositionRecord,
   type SetEntityTransformRecord,
+  type SetBlendRecord,
+  type SetFlagsRecord,
   type SetLightRecord,
   type SetRoomRecord,
   type SetSpawnRecord,
   type SetTextureRecord,
   type SetUvRecord,
+  type TextureReference,
   type TranslateFacesRecord,
 } from './records/types.ts'
 import { labelOf } from './records/label.ts'
@@ -196,6 +200,153 @@ function textureCommandOf(record: SetTextureRecord, level: MutableLevel): Histor
       if (record.added) {
         level.removeTextureContainer(record.to.id)
       }
+    },
+  }
+}
+
+/**
+ * Builds the command of a flag change.
+ *
+ * @param record The record of the step.
+ * @param level The level the step changes.
+ *
+ * @returns The command, or undefined when a face of the record is not in the level.
+ */
+function faceFlagsCommandOf(record: SetFlagsRecord, level: MutableLevel): HistoryCommand | undefined {
+  if (record.before.length !== record.faces.length || record.after.length !== record.faces.length) {
+    return undefined
+  }
+
+  for (const index of record.faces) {
+    if (level.polygons[index] === undefined) {
+      return undefined
+    }
+  }
+
+  return {
+    label: labelOf(record),
+    record,
+    apply: (): void => {
+      for (const [position, index] of record.faces.entries()) {
+        const polygon = level.polygons[index]
+
+        if (polygon !== undefined) {
+          polygon.flags = record.after[position] ?? polygon.flags
+        }
+      }
+    },
+    revert: (): void => {
+      for (const [position, index] of record.faces.entries()) {
+        const polygon = level.polygons[index]
+
+        if (polygon !== undefined) {
+          polygon.flags = record.before[position] ?? polygon.flags
+        }
+      }
+    },
+  }
+}
+
+/**
+ * Builds the command of a blend change.
+ *
+ * @param record The record of the step.
+ * @param level The level the step changes.
+ *
+ * @returns The command, or undefined when a face of the record is not in the level.
+ */
+function faceBlendCommandOf(record: SetBlendRecord, level: MutableLevel): HistoryCommand | undefined {
+  if (
+    record.beforeFlags.length !== record.faces.length ||
+    record.beforeTransval.length !== record.faces.length ||
+    record.afterFlags.length !== record.faces.length ||
+    record.afterTransval.length !== record.faces.length
+  ) {
+    return undefined
+  }
+
+  for (const index of record.faces) {
+    if (level.polygons[index] === undefined) {
+      return undefined
+    }
+  }
+
+  return {
+    label: labelOf(record),
+    record,
+    apply: (): void => {
+      for (const [position, index] of record.faces.entries()) {
+        const polygon = level.polygons[index]
+
+        if (polygon !== undefined) {
+          polygon.flags = record.afterFlags[position] ?? polygon.flags
+          polygon.transval = record.afterTransval[position] ?? polygon.transval
+        }
+      }
+    },
+    revert: (): void => {
+      for (const [position, index] of record.faces.entries()) {
+        const polygon = level.polygons[index]
+
+        if (polygon !== undefined) {
+          polygon.flags = record.beforeFlags[position] ?? polygon.flags
+          polygon.transval = record.beforeTransval[position] ?? polygon.transval
+        }
+      }
+    },
+  }
+}
+
+/**
+ * Builds the command of a merge of two triangles.
+ *
+ * @param record The record of the step.
+ * @param level The level the step changes.
+ *
+ * @returns The command, or undefined when a face of the record is not a triangle of the level.
+ */
+function mergeTrianglesCommandOf(record: MergeTrianglesRecord, level: MutableLevel): HistoryCommand | undefined {
+  if (record.faces.length !== 2) {
+    return undefined
+  }
+
+  const [firstIndex, secondIndex] = record.faces
+
+  if (firstIndex === undefined || secondIndex === undefined) {
+    return undefined
+  }
+
+  const first = level.polygons[firstIndex]
+  const second = level.polygons[secondIndex]
+
+  if (first === undefined || second === undefined || isQuad(first) || isQuad(second)) {
+    return undefined
+  }
+
+  let inserted: ArxPolygon | undefined
+
+  return {
+    label: labelOf(record),
+    record,
+    apply: (): void => {
+      level.polygons.remove([first, second])
+
+      const quad = structuredClone(record.polygon)
+
+      level.polygons.insert([{ index: firstIndex, polygon: quad }])
+      inserted = quad
+    },
+    revert: (): void => {
+      if (inserted === undefined) {
+        return
+      }
+
+      level.polygons.remove([inserted])
+      level.polygons.insert([
+        { index: firstIndex, polygon: first },
+        { index: secondIndex, polygon: second },
+      ])
+      inserted = undefined
     },
   }
 }
@@ -768,13 +919,26 @@ function appendFacesOf(
 function importMeshCommandOf(record: ImportMeshRecord, level: MutableLevel): HistoryCommand {
   let inserted: readonly ArxPolygon[] = []
   let appended = 0
+  const addedContainers: TextureReference[] = []
+
+  if (record.textures === undefined) {
+    if (record.addedTexture) {
+      addedContainers.push(record.texture)
+    }
+  } else {
+    for (const entry of record.textures) {
+      if (entry.addedTexture) {
+        addedContainers.push(entry.texture)
+      }
+    }
+  }
 
   return {
     label: labelOf(record),
     record,
     apply: (): void => {
-      if (record.addedTexture) {
-        level.addTextureContainer(record.texture.id, record.texture.name)
+      for (const texture of addedContainers) {
+        level.addTextureContainer(texture.id, texture.name)
       }
 
       const faces = appendFacesOf(level, record.polygons, record.colors)
@@ -786,8 +950,8 @@ function importMeshCommandOf(record: ImportMeshRecord, level: MutableLevel): His
       level.polygons.remove(inserted)
       level.removeLightingColors(appended)
 
-      if (record.addedTexture) {
-        level.removeTextureContainer(record.texture.id)
+      for (const texture of addedContainers) {
+        level.removeTextureContainer(texture.id)
       }
     },
   }
@@ -982,6 +1146,18 @@ export function commandOf(record: HistoryRecord, level: MutableLevel): HistoryCo
   // kind, and that step is skipped rather than guessed at
   if (record.kind === 'setTexture') {
     return textureCommandOf(record, level)
+  }
+
+  if (record.kind === 'setFlags') {
+    return faceFlagsCommandOf(record, level)
+  }
+
+  if (record.kind === 'setBlend') {
+    return faceBlendCommandOf(record, level)
+  }
+
+  if (record.kind === 'mergeTriangles') {
+    return mergeTrianglesCommandOf(record, level)
   }
 
   if (record.kind === 'setRoom') {

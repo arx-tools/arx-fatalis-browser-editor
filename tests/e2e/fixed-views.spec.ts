@@ -458,7 +458,7 @@ test('a zoomed view is a magnifier: the click moves the camera, and the marker s
   expect(cursor).toBe('crosshair')
 })
 
-test('a zoomed view does not drag, and a jump re-frames it', async ({ page }) => {
+test('a drag pans a zoomed view, and a jump re-frames it', async ({ page }) => {
   await openTheViews(page)
 
   const canvas = canvasOf(page, WIDGET_KINDS.topView)
@@ -466,27 +466,22 @@ test('a zoomed view does not drag, and a jump re-frames it', async ({ page }) =>
   await wheel(page, WIDGET_KINDS.topView, -1200)
 
   const start = await pointOf(canvas, 0.4, 0.4)
-
-  // the press of a zoomed view still jumps (a click works framed and zoomed), so the position after the press
-  // is the one the moves must leave alone: the drag is the move of the framed view only, because zoomed in every
-  // move would reframe the view and chase its own tail
-  await page.mouse.move(start.x, start.y)
-  await page.mouse.down()
-  await page.waitForTimeout(400)
-
+  const center = await centerOf(canvas)
   const before = await positionOf(page)
 
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
   await page.mouse.move(start.x + 60, start.y + 40, { steps: 6 })
   await page.mouse.up()
   await page.waitForTimeout(500)
 
+  // the drag pans the zoomed picture, and the walkable camera stays where it stood
   expect(await positionOf(page)).toEqual(before)
 
-  const center = await centerOf(canvas)
   const marker = await markerCenterOf(page, WIDGET_KINDS.topView)
 
-  expect(Math.abs((marker?.x ?? 0) - center.x)).toBeLessThanOrEqual(2)
-  expect(Math.abs((marker?.y ?? 0) - center.y)).toBeLessThanOrEqual(2)
+  expect(Math.abs((marker?.x ?? 0) - center.x)).toBeGreaterThan(20)
+  expect(Math.abs((marker?.y ?? 0) - center.y)).toBeGreaterThan(20)
 
   // a jump moves the camera, and the zoomed view follows it: the picture of the level changes, and the marker
   // stays in the middle (this is what makes a zoomed view a magnifier of the camera, not of the level)

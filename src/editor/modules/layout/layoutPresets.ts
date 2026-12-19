@@ -57,20 +57,10 @@ const EDITOR_UNDO_ROW_HEIGHT = 50
  *
  * @remarks
  * The owner's plate (2026-11-21): the settings row is the master switch and the three snap types with enough air for the
- * power buttons and the threshold (the widget's old name was Edit Settings). It is 350 by **160** since 2026-11-23: the
- * normals took the room under it, and the settings keep their rows with ten pixels less.
+ * power buttons and the threshold (the widget's old name was Edit Settings). It is 350 by **160** since 2026-11-23, and
+ * the group inspector takes the room under the CSG operations.
  */
 const EDIT_SETTINGS_HEIGHT = 160
-
-/**
- * The height of the Normals widget of the `Editor` preset, in pixels.
- *
- * @remarks
- * The owner's plate (2026-11-23): the normals sit under the settings, 350 by 100, with the switch and the three modes of
- * the lines: the two rows of the widget in the room the rest of the column leaves to the groups. The widget joined the
- * preset with the normals of the walkable view (TODO 277).
- */
-const EDITOR_NORMALS_HEIGHT = 100
 
 /**
  * The height of the CSG Operations widget of the `Editor` preset, in pixels.
@@ -94,13 +84,20 @@ const EDITOR_TOP_VIEW_HEIGHT = 300
  * The height of the lighting controls of the `Lighter` preset, in pixels.
  *
  * @remarks
- * The widget has three rows: the profile, the luminosity (the flat and the rainbow profiles have one of their own) and
- * the switch of the dynamic layer; the static one is only there for the profiles that read the lights. The rows are one
- * line each (a 10px caption and the control beside it), with four pixels between them. The owner measured the box of the
- * preset at 130 (2026-11-22): the rows sit in the middle of it with air around them, and the widget does not scroll
- * under its lock.
+ * The widget has the profile, the luminosity (the flat and the rainbow profiles have one of their own), the static and
+ * dynamic light switches, the particles and the flat normals switch. The owner raised the box of the preset to 180
+ * (2026-12-19): the flat normals joined the rows, and the extra height keeps them in the middle with air around them.
  */
-const LIGHTING_CONTROLS_HEIGHT = 130
+const LIGHTING_CONTROLS_HEIGHT = 180
+
+/**
+ * The height of the Normals Controls widget of the `Lighter` preset, in pixels.
+ *
+ * @remarks
+ * The owner moved the normals from the `Editor` preset to the `Lighter` one on 2026-12-19: they sit under the global
+ * lighting controls, locked to 120 high, and the group inspector takes their old place in the `Editor` column.
+ */
+const LIGHTER_NORMALS_HEIGHT = 120
 
 /**
  * A child of a split that follows the layout, as a share of the space the locks leave.
@@ -147,9 +144,8 @@ function fixed(px: number): ChildSize {
  * wide, and the plan to 300 high, with the left and front elevations sharing the rest under it. The middle column is
  * the **walkable view alone**: the camera form is not in this layout (the pose of the view is on its HUD), so no
  * widget of the middle is locked and it takes what the two columns leave. The right column is locked to 350 wide:
- * the undo and redo row to 50, the **Translate Snapping Controls** to 160, the **Normals Controls** to 100 and the
- * **CSG Operations** to 200, and the group inspector takes what the locks leave (2026-11-23, the normals joined the
- * column).
+ * the undo and redo row to 50, the **Translate Snapping Controls** to 160 and the **CSG Operations** to 200, and the
+ * group inspector takes what the locks leave (2026-12-19: the normals moved to the `Lighter` preset).
  *
  * The locks are the sizes the owner read off the badge of the plate in the edit mode (2026-11-01, and the plate of
  * 2026-11-21 for this arrangement).
@@ -173,17 +169,10 @@ export const editorLayout: LayoutNode = {
     {
       type: 'split',
       orientation: 'vertical',
-      sizes: [
-        fixed(EDITOR_UNDO_ROW_HEIGHT),
-        fixed(EDIT_SETTINGS_HEIGHT),
-        fixed(EDITOR_NORMALS_HEIGHT),
-        fixed(CSG_OPERATIONS_HEIGHT),
-        auto(1),
-      ],
+      sizes: [fixed(EDITOR_UNDO_ROW_HEIGHT), fixed(EDIT_SETTINGS_HEIGHT), fixed(CSG_OPERATIONS_HEIGHT), auto(1)],
       children: [
         { type: 'widget', kind: WIDGET_KINDS.undoRedo },
         { type: 'widget', kind: WIDGET_KINDS.editSettings },
-        { type: 'widget', kind: WIDGET_KINDS.normalsControls },
         { type: 'widget', kind: WIDGET_KINDS.csgOperations },
         { type: 'widget', kind: WIDGET_KINDS.groupInspector },
       ],
@@ -230,9 +219,10 @@ const LIGHTER_JUMP_HEIGHT = 60
  * Editor** at 350 by 580 (its fields are conditional, and a fire light brings four rows), and the **Light Inspector**
  * taking the rest. The middle is the **walkable view** alone (2026-11-23, the owner: the camera form is not needed in
  * this layout; the light work reads the lights on the view, and the camera is moved by the pointer lock and the
- * inspector). The **right** column, top down: the **Global Lighting Controls** (350 by 130), the **top view** taking the
- * rest (the plan of the level), and the **jump row** (350 by 60) at the bottom. The left and the front views left the
- * preset with this plate: the light work reads the lights and the walkable view, and the top view is the plan it needs.
+ * inspector). The **right** column, top down: the **Global Lighting Controls** (350 by 180), the **Normals Controls**
+ * (350 by 120, locked), the **top view** taking the rest (the plan of the level), and the **jump row** (350 by 60) at
+ * the bottom. The left and the front views left the preset with this plate: the light work reads the lights and the
+ * walkable view, and the top view is the plan it needs. The normals joined the column on 2026-12-19.
  */
 export const lighterLayout: LayoutNode = {
   type: 'split',
@@ -253,9 +243,10 @@ export const lighterLayout: LayoutNode = {
     {
       type: 'split',
       orientation: 'vertical',
-      sizes: [fixed(LIGHTING_CONTROLS_HEIGHT), auto(1), fixed(LIGHTER_JUMP_HEIGHT)],
+      sizes: [fixed(LIGHTING_CONTROLS_HEIGHT), fixed(LIGHTER_NORMALS_HEIGHT), auto(1), fixed(LIGHTER_JUMP_HEIGHT)],
       children: [
         { type: 'widget', kind: WIDGET_KINDS.lightingControls },
+        { type: 'widget', kind: WIDGET_KINDS.normalsControls },
         { type: 'widget', kind: WIDGET_KINDS.topView },
         { type: 'widget', kind: WIDGET_KINDS.jumpToLocation },
       ],
@@ -308,6 +299,15 @@ export const viewerLayout: LayoutNode = {
 }
 
 /**
+ * The height of the Face Flag Mapper widget of the `Painter` preset, in pixels.
+ *
+ * @remarks
+ * The owner set it to 350 on 2026-12-19: the flags, the blend and the merge button fit in it, and the selection
+ * inspector takes the room the locks leave above it.
+ */
+const FACE_FLAG_MAPPER_HEIGHT = 350
+
+/**
  * The layout of the texture work: the two inspectors on the left, the walkable view in the middle, and the uv mapper,
  * the steps of the history and the texture list on the right.
  *
@@ -316,12 +316,13 @@ export const viewerLayout: LayoutNode = {
  * with the uv mapper above it — and the left column has the two inspectors. The numbers are the sizes he read off the
  * plates of the edit mode: the polygon inspector 185 high and the uv mapper 430; both columns are 350 wide
  * (2026-11-22, the owner).
- * The **keys left the preset** (2026-11-16, the owner): the selection inspector takes the full height under the polygon
- * inspector, which is the list the painter works from. The **undo and redo** row under the uv mapper is his later request
- * (2026-11-06): a locked 60 px strip, so the two steps of the history are a click away from the texture work. The
- * painters do not need the six fixed views, and the middle column is the **walkable view alone**: the camera form is not
- * in this layout (the pose of the view is on its HUD), so no widget of the middle is locked and it takes what the two
- * columns leave.
+ * The **keys left the preset** (2026-11-16, the owner): the selection inspector takes the room under the polygon
+ * inspector, which is the list the painter works from. The **Face Flag Mapper** joined the column under the selection
+ * inspector on 2026-12-19, locked to 350 high. The **undo and redo** row under the uv mapper is his later request
+ * (2026-11-06): a locked 60 px strip, so the two steps of the history are a click away from the texture work.
+ * The painters do not need the six fixed views, and the middle column is the **walkable view alone**: the camera form
+ * is not in this layout (the pose of the view is on its HUD), so no widget of the middle is locked and it takes what
+ * the two columns leave.
  */
 export const painterLayout: LayoutNode = {
   type: 'split',
@@ -331,10 +332,11 @@ export const painterLayout: LayoutNode = {
     {
       type: 'split',
       orientation: 'vertical',
-      sizes: [fixed(185), auto(1)],
+      sizes: [fixed(185), auto(1), fixed(FACE_FLAG_MAPPER_HEIGHT)],
       children: [
         { type: 'widget', kind: WIDGET_KINDS.polygonInspector },
         { type: 'widget', kind: WIDGET_KINDS.selectionInspector },
+        { type: 'widget', kind: WIDGET_KINDS.faceFlagMapper },
       ],
     },
     { type: 'widget', kind: WIDGET_KINDS.view3d },

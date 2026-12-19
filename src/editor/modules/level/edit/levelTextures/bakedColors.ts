@@ -99,6 +99,10 @@ export type BakedCorners = {
    */
   readonly normals: Float32Array
   /**
+   * The flat normal of every corner, three channels each, in the frame of the scene.
+   */
+  readonly flatNormals: Float32Array
+  /**
    * The palette entry of every corner, or `-1` when the corner takes no color from the palette.
    */
   readonly paletteIndexes: Int32Array
@@ -195,11 +199,16 @@ function buildCornersOf(map: ArxMap): CachedCorners | undefined {
   const paletteIndexes = new Int32Array(count)
   const lit = new Uint8Array(count)
   const doubleSided = new Uint8Array(count)
+  const flatNormals = new Float32Array(count * 3)
   const at = walkCornersOf(map, (polygon, corner, offset, lights) => {
     const entry = offset / 3
     const colorIndex = polygon.vertices[corner].llfColorIdx
+    const normal = polygon.norm
 
     paletteIndexes[entry] = colorIndex ?? -1
+    flatNormals[offset] = -normal.x
+    flatNormals[offset + 1] = -normal.y
+    flatNormals[offset + 2] = normal.z
 
     // the arrays start at zero: only the ones that light the corner are written
     if (lights) {
@@ -218,6 +227,7 @@ function buildCornersOf(map: ArxMap): CachedCorners | undefined {
   return {
     positions,
     normals,
+    flatNormals,
     paletteIndexes,
     lit,
     doubleSided,

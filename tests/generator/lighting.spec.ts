@@ -11,6 +11,7 @@ import {
   bakeLlfColorsInChunks,
   type LightingOptions,
 } from '../../src/generator/lighting.ts'
+import { normalOfCorner } from '../../src/generator/lightingParts/colors.ts'
 import { Settings } from '../../src/generator/Settings.ts'
 
 /**
@@ -99,6 +100,30 @@ function bakeFloor(
 
   return bakeLlfColors(map.fts, map.llf, { ...options, mode })
 }
+
+void describe('normalOfCorner', () => {
+  void it('uses the face normal for every corner in flat mode', () => {
+    const map = litFloor()
+    const polygon = map.polygons[0]
+
+    if (polygon === undefined) {
+      throw new Error('the blank level has no face')
+    }
+
+    const cornerNormals: [ArxVector3, ArxVector3, ArxVector3, ArxVector3] = [
+      { x: 1, y: 0, z: 0 },
+      { x: 0, y: 1, z: 0 },
+      { x: 0, y: 0, z: 1 },
+      { x: 1, y: 0, z: 1 },
+    ]
+
+    polygon.normals = cornerNormals
+
+    assert.deepEqual(normalOfCorner(polygon, 0), cornerNormals[0])
+    assert.deepEqual(normalOfCorner(polygon, 0, true), polygon.norm)
+    assert.deepEqual(normalOfCorner(polygon, 3, true), polygon.norm)
+  })
+})
 
 void describe('bakeLlfColors', () => {
   void it('gives every corner white in the MaxBrightness mode', () => {

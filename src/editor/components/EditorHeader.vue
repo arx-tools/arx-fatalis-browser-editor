@@ -7,6 +7,7 @@ import ExportMap from './ExportMap.vue'
 import ImportObj from './ImportObj.vue'
 import LevelSelector from './LevelSelector.vue'
 import MapsToOpen from './MapsToOpen.vue'
+import ShareLink from './ShareLink.vue'
 import WidgetManager from './WidgetManager.vue'
 
 /**
@@ -69,6 +70,7 @@ const build = ` (${EDITOR_INFO.commit}, ${EDITOR_INFO.builtAt})`
     </div>
 
     <WidgetManager />
+    <ShareLink />
   </header>
 </template>
 

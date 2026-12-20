@@ -61,6 +61,7 @@ export type AnchorGeneratorOptions = {
   gapFillDistance?: number
   dropUnreachableComponents?: boolean
   gapFillMinRadius?: number
+  audit?: boolean
   auditRayHeights?: number[]
   auditRoofDistance?: number
   minAbsNormalY?: number
@@ -68,6 +69,8 @@ export type AnchorGeneratorOptions = {
   surfaceMergeDistance?: number
   minZ?: number | null
   maxZ?: number | null
+  minX?: number | null
+  maxX?: number | null
   upSign?: 1 | -1 | 'auto'
   unwalkableFlags?: number
   dropIsolated?: boolean
@@ -96,6 +99,21 @@ export type AnchorGeneratorResult = {
 export const ANCHOR_GENERATOR_VERSION: number
 export const ANCHOR_DEFAULTS: Required<AnchorGeneratorOptions>
 export const UNWALKABLE_FLAGS: number
+
+export type FilteredAnchorGraph = {
+  anchors: GeneratedAnchor[]
+  droppedIsolated: number
+  droppedSmallComponent: number
+  droppedUnreachable: number
+  droppedSupportOnly: number
+}
+
+export function filterAnchorGraph(
+  anchors: readonly GeneratedAnchor[],
+  options?: AnchorGeneratorOptions,
+): FilteredAnchorGraph
+
+export function cellAnchorsOf(anchors: readonly GeneratedAnchor[]): Map<number, number[]>
 
 export function generateAnchors(
   polygons: readonly GeneratorPolygon[],

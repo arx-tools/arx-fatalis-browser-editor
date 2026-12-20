@@ -248,6 +248,11 @@ export const ANCHOR_DEFAULTS = {
    */
   dropUnreachableComponents: false,
   gapFillMinRadius: 5,
+  /**
+   * Run the diagnostic link and roof audit. The generated graph does not depend on it; the
+   * editor skips it because it does not read the audit statistics.
+   */
+  audit: true,
   /** the audit reports how many of the final links cross geometry at these heights above the floor */
   auditRayHeights: [20, 40, 60, 120],
   /** an anchor is reported when a surface is this close above it (should never happen) */
@@ -261,6 +266,9 @@ export const ANCHOR_DEFAULTS = {
   /** restrict the anchors to this inclusive Z range; `null` = the whole level */
   minZ: null,
   maxZ: null,
+  /** restrict the anchors to this inclusive X range; `null` = the whole level */
+  minX: null,
+  maxX: null,
   /** `1` = the polygon normal points up, `-1` = down (mirrored geometry), `'auto'` = guess */
   /**
    * The FTS format's Y axis is inverted: **up is -Y**, on every level (the floor normals of the
@@ -876,11 +884,13 @@ export function generateAnchors(polygons, options = {}) {
     }
   }
 
+  const minX = settings.minX ?? bounds.minX
+  const maxX = settings.maxX ?? bounds.maxX
   const minZ = settings.minZ ?? bounds.minZ
   const maxZ = settings.maxZ ?? bounds.maxZ
-  const startX = Math.ceil(bounds.minX / settings.gridSize) * settings.gridSize
+  const startX = Math.ceil(minX / settings.gridSize) * settings.gridSize
   const startZ = Math.ceil(minZ / settings.gridSize) * settings.gridSize
-  const endX = Math.floor(bounds.maxX / settings.gridSize) * settings.gridSize
+  const endX = Math.floor(maxX / settings.gridSize) * settings.gridSize
   const endZ = Math.floor(maxZ / settings.gridSize) * settings.gridSize
 
   const stats = {
@@ -1165,8 +1175,8 @@ export function generateAnchors(polygons, options = {}) {
   // 2a. the grid pass
   if (settings.subCellSampling) {
     const subCellOffsets = [0, 0.33, 0.66]
-    const startCellX = Math.floor(bounds.minX / settings.gridSize)
-    const endCellX = Math.floor(bounds.maxX / settings.gridSize)
+    const startCellX = Math.floor(minX / settings.gridSize)
+    const endCellX = Math.floor(maxX / settings.gridSize)
     const startCellZ = Math.floor(minZ / settings.gridSize)
     const endCellZ = Math.floor(maxZ / settings.gridSize)
     stats.gridCells = 0
@@ -1181,7 +1191,7 @@ export function generateAnchors(polygons, options = {}) {
           for (const offsetX of subCellOffsets) {
             const x = (cellX + offsetX) * settings.gridSize
             const z = (cellZ + offsetZ) * settings.gridSize
-            if (x < bounds.minX || x > bounds.maxX || z < minZ || z > maxZ) {
+            if (x < minX || x > maxX || z < minZ || z > maxZ) {
               continue
             }
             stats.gridPoints++
@@ -1236,7 +1246,7 @@ export function generateAnchors(polygons, options = {}) {
         for (let stepX = 0; stepX < 10; stepX++) {
           const x = (cell.x + stepX * 0.1) * settings.gridSize
           const z = (cell.z + stepZ * 0.1) * settings.gridSize
-          if (z < minZ || z > maxZ) {
+          if (x < minX || x > maxX || z < minZ || z > maxZ) {
             continue
           }
           stats.precisePoints++
@@ -1275,7 +1285,7 @@ export function generateAnchors(polygons, options = {}) {
       const cz = used.reduce((sum, vertex) => sum + vertex.z, 0) / used.length
       // respect the requested area even when the caller restricts it (the coverage pass would
       // otherwise add anchors outside the grid pass' range)
-      if (cz < minZ || cz > maxZ) {
+      if (cx < minX || cx > maxX || cz < minZ || cz > maxZ) {
         continue
       }
       const surfaceY = surfaceHeightAt(polygon, cx, cz)
@@ -1415,24 +1425,9 @@ export function generateAnchors(polygons, options = {}) {
   let result = anchors
 
   if (settings.dropIsolated) {
-    const kept = []
-    const remap = new Map()
-
-    anchors.forEach((anchor, anchorIndex) => {
-      if (anchor.linkedAnchors.length === 0) {
-        droppedIsolated++
-        return
-      }
-      remap.set(anchorIndex, kept.length)
-      kept.push(anchor)
-    })
-
-    result = kept.map((anchor) => {
-      return {
-        ...anchor,
-        linkedAnchors: anchor.linkedAnchors.map((linkedIndex) => remap.get(linkedIndex)).filter((i) => i !== undefined).sort((a, b) => a - b),
-      }
-    })
+    const isolated = dropIsolatedAnchors(anchors)
+    result = isolated.anchors
+    droppedIsolated = isolated.droppedIsolated
   }
 
   // -------------------------------------------------------------------------------------------
@@ -1695,88 +1690,15 @@ export function generateAnchors(polygons, options = {}) {
   let droppedSupportOnly = 0
 
   if ((settings.minComponentSize > 1 || settings.dropSupportOnlyComponents) && result.length > 0) {
-    const parent = result.map((_, i) => i)
-    const find = (i) => {
-      while (parent[i] !== i) {
-        parent[i] = parent[parent[i]]
-        i = parent[i]
-      }
-      return i
-    }
-    for (const [anchorIndex, anchor] of result.entries()) {
-      for (const linkedIndex of anchor.linkedAnchors) {
-        const a = find(anchorIndex)
-        const b = find(linkedIndex)
-        if (a !== b) {
-          parent[a] = b
-        }
-      }
-    }
-    const sizes = new Map()
-    const nonSupportCounts = new Map()
-    result.forEach((anchor, i) => {
-      const root = find(i)
-      sizes.set(root, (sizes.get(root) ?? 0) + 1)
-      if (anchor.support !== true) {
-        nonSupportCounts.set(root, (nonSupportCounts.get(root) ?? 0) + 1)
-      }
-    })
-    const hasNonSupport = nonSupportCounts.size > 0
-    let mainRoot = null
-    let mainSize = 0
-    for (const [root, size] of sizes) {
-      if (size > mainSize) {
-        mainSize = size
-        mainRoot = root
-      }
-    }
-    const inMainComponent = (i) => find(i) === mainRoot
-    const isSupportOnlyComponent = (i) => hasNonSupport && (nonSupportCounts.get(find(i)) ?? 0) === 0
-    const bigEnough = (i) =>
-      (sizes.get(find(i)) ?? 0) >= settings.minComponentSize
-      && (!settings.dropUnreachableComponents || inMainComponent(i))
-      && (!settings.dropSupportOnlyComponents || !isSupportOnlyComponent(i))
-    const kept = []
-    const remap = new Map()
-    result.forEach((anchor, anchorIndex) => {
-      if (!bigEnough(anchorIndex)) {
-        if (isSupportOnlyComponent(anchorIndex)) {
-          droppedSupportOnly++
-        } else if (!inMainComponent(anchorIndex)) {
-          droppedUnreachable++
-        } else {
-          droppedSmallComponent++
-        }
-        return
-      }
-      remap.set(anchorIndex, kept.length)
-      kept.push(anchor)
-    })
-    result = kept.map((anchor) => {
-      return {
-        ...anchor,
-        linkedAnchors: anchor.linkedAnchors
-          .map((linkedIndex) => remap.get(linkedIndex))
-          .filter((i) => i !== undefined)
-          .sort((a, b) => a - b),
-      }
-    })
+    const components = dropComponentAnchors(result, settings)
+    result = components.anchors
+    droppedSmallComponent = components.droppedSmallComponent
+    droppedUnreachable = components.droppedUnreachable
+    droppedSupportOnly = components.droppedSupportOnly
   }
 
-  // -----
   // 5. cells
-  const cellAnchors = new Map()
-  for (const [anchorIndex, anchor] of result.entries()) {
-    const cellX = Math.floor(anchor.position.x / 100)
-    const cellY = Math.floor(anchor.position.z / 100)
-    const key = cellY * 160 + cellX
-    let bucket = cellAnchors.get(key)
-    if (bucket === undefined) {
-      bucket = []
-      cellAnchors.set(key, bucket)
-    }
-    bucket.push(anchorIndex)
-  }
+  const cellAnchors = cellAnchorsOf(result)
 
   // -------
   // 6. stats
@@ -1880,7 +1802,8 @@ export function generateAnchors(polygons, options = {}) {
   // or squeeze through something during that step, which the game may not be able to do.
   stats.generatorVersion = ANCHOR_GENERATOR_VERSION
 
-  stats.audit = {
+  if (settings.audit) {
+    stats.audit = {
     linksBlockedAt: Object.fromEntries(
       settings.auditRayHeights.map((height) => {
         let blocked = 0
@@ -1946,12 +1869,190 @@ export function generateAnchors(polygons, options = {}) {
     }
   }
 
+  } else {
+    stats.audit = null
+  }
+
   return {
     anchors: result.map(({ position, linkedAnchors, support }) => ({ position, linkedAnchors, support: support === true })),
     cellAnchors,
     stats,
     polygons,
   }
+}
+
+/**
+ * Drops the anchors without any link and remaps the links of the kept anchors.
+ *
+ * @param {Array<{ position: {x: number, y: number, z: number}, linkedAnchors: number[], support?: boolean }>} anchors
+ * @returns {{ anchors: Array<{ position: {x: number, y: number, z: number}, linkedAnchors: number[], support?: boolean }>, droppedIsolated: number }}
+ */
+function dropIsolatedAnchors(anchors) {
+  const kept = []
+  const remap = new Map()
+  let droppedIsolated = 0
+
+  anchors.forEach((anchor, anchorIndex) => {
+    if (anchor.linkedAnchors.length === 0) {
+      droppedIsolated++
+      return
+    }
+    remap.set(anchorIndex, kept.length)
+    kept.push(anchor)
+  })
+
+  return {
+    anchors: kept.map((anchor) => {
+      return {
+        ...anchor,
+        linkedAnchors: anchor.linkedAnchors.map((linkedIndex) => remap.get(linkedIndex)).filter((i) => i !== undefined).sort((a, b) => a - b),
+      }
+    }),
+    droppedIsolated,
+  }
+}
+
+/**
+ * Drops the support-only, tiny and unreachable components, the same way the generator does after its
+ * links are built. The partial rebuild needs this as a separate step, because the component decision
+ * looks at the whole graph.
+ *
+ * @param {Array<{ position: {x: number, y: number, z: number}, linkedAnchors: number[], support?: boolean }>} anchors
+ * @param {object} settings the generator settings
+ * @returns {{ anchors: Array<{ position: {x: number, y: number, z: number}, linkedAnchors: number[], support?: boolean }>, droppedSmallComponent: number, droppedUnreachable: number, droppedSupportOnly: number }}
+ */
+function dropComponentAnchors(anchors, settings) {
+  let droppedSmallComponent = 0
+  let droppedUnreachable = 0
+  let droppedSupportOnly = 0
+
+  if (!((settings.minComponentSize > 1 || settings.dropSupportOnlyComponents) && anchors.length > 0)) {
+    return { anchors, droppedSmallComponent, droppedUnreachable, droppedSupportOnly }
+  }
+
+  const parent = anchors.map((_, i) => i)
+  const find = (i) => {
+    while (parent[i] !== i) {
+      parent[i] = parent[parent[i]]
+      i = parent[i]
+    }
+    return i
+  }
+  for (const [anchorIndex, anchor] of anchors.entries()) {
+    for (const linkedIndex of anchor.linkedAnchors) {
+      const a = find(anchorIndex)
+      const b = find(linkedIndex)
+      if (a !== b) {
+        parent[a] = b
+      }
+    }
+  }
+  const sizes = new Map()
+  const nonSupportCounts = new Map()
+  anchors.forEach((anchor, i) => {
+    const root = find(i)
+    sizes.set(root, (sizes.get(root) ?? 0) + 1)
+    if (anchor.support !== true) {
+      nonSupportCounts.set(root, (nonSupportCounts.get(root) ?? 0) + 1)
+    }
+  })
+  const hasNonSupport = nonSupportCounts.size > 0
+  let mainRoot = null
+  let mainSize = 0
+  for (const [root, size] of sizes) {
+    if (size > mainSize) {
+      mainSize = size
+      mainRoot = root
+    }
+  }
+  const inMainComponent = (i) => find(i) === mainRoot
+  const isSupportOnlyComponent = (i) => hasNonSupport && (nonSupportCounts.get(find(i)) ?? 0) === 0
+  const bigEnough = (i) =>
+    (sizes.get(find(i)) ?? 0) >= settings.minComponentSize
+    && (!settings.dropUnreachableComponents || inMainComponent(i))
+    && (!settings.dropSupportOnlyComponents || !isSupportOnlyComponent(i))
+  const kept = []
+  const remap = new Map()
+  anchors.forEach((anchor, anchorIndex) => {
+    if (!bigEnough(anchorIndex)) {
+      if (isSupportOnlyComponent(anchorIndex)) {
+        droppedSupportOnly++
+      } else if (!inMainComponent(anchorIndex)) {
+        droppedUnreachable++
+      } else {
+        droppedSmallComponent++
+      }
+      return
+    }
+    remap.set(anchorIndex, kept.length)
+    kept.push(anchor)
+  })
+
+  return {
+    anchors: kept.map((anchor) => {
+      return {
+        ...anchor,
+        linkedAnchors: anchor.linkedAnchors
+          .map((linkedIndex) => remap.get(linkedIndex))
+          .filter((i) => i !== undefined)
+          .sort((a, b) => a - b),
+      }
+    }),
+    droppedSmallComponent,
+    droppedUnreachable,
+    droppedSupportOnly,
+  }
+}
+
+/**
+ * Applies the component filters of one generated mode to a raw anchor graph.
+ *
+ * @param {Array<{ position: {x: number, y: number, z: number}, linkedAnchors: number[], support?: boolean }>} anchors the raw anchors
+ * @param {object} [options] the mode's generator options; the rest comes from {@link ANCHOR_DEFAULTS}
+ * @returns {{ anchors: Array<{ position: {x: number, y: number, z: number}, linkedAnchors: number[], support?: boolean }>, droppedIsolated: number, droppedSmallComponent: number, droppedUnreachable: number, droppedSupportOnly: number }}
+ */
+export function filterAnchorGraph(anchors, options = {}) {
+  const settings = { ...ANCHOR_DEFAULTS, ...options }
+  let result = anchors
+  let droppedIsolated = 0
+
+  if (settings.dropIsolated) {
+    const isolated = dropIsolatedAnchors(result)
+    result = isolated.anchors
+    droppedIsolated = isolated.droppedIsolated
+  }
+
+  const components = dropComponentAnchors(result, settings)
+
+  return {
+    anchors: components.anchors,
+    droppedIsolated,
+    droppedSmallComponent: components.droppedSmallComponent,
+    droppedUnreachable: components.droppedUnreachable,
+    droppedSupportOnly: components.droppedSupportOnly,
+  }
+}
+
+/**
+ * Builds the FTS cell-to-anchor map of a final anchor list.
+ *
+ * @param {Array<{ position: {x: number, y: number, z: number}, linkedAnchors: number[] }>} anchors
+ * @returns {Map<number, number[]>}
+ */
+export function cellAnchorsOf(anchors) {
+  const cellAnchors = new Map()
+  for (const [anchorIndex, anchor] of anchors.entries()) {
+    const cellX = Math.floor(anchor.position.x / 100)
+    const cellY = Math.floor(anchor.position.z / 100)
+    const key = cellY * 160 + cellX
+    let bucket = cellAnchors.get(key)
+    if (bucket === undefined) {
+      bucket = []
+      cellAnchors.set(key, bucket)
+    }
+    bucket.push(anchorIndex)
+  }
+  return cellAnchors
 }
 
 /**

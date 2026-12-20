@@ -1,4 +1,5 @@
 import type { Widget } from '@lumino/widgets'
+import AnchorControlsWidget from './components/widgets/AnchorControlsWidget/AnchorControlsWidget.vue'
 import ClipboardWidget from './components/widgets/ClipboardWidget/ClipboardWidget.vue'
 import RoomInspectorWidget from './components/widgets/RoomInspectorWidget/RoomInspectorWidget.vue'
 import EntityListWidget from './components/widgets/EntityListWidget/EntityListWidget.vue'
@@ -201,6 +202,15 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
     group: 'info',
     create: (label): Widget => {
       return new VueWidget(GroupInspectorWidget, { label })
+    },
+  },
+  {
+    kind: WIDGET_KINDS.anchorControls,
+    label: 'Anchor Controls',
+    contentSized: true,
+    group: 'controls',
+    create: (label): Widget => {
+      return new VueWidget(AnchorControlsWidget, { label })
     },
   },
   {

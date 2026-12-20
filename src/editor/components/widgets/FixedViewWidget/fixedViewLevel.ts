@@ -10,6 +10,7 @@ import {
   type LevelWireframe,
 } from '../shared/levelScene.ts'
 import { attachPortalLines, type PortalOverlay } from '../shared/portalOverlay.ts'
+import { attachAnchorOverlay, type AnchorOverlay } from '../shared/anchorOverlay.ts'
 import { createRoomOverlay, positionSnapshotOf, roomsNeedRepaint, type RoomOverlay } from '../shared/roomOverlay.ts'
 import { createRoomTint, type RoomTint } from '../shared/roomTint.ts'
 import { createZoneOverlay, type ZoneOverlay } from '../shared/zoneOverlay.ts'
@@ -17,6 +18,7 @@ import { createPolygonSelectionOverlay, type PolygonSelectionOverlay } from '../
 import { createScriptPreviewOverlay, type ScriptPreviewOverlay } from '../shared/scriptPreviewOverlay.ts'
 import { isScriptPreviewOn, scriptPreview } from '../../../modules/roomsDsl/scriptPreview.ts'
 import type { CameraBounds } from '../shared/cameraBounds.ts'
+import type { AnchorGraphState } from '../../../modules/anchors/anchorGraphStore.ts'
 
 /**
  * The dot of a light on the plan of a fixed view.
@@ -128,6 +130,18 @@ export type FixedViewLevelOptions = {
    * @returns True while the zones are shown.
    */
   readonly isZonesVisible: () => boolean
+  /**
+   * Whether the anchor graph is on.
+   *
+   * @returns True while the anchors are shown.
+   */
+  readonly isAnchorsVisible: () => boolean
+  /**
+   * Whether the vertical anchor ticks are on.
+   *
+   * @returns True while the ticks are shown.
+   */
+  readonly isAnchorTicksVisible: () => boolean
 }
 
 /**
@@ -234,6 +248,24 @@ export type FixedViewLevel = {
    */
   readonly setZonesVisible: (visible: boolean) => void
   /**
+   * Writes the anchor graph the view draws.
+   *
+   * @param state The graph state, or `undefined` to clear the graph.
+   */
+  readonly setAnchors: (state: AnchorGraphState | undefined) => void
+  /**
+   * Shows or hides the anchor graph.
+   *
+   * @param visible Whether the anchors should be drawn.
+   */
+  readonly setAnchorsVisible: (visible: boolean) => void
+  /**
+   * Shows or hides the vertical anchor ticks, leaving the links alone.
+   *
+   * @param visible Whether the ticks should be drawn.
+   */
+  readonly setAnchorTicksVisible: (visible: boolean) => void
+  /**
    * Paints the rooms the inspector highlights on the room map.
    *
    * @param hover The rooms of the pointer and of the crosshair, which keep their color.
@@ -283,6 +315,7 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
   let tint: RoomTint | undefined
   let wireframe: LevelWireframe | undefined
   let portalLines: PortalOverlay | undefined
+  let anchorLines: AnchorOverlay | undefined
   let zones: ZoneOverlay | undefined
   let selection: PolygonSelectionOverlay | undefined
   let previewMark: ScriptPreviewOverlay | undefined
@@ -413,6 +446,9 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
     // the portal outline, in the space of the same meshes
     portalLines = attachPortalLines(options.scene, next.fts.portals, arxVector3toVector3(next.scenePosition))
     portalLines.setVisible(options.isMeshVisible() && options.isPortalsVisible())
+    anchorLines = attachAnchorOverlay(options.scene)
+    anchorLines.setVisible(options.isAnchorsVisible())
+    anchorLines.setTicksVisible(options.isAnchorTicksVisible())
     zones = createZoneOverlay(options.scene, next.dlf.zones)
     zones.setVisible(options.isZonesVisible())
 
@@ -473,6 +509,8 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
     wireframe = undefined
     portalLines?.dispose()
     portalLines = undefined
+    anchorLines?.dispose()
+    anchorLines = undefined
     zones?.dispose()
     zones = undefined
     selection?.dispose()
@@ -530,6 +568,25 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
     },
     setZonesVisible: (visible: boolean): void => {
       zones?.setVisible(visible)
+    },
+    setAnchors: (state: AnchorGraphState | undefined): void => {
+      if (anchorLines === undefined || map === undefined) {
+        return
+      }
+
+      if (state?.map !== map) {
+        anchorLines.setAnchors([], arxVector3toVector3(map.scenePosition))
+
+        return
+      }
+
+      anchorLines.setAnchors(state.anchors, arxVector3toVector3(map.scenePosition))
+    },
+    setAnchorsVisible: (visible: boolean): void => {
+      anchorLines?.setVisible(visible)
+    },
+    setAnchorTicksVisible: (visible: boolean): void => {
+      anchorLines?.setTicksVisible(visible)
     },
     setRoomHighlight: (hover: ReadonlySet<number>, active: ReadonlySet<number>, rename: number | undefined): void => {
       // the tint follows the inspector hover, which is not the room of the crosshair, and it paints while the map is off

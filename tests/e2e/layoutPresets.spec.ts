@@ -147,7 +147,7 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   await page.locator('header button[aria-label="Presets"]').click()
   await page.locator('.preset-menu .preset-row', { hasText: /^Editor/ }).click()
 
-  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(8)
+  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(9)
   await expect
     .poll(async () => {
       return await presetName(page)
@@ -163,6 +163,7 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   const settings = await boxOf(page, 'edit-settings')
   const csg = await boxOf(page, 'csg-operations')
   const groups = await boxOf(page, 'group-inspector')
+  const anchors = await boxOf(page, 'anchor-controls')
 
   // the left column: the plan is locked to 350 x 300, the two elevations share the rest under it
   expect(plan.width).toBe(350)
@@ -192,12 +193,27 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   expect(csg.top).toBe(settings.top + settings.height + 4)
   expect(groups.top).toBe(csg.top + csg.height + 4)
   expect(groups.width).toBe(350)
-  expect(groups.height).toBeGreaterThan(200)
+  expect(groups.height).toBeGreaterThan(150)
+  expect(anchors.top).toBe(groups.top + groups.height + 4)
+  expect(anchors.width).toBe(350)
+  expect(anchors.height).toBe(200)
   expect(await page.locator('[data-widget-kind="undo-redo"]').getAttribute('data-locked-height')).toBe('50')
   expect(await page.locator('[data-widget-kind="edit-settings"]').getAttribute('data-locked-height')).toBe('160')
   await expect(page.locator('[data-widget-kind="normals-controls"]')).toHaveCount(0)
   expect(await page.locator('[data-widget-kind="csg-operations"]').getAttribute('data-locked-height')).toBe('200')
   expect(await page.locator('[data-widget-kind="group-inspector"]').getAttribute('data-locked-height')).toBeNull()
+  expect(await page.locator('[data-widget-kind="anchor-controls"]').getAttribute('data-locked-height')).toBe('200')
+  await expect(page.locator('[data-widget-kind="anchor-controls"] select')).toHaveValue('original')
+  await expect(page.locator('[data-widget-kind="anchor-controls"] select option')).toHaveCount(5)
+  await expect(page.locator('[data-widget-kind="anchor-controls"] button[aria-label="Anchors"]')).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  )
+  await expect(page.locator('[data-widget-kind="anchor-controls"] button[aria-label="Ticks"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.locator('[data-widget-kind="anchor-controls"] label')).toHaveText(['Anchors', 'Ticks', 'Mode'])
 
   // a taller window: the locks hold, and the widgets that are free take the room
   await page.setViewportSize({ width: 1631, height: 1100 })
@@ -209,6 +225,7 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   const undoAfter = await boxOf(page, 'undo-redo')
   const settingsAfter = await boxOf(page, 'edit-settings')
   const groupsAfter = await boxOf(page, 'group-inspector')
+  const anchorsAfter = await boxOf(page, 'anchor-controls')
 
   expect(await presetName(page)).toBe('Editor')
   expect(planAfter.height).toBe(300)
@@ -217,6 +234,8 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   expect(leftAfter.height).toBeGreaterThan(left.height)
   expect(viewAfter.height).toBeGreaterThan(view.height)
   expect(groupsAfter.height).toBeGreaterThan(groups.height)
+  expect(anchorsAfter.height).toBe(200)
+  expect(anchorsAfter.top).toBe(groupsAfter.top + groupsAfter.height + 4)
 })
 
 test('the rooms preset comes with the sizes the owner measured', async ({ page }) => {

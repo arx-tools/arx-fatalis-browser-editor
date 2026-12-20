@@ -13,6 +13,8 @@ import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { isScriptPreviewOn, scriptPreview } from '../../../modules/roomsDsl/scriptPreview.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
 import { flatNormals } from '../../../modules/level/edit/lightingProfile.ts'
+import { isAnchorTicksVisible, isAnchorsVisible } from '../../../modules/anchors/anchorMode.ts'
+import { anchorGraphState } from '../../../modules/anchors/anchorGraphStore.ts'
 import {
   isEntitiesVisible,
   isLightsVisible,
@@ -23,6 +25,7 @@ import {
   isFogsVisible,
 } from '../shared/levelDisplay.ts'
 import { attachWireframe, viewMeshesOf, type LevelWireframe } from '../shared/levelScene.ts'
+import { attachAnchorOverlay, type AnchorOverlay } from '../shared/anchorOverlay.ts'
 import {
   disposeLightMarkers,
   createLightMarkers,
@@ -56,6 +59,7 @@ import type { SelectionGizmo } from './selectionGizmo.ts'
 import type { SelectionDrag } from './useSelectionDrag.ts'
 
 export type LevelHandles = {
+  anchorLines?: AnchorOverlay
   controls?: CameraControls
   entityOutline?: EntityOutline
   lightMarkers?: Group
@@ -164,6 +168,20 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
 
   // the portal outline has no geometry in the level: it is built from the list of the portals, over the same space
   const portalLines = attachPortalLines(view.scene, map.fts.portals, arxVector3toVector3(map.scenePosition))
+  // The anchor graph is a debug read like the portal outline, but it has its own switch and mode.
+  const anchorLines = attachAnchorOverlay(view.scene)
+
+  anchorLines.setTicksVisible(isAnchorTicksVisible.value)
+
+  if (isAnchorsVisible.value) {
+    const anchorState = anchorGraphState.value
+
+    if (anchorState?.map === map) {
+      anchorLines.setAnchors(anchorState.anchors, arxVector3toVector3(map.scenePosition))
+    }
+  }
+
+  anchorLines.setVisible(isAnchorsVisible.value)
   // the zones of the DLF: their polygons over the mesh, as a read of the level (TODO 203)
   const zones = createZoneOverlay(view.scene, map.dlf.zones)
 
@@ -214,6 +232,9 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
   // the switches read the wireframe too (its lines follow the mesh), so they come after it is there: a fresh load
   // with the mesh on then starts in the inverted look, not in the gray of a hidden level
   const host: OverlayHost = {
+    anchorLines: () => {
+      return anchorLines
+    },
     loadedMap: () => {
       return map
     },
@@ -308,6 +329,7 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
   loop.requestRender()
 
   return {
+    anchorLines,
     controls,
     entityOutline,
     lightMarkers,
@@ -462,6 +484,7 @@ export function detachLevel(handles: LevelHandles, view: ViewScene<PerspectiveCa
 
   handles.wireframe?.dispose()
   cancelNormalsRebuild()
+  handles.anchorLines?.dispose()
   handles.normals?.dispose()
   handles.portalLines?.dispose()
   handles.zones?.dispose()

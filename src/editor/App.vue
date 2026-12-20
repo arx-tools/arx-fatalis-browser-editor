@@ -11,6 +11,7 @@ import EntityScriptsModal from './components/widgets/EntityListWidget/EntityScri
 import { startEditModes } from './components/widgets/shared/editModes.ts'
 import { startLevelDisplay } from './components/widgets/shared/levelDisplay.ts'
 import { startSnapModifier } from './components/widgets/shared/snapping.ts'
+import { startAnchors } from './modules/anchors/anchorGraphStore.ts'
 import { startHelpPopup } from './modules/help/helpPopup.ts'
 import { startDynamicLights } from './modules/level/edit/dynamicLights.ts'
 import { startParticles } from './modules/particles/controller.ts'
@@ -139,6 +140,7 @@ onMounted(async () => {
   // map of the url is read before the level is opened)
   startSelection()
   startLevelEditing()
+  startAnchors()
   // the steps of the `.rooms` source are restored with the steps of the level: the builder of them has to be there
   // before the first map opens (2026-12-12, the owner: the source steps were lost on a reload)
   startRoomsSourceHistory()

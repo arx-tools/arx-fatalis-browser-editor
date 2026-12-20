@@ -125,6 +125,7 @@ void describe('the editor preset', () => {
       'edit-settings',
       'csg-operations',
       'group-inspector',
+      'anchor-controls',
     ])
   })
 
@@ -132,6 +133,7 @@ void describe('the editor preset', () => {
     assert.deepEqual(lockOfKind(editorLayout, 'top-view'), { width: 350, height: 300 })
     assert.deepEqual(lockOfKind(editorLayout, 'undo-redo'), { width: 350, height: 50 })
     assert.deepEqual(lockOfKind(editorLayout, 'edit-settings'), { width: 350, height: 160 })
+    assert.deepEqual(lockOfKind(editorLayout, 'anchor-controls'), { width: 350, height: 200 })
   })
 
   void it('leaves the widgets the owner did not size free', () => {
@@ -219,6 +221,7 @@ void describe('collectKinds', () => {
   void it('gives the kinds of the editor layout', () => {
     assert.deepEqual(collectKinds(editorLayout).toSorted(), [
       '3d-view',
+      'anchor-controls',
       'csg-operations',
       'edit-settings',
       'front-view',

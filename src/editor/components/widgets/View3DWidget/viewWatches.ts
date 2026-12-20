@@ -13,6 +13,8 @@ import {
   selectedGroupLights,
 } from '../../../modules/groups/groupSelection.ts'
 import { activeFaceGroups } from '../../../modules/groups/groupState.ts'
+import { isAnchorTicksVisible, isAnchorsVisible } from '../../../modules/anchors/anchorMode.ts'
+import { anchorGraphState } from '../../../modules/anchors/anchorGraphStore.ts'
 import { levelRevision } from '../../../modules/level/edit/editing.ts'
 import { isTexturesVisible } from '../../../modules/level/edit/levelTextures.ts'
 import { entitiesRevision } from '../../../modules/level/edit/entityEditing.ts'
@@ -392,6 +394,54 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
     host.loop().requestRender()
   })
 
+  // The anchors are a debug layer of their own: the graph state follows the level and the mode, and this switch only
+  // decides whether the finished graph is on the screen.
+
+  const stopAnchors = watch(isAnchorsVisible, (visible) => {
+    const lines = host.overlays.anchorLines()
+
+    if (lines === undefined) {
+      return
+    }
+
+    if (visible) {
+      const map = host.loadedMap()
+      const state = anchorGraphState.value
+
+      if (map !== undefined && state?.map === map) {
+        lines.setAnchors(state.anchors, arxVector3toVector3(map.scenePosition))
+      }
+    }
+
+    lines.setVisible(visible)
+    host.loop().requestRender()
+  })
+
+  const stopAnchorTicks = watch(isAnchorTicksVisible, (visible) => {
+    host.overlays.anchorLines()?.setTicksVisible(visible)
+    host.loop().requestRender()
+  })
+
+  const stopAnchorGraph = watch(anchorGraphState, () => {
+    const lines = host.overlays.anchorLines()
+    const map = host.loadedMap()
+
+    if (lines === undefined || map === undefined || !isAnchorsVisible.value) {
+      return
+    }
+
+    const state = anchorGraphState.value
+
+    if (state?.map === map) {
+      lines.setAnchors(state.anchors, arxVector3toVector3(map.scenePosition))
+    } else {
+      lines.setAnchors([], arxVector3toVector3(map.scenePosition))
+    }
+
+    lines.setVisible(true)
+    host.loop().requestRender()
+  })
+
   const stopRooms = watch(isRoomColorsVisible, () => {
     updateVisibility(host.overlays)
     // the fill gets its gray base with the map, so a switch of the map repaints the selection too
@@ -483,6 +533,9 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
     stopZones,
     stopFogs,
     stopPortalRevision,
+    stopAnchors,
+    stopAnchorTicks,
+    stopAnchorGraph,
     stopRooms,
     stopRoom,
     stopRoomRename,

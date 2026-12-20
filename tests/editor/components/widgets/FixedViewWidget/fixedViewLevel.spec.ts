@@ -15,6 +15,8 @@ import { Settings } from '../../../../../src/generator/Settings.ts'
  */
 type Switches = {
   mesh: boolean
+  anchors: boolean
+  anchorTicks: boolean
   rooms: boolean
   portals: boolean
   zones: boolean
@@ -67,6 +69,8 @@ function fogOf(): ArxFog {
 function levelOf(over: Partial<Switches> = {}): { level: FixedViewLevel; scene: Scene; switches: Switches } {
   const switches: Switches = {
     mesh: true,
+    anchors: false,
+    anchorTicks: true,
     rooms: false,
     portals: true,
     zones: false,
@@ -82,6 +86,12 @@ function levelOf(over: Partial<Switches> = {}): { level: FixedViewLevel; scene: 
     scene,
     isMeshVisible: (): boolean => {
       return switches.mesh
+    },
+    isAnchorsVisible: (): boolean => {
+      return switches.anchors
+    },
+    isAnchorTicksVisible: (): boolean => {
+      return switches.anchorTicks
     },
     isRoomColorsVisible: (): boolean => {
       return switches.rooms

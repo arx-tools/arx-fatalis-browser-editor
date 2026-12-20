@@ -23,6 +23,10 @@ export const WIDGET_KINDS = {
    */
   normalsControls: 'normals-controls',
   /**
+   * The temporary anchor graph panel: the mode of the graph and the eye that shows it.
+   */
+  anchorControls: 'anchor-controls',
+  /**
    * The fixed view from above.
    */
   topView: 'top-view',

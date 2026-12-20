@@ -21,6 +21,11 @@ const xoConfig: XoConfigItem[] = [
     ignores: ['src/generator/flat-colors.json'],
   },
   {
+    // The anchor generator is the dependency free plain JS module of the shared generator (the same source
+    // as the anchor research). It keeps its own formatting and is checked by its type declarations.
+    ignores: ['src/generator/anchor-generator.js'],
+  },
+  {
     // the storybook of the building blocks: the stories are dev tooling, and the typecheck covers them (the app
     // project includes them). The lint's type-aware parser does not resolve the framework's `Meta`/`StoryObj` types
     // (it reports error typed values on the meta), and the config of the storybook lives outside every tsconfig.

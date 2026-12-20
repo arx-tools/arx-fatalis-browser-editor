@@ -23,6 +23,7 @@ import type { LightSelectionOverlay } from '../shared/lightSelectionOverlay.ts'
 import type { ScriptPreviewOverlay } from '../shared/scriptPreviewOverlay.ts'
 import type { LightRadiusSpheres } from '../shared/lightRadiusSpheres.ts'
 import type { PortalOverlay } from '../shared/portalOverlay.ts'
+import type { AnchorOverlay } from '../shared/anchorOverlay.ts'
 import type { ZoneOverlay } from '../shared/zoneOverlay.ts'
 import type { FogOverlay } from '../shared/fogOverlay.ts'
 import { roomPaletteOf } from '../../../../generator/rooms.ts'
@@ -188,6 +189,7 @@ const entityModelCache = createEntityModelCache()
 
 let entityOutline: EntityOutline | undefined
 let portalLines: PortalOverlay | undefined
+let anchorLines: AnchorOverlay | undefined
 let zones: ZoneOverlay | undefined
 let fogs: FogOverlay | undefined
 const fogModels = createFogModels()
@@ -349,6 +351,9 @@ const loop = createFrameLoop({
  * the getters always read the binding of the moment, so a level that comes and goes keeps the two in step.
  */
 const overlays: OverlayHost = {
+  anchorLines: () => {
+    return anchorLines
+  },
   loadedMap: () => {
     return loadedMap
   },
@@ -860,6 +865,7 @@ function showMap(map: ArxMap): void {
   wireframe = handles.wireframe
   normals = handles.normals
   portalLines = handles.portalLines
+  anchorLines = handles.anchorLines
   zones = handles.zones
   zoneCount.value = zones?.count ?? 0
   fogs = handles.fogs
@@ -889,6 +895,7 @@ function hideMap(): void {
     {
       controls,
       entityOutline,
+      anchorLines,
       lightMarkers,
       lightRadiusSpheres,
       lightSelection,
@@ -914,6 +921,7 @@ function hideMap(): void {
   wireframe = undefined
   normals = undefined
   portalLines = undefined
+  anchorLines = undefined
   lightTextures = undefined
   lightMarkers = undefined
   lightSelection = undefined

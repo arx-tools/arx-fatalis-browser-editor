@@ -13,6 +13,7 @@ import {
   isZonesVisible,
 } from '../shared/levelDisplay.ts'
 import type { LevelWireframe } from '../shared/levelScene.ts'
+import type { AnchorOverlay } from '../shared/anchorOverlay.ts'
 import type { NormalsOverlay } from '../shared/normalsOverlay.ts'
 import type { PortalOverlay } from '../shared/portalOverlay.ts'
 import { positionSnapshotOf, roomsNeedRepaint, type RoomOverlay } from '../shared/roomOverlay.ts'
@@ -29,6 +30,7 @@ import type { FogOverlay } from '../shared/fogOverlay.ts'
  * the room colors, which is a cache of this module.
  */
 export type OverlayHost = {
+  readonly anchorLines: () => AnchorOverlay | undefined
   readonly loadedMap: () => ArxMap | undefined
   readonly normals: () => NormalsOverlay | undefined
   readonly portalLines: () => PortalOverlay | undefined

@@ -4,6 +4,8 @@ import { OrthographicCamera, Vector2 } from 'three'
 import type { ArxPolygon } from 'arx-convert/types'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
+import { isAnchorTicksVisible, isAnchorsVisible } from '../../../modules/anchors/anchorMode.ts'
+import { anchorGraphState } from '../../../modules/anchors/anchorGraphStore.ts'
 import { levelRevision } from '../../../modules/level/edit/editing.ts'
 import { roomRevision } from '../../../modules/rooms/roomRevision.ts'
 import { portalRevision } from '../../../modules/rooms/portalSync.ts'
@@ -148,6 +150,24 @@ function requestRender(): void {
       drawFixedViewMarks(target, lightsCanvas.value, level)
     }
   })
+}
+
+/**
+ * Writes the anchor graph into the fixed view.
+ *
+ * @remarks
+ * The graph is built and cached by the anchor store. A hidden overlay does not pay for the line geometry of the
+ * view: the graph is written when the switch comes on, and the store's update writes it again when the level or the
+ * mode changes.
+ */
+function writeAnchors(): void {
+  if (isAnchorsVisible.value) {
+    level?.setAnchors(anchorGraphState.value)
+  }
+
+  level?.setAnchorsVisible(isAnchorsVisible.value)
+  level?.setAnchorTicksVisible(isAnchorTicksVisible.value)
+  requestRender()
 }
 
 /**
@@ -308,6 +328,12 @@ onMounted(() => {
     isZonesVisible: () => {
       return isZonesVisible.value
     },
+    isAnchorsVisible: () => {
+      return isAnchorsVisible.value
+    },
+    isAnchorTicksVisible: () => {
+      return isAnchorTicksVisible.value
+    },
     isWireframeVisible: () => {
       return isWireframeVisible.value
     },
@@ -366,6 +392,7 @@ onMounted(() => {
         levelOfView.show(map)
         levelOfView.setSelection(selectedPolygonsOf(map), inGroupOf(selectedGroupPolygons.value))
         levelOfView.setScriptPreview()
+        writeAnchors()
         frameView()
       }
     },
@@ -447,6 +474,10 @@ const stopWatchingZones = watch(isZonesVisible, () => {
 // the fogs of the DLF: the circles are drawn by the overlay of the view, with their own switch (TODO 202)
 const stopWatchingFogs = watch(isFogsVisible, () => {
   requestRender()
+})
+
+const stopWatchingAnchors = watch([anchorGraphState, isAnchorsVisible, isAnchorTicksVisible], () => {
+  writeAnchors()
 })
 
 // the lights and the entities of a hidden group leave the plan: the dots follow the switch of the group
@@ -559,6 +590,7 @@ onBeforeUnmount(() => {
     stopWatchingPortals,
     stopWatchingZones,
     stopWatchingFogs,
+    stopWatchingAnchors,
     stopWatchingHiddenGroups,
     stopWatchingEntities,
     stopWatchingEntitiesRevision,

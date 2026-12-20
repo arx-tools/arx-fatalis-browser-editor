@@ -5,6 +5,9 @@ import { getHeaderSize } from 'arx-header-size'
 import JSZip from 'jszip'
 import type { ArxMap } from '../../../generator/ArxMap.ts'
 import { MANIFEST_NAME } from '../../../generator/manifest.ts'
+import { anchorMode } from '../anchors/anchorMode.ts'
+import { anchorGraphOf, anchorGraphOfNow } from '../anchors/anchorGraphCache.ts'
+import type { GeneratedAnchorGraph } from '../anchors/generatorClient.ts'
 import { syncGeneratedPortals } from '../level/edit/generatedPortals.ts'
 import { guardPolygonsOf } from '../level/mapGuards.ts'
 import { litLlfOf } from '../level/edit/lightingLights.ts'
@@ -29,6 +32,7 @@ import {
 import type { LevelFiles } from '../level/source/levelSource.ts'
 import { packLevelFile, packWholeFile } from '../level/source/packedFile.ts'
 import { buildExportDlf } from './level/dlf.ts'
+import { applyGeneratedAnchors } from './level/anchors.ts'
 import { buildExportFts, cellOrderedPolygonsOf } from './level/fts.ts'
 import { buildExportLlf, freshPaletteInChunksOf, freshPaletteOf } from './level/llf.ts'
 import { buildExportManifest, editorBuildOf, namesOfExport, renumberedRoomNamesOf } from './level/manifest.ts'
@@ -301,6 +305,46 @@ export function prepareExportOf(map: ArxMap, options: ExportOptions = {}): Prepa
   }
 }
 
+/**
+ * Builds the scene of the export, with the generated anchors when the anchor mode asks for them.
+ *
+ * @param prepared The faces and the scene of the export.
+ * @param source The faces the FTS writes.
+ * @param anchorGraph The generated graph, or `undefined` to keep the anchors of the loaded level.
+ *
+ * @returns The scene of the file.
+ */
+function exportedFtsOf(
+  prepared: PreparedExport,
+  source: readonly ArxPolygon[],
+  anchorGraph: GeneratedAnchorGraph | undefined,
+): ArxFTS {
+  const fts = buildExportFts(prepared.fts, source)
+
+  if (anchorGraph === undefined) {
+    return fts
+  }
+
+  return applyGeneratedAnchors(fts, anchorGraph)
+}
+
+/**
+ * Generates the anchor graph of an export when the mode is not original.
+ *
+ * @param source The faces the FTS writes.
+ *
+ * @returns The generated graph, or `undefined` when the loaded graph stays.
+ */
+async function anchorGraphForExport(source: readonly ArxPolygon[]): Promise<GeneratedAnchorGraph | undefined> {
+  const mode = anchorMode.value
+
+  if (mode === 'original') {
+    return undefined
+  }
+
+  return await anchorGraphOf(source, mode)
+}
+
 export function exportLevelFiles(map: ArxMap, options: ExportOptions = {}): LevelFiles {
   // the portals of a flat level come from its rooms: the file is written with the portals of the rooms it has now, even
   // if the watch of the editor has not run since the last step of the rooms
@@ -309,7 +353,14 @@ export function exportLevelFiles(map: ArxMap, options: ExportOptions = {}): Leve
   // out. The polygons go in the order the FTS file writes them: the loader gives the palette its indices in that order
   const prepared = prepareExportOf(map, options)
   const source = prepared.polygons
-  const scene = FTS.save(buildExportFts(prepared.fts, source))
+  const mode = anchorMode.value
+  let anchorGraph: GeneratedAnchorGraph | undefined
+
+  if (mode !== 'original') {
+    anchorGraph = anchorGraphOfNow(source, mode)
+  }
+
+  const scene = FTS.save(exportedFtsOf(prepared, source, anchorGraph))
   const colors = freshPaletteOf(map, source, options)
   const visibleLlf = litLlfOf(map)
   const lighting = LLF.save(buildExportLlf({ ...visibleLlf, colors }, source, options))
@@ -566,8 +617,11 @@ export async function exportLevelZip(
   onProgress?.(EXPORT_PROGRESS.start)
   await nextPaint()
 
+  // the anchor graph is generated before the scene, in a worker, when the mode is not the loaded graph
+  const anchorGraph = await anchorGraphForExport(source)
+
   // the scene: the file itself, then the compressed body (the long step)
-  const scene = FTS.save(buildExportFts(prepared.fts, source))
+  const scene = FTS.save(exportedFtsOf(prepared, source, anchorGraph))
 
   onProgress?.(EXPORT_PROGRESS.sceneBuilt)
   await nextPaint()

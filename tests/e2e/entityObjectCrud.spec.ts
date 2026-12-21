@@ -273,18 +273,39 @@ test('the undo of a deleted entity brings its model back in the same frame', asy
   test.setTimeout(120_000)
 
   // Hold the model files of the shortened list, so the undo runs while the reload of that list is still in front of
-  // the view. This is the slow-load case the cache of the model groups has to serve in the same frame.
-  let holdModels = false
-  const { promise: modelRequestsGate, resolve: releaseModelRequests } = Promise.withResolvers<void>()
-
-  await page.route('**/__local-data**', async (route) => {
-    const path = new URL(route.request().url()).searchParams.get('path') ?? ''
-
-    if (holdModels && path.endsWith('.ftl')) {
-      await modelRequestsGate
+  // the view. The fetch itself is held, not the network request: the list may be served from the browser cache, and
+  // the reload still has to stay pending for the test.
+  await page.addInitScript(() => {
+    const control = globalThis as typeof globalThis & {
+      __holdEntityModelFetches?: boolean
+      __releaseEntityModelFetches?: () => void
     }
+    const originalFetch = fetch
+    const { promise: modelFetchGate, resolve: releaseModelFetches } = Promise.withResolvers<void>()
 
-    await route.continue()
+    control.__holdEntityModelFetches = false
+    control.__releaseEntityModelFetches = releaseModelFetches
+
+    Reflect.set(globalThis, 'fetch', async (...args: Parameters<typeof fetch>): Promise<Response> => {
+      const [input] = args
+      let url: string
+
+      if (typeof input === 'string') {
+        url = input
+      } else if (input instanceof URL) {
+        url = input.href
+      } else {
+        url = input.url
+      }
+
+      const path = new URL(url, globalThis.location.href).searchParams.get('path') ?? ''
+
+      if (control.__holdEntityModelFetches === true && path.endsWith('.ftl')) {
+        await modelFetchGate
+      }
+
+      return await originalFetch(...args)
+    })
   })
 
   await page.setViewportSize({ width: 1631, height: 850 })
@@ -309,7 +330,13 @@ test('the undo of a deleted entity brings its model back in the same frame', asy
 
   const models = Number(await view.getAttribute('data-entity-models'))
 
-  holdModels = true
+  await page.evaluate(() => {
+    const control = globalThis as typeof globalThis & {
+      __holdEntityModelFetches?: boolean
+    }
+
+    control.__holdEntityModelFetches = true
+  })
 
   await list.locator('input[aria-label="Search entities"]').fill('human_base')
   await list.locator('input[aria-label="Search entities"]').blur()
@@ -322,14 +349,14 @@ test('the undo of a deleted entity brings its model back in the same frame', asy
     })
     .toBe(total - 1)
 
-  await page.waitForRequest(
-    (request) => {
-      const url = new URL(request.url())
-
-      return url.pathname.includes('/__local-data') && (url.searchParams.get('path') ?? '').endsWith('.ftl')
-    },
-    { timeout: 10_000 },
-  )
+  await expect
+    .poll(
+      async () => {
+        return Number(await view.getAttribute('data-entity-models'))
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(0)
 
   // the history takes its step after the interval of two actions, not while the delete is still in front of it
   await page.waitForTimeout(600)
@@ -357,8 +384,15 @@ test('the undo of a deleted entity brings its model back in the same frame', asy
 
   expect(Number(restored)).toBe(models)
 
-  holdModels = false
-  releaseModelRequests?.()
+  await page.evaluate(() => {
+    const control = globalThis as typeof globalThis & {
+      __holdEntityModelFetches?: boolean
+      __releaseEntityModelFetches?: () => void
+    }
+
+    control.__holdEntityModelFetches = false
+    control.__releaseEntityModelFetches?.()
+  })
 })
 
 test('the picked lights are deleted and copied from the inspector', async ({ page }) => {

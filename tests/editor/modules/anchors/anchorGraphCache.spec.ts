@@ -147,14 +147,11 @@ void describe('the geometry fingerprint', () => {
 })
 
 void describe('the anchor graph cache', () => {
-  void it('reuses the graph of a mode and keeps the modes apart', () => {
+  void it('reuses the graph of the mode', () => {
     const polygons = flatMap().visiblePolygons
     const keepAll = anchorGraphOfNow(polygons, 'keep-all')
-    const connected = anchorGraphOfNow(polygons, 'keep-connected')
 
-    assert.notEqual(connected, keepAll)
     assert.equal(anchorGraphOfNow(polygons, 'keep-all'), keepAll)
-    assert.equal(anchorGraphOfNow(polygons, 'keep-connected'), connected)
   })
 
   void it('keeps the graph while only the room changes, and regenerates when the flags or the mesh change', () => {
@@ -185,7 +182,7 @@ void describe('the anchor graph cache', () => {
 
   void it('rebuilds only a local window after a small edit and matches the full graph', () => {
     const polygons = largeMap().visiblePolygons
-    const modes = ['keep-all', 'keep-connected', 'drop-small', 'largest'] as const
+    const modes = ['keep-all'] as const
     const oldGraph = anchorGraphOfNow(polygons, 'keep-all')
     let centerAnchor: (typeof oldGraph.anchors)[number] | undefined
     let centerDistance = Number.POSITIVE_INFINITY

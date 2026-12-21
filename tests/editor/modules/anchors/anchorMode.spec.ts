@@ -10,35 +10,20 @@ import {
 } from '../../../../src/editor/modules/anchors/anchorMode.ts'
 
 void describe('the anchor modes', () => {
-  void it('lists the original graph and the four generated component modes', () => {
+  void it('lists the original graph and the generated keep-all mode', () => {
     assert.deepEqual(
       ANCHOR_MODES.map((option) => {
         return option.id
       }),
-      ['original', 'keep-all', 'keep-connected', 'drop-small', 'largest'],
+      ['original', 'keep-all'],
     )
   })
 
-  void it('maps the generated modes to their component settings', () => {
+  void it('maps the keep-all mode to its component settings', () => {
     assert.deepEqual(anchorModeOptionOf('keep-all').generatorOptions, {
       dropUnreachableComponents: false,
       dropIsolated: false,
       minComponentSize: 1,
-    })
-    assert.deepEqual(anchorModeOptionOf('keep-connected').generatorOptions, {
-      dropUnreachableComponents: false,
-      dropIsolated: true,
-      minComponentSize: 1,
-    })
-    assert.deepEqual(anchorModeOptionOf('drop-small').generatorOptions, {
-      dropUnreachableComponents: false,
-      dropIsolated: true,
-      minComponentSize: 20,
-    })
-    assert.deepEqual(anchorModeOptionOf('largest').generatorOptions, {
-      dropUnreachableComponents: true,
-      dropIsolated: true,
-      minComponentSize: 20,
     })
   })
 
@@ -55,6 +40,9 @@ void describe('the anchor modes', () => {
     )
 
     assert.equal(isAnchorMode('some-other-mode'), false)
+    assert.equal(isAnchorMode('keep-connected'), false)
+    assert.equal(isAnchorMode('drop-small'), false)
+    assert.equal(isAnchorMode('largest'), false)
     assert.equal(isAnchorMode(undefined), false)
   })
 

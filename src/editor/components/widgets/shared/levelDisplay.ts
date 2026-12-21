@@ -1,4 +1,5 @@
 import { computed, type ComputedRef, type ShallowRef } from 'vue'
+import { isAnchorsVisible } from '../../../modules/anchors/anchorMode.ts'
 import { onKeyboardAction, onKeyboardToggle, startKeyboard } from '../../../modules/keyboard/keyboard.ts'
 import { isTexturesVisible, setTexturesVisible } from '../../../modules/level/edit/levelTextures.ts'
 import { persistedRef } from '../../../modules/persistedRef/persistedRef.ts'
@@ -207,6 +208,7 @@ export const viewSwitches = {
   lights: { ref: isLightsVisible, defaultValue: false },
   normals: { ref: isNormalsVisible, defaultValue: false },
   entities: { ref: isEntitiesVisible, defaultValue: true },
+  anchors: { ref: isAnchorsVisible, defaultValue: false },
 } as const satisfies Record<string, { readonly ref: ShallowRef<boolean>; readonly defaultValue: boolean }>
 
 /**
@@ -320,4 +322,5 @@ export function startLevelDisplay(): void {
   onKeyboardToggle('toggleLights', isLightsVisible)
   onKeyboardToggle('toggleNormals', isNormalsVisible)
   onKeyboardToggle('toggleEntities', isEntitiesVisible)
+  onKeyboardToggle('toggleAnchors', isAnchorsVisible)
 }

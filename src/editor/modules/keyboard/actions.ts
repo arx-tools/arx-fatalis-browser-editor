@@ -28,6 +28,7 @@ export type KeyboardActionId =
   | 'presetRooms'
   | 'presetRoomsEditor'
   | 'presetViewer'
+  | 'toggleAnchors'
   | 'toggleCameraInfo'
   | 'toggleEntities'
   | 'toggleZones'
@@ -371,6 +372,14 @@ export const keyboardActions: readonly KeyboardAction[] = [
     label: 'Toggle the fogs',
     group: 'overlay',
     keys: [{ code: 'KeyF' }],
+    modes: ['editor', 'pointerLocked'],
+  },
+  {
+    id: 'toggleAnchors',
+    label: 'Toggle the anchors',
+    group: 'overlay',
+    // temporary hotkey (2026-12-21, the owner)
+    keys: [{ code: 'KeyO' }],
     modes: ['editor', 'pointerLocked'],
   },
   {

@@ -5,12 +5,11 @@ import { persistedRef } from '../persistedRef/persistedRef.ts'
  * What the editor writes into the anchor graph of an exported level.
  *
  * @remarks
- * `original` keeps the anchors the level was loaded with. The generated modes run the DANAE-method generator (v17) on
- * the exported polygons and differ only in how they choose the connected components. The modes are temporary: the
- * owner will bind a hotkey to the visibility switch later, and the component modes are for trying out the methods the
- * anchor research measured.
+ * `original` keeps the anchors the level was loaded with. `keep-all` runs the DANAE-method generator (v17) on the
+ * exported polygons and keeps every generated anchor and component. The experimental component modes were removed
+ * (2026-12-21, the owner): the dropdown now offers only these two.
  */
-export type AnchorMode = 'original' | 'keep-all' | 'keep-connected' | 'drop-small' | 'largest'
+export type AnchorMode = 'original' | 'keep-all'
 
 /**
  * One row of the anchor mode dropdown.
@@ -52,36 +51,6 @@ export const ANCHOR_MODES: readonly AnchorModeOption[] = [
       dropUnreachableComponents: false,
       dropIsolated: false,
       minComponentSize: 1,
-    },
-  },
-  {
-    id: 'keep-connected',
-    label: 'Generated: connected only',
-    description: 'Drop generated anchors that have no link.',
-    generatorOptions: {
-      dropUnreachableComponents: false,
-      dropIsolated: true,
-      minComponentSize: 1,
-    },
-  },
-  {
-    id: 'drop-small',
-    label: 'Generated: drop under 20',
-    description: 'Drop generated components smaller than 20 anchors.',
-    generatorOptions: {
-      dropUnreachableComponents: false,
-      dropIsolated: true,
-      minComponentSize: 20,
-    },
-  },
-  {
-    id: 'largest',
-    label: 'Generated: largest only',
-    description: 'Keep only the largest generated component.',
-    generatorOptions: {
-      dropUnreachableComponents: true,
-      dropIsolated: true,
-      minComponentSize: 20,
     },
   },
 ]
@@ -154,7 +123,7 @@ export const anchorMode = persistedRef<AnchorMode>({
  *
  * @remarks
  * This is a view preference of its own, default off: the anchors are a debug layer like the portals or the zones. The
- * owner will bind a hotkey to it later; the temporary widget is the only switch until then.
+ * temporary `O` hotkey and the widget both flip it.
  */
 export const isAnchorsVisible = persistedRef<boolean>({
   key: 'anchorsVisible',
@@ -180,7 +149,7 @@ export const isAnchorTicksVisible = persistedRef<boolean>({
  * Flips the anchor overlay.
  *
  * @remarks
- * The future hotkey can call this the same way the other view switches call their toggle.
+ * The temporary `O` hotkey and the widget call this the same way the other view switches call their toggle.
  */
 export function toggleAnchors(): void {
   isAnchorsVisible.value = !isAnchorsVisible.value

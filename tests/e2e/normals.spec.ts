@@ -87,6 +87,7 @@ test('the normals are a switch of the walkable view, and the widget chooses thei
     'Entities',
     'Zones',
     'Fogs',
+    'Anchors',
   ])
   // the row sits under the wireframe, and its cap comes from the key table through the bindings
   await expect(viewContext.locator('dt').nth(1).locator('kbd')).toHaveText('N')

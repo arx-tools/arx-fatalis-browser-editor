@@ -109,6 +109,7 @@ export const switchNames: Record<HelpToggle, string> = {
   lights: 'the lights',
   normals: 'the normals',
   entities: 'the entities',
+  anchors: 'the anchors',
   transform: 'the transform gizmo',
   rotate: 'the rotate gizmo',
   scale: 'the scale gizmo',
@@ -174,6 +175,8 @@ export const helpSections: readonly HelpSection[] = [
       { actionId: 'toggleZones', action: 'Zones', toggle: 'zones' },
       // the fogs of the DLF, a volume read like the zones (2026-11-30, the owner)
       { actionId: 'toggleFogs', action: 'Fogs', toggle: 'fogs' },
+      // the temporary anchor overlay switch (2026-12-21, the owner)
+      { actionId: 'toggleAnchors', action: 'Anchors', toggle: 'anchors' },
     ],
   },
   {

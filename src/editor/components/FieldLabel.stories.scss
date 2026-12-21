@@ -1,0 +1,18 @@
+@use '../palette' as *;
+
+// The label of the anchor switch and its temporary hotkey annotation beside the eye.
+.field-label-story {
+  width: 350px;
+
+  .caption {
+    color: $text;
+    font-size: 13px;
+  }
+}
+
+.field-label-story-hotkey {
+  margin-left: auto;
+  color: $text-muted;
+  font-size: 10px;
+  line-height: 1;
+}

@@ -204,16 +204,25 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   expect(await page.locator('[data-widget-kind="group-inspector"]').getAttribute('data-locked-height')).toBeNull()
   expect(await page.locator('[data-widget-kind="anchor-controls"]').getAttribute('data-locked-height')).toBe('200')
   await expect(page.locator('[data-widget-kind="anchor-controls"] select')).toHaveValue('original')
-  await expect(page.locator('[data-widget-kind="anchor-controls"] select option')).toHaveCount(5)
-  await expect(page.locator('[data-widget-kind="anchor-controls"] button[aria-label="Anchors"]')).toHaveAttribute(
-    'aria-pressed',
-    'false',
-  )
-  await expect(page.locator('[data-widget-kind="anchor-controls"] button[aria-label="Ticks"]')).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
+  await expect(page.locator('[data-widget-kind="anchor-controls"] select option')).toHaveCount(2)
+  await expect(page.locator('[data-widget-kind="anchor-controls"] select option')).toHaveText([
+    'Original anchors',
+    'Generated: keep all',
+  ])
+  const anchorsButton = page.locator('[data-widget-kind="anchor-controls"] button[aria-label="Anchors"]')
+  const ticksButton = page.locator('[data-widget-kind="anchor-controls"] button[aria-label="Ticks"]')
+
+  await expect(anchorsButton).toHaveAttribute('aria-pressed', 'false')
+  await expect(ticksButton).toHaveAttribute('aria-pressed', 'true')
+  await expect(ticksButton).toBeDisabled()
   await expect(page.locator('[data-widget-kind="anchor-controls"] label')).toHaveText(['Anchors', 'Ticks', 'Mode'])
+
+  await page.keyboard.press('o')
+  await expect(anchorsButton).toHaveAttribute('aria-pressed', 'true')
+  await expect(ticksButton).toBeEnabled()
+  await page.keyboard.press('o')
+  await expect(anchorsButton).toHaveAttribute('aria-pressed', 'false')
+  await expect(ticksButton).toBeDisabled()
 
   // a taller window: the locks hold, and the widgets that are free take the room
   await page.setViewportSize({ width: 1631, height: 1100 })

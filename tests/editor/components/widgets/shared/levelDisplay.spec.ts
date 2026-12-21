@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, describe, it } from 'node:test'
+import { isAnchorsVisible } from '../../../../../src/editor/modules/anchors/anchorMode.ts'
 import {
   isEntitiesVisible,
   isLevelPickable,
@@ -59,6 +60,7 @@ beforeEach(() => {
   isLightsVisible.value = false
   isNormalsVisible.value = false
   isEntitiesVisible.value = true
+  isAnchorsVisible.value = false
   isMeshVisible.value = true
   showHiddenEntities.value = false
 })
@@ -126,6 +128,19 @@ void describe('toggleLights', () => {
   })
 })
 
+void describe('toggleAnchors', () => {
+  void it('flips the switch with the O key', () => {
+    startLevelDisplay()
+
+    handleKeyDown(press('KeyO'))
+    assert.equal(isAnchorsVisible.value, true)
+
+    clearPressedKeys()
+    handleKeyDown(press('KeyO'))
+    assert.equal(isAnchorsVisible.value, false)
+  })
+})
+
 void describe('isNormalsVisible', () => {
   void it('starts hidden: the normals are a debug aid, not the look of the level', () => {
     assert.equal(isNormalsVisible.value, false)
@@ -163,6 +178,17 @@ void describe('the reset of the view context', () => {
 
   void it('carries a switch for the normals, among the others', () => {
     assert.equal(Object.hasOwn(viewSwitches, 'normals'), true)
+  })
+
+  void it('puts the anchors back with the other switches', () => {
+    isAnchorsVisible.value = true
+
+    assert.equal(isViewAtDefault.value, false)
+
+    resetViewSwitches()
+
+    assert.equal(isAnchorsVisible.value, false)
+    assert.equal(isViewAtDefault.value, true)
   })
 })
 

@@ -329,16 +329,21 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
     const models = host.entityModels()
     const map = host.loadedMap()
 
-    if (map !== undefined && models !== undefined) {
-      if (models.children.length !== map.entities.length) {
+    if (map !== undefined) {
+      if (models === undefined) {
+        // The models of the list are still loading, for example after a delete. An undo can bring back a list whose
+        // group waits in the cache; without asking for the models again that cached group would only appear when the
+        // old load finishes. The reload invalidates the old load and takes the cached group at once.
+        host.reloadEntityModels()
+      } else if (models.children.length === map.entities.length) {
+        updateEntityModels(models, map.entities)
+        // the outline stands on the model: a moved model leaves the outline of the moment behind without this
+        host.entityOutline()?.set(entityOutlineStatesOf(host, models))
+      } else {
         host.reloadEntityModels()
 
         return
       }
-
-      updateEntityModels(models, map.entities)
-      // the outline stands on the model: a moved model leaves the outline of the moment behind without this
-      host.entityOutline()?.set(entityOutlineStatesOf(host, models))
     }
 
     host.loop().requestRender()

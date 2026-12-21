@@ -272,6 +272,21 @@ test('the copied entity pastes at the end of the list, and the copy is the selec
 test('the undo of a deleted entity brings its model back in the same frame', async ({ page }) => {
   test.setTimeout(120_000)
 
+  // Hold the model files of the shortened list, so the undo runs while the reload of that list is still in front of
+  // the view. This is the slow-load case the cache of the model groups has to serve in the same frame.
+  let holdModels = false
+  const { promise: modelRequestsGate, resolve: releaseModelRequests } = Promise.withResolvers<void>()
+
+  await page.route('**/__local-data**', async (route) => {
+    const path = new URL(route.request().url()).searchParams.get('path') ?? ''
+
+    if (holdModels && path.endsWith('.ftl')) {
+      await modelRequestsGate
+    }
+
+    await route.continue()
+  })
+
   await page.setViewportSize({ width: 1631, height: 850 })
   await seedLayout(page, ENTITY_HISTORY_LAYOUT)
   await page.goto(editorUrlForLevel(8))
@@ -294,6 +309,8 @@ test('the undo of a deleted entity brings its model back in the same frame', asy
 
   const models = Number(await view.getAttribute('data-entity-models'))
 
+  holdModels = true
+
   await list.locator('input[aria-label="Search entities"]').fill('human_base')
   await list.locator('input[aria-label="Search entities"]').blur()
   await list.locator('[data-entity-index]').first().click()
@@ -304,6 +321,15 @@ test('the undo of a deleted entity brings its model back in the same frame', asy
       return await totalOf(list)
     })
     .toBe(total - 1)
+
+  await page.waitForRequest(
+    (request) => {
+      const url = new URL(request.url())
+
+      return url.pathname.includes('/__local-data') && (url.searchParams.get('path') ?? '').endsWith('.ftl')
+    },
+    { timeout: 10_000 },
+  )
 
   // the history takes its step after the interval of two actions, not while the delete is still in front of it
   await page.waitForTimeout(600)
@@ -330,6 +356,9 @@ test('the undo of a deleted entity brings its model back in the same frame', asy
   })
 
   expect(Number(restored)).toBe(models)
+
+  holdModels = false
+  releaseModelRequests?.()
 })
 
 test('the picked lights are deleted and copied from the inspector', async ({ page }) => {

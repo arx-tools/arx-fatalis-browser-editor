@@ -41,7 +41,7 @@ const above = (y, distance) => y - distance
  * Bumped on every change of this file. It is written into the debug payload, so we can tell
  * whether the editor is really running the fresh worker bundle.
  */
-export const ANCHOR_GENERATOR_VERSION = 17
+export const ANCHOR_GENERATOR_VERSION = 17.1
 
 /** @see https://github.com/arx/ArxLibertatis/blob/1.2.1/src/graphics/GraphicsTypes.h#L88 */
 const FLAG = {
@@ -1175,9 +1175,13 @@ export function generateAnchors(polygons, options = {}) {
   // 2a. the grid pass
   if (settings.subCellSampling) {
     const subCellOffsets = [0, 0.33, 0.66]
-    const startCellX = Math.floor(minX / settings.gridSize)
+    // Start at the first cell that begins inside the level. A partial low boundary cell would otherwise sample its
+    // first valid subcell late, and the anchorMinDistance check would shift the following cells away from the 100 unit
+    // grid phase (the low edges of an 1100 square got 67 unit bands). The end cell already starts inside the level, so
+    // the grid stays on one phase at both edges.
+    const startCellX = Math.ceil(minX / settings.gridSize)
     const endCellX = Math.floor(maxX / settings.gridSize)
-    const startCellZ = Math.floor(minZ / settings.gridSize)
+    const startCellZ = Math.ceil(minZ / settings.gridSize)
     const endCellZ = Math.floor(maxZ / settings.gridSize)
     stats.gridCells = 0
     stats.gridCellsWithAnchor = 0

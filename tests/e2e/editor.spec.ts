@@ -136,3 +136,65 @@ test('the pointer lock walks the camera with the keys', async ({ page, browserNa
 
   expect([rested.x, rested.z]).toEqual([walked.x, walked.z])
 })
+
+/**
+ * The lock lets the pointer go before the change event, and the last mouse move of the freed cursor can still turn the
+ * camera.
+ *
+ * @remarks
+ * The video of TODO 505 shows the jump at the frame the help modal opens: the H releases the lock, and Firefox sends
+ * one more mousemove while three's `PointerLockControls` still says it is locked. The movement here is the one the jump
+ * of the video adds up to.
+ */
+test('the camera ignores the last mouse move of the pointer lock', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'the pointer lock of the walkable view needs chromium here')
+  test.setTimeout(120_000)
+
+  await seedLayout(page, layoutWithSelectionInspector())
+  await page.goto('/?map=blank-flat')
+
+  const view = page.locator('[data-widget-kind="3d-view"] canvas').first()
+
+  await expect(view).toBeVisible()
+  await waitForLevel(page)
+
+  const spawn = await readPose(page)
+
+  await lockPointer(page, view)
+  await writePose(page, spawn)
+  await page.waitForTimeout(200)
+
+  const before = await readPose(page)
+
+  await view.evaluate(() => {
+    const movement = new MouseEvent('mousemove', { bubbles: true, cancelable: true })
+
+    Object.defineProperties(movement, {
+      movementX: { value: 50 },
+      movementY: { value: 0 },
+    })
+    globalThis.document.dispatchEvent(movement)
+  })
+  await page.waitForTimeout(100)
+
+  const turned = await readPose(page)
+
+  expect(turned.yaw).not.toBe(before.yaw)
+
+  await view.evaluate(() => {
+    globalThis.document.exitPointerLock()
+
+    const movement = new MouseEvent('mousemove', { bubbles: true, cancelable: true })
+
+    Object.defineProperties(movement, {
+      movementX: { value: -11 },
+      movementY: { value: 219 },
+    })
+    globalThis.document.dispatchEvent(movement)
+  })
+  await page.waitForTimeout(300)
+
+  const after = await readPose(page)
+
+  expect([after.pitch, after.yaw]).toEqual([turned.pitch, turned.yaw])
+})

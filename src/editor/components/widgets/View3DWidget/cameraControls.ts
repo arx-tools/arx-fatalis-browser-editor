@@ -83,6 +83,7 @@ export type CameraControlsOptions = {
 export class CameraControls {
   private readonly options: CameraControlsOptions
   private readonly controls: PointerLockControls
+  private readonly eventWindow: Window | null
   private readonly facing = new Vector3()
   private readonly direction = new Vector3()
 
@@ -94,8 +95,10 @@ export class CameraControls {
   constructor(options: CameraControlsOptions) {
     this.options = options
     this.controls = new PointerLockControls(options.camera, options.canvas)
+    this.eventWindow = options.canvas.ownerDocument.defaultView
 
     options.canvas.addEventListener('click', this.handleCanvasClick)
+    this.eventWindow?.addEventListener('mousemove', this.handleWindowMouseMove, { capture: true })
     this.controls.addEventListener('change', this.handleCameraChange)
     this.controls.addEventListener('lock', this.handleLock)
     this.controls.addEventListener('unlock', this.handleUnlock)
@@ -116,6 +119,7 @@ export class CameraControls {
    * Takes the pointer, so the mouse looks around.
    */
   lock(): void {
+    this.controls.enabled = true
     this.controls.lock()
   }
 
@@ -225,6 +229,7 @@ export class CameraControls {
    */
   dispose(): void {
     this.options.canvas.removeEventListener('click', this.handleCanvasClick)
+    this.eventWindow?.removeEventListener('mousemove', this.handleWindowMouseMove, { capture: true })
     this.controls.removeEventListener('change', this.handleCameraChange)
     this.controls.removeEventListener('lock', this.handleLock)
     this.controls.removeEventListener('unlock', this.handleUnlock)
@@ -312,9 +317,25 @@ export class CameraControls {
   }
 
   /**
+   * Turns the pointer look off when the browser has already let the pointer go.
+   *
+   * @remarks
+   * The browser removes the pointer lock before it sends `pointerlockchange`, and Firefox can send one more mousemove
+   * in that gap with the warp of the freed cursor. Three's `PointerLockControls` still has `isLocked` true until the
+   * change event, so it would turn the camera with that last movement; this capture listener turns its mouse look off
+   * first, and the camera keeps the pose the lock ended on. The next lock turns the look on again.
+   */
+  private readonly handleWindowMouseMove = (): void => {
+    if (this.controls.isLocked && this.options.canvas.ownerDocument.pointerLockElement !== this.options.canvas) {
+      this.controls.enabled = false
+    }
+  }
+
+  /**
    * Tells the keyboard module that the movement is allowed now.
    */
   private readonly handleLock = (): void => {
+    this.controls.enabled = true
     setPointerLocked(true)
     this.storePose()
     this.options.onLockChange?.(true)

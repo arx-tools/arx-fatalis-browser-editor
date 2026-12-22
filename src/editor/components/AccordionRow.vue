@@ -56,6 +56,7 @@ function toggle(): void {
       @keydown.enter.prevent="toggle"
       @keydown.space.prevent="toggle"
     >
+      <slot name="icon" />
       <span class="label">{{ label }}</span>
       <span v-if="value !== undefined" class="value">{{ value }}</span>
       <Minus v-if="empty === true" class="icon dash" aria-hidden="true" />

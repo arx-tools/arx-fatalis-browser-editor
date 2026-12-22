@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Camera, CodeXml, Eye, EyeOff, ListFilter, ScanSearch, Trash2 } from 'lucide-vue-next'
-import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
+import { Check, Eye, EyeOff, Folder, FolderOpen, ListFilter, Trash2 } from 'lucide-vue-next'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, shallowRef, useTemplateRef, watch } from 'vue'
 import EmptyMessage from '../../EmptyMessage.vue'
 import SearchField from '../../SearchField.vue'
 import WidgetHeading from '../../WidgetHeading.vue'
@@ -20,21 +20,35 @@ import { nextFrame } from '../../../modules/nextFrame.ts'
 import { createRevealGate, revealRowIn } from '../shared/revealRow.ts'
 import { useOpenSections } from '../shared/useOpenSections.ts'
 import IconButton from '../../IconButton.vue'
-import RowActionButton from '../../RowActionButton.vue'
 import ToggleButton from '../../ToggleButton.vue'
+import { ENTITY_JUMP_DISTANCE, entityRowsOf, type EntityRow } from '../../../modules/level/entities/entityRows.ts'
 import {
-  ENTITY_JUMP_DISTANCE,
-  editedRowsOf,
-  entityRowsOf,
-  entitySectionsOf,
-  isEntityScriptEdited,
-  searchRows,
-  type EntityRow,
-} from '../../../modules/level/entities/entityRows.ts'
-import type { EntityCategory } from '../../../../generator/arxMap/entityNames.ts'
-import { openEntityScriptsOf } from '../../../modules/entities/entityScriptDialog.ts'
+  entityScriptFoldersOf,
+  entityScriptTreeOf,
+  filterEntityScriptTree,
+  hasEntityScriptFolderContent,
+  type EntityScriptFolderNode,
+  type EntityScriptInstanceNode,
+  type EntityScriptMainNode,
+  type EntityScriptTreeRow,
+} from '../../../modules/level/entities/entityScriptTree.ts'
+import { ENTITY_CATEGORY_IDS } from '../../../../generator/arxMap/entityNames.ts'
+import { addEntityAtSpawnOf } from '../../../modules/level/entities/entityAdd.ts'
+import {
+  openEntityScriptsOf,
+  openInstanceScriptsOf,
+  openMainScriptOf,
+  openPlayerScripts,
+} from '../../../modules/entities/entityScriptDialog.ts'
 import { scriptEditStore } from '../../../modules/asl/scriptEdits.ts'
 import { isEntitiesVisible, showHiddenEntities } from '../shared/levelDisplay.ts'
+import {
+  dataDirKind,
+  dataDirState,
+  listDataDirEntityScripts,
+  type DataDirEntityScripts,
+} from '../../../modules/level/source/dataDir.ts'
+import EntityScriptTreeRows from './EntityScriptTreeRows.vue'
 
 /**
  * The entities of the level, from the DLF.
@@ -64,9 +78,75 @@ const revealGate = createRevealGate()
 const query = shallowRef('')
 
 /**
+ * The search text the list is filtered with.
+ *
+ * @remarks
+ * The field is typed into without a filter on every character: the full data directory tree of the entity inspector has
+ * a few thousand nodes, and a broad first character matches enough rows that the render takes a few hundred milliseconds.
+ * A short pause applies the text, so the typing itself stays responsive; emptying the field applies at once.
+ */
+const appliedQuery = shallowRef('')
+
+/**
+ * How long the search field waits before the text filters the tree.
+ */
+const SEARCH_DELAY = 250
+
+/**
+ * The timer of the search field.
+ */
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+
+watch(query, (value) => {
+  if (searchTimer !== undefined) {
+    clearTimeout(searchTimer)
+    searchTimer = undefined
+  }
+
+  if (value === '') {
+    appliedQuery.value = ''
+
+    return
+  }
+
+  searchTimer = setTimeout(() => {
+    searchTimer = undefined
+    appliedQuery.value = value
+  }, SEARCH_DELAY)
+})
+
+/**
+ * Empties the search field and the applied text at once.
+ */
+function clearSearch(): void {
+  if (searchTimer !== undefined) {
+    clearTimeout(searchTimer)
+    searchTimer = undefined
+  }
+
+  query.value = ''
+  appliedQuery.value = ''
+}
+
+/**
  * Whether the list shows only the entities with an edited script.
  */
 const onlyEdited = shallowRef(false)
+
+/**
+ * Whether the list hides the data directory folders with no instance of the level.
+ */
+const onlyLevelEntities = shallowRef(false)
+
+/**
+ * Whether the filter panel of the search row is open.
+ */
+const isFilterOpen = shallowRef(false)
+
+/**
+ * The box of the filter button and its panel.
+ */
+const filterControl = useTemplateRef<HTMLDivElement>('filterControl')
 
 /**
  * How many entities are picked: the input of the delete of the heading.
@@ -111,38 +191,64 @@ const playerSelected = computed<boolean>(() => {
 })
 
 /**
- * The sections that are open, by their category.
- *
- * @remarks
- * All of them start **closed** (2026-11-22, the owner): a level of the game holds hundreds of entities, and the list
- * reads as the five folders until the author opens one or types into the search (a search opens every section, so the
- * rows it found are on the screen).
+ * Whether the search or the edited-script filter opens the matching branches.
  */
-const sectionToggles = useOpenSections<EntityCategory>()
+const searchOrEdited = computed<boolean>(() => {
+  return appliedQuery.value.trim() !== '' || onlyEdited.value
+})
 
 /**
- * Tells whether the rows of a category are shown.
+ * Whether the search or any filter is active.
+ */
+const filterActive = computed<boolean>(() => {
+  return searchOrEdited.value || onlyLevelEntities.value
+})
+
+/**
+ * How many filter options are active.
+ */
+const activeFilters = computed<number>(() => {
+  let count = 0
+
+  if (onlyLevelEntities.value) {
+    count = count + 1
+  }
+
+  if (onlyEdited.value) {
+    count = count + 1
+  }
+
+  return count
+})
+
+/**
+ * The sections that are open, by the top level folder of the interactive tree.
+ */
+const sectionToggles = useOpenSections<string>()
+
+/**
+ * Tells whether the rows of a top level folder are shown.
  *
- * @param category The category to read.
+ * @param folder The folder to read.
  *
  * @returns True while the section is open.
  */
-function isSectionOpen(category: EntityCategory): boolean {
+function isSectionOpen(folder: string): boolean {
   // a search or the edited-script filter shows what it found: the author asked for those rows, so the sections open
-  if (query.value.trim() !== '' || onlyEdited.value) {
+  if (searchOrEdited.value) {
     return true
   }
 
-  return sectionToggles.isOpenOf(category)
+  return sectionToggles.isOpenOf(folder)
 }
 
 /**
- * Opens or closes the rows of a category.
+ * Opens or closes the rows of a top level folder.
  *
- * @param category The category to flip.
+ * @param folder The folder to flip.
  */
-function toggleSection(category: EntityCategory): void {
-  sectionToggles.toggleOf(category)
+function toggleSection(folder: string): void {
+  sectionToggles.toggleOf(folder)
 }
 
 /**
@@ -164,46 +270,365 @@ const editedScriptPaths = computed<ReadonlySet<string>>(() => {
 })
 
 /**
- * The rows the search and the edited-script filter let through.
+ * The interactive tree of the data directory, once it is read.
  */
-const shown = computed(() => {
-  const searched = searchRows(rows.value, query.value)
+const entityScriptEntries = shallowRef<DataDirEntityScripts | undefined>(undefined)
 
-  if (!onlyEdited.value) {
-    return searched
+/**
+ * The generation of the interactive tree scan, so an answer of an older data directory does not replace the new one.
+ */
+let entityScriptEntriesToken = 0
+
+/**
+ * Reads the interactive tree of the data directory.
+ */
+async function loadEntityScriptEntries(): Promise<void> {
+  const token = ++entityScriptEntriesToken
+
+  try {
+    const entries = await listDataDirEntityScripts()
+
+    if (token === entityScriptEntriesToken) {
+      entityScriptEntries.value = entries
+    }
+  } catch {
+    if (token === entityScriptEntriesToken) {
+      entityScriptEntries.value = { folders: [], scripts: [] }
+    }
   }
+}
 
-  return editedRowsOf(searched, editedScriptPaths.value)
+// the folder of the data directory is read again when the author picks another one, or the level names another
+watch(
+  [dataDirState, dataDirKind],
+  () => {
+    loadEntityScriptEntries().catch(() => {
+      // the tree falls back to the entities of the level
+    })
+  },
+  { immediate: true },
+)
+
+/**
+ * The tree of the data directory and the entities of the level.
+ */
+const fullTree = computed(() => {
+  return entityScriptTreeOf(entityScriptEntries.value, rows.value)
 })
 
 /**
- * Tells whether a row has an edited script.
- *
- * @param row The row to read.
- *
- * @returns True when the main or the instance script of the entity has a record.
+ * The tree the search and the edited-script filter let through.
  */
-function isScriptEdited(row: EntityRow): boolean {
-  return isEntityScriptEdited(row, editedScriptPaths.value)
+const filteredTree = computed(() => {
+  return filterEntityScriptTree(fullTree.value, {
+    query: appliedQuery.value,
+    editedPaths: editedScriptPaths.value,
+    onlyEdited: onlyEdited.value,
+    onlyLevelEntities: onlyLevelEntities.value,
+  })
+})
+
+/**
+ * The tree the list draws: the filtered one while a filter is on, the full one otherwise.
+ */
+const displayTree = computed(() => {
+  if (filterActive.value) {
+    return filteredTree.value
+  }
+
+  return fullTree.value
+})
+
+/**
+ * The folder of the player scripts, which the player section carries beside the spawn.
+ */
+const playerFolder = computed<EntityScriptFolderNode | undefined>(() => {
+  return fullTree.value.folders.find((folder) => {
+    return folder.id === 'player'
+  })
+})
+
+/**
+ * An empty top level folder, for a category the data directory does not list.
+ *
+ * @param id The name of the folder.
+ *
+ * @returns The node the accordion shows with nothing under it.
+ */
+function emptyFolderNodeOf(id: string): EntityScriptFolderNode {
+  return {
+    kind: 'folder',
+    id,
+    name: id,
+    idPath: id,
+    mains: [],
+    instances: [],
+    folders: [],
+    hasLevelInstances: false,
+  }
 }
 
 /**
- * What the edited-script filter says as the next action.
+ * The top level folders of the list: the interactive folders, with the four categories of the level always present.
  */
-const editedFilterTooltip = computed(() => {
-  if (onlyEdited.value) {
-    return 'Show all entities'
+const topLevelFolders = computed<readonly EntityScriptFolderNode[]>(() => {
+  const folders = displayTree.value.folders.filter((folder) => {
+    return folder.id !== 'player'
+  })
+
+  if (filterActive.value) {
+    return folders
   }
 
-  return 'Show only entities with an edited script'
+  if (folders.length === 0 && rows.value.length === 0) {
+    return []
+  }
+
+  const byId = new Map(
+    folders.map((folder) => {
+      return [folder.id, folder]
+    }),
+  )
+  const knownIds = new Set<string>(ENTITY_CATEGORY_IDS)
+  const known = ENTITY_CATEGORY_IDS.map((id) => {
+    return byId.get(id) ?? emptyFolderNodeOf(id)
+  })
+  const extras = folders.filter((folder) => {
+    return !knownIds.has(folder.id)
+  })
+
+  return [...known, ...extras]
 })
 
 /**
- * The sections of the list: one per category the shown rows hold.
+ * Whether the list has a matching row to show.
  */
-const sections = computed(() => {
-  return entitySectionsOf(shown.value)
+const hasTreeMatches = computed<boolean>(() => {
+  return topLevelFolders.value.length > 0
 })
+
+/**
+ * Whether the tree has anything to search at all.
+ */
+const hasTreeContent = computed<boolean>(() => {
+  return (
+    rows.value.length > 0 ||
+    fullTree.value.folders.some((folder) => {
+      return folder.id !== 'player'
+    })
+  )
+})
+
+/**
+ * The choices of the author on the nested folders, by the folder path.
+ */
+const folderChoices = reactive(new Map<string, boolean>())
+
+/**
+ * Tells whether a nested folder is open.
+ *
+ * @param folder The path of the folder.
+ *
+ * @returns True while the folder shows its children.
+ */
+function isFolderOpen(folder: string): boolean {
+  if (searchOrEdited.value) {
+    return true
+  }
+
+  return folderChoices.get(folder) ?? false
+}
+
+/**
+ * Opens or closes a nested folder.
+ *
+ * @param folder The path of the folder to flip.
+ */
+function toggleFolder(folder: string): void {
+  folderChoices.set(folder, !isFolderOpen(folder))
+}
+
+/**
+ * Opens a nested folder.
+ *
+ * @param folder The path of the folder to open.
+ */
+function openFolder(folder: string): void {
+  folderChoices.set(folder, true)
+}
+
+/**
+ * Flattens one folder into the rows the list draws.
+ *
+ * @param folder The folder to read.
+ * @param depth The indentation of the folder's children.
+ *
+ * @returns The folder's mains, its instances and its child folders.
+ */
+function visibleRowsOfFolder(folder: EntityScriptFolderNode, depth: number): EntityScriptTreeRow[] {
+  const visible: EntityScriptTreeRow[] = Array.from(folder.mains, (main) => {
+    return {
+      kind: 'main',
+      key: `main:${main.id}`,
+      node: main,
+      depth,
+    }
+  })
+
+  for (const instance of folder.instances) {
+    visible.push({ kind: 'instance', key: `instance:${instance.id}`, node: instance, depth })
+  }
+
+  for (const child of folder.folders) {
+    visible.push({ kind: 'folder', key: `folder:${child.id}`, node: child, depth })
+
+    if (isFolderOpen(child.id)) {
+      visible.push(...visibleRowsOfFolder(child, depth + 1))
+    }
+  }
+
+  return visible
+}
+
+/**
+ * The rows of the player scripts under the spawn of the player section.
+ */
+const playerVisibleRows = computed<readonly EntityScriptTreeRow[]>(() => {
+  const folder = playerFolder.value
+
+  if (folder === undefined) {
+    return []
+  }
+
+  return visibleRowsOfFolder(folder, 0)
+})
+
+/**
+ * Tells whether the filtered tree still has an entity of the level.
+ *
+ * @param index The index of the entity in the DLF list.
+ *
+ * @returns True when the search and the edited-script filter let the entity through.
+ */
+function filteredTreeHasEntity(index: number): boolean {
+  function hasInFolder(folder: EntityScriptFolderNode): boolean {
+    if (
+      folder.instances.some((instance) => {
+        return instance.entityIndex === index
+      })
+    ) {
+      return true
+    }
+
+    return folder.folders.some(hasInFolder)
+  }
+
+  return filteredTree.value.folders.some(hasInFolder)
+}
+
+/**
+ * Tells whether a main script has an edited record.
+ *
+ * @param main The main script to read.
+ *
+ * @returns True when the main script is edited.
+ */
+function isMainEdited(main: EntityScriptMainNode): boolean {
+  return editedScriptPaths.value.has(main.path)
+}
+
+/**
+ * Tells whether an instance has an edited record of its main or its own script.
+ *
+ * @param instance The instance to read.
+ *
+ * @returns True when one of the two scripts is edited.
+ */
+function isInstanceEdited(instance: EntityScriptInstanceNode): boolean {
+  return editedScriptPaths.value.has(instance.mainPath) || editedScriptPaths.value.has(instance.instancePath)
+}
+
+/**
+ * Opens the main script of a main row.
+ *
+ * @param main The main script to open.
+ */
+function openMainScript(main: EntityScriptMainNode): void {
+  if (main.isPlayer) {
+    openPlayerScripts()
+
+    return
+  }
+
+  openMainScriptOf(main.path, `Main script of ${main.name}`, main.entityIndex)
+}
+
+/**
+ * Adds an entity of a main script at the spawn of the level.
+ *
+ * @param main The main script of the folder.
+ */
+function addEntityAtSpawn(main: EntityScriptMainNode): void {
+  addEntityAtSpawnOf(main).catch(() => {
+    // no free identifier, or the level changed while the data directory was read
+  })
+}
+
+/**
+ * Opens the scripts of an instance row.
+ *
+ * @param instance The instance to open.
+ */
+function openInstanceScripts(instance: EntityScriptInstanceNode): void {
+  if (instance.entityIndex !== undefined) {
+    openEntityScriptsOf(instance.entityIndex)
+
+    return
+  }
+
+  openInstanceScriptsOf(instance.mainPath, instance.instancePath, `Scripts of ${instance.name}`)
+}
+
+/**
+ * The entity row of a level entity, by its index.
+ *
+ * @param index The index of the entity in the DLF list.
+ *
+ * @returns The row, or `undefined` when the level has no such entity.
+ */
+function entityRowOfIndex(index: number): EntityRow | undefined {
+  return rows.value.find((row) => {
+    return row.index === index
+  })
+}
+
+/**
+ * Closes the filter panel when the pointer goes down outside of it.
+ *
+ * @param event The pointer event of the document.
+ */
+function handleFilterPointerDown(event: PointerEvent): void {
+  if (!isFilterOpen.value) {
+    return
+  }
+
+  if (event.target instanceof Node && filterControl.value?.contains(event.target) === true) {
+    return
+  }
+
+  isFilterOpen.value = false
+}
+
+/**
+ * Closes the filter panel with Escape.
+ *
+ * @param event The keyboard event of the document.
+ */
+function handleFilterKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') {
+    isFilterOpen.value = false
+  }
+}
 
 /**
  * Moves the camera to an entity.
@@ -254,6 +679,43 @@ function selectRow(row: EntityRow, event: MouseEvent): void {
   }
 
   selectionStore.selectEntities([row.index], mode)
+}
+
+/**
+ * Picks the entity of an instance row in the view, or lets it go.
+ *
+ * @param instance The instance row.
+ * @param event The click, for its modifiers.
+ */
+function selectInstance(instance: EntityScriptInstanceNode, event: MouseEvent): void {
+  if (instance.entityIndex === undefined) {
+    openInstanceScripts(instance)
+
+    return
+  }
+
+  const row = entityRowOfIndex(instance.entityIndex)
+
+  if (row !== undefined) {
+    selectRow(row, event)
+  }
+}
+
+/**
+ * Moves the camera to the entity of an instance row.
+ *
+ * @param instance The instance row.
+ */
+function jumpToInstance(instance: EntityScriptInstanceNode): void {
+  if (instance.entityIndex === undefined) {
+    return
+  }
+
+  const row = entityRowOfIndex(instance.entityIndex)
+
+  if (row !== undefined) {
+    jumpTo(row)
+  }
 }
 
 /**
@@ -366,11 +828,6 @@ watch([levelStore.map, entitiesRevision], rebuild, { immediate: true })
 const scroller = useTemplateRef<HTMLDivElement>('scroller')
 
 /**
- * The line of the spawn in the list.
- */
-const playerRow = useTemplateRef<HTMLLIElement>('playerRow')
-
-/**
  * How many frames a reveal follows the box for.
  *
  * @remarks
@@ -446,7 +903,9 @@ function revealPickedPlayer(): void {
     return
   }
 
-  revealRowIn(scroller.value, playerRow.value, stickyInsetOf(scroller.value))
+  const row = scroller.value?.querySelector<HTMLElement>(':scope [data-player-row]') ?? null
+
+  revealRowIn(scroller.value, row, stickyInsetOf(scroller.value))
 }
 
 /**
@@ -478,16 +937,21 @@ async function revealSelectedEntity(): Promise<void> {
     return
   }
 
-  const hidden = shown.value.every((candidate) => {
-    return candidate.index !== selected
-  })
+  const hidden = filterActive.value && !filteredTreeHasEntity(selected)
 
   if (hidden) {
-    query.value = ''
+    clearSearch()
     onlyEdited.value = false
   }
 
-  sectionToggles.openOf(row.category)
+  const folders = entityScriptFoldersOf(row)
+  const topLevel = folders[0] ?? row.category
+
+  sectionToggles.openOf(topLevel)
+
+  for (const folder of folders.slice(1)) {
+    openFolder(folder)
+  }
 
   // the folder and the search are written on the state, the list is drawn from it on the next tick
   await nextTick()
@@ -558,6 +1022,9 @@ watch(playerSelected, (selected) => {
 })
 
 onMounted(() => {
+  document.addEventListener('pointerdown', handleFilterPointerDown, { capture: true })
+  document.addEventListener('keydown', handleFilterKeydown, { capture: true })
+
   // a widget that arrives with an entity picked (a preset switch, a drag into the dock) shows it: the dock builds the
   // widget before it lays it out, so the reveal waits a frame for the box
   requestAnimationFrame(() => {
@@ -568,6 +1035,16 @@ onMounted(() => {
       // the reveal is a scroll of a widget: a box that went away takes it with it
     })
   })
+})
+
+onBeforeUnmount(() => {
+  if (searchTimer !== undefined) {
+    clearTimeout(searchTimer)
+    searchTimer = undefined
+  }
+
+  document.removeEventListener('pointerdown', handleFilterPointerDown, { capture: true })
+  document.removeEventListener('keydown', handleFilterKeydown, { capture: true })
 })
 </script>
 
@@ -596,99 +1073,129 @@ onMounted(() => {
         </IconButton>
       </template>
     </WidgetHeading>
-    <div v-if="rows.length > 0" class="filters">
+    <div v-if="hasTreeContent" class="filters">
       <SearchField v-model="query" placeholder="Search entities" label="Search entities" />
-      <ToggleButton
-        class="edited-filter"
-        :pressed="onlyEdited"
-        label="Show only entities with an edited script"
-        :tooltip="editedFilterTooltip"
-        @update:pressed="onlyEdited = $event"
-      >
-        <ListFilter :size="14" aria-hidden="true" />
-      </ToggleButton>
+      <div ref="filterControl" class="filter-control">
+        <ToggleButton
+          class="filter-button"
+          tone="quiet"
+          :pressed="isFilterOpen"
+          label="Filters"
+          tooltip="Show filters"
+          aria-haspopup="menu"
+          :aria-expanded="isFilterOpen"
+          @update:pressed="isFilterOpen = $event"
+        >
+          <span class="filter-trigger">
+            <ListFilter :size="14" aria-hidden="true" />
+            <span v-if="activeFilters > 0" class="filter-count">{{ activeFilters }}</span>
+          </span>
+        </ToggleButton>
+        <div v-if="isFilterOpen" class="filter-menu" role="menu">
+          <button
+            class="filter-option"
+            :class="{ 'is-active': onlyLevelEntities }"
+            type="button"
+            role="menuitemcheckbox"
+            :aria-checked="onlyLevelEntities"
+            @click="onlyLevelEntities = !onlyLevelEntities"
+          >
+            <Check v-if="onlyLevelEntities" :size="12" aria-hidden="true" />
+            <span v-else class="filter-check-space" />
+            <span>Present on the level</span>
+          </button>
+          <button
+            class="filter-option"
+            :class="{ 'is-active': onlyEdited }"
+            type="button"
+            role="menuitemcheckbox"
+            :aria-checked="onlyEdited"
+            @click="onlyEdited = !onlyEdited"
+          >
+            <Check v-if="onlyEdited" :size="12" aria-hidden="true" />
+            <span v-else class="filter-check-space" />
+            <span>Has its script changed</span>
+          </button>
+        </div>
+      </div>
     </div>
     <div ref="scroller" class="sections">
-      <AccordionRow
-        v-if="!onlyEdited"
-        label="Player"
-        value="spawn"
-        :open="isPlayerOpen"
-        @toggle="isPlayerOpen = !isPlayerOpen"
-      >
-        <ul class="rows">
-          <li
-            ref="playerRow"
-            class="row player-row"
-            :class="{ 'is-selected': playerSelected }"
-            :data-selected="playerSelected"
-            @click="selectPlayer"
-          >
-            <span class="name">spawn</span>
-            <RowActionButton class="jump" label="Jump to the player" muted @click.stop="jumpToPlayer">
-              <ScanSearch :size="14" />
-            </RowActionButton>
-            <RowActionButton
-              class="from-camera"
-              label="Put the spawn where the camera stands"
-              muted
-              @click.stop="setSpawnToCamera"
-            >
-              <Camera :size="14" />
-            </RowActionButton>
-          </li>
-        </ul>
+      <AccordionRow v-if="!onlyEdited" label="Player" :open="isPlayerOpen" @toggle="isPlayerOpen = !isPlayerOpen">
+        <template #icon>
+          <span class="folder-icon">
+            <component
+              :is="isPlayerOpen ? FolderOpen : Folder"
+              :fill="playerFolder !== undefined && playerFolder.hasLevelInstances ? 'currentColor' : 'none'"
+              :size="14"
+              aria-hidden="true"
+            />
+          </span>
+        </template>
+        <EntityScriptTreeRows
+          v-if="playerVisibleRows.length > 0"
+          :rows="playerVisibleRows"
+          :is-folder-open="isFolderOpen"
+          :is-main-edited="isMainEdited"
+          :is-instance-edited="isInstanceEdited"
+          @toggle-folder="toggleFolder"
+          @open-main="openMainScript"
+          @open-instance="openInstanceScripts"
+          @select-instance="selectInstance"
+          @jump-instance="jumpToInstance"
+          @select-player="selectPlayer"
+          @jump-player="jumpToPlayer"
+          @set-spawn-to-camera="setSpawnToCamera"
+          @add-entity="addEntityAtSpawn"
+        />
       </AccordionRow>
-      <template v-if="shown.length > 0">
+      <template v-if="topLevelFolders.length > 0">
         <AccordionRow
-          v-for="section in sections"
-          :key="section.category"
-          :label="section.label"
-          :value="String(section.rows.length)"
-          :empty="section.rows.length === 0"
-          :open="isSectionOpen(section.category)"
-          @toggle="toggleSection(section.category)"
+          v-for="folder in topLevelFolders"
+          :key="folder.id"
+          :label="folder.name"
+          :empty="!hasEntityScriptFolderContent(folder)"
+          :open="isSectionOpen(folder.id)"
+          @toggle="toggleSection(folder.id)"
         >
-          <ul class="rows">
-            <li
-              v-for="row in section.rows"
-              :key="row.index"
-              class="row"
-              :class="{ 'is-selected': selectionStore.entities.value.has(row.index) }"
-              :data-selected="selectionStore.entities.value.has(row.index)"
-              :data-entity-index="row.index"
-              :data-scripts-edited="isScriptEdited(row) ? 'true' : undefined"
-              @click="selectRow(row, $event)"
-            >
-              <span class="name">{{ row.entityName }}</span>
-              <span
-                v-if="isScriptEdited(row)"
-                class="edited"
+          <template #icon>
+            <span class="folder-icon">
+              <component
+                :is="isSectionOpen(folder.id) ? FolderOpen : Folder"
+                :fill="folder.hasLevelInstances ? 'currentColor' : 'none'"
+                :size="14"
                 aria-hidden="true"
-                v-tooltip="`The script of ${row.entityName} is edited`"
               />
-              <RowActionButton
-                class="scripts"
-                :label="`Edit the scripts of ${row.entityName}`"
-                muted
-                @click.stop="openEntityScriptsOf(row.index)"
-              >
-                <CodeXml :size="14" />
-              </RowActionButton>
-              <RowActionButton class="jump" :label="`Jump to entity ${row.entityName}`" muted @click.stop="jumpTo(row)">
-                <ScanSearch :size="14" />
-              </RowActionButton>
-            </li>
-          </ul>
+            </span>
+          </template>
+          <EntityScriptTreeRows
+            v-if="hasEntityScriptFolderContent(folder)"
+            :rows="visibleRowsOfFolder(folder, 0)"
+            :is-folder-open="isFolderOpen"
+            :is-main-edited="isMainEdited"
+            :is-instance-edited="isInstanceEdited"
+            @toggle-folder="toggleFolder"
+            @open-main="openMainScript"
+            @open-instance="openInstanceScripts"
+            @select-instance="selectInstance"
+            @jump-instance="jumpToInstance"
+            @select-player="selectPlayer"
+            @jump-player="jumpToPlayer"
+            @set-spawn-to-camera="setSpawnToCamera"
+            @add-entity="addEntityAtSpawn"
+          />
         </AccordionRow>
       </template>
     </div>
-    <EmptyMessage v-if="rows.length === 0">This level has no entities.</EmptyMessage>
-    <EmptyMessage v-else-if="shown.length === 0 && onlyEdited && query.trim() !== ''">
+    <EmptyMessage v-if="!hasTreeContent">This level has no entities.</EmptyMessage>
+    <EmptyMessage v-else-if="!hasTreeMatches && onlyEdited && appliedQuery.trim() !== ''">
       No edited entity matches the search.
     </EmptyMessage>
-    <EmptyMessage v-else-if="shown.length === 0 && onlyEdited">No entity has an edited script.</EmptyMessage>
-    <EmptyMessage v-else-if="shown.length === 0">No entity matches the search.</EmptyMessage>
+    <EmptyMessage v-else-if="!hasTreeMatches && onlyEdited">No entity has an edited script.</EmptyMessage>
+    <EmptyMessage v-else-if="!hasTreeMatches && onlyLevelEntities && appliedQuery.trim() !== ''">
+      No level entity matches the search.
+    </EmptyMessage>
+    <EmptyMessage v-else-if="!hasTreeMatches && onlyLevelEntities">No level entity is in the tree.</EmptyMessage>
+    <EmptyMessage v-else-if="!hasTreeMatches">No entity matches the search.</EmptyMessage>
   </div>
 </template>
 
@@ -709,6 +1216,12 @@ onMounted(() => {
     font-size: 11px;
   }
 
+  .folder-icon {
+    display: flex;
+    flex: none;
+    color: $text-subtle;
+  }
+
   .filters {
     display: flex;
     flex: none;
@@ -719,6 +1232,93 @@ onMounted(() => {
       flex: 1;
       min-width: 0;
     }
+  }
+
+  .filter-control {
+    position: relative;
+    display: flex;
+    flex: none;
+  }
+
+  .filter-trigger {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  // the number of the active filters sits on the corner of the button, the way a badge marks a setting that is on
+  .filter-count {
+    position: absolute;
+    top: -6px;
+    right: -7px;
+    min-width: 12px;
+    height: 12px;
+    padding: 0 3px;
+    border-radius: 6px;
+    background: $accent;
+    color: $ink;
+    font-size: 9px;
+    font-weight: 600;
+    line-height: 12px;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  .filter-menu {
+    position: absolute;
+    z-index: 50;
+    top: calc(100% + 4px);
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 240px;
+    padding: 4px;
+    background: $surface-float;
+    border: 1px solid $border;
+    border-radius: 6px;
+    box-shadow: 0 10px 28px rgba($ink, 0.55);
+  }
+
+  // an option row is the whole toggle: the row is clicked, the check and the tint say it is on
+  .filter-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: $text;
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      background: $surface-panel;
+    }
+
+    &:focus-visible {
+      outline: 1px solid $interactive;
+    }
+
+    &.is-active {
+      color: $text-strong;
+      background: rgba($accent, 0.15);
+
+      svg {
+        color: $accent;
+      }
+    }
+  }
+
+  .filter-check-space {
+    width: 12px;
+    height: 12px;
+    flex: none;
   }
 
   .sections {

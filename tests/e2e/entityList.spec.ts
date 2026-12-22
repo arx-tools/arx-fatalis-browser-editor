@@ -45,10 +45,14 @@ test('the entity list shows the entities of the level, and the search filters th
   await expect(playerRow).toHaveCount(0)
   await list.locator('.AccordionRow').first().locator('.head').click()
   await expect(playerRow).toHaveCount(1)
+  await expect(list.locator('.AccordionRow').first().locator('.value')).toHaveCount(0)
+  await expect(playerRow.locator('.jump')).toHaveCount(1)
+  await expect(playerRow.locator('.from-camera')).toHaveCount(1)
+  await expect(playerRow.locator('.scripts')).toHaveCount(1)
 
   // the row of the player is the spawn of the level: it is clickable, and it says it is picked (TODO 172)
   await expect(playerRow).toHaveAttribute('data-selected', 'false')
-  await expect(playerRow.locator('.name')).toHaveText('spawn')
+  await expect(playerRow.locator('.name')).toHaveText('player')
   await playerRow.locator('.name').click()
   await expect(playerRow).toHaveAttribute('data-selected', 'true')
   await playerRow.locator('.name').click()
@@ -72,14 +76,14 @@ test('the entity list shows the entities of the level, and the search filters th
     )
   }
 
-  // the fixed folder level 8 holds nothing in: its row does not fold, and the dash takes the place of the arrow
+  // the fixed folder has no entity of the level, but the data directory keeps model folders under it: the folder folds
+  // and the rows of its folders are visible
   const fixedRow = list.locator('.AccordionRow', { hasText: 'fix_inter' })
 
-  await expect(fixedRow.locator('.head')).not.toHaveAttribute('aria-expanded')
-  await expect(fixedRow.locator('.dash')).toHaveCount(1)
-  await expect(fixedRow.locator('.chevron')).toHaveCount(0)
-
+  await expect(fixedRow.locator('.head')).toHaveAttribute('aria-expanded', 'false')
   await fixedRow.locator('.head').click()
+  await expect(fixedRow.locator('.head')).toHaveAttribute('aria-expanded', 'true')
+  await expect(fixedRow.locator('.tree-folder')).not.toHaveCount(0)
   await expect(list.locator('.row:not(.player-row)')).toHaveCount(0)
 
   // opening a row shows its entities, and the arrow says it (the level 8 has items, npcs and system objects, and no
@@ -87,6 +91,8 @@ test('the entity list shows the entities of the level, and the search filters th
   const itemsRow = list.locator('.AccordionRow', { hasText: 'items' })
 
   await itemsRow.locator('.head').click()
+  await list.locator('.tree-folder', { hasText: 'quest_item' }).first().click()
+  await list.locator('.tree-folder', { hasText: 'koltk_sample' }).first().click()
 
   await expect(itemsRow.locator('.head')).toHaveAttribute('aria-expanded', 'true')
   await expect
@@ -148,11 +154,14 @@ test('the entity list shows the entities of the level, and the search filters th
   // the edited-script filter hides the player and says when no entity has an edited script
   await list.getByRole('searchbox', { name: 'Search entities' }).fill('')
 
-  const editedFilter = list.getByRole('button', { name: 'Show only entities with an edited script' })
+  const filters = list.getByRole('button', { name: 'Filters' })
+  const editedFilter = list.getByRole('menuitemcheckbox', { name: 'Has its script changed' })
 
-  await expect(editedFilter).toHaveAttribute('aria-pressed', 'false')
+  await filters.click()
+  await expect(editedFilter).toHaveAttribute('aria-checked', 'false')
   await editedFilter.click()
-  await expect(editedFilter).toHaveAttribute('aria-pressed', 'true')
+  await expect(editedFilter).toHaveAttribute('aria-checked', 'true')
+  await filters.click()
   await expect(list.locator('.AccordionRow')).toHaveCount(0)
   await expect(list.locator('.player-row')).toHaveCount(0)
   await expect(list).toContainText('No entity has an edited script.')
@@ -186,6 +195,8 @@ test('the list opens the folder of the entity it arrives with, and scrolls to th
   const itemsRow = list.locator('.AccordionRow', { hasText: 'items' })
 
   await itemsRow.locator('.head').click()
+  await list.locator('.tree-folder', { hasText: 'quest_item' }).first().click()
+  await list.locator('.tree-folder', { hasText: 'koltk_sample' }).first().click()
 
   const rows = itemsRow.locator('.row')
 

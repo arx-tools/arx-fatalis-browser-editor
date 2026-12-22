@@ -8,11 +8,13 @@ import {
   fetchDataFile,
   forgetDataDir,
   hasDataDir,
+  listDataDirEntityScripts,
   listDataDirTextures,
   readDataFile,
   setPickedDataDir,
   startDataDir,
   clearTextureScan,
+  clearEntityScriptScan,
   scanLevelNumbers,
   dataDirKind,
   dataDirPermission,
@@ -244,6 +246,91 @@ void describe('the data directory the user picked', () => {
 
     assert.equal(dataDirName(), undefined)
     assert.equal(hasDataDir(), false)
+  })
+})
+
+void describe('the interactive entity scripts', () => {
+  void it('lists every folder and ASL script of a picked folder, under both data directory shapes', async () => {
+    await setPickedDataDir(
+      [
+        {
+          path: 'GRAPH/obj3d/interactive/NPC/Goblin_base/Goblin_base.ASL',
+          file: new File(['asl'], 'Goblin_base.ASL'),
+        },
+        {
+          path: 'GRAPH/obj3d/interactive/NPC/Goblin_base/goblin_base_0005/goblin_base.ASL',
+          file: new File(['asl'], 'goblin_base.ASL'),
+        },
+        {
+          path: 'GRAPH/obj3d/interactive/items/movable/jar/jar.ftl',
+          file: new File(['ftl'], 'jar.ftl'),
+        },
+        {
+          path: 'GRAPH/obj3d/interactive/readme.txt',
+          file: new File(['txt'], 'readme.txt'),
+        },
+        {
+          path: 'game/graph/obj3d/interactive/npc/rat_base/rat_base.asl',
+          file: new File(['asl'], 'rat_base.asl'),
+        },
+        {
+          path: 'graph/levels/level8/fast.fts',
+          file: new File(['fts'], 'fast.fts'),
+        },
+      ],
+      'arx-data',
+    )
+
+    assert.deepEqual(await listDataDirEntityScripts(), {
+      folders: [
+        'items',
+        'items/movable',
+        'items/movable/jar',
+        'npc',
+        'npc/goblin_base',
+        'npc/goblin_base/goblin_base_0005',
+        'npc/rat_base',
+      ],
+      scripts: [
+        'npc/goblin_base/goblin_base.asl',
+        'npc/goblin_base/goblin_base_0005/goblin_base.asl',
+        'npc/rat_base/rat_base.asl',
+      ],
+    })
+
+    clearPickedDataDir()
+  })
+
+  void it('reads the tree from the development server, and gives an empty tree when there is no list', async () => {
+    await startDataDir(urlOf(`${DATA_DIR_PARAMETER}=https://example.com/data`))
+    clearEntityScriptScan()
+
+    async function fetchImpl(input: string | URL | Request): Promise<Response> {
+      if (typeof input === 'string' && input.includes('entity-scripts')) {
+        return Response.json({ folders: ['npc', 'npc/human_base'], scripts: ['npc/human_base/human_base.asl'] })
+      }
+
+      await Promise.resolve()
+
+      return new Response(null, { status: 404 })
+    }
+
+    assert.deepEqual(await listDataDirEntityScripts(fetchImpl, true), {
+      folders: ['npc', 'npc/human_base'],
+      scripts: ['npc/human_base/human_base.asl'],
+    })
+
+    async function notFound(): Promise<Response> {
+      await Promise.resolve()
+
+      return new Response(null, { status: 404 })
+    }
+
+    clearEntityScriptScan()
+
+    assert.deepEqual(await listDataDirEntityScripts(notFound, true), { folders: [], scripts: [] })
+
+    await forgetDataDir()
   })
 })
 

@@ -14,7 +14,7 @@
  * because the game is a windows game and an extracted folder may carry upper case names (`GRAPH`).
  */
 
-import { DATA_DIR_PREFIXES, TEXTURE_FOLDER } from './dataDir/url.ts'
+import { DATA_DIR_PREFIXES, INTERACTIVE_FOLDER, TEXTURE_FOLDER } from './dataDir/url.ts'
 
 /**
  * How much the browser lets the page read a folder it was given before.
@@ -439,6 +439,72 @@ export async function textureNamesInDirectory(root: FileSystemDirectoryHandle): 
     await collectTextures(folder, '', names)
 
     return names.toSorted()
+  }
+
+  return undefined
+}
+
+/**
+ * Walks an interactive folder, collecting every folder and every ASL script under it.
+ *
+ * @param folder The folder to walk.
+ * @param prefix The relative path of the folder inside the interactive tree, with a trailing slash.
+ * @param folders The folders found so far, written in place.
+ * @param scripts The scripts found so far, written in place.
+ */
+async function collectInteractiveEntries(
+  folder: FileSystemDirectoryHandle,
+  prefix: string,
+  folders: string[],
+  scripts: string[],
+): Promise<void> {
+  for await (const [name, entry] of folder.entries()) {
+    const path = `${prefix}${name}`.toLowerCase()
+
+    if (entry.kind === 'directory') {
+      folders.push(path)
+      await collectInteractiveEntries(entry, `${path}/`, folders, scripts)
+
+      continue
+    }
+
+    if (name.toLowerCase().endsWith('.asl')) {
+      scripts.push(path)
+    }
+  }
+}
+
+/**
+ * Lists the interactive tree of a data directory: every folder and every ASL script, relative to the interactive folder.
+ *
+ * @remarks
+ * The paths are in lower case, the way the picked folder keys its files and the routes of the development server walk
+ * the game. Every folder is kept, even one with no script, so the editor can show the model folder of an entity whose
+ * main script is missing.
+ *
+ * @param root The data directory.
+ *
+ * @returns The folders and scripts, or `undefined` when the folder has no interactive tree.
+ */
+export async function interactiveEntriesInDirectory(
+  root: FileSystemDirectoryHandle,
+): Promise<{ readonly folders: readonly string[]; readonly scripts: readonly string[] } | undefined> {
+  for (const prefix of DATA_DIR_PREFIXES) {
+    const folder = await directoryInDirectory(root, `${prefix}${INTERACTIVE_FOLDER}`)
+
+    if (folder === undefined) {
+      continue
+    }
+
+    const folders: string[] = []
+    const scripts: string[] = []
+
+    await collectInteractiveEntries(folder, '', folders, scripts)
+
+    return {
+      folders: folders.toSorted(),
+      scripts: scripts.toSorted(),
+    }
   }
 
   return undefined

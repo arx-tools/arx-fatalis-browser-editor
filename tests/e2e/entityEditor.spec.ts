@@ -159,6 +159,7 @@ test('the entity editor drops the picked entity to the floor, and the undo takes
 
   // the camera of the level is entity 0 of the DLF: it floats 160 units over the floor of the level
   await list.locator('.AccordionRow', { hasText: 'system' }).locator('.head').click()
+  await list.locator('.tree-folder', { hasText: 'camera' }).first().click()
 
   const row = list.locator('[data-entity-index="0"]')
 
@@ -215,6 +216,7 @@ test('the entity editor drops the picked entity to the floor, and the undo takes
 
   // the snake woman of the level has no face under her: the drop keeps her in place, says why, and is not a step
   await list.locator('.AccordionRow', { hasText: 'npc' }).locator('.head').click()
+  await list.locator('.tree-folder', { hasText: 'snake_woman_base' }).first().click()
 
   const snake = list.locator('[data-entity-index="6"]')
 

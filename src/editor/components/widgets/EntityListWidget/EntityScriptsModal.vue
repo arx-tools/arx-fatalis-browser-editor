@@ -96,6 +96,10 @@ const props = defineProps<{
    */
   readonly entityIndex: number | undefined
   /**
+   * The title of the first panel, when the target is not a player or an entity.
+   */
+  readonly mainPanelTitle: string | undefined
+  /**
    * The fingerprint of the scene of the level, which the records of the edits are keyed by.
    *
    * @remarks
@@ -473,6 +477,10 @@ watch(
  * The title of the first panel: the player has one script, and it is not the main one of an entity.
  */
 const mainTitle = computed(() => {
+  if (props.mainPanelTitle !== undefined) {
+    return props.mainPanelTitle
+  }
+
   if (props.instancePath === undefined) {
     return 'Player script'
   }

@@ -319,6 +319,7 @@ type ScriptDialogRequest = {
   readonly mainPath: string
   readonly instancePath: string | undefined
   readonly entityIndex: number | undefined
+  readonly mainPanelTitle: string | undefined
 }
 
 /**
@@ -342,6 +343,27 @@ const scriptDialogRequest = computed<ScriptDialogRequest | undefined>(() => {
       mainPath: PLAYER_SCRIPT_PATH,
       instancePath: undefined,
       entityIndex: undefined,
+      mainPanelTitle: undefined,
+    }
+  }
+
+  if (target.kind === 'main') {
+    return {
+      title: target.title,
+      mainPath: target.mainPath,
+      instancePath: undefined,
+      entityIndex: target.entityIndex,
+      mainPanelTitle: 'Main script',
+    }
+  }
+
+  if (target.kind === 'instance') {
+    return {
+      title: target.title,
+      mainPath: target.mainPath,
+      instancePath: target.instancePath,
+      entityIndex: target.entityIndex,
+      mainPanelTitle: undefined,
     }
   }
 
@@ -364,6 +386,7 @@ const scriptDialogRequest = computed<ScriptDialogRequest | undefined>(() => {
     mainPath: paths.main,
     instancePath: paths.instance,
     entityIndex: row.index,
+    mainPanelTitle: undefined,
   }
 })
 
@@ -394,6 +417,7 @@ const levelFingerprint = computed(() => {
       :main-path="scriptDialogRequest.mainPath"
       :instance-path="scriptDialogRequest.instancePath"
       :entity-index="scriptDialogRequest.entityIndex"
+      :main-panel-title="scriptDialogRequest.mainPanelTitle"
       :level-fingerprint="levelFingerprint"
       @close="closeEntityScripts"
     />

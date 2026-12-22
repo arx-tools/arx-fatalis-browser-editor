@@ -243,6 +243,11 @@ function stemOf(name: string): string {
 const DATA_PREFIXES = ['', 'game/'] as const
 
 /**
+ * The folder of the interactive entity models and scripts, inside the data directory.
+ */
+const INTERACTIVE_FOLDER = 'graph/obj3d/interactive'
+
+/**
  * The content type of a file, by its extension.
  *
  * @param path The path of the file.
@@ -523,6 +528,88 @@ async function textureNamesOf(root: string): Promise<string[]> {
 }
 
 /**
+ * The interactive trees of the data directories, by the folder: a tree is a walk of a few thousand files, and the
+ * page asks for it once per folder.
+ */
+const interactiveListings = new Map<
+  string,
+  { readonly folders: readonly string[]; readonly scripts: readonly string[] }
+>()
+
+/**
+ * Lists every folder and every ASL script of the interactive tree of a data directory.
+ *
+ * @remarks
+ * The paths are relative to `graph/obj3d/interactive` and in lower case, the way the game's files are keyed and the
+ * entity inspector draws the folders (TODO 484). Every folder is kept, even one with no script, so a model folder with
+ * a missing script still has its node.
+ *
+ * @param root The folder of the data directory.
+ *
+ * @returns The folders and scripts, in order.
+ */
+async function entityScriptEntriesOf(
+  root: string,
+): Promise<{ readonly folders: readonly string[]; readonly scripts: readonly string[] }> {
+  const cached = interactiveListings.get(root)
+
+  if (cached !== undefined) {
+    return cached
+  }
+
+  const folders = new Set<string>()
+  const scripts = new Set<string>()
+
+  /**
+   * Walks one folder of the interactive tree.
+   *
+   * @param folder The folder on the disk.
+   * @param relative The path of the folder inside the interactive tree.
+   */
+  async function walk(folder: string, relative: string): Promise<void> {
+    for (const entry of await readdir(folder, { withFileTypes: true })) {
+      const path = `${relative}${entry.name}`.toLowerCase()
+
+      if (entry.isDirectory()) {
+        folders.add(path)
+        await walk(join(folder, entry.name), `${path}/`)
+
+        continue
+      }
+
+      if (entry.name.toLowerCase().endsWith('.asl')) {
+        scripts.add(path)
+      }
+    }
+  }
+
+  for (const prefix of DATA_PREFIXES) {
+    const interactive = await resolveInDataDir(root, `${prefix}${INTERACTIVE_FOLDER}`)
+
+    if (interactive?.directory !== true) {
+      continue
+    }
+
+    try {
+      await walk(interactive.path, '')
+    } catch {
+      // a folder that can not be read has no scripts
+    }
+
+    break
+  }
+
+  const listed = {
+    folders: [...folders].toSorted(),
+    scripts: [...scripts].toSorted(),
+  }
+
+  interactiveListings.set(root, listed)
+
+  return listed
+}
+
+/**
  * The route the page reads the **data directory of the game** from, on the development server.
  *
  * @remarks
@@ -582,6 +669,18 @@ function localDataRoute(): Plugin {
 
             response.setHeader('Content-Type', 'application/json')
             response.end(JSON.stringify({ levels }))
+          })()
+
+          return
+        }
+
+        // the interactive tree of the game, once: the entity inspector lists every folder and script of it
+        if (requested === 'entity-scripts') {
+          void (async (): Promise<void> => {
+            const entries = await entityScriptEntriesOf(root)
+
+            response.setHeader('Content-Type', 'application/json')
+            response.end(JSON.stringify(entries))
           })()
 
           return

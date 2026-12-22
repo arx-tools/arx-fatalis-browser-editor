@@ -155,3 +155,13 @@ export function pathsOf(path: string, withExtensions: boolean): string[] {
  * subfolders of its own, and a name may carry that part (`spells/fire.bmp`), which is why the editor walks it whole.
  */
 export const TEXTURE_FOLDER = 'graph/obj3d/textures'
+
+/**
+ * The folder of the interactive entity models and scripts, inside the data directory.
+ *
+ * @remarks
+ * Every entity of the game has a folder here: the folder of its model carries the main script of the entity, and the
+ * instance scripts sit in folders named with the identifier of the instance. The editor lists this tree for the entity
+ * inspector (TODO 484).
+ */
+export const INTERACTIVE_FOLDER = 'graph/obj3d/interactive'

@@ -34,11 +34,10 @@ export const LEVEL_FIXTURE_DIR = fileURLToPath(new URL('../../../test-results/le
  * the game's own FTLs, one of every kind of the interactive objects (an npc, a fixed interactive, an item, a system
  * marker), **as the data directory keeps them** (the packed form — the loader unpacks an FTL that is not plain).
  *
- * The folder carries two scripts as well (`graph/obj3d/interactive/npc/human_base/human_base.asl` and
- * `graph/obj3d/interactive/player/player.asl`): the script viewer of the entity list reads the first one, and the dialog
- * of the player the second one, so both panels need a file with the lines of the game (TODO 374). The **instance**
- * script is not here: the one of this entity asks for the `human_priest` model in its `USE_MESH`, and the fixture does
- * not carry that model, so the entity would lose the model the pick of the tests reads.
+ * The folder carries the scripts the entity list reads: the main script of `human_base`, the script of the player, and a
+ * goblin main and instance script; the goblin has no entity in the level, so the tree shows its main without the
+ * instance (TODO 484). The **instance** script of `human_base` is not here: it asks for the `human_priest` model in its
+ * `USE_MESH`, and the fixture does not carry that model, so the entity would lose the model the pick of the tests reads.
  */
 const MODEL_FIXTURE_DIR = fileURLToPath(new URL('../fixtures/models', import.meta.url))
 

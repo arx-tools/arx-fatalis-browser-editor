@@ -21,6 +21,7 @@ import { getUrlAdapter, readUrlValue, type UrlAdapter } from '../../persistedRef
 import {
   DATA_DIR_PREFIXES,
   dataFileUrl,
+  INTERACTIVE_FOLDER,
   IS_DEVELOPMENT,
   pathOfFileUrl,
   pathsOf,
@@ -30,6 +31,7 @@ import {
   createHandleStore,
   fileInDirectory,
   IMAGE_EXTENSIONS,
+  interactiveEntriesInDirectory,
   levelNumbersInDirectory,
   permissionOf,
   requestPermissionOf,
@@ -52,6 +54,26 @@ export type DataDirFile = {
    */
   readonly path: string
   readonly file: File
+}
+
+/**
+ * The interactive tree of a data directory: every folder and every ASL script, relative to the interactive folder.
+ */
+export type DataDirEntityScripts = {
+  readonly folders: readonly string[]
+  readonly scripts: readonly string[]
+}
+
+/**
+ * The interactive tree of the data directory, once it is read.
+ */
+let scannedEntityScripts: DataDirEntityScripts | undefined
+
+/**
+ * Forgets the list of the entity scripts (a folder was picked, or the url changed).
+ */
+export function clearEntityScriptScan(): void {
+  scannedEntityScripts = undefined
 }
 
 /**
@@ -205,6 +227,7 @@ export function clearPickedDataDir(): void {
   picked = undefined
   pickedName = undefined
   clearTextureScan()
+  clearEntityScriptScan()
   syncDataDirState()
 }
 
@@ -220,6 +243,7 @@ export async function forgetDataDir(store: DataDirHandleStore = defaultHandleSto
   handlePermission = 'granted'
   clearTextureScan()
   clearDataDirScan()
+  clearEntityScriptScan()
   clearPickedDataDir()
   syncDataDirState()
 
@@ -331,6 +355,7 @@ export async function startDataDir(
       handlePermission = 'granted'
       clearTextureScan()
       clearDataDirScan()
+      clearEntityScriptScan()
       syncDataDirState()
       await store.forget()
 
@@ -354,6 +379,7 @@ export async function startDataDir(
   handlePermission = await permissionOf(handle)
   clearTextureScan()
   clearDataDirScan()
+  clearEntityScriptScan()
   syncDataDirState()
 
   return dataDirState.value
@@ -385,6 +411,7 @@ export async function setPickedDataDir(
   handlePermission = 'granted'
   clearTextureScan()
   clearDataDirScan()
+  clearEntityScriptScan()
 
   await store.forget()
   syncDataDirState()
@@ -414,6 +441,7 @@ export async function setDataDirHandle(
   handlePermission = permission
   clearTextureScan()
   clearDataDirScan()
+  clearEntityScriptScan()
 
   await store.save(handle)
   syncDataDirState()
@@ -436,6 +464,7 @@ export async function requestDataDirPermission(
   handlePermission = await requestPermissionOf(activeHandle)
   clearTextureScan()
   clearDataDirScan()
+  clearEntityScriptScan()
 
   if (handlePermission === 'granted') {
     await store.save(activeHandle)
@@ -803,4 +832,147 @@ export async function listDataDirTextures(fetchImpl: typeof fetch = fetch, isDev
   scannedTextures = []
 
   return scannedTextures
+}
+
+/**
+ * Reads the path of a picked file relative to the interactive folder.
+ *
+ * @param path The lower case path of the picked file.
+ *
+ * @returns The path under `graph/obj3d/interactive`, or `undefined` when the file is outside the folder.
+ */
+function interactiveRelativeOf(path: string): string | undefined {
+  for (const prefix of DATA_DIR_PREFIXES) {
+    const start = `${prefix}${INTERACTIVE_FOLDER}/`.toLowerCase()
+
+    if (path.startsWith(start)) {
+      return path.slice(start.length)
+    }
+  }
+
+  return undefined
+}
+
+/**
+ * Reads the interactive tree the development server makes of the folder.
+ *
+ * @param dataDir The folder of the data directory.
+ * @param fetchImpl The fetch to use; the tests pass a fake one.
+ *
+ * @returns The folders and scripts, or `undefined` when the server does not answer with a list.
+ */
+async function listedEntityScriptsOf(
+  dataDir: string,
+  fetchImpl: typeof fetch,
+): Promise<DataDirEntityScripts | undefined> {
+  try {
+    const response = await fetchImpl(dataFileUrl(dataDir, 'entity-scripts', true))
+
+    if (!response.ok) {
+      return undefined
+    }
+
+    const body: unknown = await response.json()
+
+    if (typeof body !== 'object' || body === null) {
+      return undefined
+    }
+
+    const { folders, scripts } = body as { folders?: unknown; scripts?: unknown }
+
+    if (!Array.isArray(folders) || !Array.isArray(scripts)) {
+      return undefined
+    }
+
+    return {
+      folders: folders.filter((folder): folder is string => {
+        return typeof folder === 'string'
+      }),
+      scripts: scripts.filter((script): script is string => {
+        return typeof script === 'string'
+      }),
+    }
+  } catch {
+    // no list from the server: the entity list falls back to the entities of the level
+    return undefined
+  }
+}
+
+/**
+ * Reads the interactive tree of the data directory: every folder and every ASL script.
+ *
+ * @remarks
+ * The paths are relative to `graph/obj3d/interactive` and lower case, the way the game files and the picked folder key
+ * them. A picked folder gives the files of the tree, a remembered folder is walked, and the development server lists a
+ * folder of the disk. A served folder has no list, so the entity list then falls back to the entities of the level.
+ *
+ * @param fetchImpl The fetch to use; the tests pass a fake one.
+ * @param isDev Whether the editor runs on the development server.
+ *
+ * @returns The folders and scripts of the interactive tree, in order.
+ */
+export async function listDataDirEntityScripts(
+  fetchImpl: typeof fetch = fetch,
+  isDev = IS_DEVELOPMENT,
+): Promise<DataDirEntityScripts> {
+  if (scannedEntityScripts !== undefined) {
+    return scannedEntityScripts
+  }
+
+  if (picked !== undefined) {
+    const folders = new Set<string>()
+    const scripts = new Set<string>()
+
+    for (const path of picked.keys()) {
+      const relative = interactiveRelativeOf(path)
+
+      if (relative === undefined) {
+        continue
+      }
+
+      const parts = relative.split('/')
+
+      for (let index = 1; index < parts.length; index++) {
+        folders.add(parts.slice(0, index).join('/'))
+      }
+
+      if (relative.endsWith('.asl')) {
+        scripts.add(relative)
+      }
+    }
+
+    scannedEntityScripts = {
+      folders: [...folders].toSorted(),
+      scripts: [...scripts].toSorted(),
+    }
+
+    return scannedEntityScripts
+  }
+
+  if (activeHandle !== undefined) {
+    const listed = await interactiveEntriesInDirectory(activeHandle)
+
+    scannedEntityScripts = listed ?? { folders: [], scripts: [] }
+
+    return scannedEntityScripts
+  }
+
+  const dataDir = activeDataDirName()
+
+  if (dataDir !== undefined && isDev) {
+    const listed = await listedEntityScriptsOf(dataDir, fetchImpl)
+
+    if (listed !== undefined) {
+      scannedEntityScripts = {
+        folders: [...listed.folders].toSorted(),
+        scripts: [...listed.scripts].toSorted(),
+      }
+
+      return scannedEntityScripts
+    }
+  }
+
+  scannedEntityScripts = { folders: [], scripts: [] }
+
+  return scannedEntityScripts
 }

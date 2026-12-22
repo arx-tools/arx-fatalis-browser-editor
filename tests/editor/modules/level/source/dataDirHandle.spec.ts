@@ -6,6 +6,7 @@ import {
   directoryPickerOf,
   entryInDirectory,
   fileInDirectory,
+  interactiveEntriesInDirectory,
   levelNumbersInDirectory,
   permissionOf,
   pickDirectory,
@@ -65,6 +66,58 @@ void describe('textureNamesInDirectory', () => {
 
   void it('gives nothing for a folder without textures', async () => {
     assert.equal(await textureNamesInDirectory(fakeDirectoryHandle({ folder: { graph: { folder: {} } } })), undefined)
+  })
+})
+
+void describe('interactiveEntriesInDirectory', () => {
+  void it('lists every folder and ASL script of the interactive tree, in lower case', async () => {
+    const handle = fakeDirectoryHandle({
+      folder: {
+        GRAPH: {
+          folder: {
+            obj3d: {
+              folder: {
+                interactive: {
+                  folder: {
+                    NPC: {
+                      folder: {
+                        Goblin_base: {
+                          folder: {
+                            'Goblin_base.ASL': { file: 'asl' },
+                            goblin_base_0005: {
+                              folder: { 'goblin_base.ASL': { file: 'asl' } },
+                            },
+                          },
+                        },
+                      },
+                    },
+                    Items: {
+                      folder: {
+                        jar: {
+                          folder: { 'jar.ftl': { file: 'ftl' } },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    })
+
+    assert.deepEqual(await interactiveEntriesInDirectory(handle), {
+      folders: ['items', 'items/jar', 'npc', 'npc/goblin_base', 'npc/goblin_base/goblin_base_0005'],
+      scripts: ['npc/goblin_base/goblin_base.asl', 'npc/goblin_base/goblin_base_0005/goblin_base.asl'],
+    })
+  })
+
+  void it('gives nothing for a folder without an interactive tree', async () => {
+    assert.equal(
+      await interactiveEntriesInDirectory(fakeDirectoryHandle({ folder: { graph: { folder: {} } } })),
+      undefined,
+    )
   })
 })
 

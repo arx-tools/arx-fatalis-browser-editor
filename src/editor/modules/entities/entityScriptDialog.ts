@@ -4,11 +4,27 @@ import { shallowRef } from 'vue'
  * What the script dialog is open on.
  *
  * @remarks
- * The dialog shows the scripts of an entity of the level, and the script of the player: the player is not an entity of
- * the DLF, so it has no index, and the target says which of the two the dialog reads (2026-12-06, the owner: a double
- * click on the spawn opens the script of the player).
+ * The dialog shows the scripts of an entity of the level, the script of the player, a main script of the data
+ * directory, or an instance script of the data directory: the player is not an entity of the DLF, and a main script or
+ * an instance script can come from a folder the level does not use (TODO 484). The target says which script the dialog
+ * reads.
  */
-export type ScriptDialogTarget = { readonly kind: 'entity'; readonly index: number } | { readonly kind: 'player' }
+export type ScriptDialogTarget =
+  | { readonly kind: 'entity'; readonly index: number }
+  | { readonly kind: 'player' }
+  | {
+      readonly kind: 'main'
+      readonly title: string
+      readonly mainPath: string
+      readonly entityIndex: number | undefined
+    }
+  | {
+      readonly kind: 'instance'
+      readonly title: string
+      readonly mainPath: string
+      readonly instancePath: string
+      readonly entityIndex: number | undefined
+    }
 
 /**
  * The target of the dialog of the scripts, or `undefined` while it is closed.
@@ -79,6 +95,34 @@ export function openPlayerScripts(): void {
 }
 
 /**
+ * Opens the dialog on a main script of the data directory.
+ *
+ * @param mainPath The path of the main script inside the data directory.
+ * @param title The title of the dialog.
+ * @param entityIndex One entity of the level with the main, for a model refresh; `undefined` when the level has none.
+ */
+export function openMainScriptOf(mainPath: string, title: string, entityIndex?: number): void {
+  scriptDialogTarget.value = { kind: 'main', title, mainPath, entityIndex }
+}
+
+/**
+ * Opens the dialog on an instance script of the data directory.
+ *
+ * @param mainPath The path of the main script inside the data directory.
+ * @param instancePath The path of the instance script inside the data directory.
+ * @param title The title of the dialog.
+ * @param entityIndex The entity of the level, when the instance belongs to one.
+ */
+export function openInstanceScriptsOf(
+  mainPath: string,
+  instancePath: string,
+  title: string,
+  entityIndex?: number,
+): void {
+  scriptDialogTarget.value = { kind: 'instance', title, mainPath, instancePath, entityIndex }
+}
+
+/**
  * Closes the dialog of the scripts.
  *
  * @param contentChange The panels that changed in a way other than whitespace, when the dialog read them.
@@ -92,15 +136,31 @@ export function closeEntityScripts(contentChange?: ScriptDialogPanelChange): voi
 
   scriptDialogTarget.value = undefined
 
-  if (contentChange === undefined || target.kind !== 'entity' || (!contentChange.main && !contentChange.instance)) {
+  if (contentChange === undefined || (!contentChange.main && !contentChange.instance)) {
     scriptDialogContentChange.value = undefined
 
     return
   }
 
-  scriptDialogContentChange.value = {
-    entityIndex: target.index,
-    main: contentChange.main,
-    instance: contentChange.instance,
+  if (target.kind === 'entity') {
+    scriptDialogContentChange.value = {
+      entityIndex: target.index,
+      main: contentChange.main,
+      instance: contentChange.instance,
+    }
+
+    return
   }
+
+  if ((target.kind === 'main' || target.kind === 'instance') && target.entityIndex !== undefined) {
+    scriptDialogContentChange.value = {
+      entityIndex: target.entityIndex,
+      main: contentChange.main,
+      instance: target.kind === 'instance' && contentChange.instance,
+    }
+
+    return
+  }
+
+  scriptDialogContentChange.value = undefined
 }

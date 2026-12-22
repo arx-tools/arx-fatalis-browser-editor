@@ -701,10 +701,13 @@ test('the entity list filters the rows whose script has an edit', async ({ page 
 
   expect(editedCount).toBeGreaterThan(0)
 
-  const editedFilter = list.getByRole('button', { name: 'Show only entities with an edited script' })
+  const filters = list.getByRole('button', { name: 'Filters' })
+  const editedFilter = list.getByRole('menuitemcheckbox', { name: 'Has its script changed' })
 
+  await filters.click()
   await editedFilter.click()
-  await expect(editedFilter).toHaveAttribute('aria-pressed', 'true')
+  await expect(editedFilter).toHaveAttribute('aria-checked', 'true')
+  await filters.click()
 
   // the search is cleared, and the filter opens every folder it found rows in
   await list.getByRole('searchbox', { name: 'Search entities' }).fill('')
@@ -718,8 +721,10 @@ test('the entity list filters the rows whose script has an edit', async ({ page 
   await expect(list).toContainText('No edited entity matches the search.')
 
   // switching the filter off brings the searched rows back
+  await filters.click()
   await editedFilter.click()
-  await expect(editedFilter).toHaveAttribute('aria-pressed', 'false')
+  await expect(editedFilter).toHaveAttribute('aria-checked', 'false')
+  await filters.click()
   await expect
     .poll(async () => {
       return await list.locator('.row:not(.player-row)').count()

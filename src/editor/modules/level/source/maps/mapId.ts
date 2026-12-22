@@ -8,6 +8,7 @@
  * that is [`../maps.ts`](../maps.ts).
  */
 
+import { ref } from 'vue'
 import { getLocalStorage, type StorageLike } from '../../../persistedRef/storage.ts'
 import { getUrlAdapter, readUrlValue, type UrlAdapter } from '../../../persistedRef/url.ts'
 
@@ -15,6 +16,20 @@ import { getUrlAdapter, readUrlValue, type UrlAdapter } from '../../../persisted
  * The url parameter that names the map the editor opens.
  */
 export const MAP_PARAMETER = 'map'
+
+/**
+ * The map the editor opens when nothing else says one.
+ *
+ * @remarks
+ * It is the Flat level: the editor starts with a place to build on instead of a dot, and a map the url names but the
+ * list does not have falls back here.
+ */
+export const DEFAULT_MAP_ID = 'blank:flat'
+
+/**
+ * The map the store holds now.
+ */
+export const currentMapId = ref<string>(DEFAULT_MAP_ID)
 
 /**
  * The key the map of the last visit is kept under in the browser.

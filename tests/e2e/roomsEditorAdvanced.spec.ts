@@ -1195,7 +1195,7 @@ test('a level of the files takes the source on it, and keeps the geometry of its
   expect(await statOf(page, 'Rooms')).toBe(roomsBefore)
 })
 
-test('the source of a level of the files survives a map switch and the reset of the other map', async ({ page }) => {
+test('the source of a level of the files survives a map switch', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 900 })
 
   await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
@@ -1219,7 +1219,8 @@ test('the source of a level of the files survives a map switch and the reset of 
 
   const facesWithSource = await statOf(page, 'Total faces')
 
-  // the level of the files is left for the flat blank map, and the source of that map is reset before coming back
+  // the level of the files is left for the flat blank map: the blank map is already at its own source, so the reset
+  // has nothing to do there and the button is off
   await maps.selectOption('blank:flat')
 
   await expect
@@ -1227,19 +1228,7 @@ test('the source of a level of the files survives a map switch and the reset of 
       return await statOf(page, 'Total faces')
     })
     .toBe(121)
-
-  await page.locator('[data-widget-kind="rooms-editor"] .reset-source').click()
-
-  const dialog = page.locator('.Modal .dialog')
-
-  await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: 'Reset the source' }).click()
-
-  await expect
-    .poll(async () => {
-      return await sourceOf(field)
-    })
-    .toContain('define plane')
+  await expect(page.locator('[data-widget-kind="rooms-editor"] .reset-source')).toBeDisabled()
 
   // the level of the files is back: its own geometry stays, and the source adds to it once
   await maps.selectOption('arx:8')
@@ -1429,6 +1418,7 @@ test('the reset of a level of the files takes the source away, and the level is 
 
   // a level of the files has no source of its own, and the reset takes the text away: the level is the one of its files
   await expect(reset).toHaveCount(1)
+  await expect(reset).toBeDisabled()
 
   await setSourceOf(field, SMALL_SOURCE)
 
@@ -1437,6 +1427,7 @@ test('the reset of a level of the files takes the source away, and the level is 
       return await statOf(page, 'Total faces')
     })
     .toBeGreaterThan(facesBefore ?? 0)
+  await expect(reset).toBeEnabled()
 
   await reset.click()
 
@@ -1458,6 +1449,7 @@ test('the reset of a level of the files takes the source away, and the level is 
       return await statOf(page, 'Total faces')
     })
     .toBe(facesBefore)
+  await expect(reset).toBeDisabled()
 })
 
 test('the Tab of the completion list takes the choice, and the Tab of the field indents the line', async ({ page }) => {

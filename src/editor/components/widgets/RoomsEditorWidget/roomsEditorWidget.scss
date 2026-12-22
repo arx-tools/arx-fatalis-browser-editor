@@ -133,6 +133,16 @@
   &:hover {
     color: $text;
   }
+
+  &:disabled {
+    color: $text-muted;
+    cursor: not-allowed;
+    opacity: 0.45;
+
+    &:hover {
+      color: $text-muted;
+    }
+  }
 }
 
 // the cover of the history reset: the level is built while the field is locked, and the whole editor waits with it,

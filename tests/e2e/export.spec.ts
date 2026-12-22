@@ -465,6 +465,11 @@ test('the faces that stand past the map are cut down to it at the export', async
   await page.setViewportSize({ width: 1631, height: 850 })
 
   await seedLayout(page, testLayout)
+  // the test is about the clip of the export, not the generated anchor graph of the huge imported cube: the default
+  // keep-all graph of a blank level would cover the whole map and take too long for the export of this test
+  await page.addInitScript(() => {
+    localStorage.setItem('anchorModes', JSON.stringify({ 'blank:flat': 'original' }))
+  })
   await page.goto('/?map=blank-flat')
 
   await waitForLevel(page)

@@ -1,4 +1,6 @@
+import { computed } from 'vue'
 import type { AnchorGeneratorOptions } from '../../../generator/anchor-generator.js'
+import { currentMapId } from '../level/source/maps/mapId.ts'
 import { persistedRef } from '../persistedRef/persistedRef.ts'
 
 /**
@@ -92,29 +94,86 @@ export function anchorModeOptionOf(mode: AnchorMode): AnchorModeOption {
 }
 
 /**
- * The anchor mode the export and the overlay use.
- *
- * @remarks
- * The default is `original`, the behavior of the editor before the generator was wired in: a level that is opened and
- * exported again keeps the anchor graph of its file. The visibility switch is off by default and is separate from the
- * mode, because the mode also decides what the export writes.
+ * The modes the author chose, by the map they chose them on.
  */
-export const anchorMode = persistedRef<AnchorMode>({
-  key: 'anchorMode',
-  defaultValue: 'original',
+type AnchorModeChoices = Readonly<Record<string, AnchorMode>>
+
+/**
+ * The chosen anchor modes, by map id.
+ */
+const anchorModes = persistedRef<AnchorModeChoices>({
+  key: 'anchorModes',
+  defaultValue: {},
   persistInLocalStorage: true,
   deserialize: (raw) => {
     try {
       const value: unknown = JSON.parse(raw)
 
-      if (isAnchorMode(value)) {
-        return value
+      if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+        return undefined
       }
 
-      return undefined
+      const choices: Record<string, AnchorMode> = {}
+
+      for (const [mapId, mode] of Object.entries(value as Record<string, unknown>)) {
+        if (isAnchorMode(mode)) {
+          choices[mapId] = mode
+        }
+      }
+
+      return choices
     } catch {
       return undefined
     }
+  },
+})
+
+/**
+ * The default anchor mode of a map.
+ *
+ * @remarks
+ * An original level of the game has an anchor graph of its own, so the editor keeps it. A blank level and a custom
+ * map have none: the generated graph is the default there (2026-12-22, the owner).
+ *
+ * @param mapId The value of the map.
+ *
+ * @returns The mode the map starts on.
+ */
+export function defaultAnchorModeOfMapId(mapId: string): AnchorMode {
+  if (mapId.startsWith('arx:')) {
+    return 'original'
+  }
+
+  return 'keep-all'
+}
+
+/**
+ * The anchor mode of a map: the author's choice, or the default of its kind.
+ *
+ * @param mapId The value of the map.
+ * @param choices The chosen modes, by map id.
+ *
+ * @returns The active mode of the map.
+ */
+export function anchorModeOfMapId(mapId: string, choices: AnchorModeChoices): AnchorMode {
+  return choices[mapId] ?? defaultAnchorModeOfMapId(mapId)
+}
+
+/**
+ * The anchor mode the export and the overlay use.
+ *
+ * @remarks
+ * The mode is kept per map, and defaults by the kind of the map: an original level keeps its loaded anchor graph, a
+ * blank or custom level starts on the generated keep-all graph. Choosing a mode on a map writes that map's entry.
+ * The visibility switch is off by default and is separate from the mode, because the mode also decides what the
+ * export writes.
+ */
+export const anchorMode = computed<AnchorMode>({
+  get: () => {
+    return anchorModeOfMapId(currentMapId.value, anchorModes.value)
+  },
+  set: (value) => {
+    anchorModes.value = { ...anchorModes.value, [currentMapId.value]: value }
   },
 })
 

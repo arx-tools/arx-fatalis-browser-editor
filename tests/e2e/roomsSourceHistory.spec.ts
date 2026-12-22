@@ -529,6 +529,7 @@ test('the reset of a blank level puts the source of the level back, and drops th
 
   // the reset of the source is an action of the blank level, and it is in the footer of the field
   await expect(reset).toHaveCount(1)
+  await expect(reset).toBeDisabled()
 
   const editedSource = FLAT_ROOMS_SOURCE.replace('1100 500 1100', '500 500 500')
 
@@ -539,6 +540,7 @@ test('the reset of a blank level puts the source of the level back, and drops th
       return await undo.isEnabled()
     })
     .toBe(true)
+  await expect(reset).toBeEnabled()
 
   // the dialog asks first: the escape leaves the text and the history alone
   await reset.click()
@@ -560,6 +562,7 @@ test('the reset of a blank level puts the source of the level back, and drops th
 
   await expect(undo).toBeDisabled()
   await expect(redo).toBeDisabled()
+  await expect(reset).toBeDisabled()
 
   // the draft of the level and the stored history of the map go too
   await expect
@@ -586,4 +589,5 @@ test('the reset of a blank level puts the source of the level back, and drops th
   await waitForRoomsEditor(page)
 
   expect(await sourceOf(sourceField(page))).toBe(FLAT_ROOMS_SOURCE)
+  await expect(page.locator('.reset-source')).toBeDisabled()
 })

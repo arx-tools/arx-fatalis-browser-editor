@@ -130,6 +130,10 @@ export type RoomsSourceEditor = {
    */
   readonly isResetOpen: Ref<boolean>
   /**
+   * Whether there is a reset to do: the source differs from the level's own, or the level has steps in its history.
+   */
+  readonly canResetSource: ComputedRef<boolean>
+  /**
    * The tooltip of the reset button.
    */
   readonly resetTooltip: ComputedRef<string>
@@ -783,6 +787,13 @@ export function useRoomsSourceEditor(context: RoomsSourceEditorContext): RoomsSo
   }
 
   /**
+   * Whether there is a reset to do: the source differs from the level's own, or the level has steps in its history.
+   */
+  const canResetSource = computed<boolean>(() => {
+    return text.value !== levelSource.value || history.edited.value
+  })
+
+  /**
    * The tooltip of the reset button: what the reset of the level goes back to.
    *
    * @remarks
@@ -791,6 +802,10 @@ export function useRoomsSourceEditor(context: RoomsSourceEditorContext): RoomsSo
    * was on the blank levels only, and a level of a zip had no way back to its files).
    */
   const resetTooltip = computed(() => {
+    if (!canResetSource.value) {
+      return 'There is nothing to reset'
+    }
+
     if (hasLevelSource.value) {
       return 'Reset to the source of the level, and drop the undo history'
     }
@@ -818,6 +833,10 @@ export function useRoomsSourceEditor(context: RoomsSourceEditorContext): RoomsSo
    * Opens the dialog of the reset, which asks before the history of the level goes.
    */
   function openResetSource(): void {
+    if (!canResetSource.value) {
+      return
+    }
+
     isResetOpen.value = true
   }
 
@@ -1091,6 +1110,7 @@ export function useRoomsSourceEditor(context: RoomsSourceEditorContext): RoomsSo
 
   return {
     isResetOpen,
+    canResetSource,
     resetTooltip,
     resetExplanation,
     openResetSource,

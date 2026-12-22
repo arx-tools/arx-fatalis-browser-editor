@@ -30,7 +30,7 @@ import { rebuildLevelFromRooms } from '../../roomsDsl/liveRooms.ts'
 import type { LevelManifest } from '../../../../generator/manifest.ts'
 import type { EditorSettings } from './editorSettings.ts'
 import { clearDataDirScan, readDataFile, scanLevelNumbers } from './dataDir.ts'
-import { MAP_PARAMETER, mapSlugOf, rememberMapId } from './maps/mapId.ts'
+import { currentMapId, DEFAULT_MAP_ID, MAP_PARAMETER, mapSlugOf, rememberMapId } from './maps/mapId.ts'
 import {
   cameraPoseOf,
   isStoredPose,
@@ -48,6 +48,8 @@ import {
   type LevelSource,
 } from './levelSource.ts'
 import { createZipLevelSource, isZipLevelSource } from './zipSource.ts'
+
+export { currentMapId, DEFAULT_MAP_ID } from './maps/mapId.ts'
 
 /**
  * The group of a map, in the order the list shows them.
@@ -215,20 +217,6 @@ export const arxLevels = ref<number[]>([])
  * again. A reload empties it (the persistence of the level is a later round).
  */
 export const customMaps = shallowRef<Array<{ readonly label: string; readonly data: ArrayBuffer }>>([])
-
-/**
- * The map the editor opens when nothing else says one.
- *
- * @remarks
- * It is the Flat level: the editor starts with a place to build on instead of a dot, and a map the url names but the
- * list does not have falls back here.
- */
-export const DEFAULT_MAP_ID = 'blank:flat'
-
-/**
- * The map the store holds now.
- */
-export const currentMapId = ref<string>(DEFAULT_MAP_ID)
 
 /**
  * How many levels the editor has put on the screen with their stored steps replayed.

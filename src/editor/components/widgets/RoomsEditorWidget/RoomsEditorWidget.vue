@@ -410,6 +410,7 @@ const footerSummary = computed(() => {
  */
 const {
   isResetOpen,
+  canResetSource,
   resetTooltip,
   resetExplanation,
   openResetSource,
@@ -644,6 +645,7 @@ onBeforeUnmount(() => {
           type="button"
           class="reset-source"
           aria-label="Reset the source of the level"
+          :disabled="!canResetSource"
           v-tooltip="resetTooltip"
           @click="openResetSource"
         >

@@ -3,11 +3,14 @@ import { describe, it } from 'node:test'
 import {
   ANCHOR_MODES,
   anchorMode,
+  anchorModeOfMapId,
   anchorModeOptionOf,
+  defaultAnchorModeOfMapId,
   isAnchorMode,
   isAnchorTicksVisible,
   isAnchorsVisible,
 } from '../../../../src/editor/modules/anchors/anchorMode.ts'
+import { currentMapId } from '../../../../src/editor/modules/level/source/maps/mapId.ts'
 
 void describe('the anchor modes', () => {
   void it('lists the original graph and the generated keep-all mode', () => {
@@ -46,8 +49,21 @@ void describe('the anchor modes', () => {
     assert.equal(isAnchorMode(undefined), false)
   })
 
-  void it('starts on the original graph, with the anchors hidden and the ticks on', () => {
+  void it('defaults to the loaded graph on an Arx map and generated anchors on the other maps', () => {
+    assert.equal(defaultAnchorModeOfMapId('arx:8'), 'original')
+    assert.equal(defaultAnchorModeOfMapId('blank:flat'), 'keep-all')
+    assert.equal(defaultAnchorModeOfMapId('custom:0'), 'keep-all')
+    assert.equal(anchorModeOfMapId('arx:8', {}), 'original')
+    assert.equal(anchorModeOfMapId('blank:flat', {}), 'keep-all')
+    assert.equal(anchorModeOfMapId('arx:8', { 'arx:8': 'keep-all' }), 'keep-all')
+    assert.equal(anchorModeOfMapId('blank:flat', { 'blank:flat': 'original' }), 'original')
+  })
+
+  void it('starts with the anchors hidden and the ticks on', () => {
+    currentMapId.value = 'arx:8'
     assert.equal(anchorMode.value, 'original')
+    currentMapId.value = 'blank:flat'
+    assert.equal(anchorMode.value, 'keep-all')
     assert.equal(isAnchorsVisible.value, false)
     assert.equal(isAnchorTicksVisible.value, true)
   })

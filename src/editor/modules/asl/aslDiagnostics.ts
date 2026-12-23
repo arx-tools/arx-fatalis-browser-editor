@@ -1,5 +1,6 @@
 import type { CodeDiagnostic } from '../editorText/diagnostics.ts'
 import { iso885915ByteOf } from './scriptEncoding.ts'
+import { aslSymbolsOf, wordOf } from './sourceSymbols.ts'
 import { aslLinesOf, type AslToken } from './tokens.ts'
 
 /**
@@ -299,7 +300,12 @@ function bracketDiagnosticsOf(lines: PositionedLines): CodeDiagnostic[] {
   }
 
   for (const parenthesis of parentheses) {
-    diagnostics.push(diagnosticAtTokenOf(parenthesis, 'Missing closing ")".'))
+    diagnostics.push(
+      diagnosticAtTokenOf(
+        parenthesis,
+        'Missing closing ")". The Arx engine treats parentheses as whitespace, so it can handle this.',
+      ),
+    )
   }
 
   return diagnostics
@@ -366,6 +372,56 @@ function assignmentDiagnosticsOf(lines: PositionedLines): CodeDiagnostic[] {
         ),
       )
     }
+  }
+
+  return diagnostics
+}
+
+/**
+ * Reads the random system variables whose maximum is not a positive number.
+ *
+ * @remarks
+ * The engine reads the number after `^rnd_` with `atof` and asks `Random::getf` for a value from zero to that maximum.
+ * The upper bound is exclusive, and before Arx Libertatis 1.3 a zero maximum made the generator loop forever. The
+ * smallest valid integer maximum is 1.
+ *
+ * @param text The text of the script.
+ *
+ * @returns The problems of the random variables.
+ */
+function randomVariableDiagnosticsOf(text: string): CodeDiagnostic[] {
+  const diagnostics: CodeDiagnostic[] = []
+
+  for (const symbol of aslSymbolsOf(text).symbols) {
+    if (symbol.group !== 'variable' || symbol.sigil !== '^') {
+      continue
+    }
+
+    const name = symbol.name.toLowerCase()
+
+    if (!name.startsWith('rnd_')) {
+      continue
+    }
+
+    const maximumText = name.slice('rnd_'.length)
+
+    if (maximumText === '') {
+      continue
+    }
+
+    const maximum = Number.parseFloat(maximumText)
+
+    if (Number.isFinite(maximum) && maximum > 0) {
+      continue
+    }
+
+    diagnostics.push({
+      severity: 'error',
+      line: symbol.line,
+      column: symbol.column,
+      endColumn: symbol.column + (symbol.to - symbol.from),
+      message: `The maximum of "${wordOf(symbol)}" must be greater than zero. A zero maximum causes an infinite loop in all Arx Fatalis versions and in Arx Libertatis versions before 1.3; the smallest valid integer maximum is ^rnd_1.`,
+    })
   }
 
   return diagnostics
@@ -439,7 +495,11 @@ function unknownCommandDiagnosticsOf(text: string): CodeDiagnostic[] {
  * @returns The problems of the characters, at their line and column.
  */
 export function aslDiagnosticsOf(text: string): CodeDiagnostic[] {
-  const diagnostics: CodeDiagnostic[] = [...unknownCommandDiagnosticsOf(text), ...syntaxDiagnosticsOf(text)]
+  const diagnostics: CodeDiagnostic[] = [
+    ...unknownCommandDiagnosticsOf(text),
+    ...syntaxDiagnosticsOf(text),
+    ...randomVariableDiagnosticsOf(text),
+  ]
   let line = 1
   let column = 1
   let index = 0

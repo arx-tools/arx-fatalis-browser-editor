@@ -174,3 +174,40 @@ test('the exact command match stays in the completion list', async ({ page }) =>
   await page.keyboard.type('T')
   await expect(list.locator('.cm-completionLabel', { hasText: /^SET$/u })).toBeVisible()
 })
+
+test('the tooltip of a system variable says its type and what it is', async ({ page }) => {
+  const main = await openTheMainScript(page)
+  const source = 'ON INIT {\n  IF (^$PARAM1 == "x") ACCEPT\n}\n'
+
+  await setSourceOf(main, source)
+
+  const point = await boxOfWordOf(main, offsetIn(source, '^$PARAM1') + 2)
+
+  await page.mouse.move(point.x, point.y)
+
+  const popup = page.locator('.asl-symbol-popup')
+
+  await expect(popup).toBeVisible({ timeout: 10_000 })
+  await expect(popup).toContainText('^$PARAM1')
+  await expect(popup).toContainText('system variable, string')
+  await expect(popup).toContainText('1st parameter that the event handler receives')
+})
+
+test('the tooltip of ^rnd_ says the upper bound is exclusive', async ({ page }) => {
+  const main = await openTheMainScript(page)
+  const source = 'SET #x ^RND_2\n'
+
+  await setSourceOf(main, source)
+
+  const point = await boxOfWordOf(main, offsetIn(source, '^RND_2') + 2)
+
+  await page.mouse.move(point.x, point.y)
+
+  const popup = page.locator('.asl-symbol-popup')
+
+  await expect(popup).toBeVisible({ timeout: 10_000 })
+  await expect(popup).toContainText('system variable, number')
+  await expect(popup).toContainText('^RND_<amount> generates a random number at runtime')
+  await expect(popup).toContainText('<amount> (exclusive)')
+  await expect(popup).toContainText('^RND_0 is forbidden')
+})

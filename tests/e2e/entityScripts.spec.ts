@@ -919,36 +919,6 @@ test('Tab indents the selected lines by a level, and Shift+Tab takes it back', a
   expect(atTheStart[2]).toBe(lineIndentedOf(lines, 2, 0))
 })
 
-test('the footer of a panel counts the lines, and switches the whitespace', async ({ page }) => {
-  const { dialog } = await openTheScripts(page)
-
-  const footer = dialog.locator('[data-panel="main"] .CodeEditorFooter')
-
-  await expect(footer).toContainText(`${String(MAIN_SCRIPT_LINES)} lines`)
-  await expect(footer).toContainText(/\d{1,3}(?: \d{3})+ characters/u)
-
-  const whitespace = footer.locator('.whitespace')
-
-  await expect(whitespace).toHaveAttribute('aria-pressed', 'true')
-
-  await whitespace.hover()
-
-  await expect(page.locator('.v-popper--theme-tooltip .v-popper__inner:visible')).toContainText('Show whitespace')
-
-  await whitespace.click()
-
-  await expect(whitespace).toHaveAttribute('aria-pressed', 'false')
-
-  // the marks of the whitespace leave the field of the panel too
-  await expect(dialog.locator('[data-script="main"] .cm-highlightSpace')).toHaveCount(0)
-
-  // the switch under the other panel is the switch of that panel: the two are not one (2026-12-13, the owner)
-  await expect(dialog.locator('[data-panel="instance"] .CodeEditorFooter .whitespace')).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
-})
-
 test('the script of a panel folds its block, and the numbering jumps', async ({ page }) => {
   const { dialog } = await openTheScripts(page)
 

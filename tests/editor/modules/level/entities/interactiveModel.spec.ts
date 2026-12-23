@@ -10,6 +10,7 @@ import {
 } from '../../../../../src/editor/modules/level/entities/interactiveModel/geometry.ts'
 import {
   baseModelPathOf,
+  entityNameOfScriptPathOf,
   entityPathsOf,
   entityScriptPathsOf,
   modelPathOfUseMeshOf,
@@ -115,6 +116,17 @@ void describe('entityScriptPathsOf', () => {
 void describe('baseModelPathOf', () => {
   void it('reads the model of the name of the entity', () => {
     assert.equal(baseModelPathOf({ name: 'npc/human_base' }), 'graph/obj3d/interactive/npc/human_base/human_base.ftl')
+  })
+})
+
+void describe('entityNameOfScriptPathOf', () => {
+  void it('reads the entity name back from a main script path', () => {
+    assert.equal(entityNameOfScriptPathOf('graph/obj3d/interactive/npc/human_base/human_base.asl'), 'npc/human_base')
+    assert.equal(
+      entityNameOfScriptPathOf('graph/obj3d/interactive/fix_inter/floor_bag/flour_bag.asl'),
+      'fix_inter/floor_bag/flour_bag.asl',
+    )
+    assert.equal(entityNameOfScriptPathOf('graph/obj3d/interactive/player/player.asl'), 'player')
   })
 })
 

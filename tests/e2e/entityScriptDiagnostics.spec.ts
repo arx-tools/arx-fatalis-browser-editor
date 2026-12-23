@@ -1,6 +1,12 @@
+import { Buffer } from 'node:buffer'
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import JSZip from 'jszip'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
+import { lineCountOf } from '../../src/editor/modules/editorText/lines.ts'
 import { editorUrlForLevel, seedLayout, setSourceOf, sourceOf } from './support/editor.ts'
+import { LEVEL_FIXTURE_DIR } from './support/levelFixture.ts'
 
 const SCRIPT_LAYOUT = {
   type: 'split',
@@ -14,6 +20,16 @@ const SCRIPT_LAYOUT = {
     { type: 'widget', kind: WIDGET_KINDS.view3d },
   ],
 } as const
+
+/**
+ * The level files of level 8, as the fixture data dir keeps them.
+ */
+const LEVEL_FILES = ['level8.dlf', 'fast.fts', 'level8.llf'] as const
+
+/**
+ * The path of the main script of the model of the npcs, at the place the game keeps it.
+ */
+const NPC_SCRIPT_PATH = 'graph/obj3d/interactive/npc/human_base/human_base.asl'
 
 /**
  * Opens the scripts of the first human_base entity of level 8.
@@ -169,7 +185,9 @@ test('the ASL editor marks an event without a space and the missing brackets', a
   await expect(problem).toHaveCount(3)
   await expect(problem.nth(0)).toContainText('The event name and the opening brace need a space between them.')
   await expect(problem.nth(1)).toContainText('Missing closing "}".')
-  await expect(problem.nth(2)).toContainText('Missing closing ")".')
+  await expect(problem.nth(2)).toContainText(
+    'Missing closing ")". The Arx engine treats parentheses as whitespace, so it can handle this.',
+  )
 })
 
 test('the ASL editor marks a decimal value assigned to an integer variable', async ({ page }) => {
@@ -277,4 +295,135 @@ test('the entity list marks, aligns and filters the errors of the main and insta
   await expect(mainRow).toBeVisible()
   await expect(list.locator('.instance-row')).toHaveCount(1)
   await expect(list.locator('.instance-row').filter({ hasText: 'camera_0027' })).toHaveCount(0)
+})
+
+test('the ASL editor marks a missing model as an error when the data directory is loaded', async ({ page }) => {
+  const { main, footer } = await openTheScripts(page)
+  const source = 'ON INIT {\n  USE_MESH "not_a_model/not_a_model.teo"\n  ACCEPT\n}\n'
+
+  await setSourceOf(main, source)
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(main)
+    })
+    .toBe(source)
+
+  await expect(footer).toContainText('1 error')
+
+  await footer.locator('.toggle').click()
+
+  const problem = footer.locator('.problem-list li')
+
+  await expect(problem).toHaveCount(1)
+  await expect(problem).toContainText('Missing model')
+  await expect(problem).toContainText('not_a_model/not_a_model.teo')
+})
+
+test('the ASL editor marks a missing model as a warning without the data directory', async ({ page }, testInfo) => {
+  test.setTimeout(120_000)
+
+  const archive = new JSZip()
+
+  for (const name of LEVEL_FILES) {
+    archive.file(name, await readFile(join(LEVEL_FIXTURE_DIR, 'graph', 'levels', 'level8', name)))
+  }
+
+  archive.file(NPC_SCRIPT_PATH, 'ON INIT {\n  USE_MESH "not_a_model/not_a_model.teo"\n  ACCEPT\n}\n')
+
+  const zipPath = testInfo.outputPath('missing-model.zip')
+
+  await writeFile(zipPath, Buffer.from(await archive.generateAsync({ type: 'arraybuffer' })))
+
+  await page.setViewportSize({ width: 1631, height: 850 })
+  await seedLayout(page, SCRIPT_LAYOUT)
+  await page.goto(`/?fromZip=${encodeURIComponent(zipPath)}`)
+
+  const list = page.locator('[data-widget-kind="entity-list"]')
+
+  await expect(list).toBeVisible()
+  await expect(list.locator('.AccordionRow')).toHaveCount(5, { timeout: 90_000 })
+
+  await list.locator('input[aria-label="Search entities"]').fill('human_base')
+
+  const row = list.locator('[data-entity-index]').first()
+
+  await expect(row).toBeVisible()
+  await row.locator('.scripts').click()
+
+  const dialog = page.locator('[role="dialog"]')
+  const footer = dialog.locator('[data-panel="main"] .CodeEditorFooter')
+
+  await expect(dialog).toBeVisible()
+  await expect(footer).toContainText('1 warning')
+  await expect(footer.locator('.toggle')).toHaveClass(/is-warning/u)
+
+  await footer.locator('.toggle').click()
+
+  const problem = footer.locator('.problem-list li')
+
+  await expect(problem).toHaveCount(1)
+  await expect(problem).toContainText('Missing model')
+  await expect(problem).toContainText('The data directory is not loaded, so this may be a built-in asset.')
+})
+
+test('the footer of a panel counts the lines, and switches the whitespace', async ({ page }) => {
+  const { dialog, main, footer } = await openTheScripts(page)
+  const source = 'ON INIT {\n  NOP\n}\n'
+
+  await setSourceOf(main, source)
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(main)
+    })
+    .toBe(source)
+
+  await expect(footer).toContainText(`${String(lineCountOf(source))} lines`)
+  await expect(footer).toContainText(`${String(source.length)} characters`)
+
+  const whitespace = footer.locator('.whitespace')
+
+  await expect(whitespace).toHaveAttribute('aria-pressed', 'true')
+
+  await whitespace.hover()
+
+  await expect(page.locator('.v-popper--theme-tooltip .v-popper__inner:visible')).toContainText('Show whitespace')
+
+  await whitespace.click()
+
+  await expect(whitespace).toHaveAttribute('aria-pressed', 'false')
+
+  // the marks of the whitespace leave the field of the panel too
+  await expect(dialog.locator('[data-script="main"] .cm-highlightSpace')).toHaveCount(0)
+
+  // the switch under the other panel is the switch of that panel: the two are not one (2026-12-13, the owner)
+  await expect(dialog.locator('[data-panel="instance"] .CodeEditorFooter .whitespace')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+})
+
+test('the ASL editor marks a zero maximum of the random variable as an error', async ({ page }) => {
+  const { footer, main, panel } = await openTheScripts(page)
+  const source = 'SET #x ^RND_0\n'
+
+  await setSourceOf(main, source)
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(main)
+    })
+    .toBe(source)
+
+  await expect(footer).toContainText('1 error')
+  await expect(panel.locator('.segment-error')).toHaveText('^RND_0')
+
+  await footer.locator('.toggle').click()
+
+  const problem = footer.locator('.problem-list li')
+
+  await expect(problem).toHaveCount(1)
+  await expect(problem).toContainText('A zero maximum causes an infinite loop in all Arx Fatalis versions')
+  await expect(problem).toContainText('^rnd_1')
 })

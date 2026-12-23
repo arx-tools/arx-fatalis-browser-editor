@@ -307,7 +307,7 @@ async function fallbackIconBytesOf(fetchImpl: typeof fetch): Promise<ArrayBuffer
  * vanilla game when neither has one (the engine drops an item without it, 1.2.1). The `TWEAK` commands that replace a
  * body part read a model from the `Tweaks` folder of the model in effect, so their files are collected under the model
  * of the entity's name and under every `USE_MESH` model as well.
- * The sounds of the `PLAY` commands come from `sfx/`, and the speech of the `SPEAK` commands from
+ * The sounds of the `PLAY` commands come from `sfx/`, and the speech of the `SPEAK` and `PLAYSPEECH` commands from
  * `speech/<language>/`, with every language the source has the file in.
  * A model or a script of the data directory of the game stays with the game, the game has it on both levels. A name the
  * script computes at runtime is not known before the game runs, so its file is not carried.
@@ -540,10 +540,10 @@ export async function pasteEntitiesOf(
   }
 
   /**
-   * Adds the speech of the `SPEAK` commands of an entity, in every language the source has it.
+   * Adds the speech of the `SPEAK` and `PLAYSPEECH` commands of an entity, in every language the source has it.
    *
    * @param sourceReader The reader of the zip and the assets of the source level.
-   * @param speechNames The speech names the `SPEAK` commands use.
+   * @param speechNames The speech names the `SPEAK` and `PLAYSPEECH` commands use.
    */
   async function addSpeechAssetsOf(sourceReader: ZipFiles, speechNames: ReadonlySet<string>): Promise<void> {
     for (const name of speechNames) {

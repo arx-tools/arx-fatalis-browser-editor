@@ -5,9 +5,19 @@ import RenamePopup from '../../RenamePopup.vue'
 import type { RenamePopupRequest } from '../../renamePopup.ts'
 import { zipFilesWithAssetsOf } from '../../../modules/level/assets/assetFiles.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
-import { readDataFile } from '../../../modules/level/source/dataDir.ts'
+import {
+  dataDirKind,
+  dataDirPermission,
+  dataDirSettled,
+  dataDirState,
+  hasDataDir,
+  readDataFile,
+} from '../../../modules/level/source/dataDir.ts'
 import { levelZipData } from '../../../modules/level/source/levelZip.ts'
 import { zipFilesOf, type ZipFiles } from '../../../modules/level/source/zipFiles.ts'
+import { entityNameOfScriptPathOf } from '../../../modules/level/entities/interactiveModel/paths.ts'
+import { entityScriptAssetReferencesOf } from '../../../modules/level/entities/interactiveModel/scriptAssets.ts'
+import { scriptAssetDiagnosticsOf } from '../../../modules/asl/scriptAssetDiagnostics.ts'
 import { aslWhitespace, type AslPanel } from '../../../modules/asl/editorPrefs.ts'
 import type { CodeDiagnostic } from '../../../modules/editorText/diagnostics.ts'
 import { lineCountOf } from '../../../modules/editorText/lines.ts'
@@ -320,6 +330,67 @@ async function zipFilesOfLevel(): Promise<ZipFiles | undefined> {
   zipFilesData = data
 
   return zipFiles
+}
+
+/**
+ * The asset checks of the dialog, by path.
+ *
+ * @remarks
+ * The result of a path is kept until the data directory or the assets of the level change, so typing in the script does
+ * not read the same files again.
+ */
+const assetChecks = new Map<string, Promise<boolean>>()
+
+/**
+ * Reads whether the assets of the level or the data directory have an asset.
+ *
+ * @param path The path of the asset inside the data directory.
+ *
+ * @returns True when the level assets or the data directory have the asset.
+ */
+async function readAssetExistsOf(path: string): Promise<boolean> {
+  try {
+    const zip = await zipFilesOfLevel()
+    const reader = zipFilesWithAssetsOf(zip, levelStore.map.value?.assets ?? NO_ASSETS)
+
+    if (reader !== undefined) {
+      for (const candidate of [`game/${path}`, path]) {
+        if ((await reader.readByPath(candidate)) !== undefined) {
+          return true
+        }
+      }
+    }
+  } catch {
+    // the model tree of the zip can be unreadable; the data directory is still asked
+  }
+
+  if (!hasDataDir()) {
+    return false
+  }
+
+  try {
+    return (await readDataFile(path)) !== undefined
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Tells whether the assets of the level or the data directory have an asset.
+ *
+ * @param path The path of the asset inside the data directory.
+ *
+ * @returns True when the level assets or the data directory have the asset.
+ */
+async function assetExistsOf(path: string): Promise<boolean> {
+  let check = assetChecks.get(path)
+
+  if (check === undefined) {
+    check = readAssetExistsOf(path)
+    assetChecks.set(path, check)
+  }
+
+  return await check
 }
 
 /**
@@ -827,17 +898,151 @@ function footerSummaryOf(text: string): string {
 }
 
 /**
+ * The asset problems of the two panels, by panel.
+ */
+const assetDiagnostics = shallowRef<{
+  readonly main: readonly CodeDiagnostic[]
+  readonly instance: readonly CodeDiagnostic[]
+}>({ main: [], instance: [] })
+
+/**
+ * The generation of the asset read, so an answer of an older text does not replace the new one.
+ */
+let assetDiagnosticsToken = 0
+
+/**
+ * Reads the missing assets of the two scripts.
+ */
+async function loadAssetDiagnostics(): Promise<void> {
+  const token = ++assetDiagnosticsToken
+  let instanceText: string | undefined
+
+  if (props.instancePath !== undefined) {
+    instanceText = panels.value.instance.text
+  }
+
+  const references = entityScriptAssetReferencesOf({ name: entityNameOfScriptPathOf(props.mainPath) }, [
+    panels.value.main.text,
+    instanceText,
+  ])
+
+  if (references.length === 0) {
+    if (token === assetDiagnosticsToken) {
+      assetDiagnostics.value = { main: [], instance: [] }
+    }
+
+    return
+  }
+
+  const source = { hasDataDir: hasDataDir(), exists: assetExistsOf }
+
+  try {
+    const [main, instance] = await Promise.all([
+      scriptAssetDiagnosticsOf(
+        references.filter((reference) => {
+          return reference.script === 0
+        }),
+        source,
+      ),
+      scriptAssetDiagnosticsOf(
+        references.filter((reference) => {
+          return reference.script === 1
+        }),
+        source,
+      ),
+    ])
+
+    if (token !== assetDiagnosticsToken) {
+      return
+    }
+
+    assetDiagnostics.value = { main, instance }
+  } catch {
+    if (token === assetDiagnosticsToken) {
+      assetDiagnostics.value = { main: [], instance: [] }
+    }
+  }
+}
+
+/**
+ * Reads the asset problems again, with the source of the dialog.
+ */
+function reloadAssetDiagnostics(): void {
+  loadAssetDiagnostics().catch(() => {
+    assetDiagnostics.value = { main: [], instance: [] }
+  })
+}
+
+watch(
+  [
+    dataDirState,
+    dataDirKind,
+    dataDirPermission,
+    dataDirSettled,
+    levelZipData,
+    (): ReadonlyMap<string, ArrayBuffer> | undefined => {
+      return levelStore.map.value?.assets
+    },
+  ],
+  () => {
+    assetChecks.clear()
+    reloadAssetDiagnostics()
+  },
+  { immediate: true },
+)
+
+watch(
+  [
+    (): string => {
+      return panels.value.main.text
+    },
+    (): string => {
+      return panels.value.instance.text
+    },
+    (): string => {
+      return props.mainPath
+    },
+    (): string | undefined => {
+      return props.instancePath
+    },
+  ],
+  () => {
+    reloadAssetDiagnostics()
+  },
+)
+
+/**
+ * Orders the diagnostics by line and column.
+ *
+ * @param left The diagnostic to compare.
+ * @param right The diagnostic to compare it with.
+ *
+ * @returns The order of the two diagnostics.
+ */
+function compareDiagnosticsOf(left: CodeDiagnostic, right: CodeDiagnostic): number {
+  const byLine = left.line - right.line
+
+  if (byLine !== 0) {
+    return byLine
+  }
+
+  return left.column - right.column
+}
+
+/**
  * The problems of the main script, which the panel marks and the footer lists.
  */
 const mainDiagnostics = computed(() => {
-  return aslDiagnosticsOf(panels.value.main.text)
+  return [...aslDiagnosticsOf(panels.value.main.text), ...assetDiagnostics.value.main].toSorted(compareDiagnosticsOf)
 })
 
 /**
  * The problems of the instance script, which the panel marks and the footer lists.
  */
 const instanceDiagnostics = computed(() => {
-  return aslDiagnosticsOf(panels.value.instance.text)
+  return [...aslDiagnosticsOf(panels.value.instance.text), ...assetDiagnostics.value.instance].toSorted(
+    compareDiagnosticsOf,
+  )
 })
 
 /**

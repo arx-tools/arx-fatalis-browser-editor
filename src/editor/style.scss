@@ -266,6 +266,7 @@ body .cm-tooltip.cm-tooltip-hover .cm-tooltip-section {
 // the tooltip of a name of a script: the word, the scope and the type of a variable, or the label, with the line of its
 // definition (2026-12-14, the owner)
 .asl-symbol-popup {
+  max-width: 360px;
   padding: 5px 8px;
   color: $text;
   background: $surface-float;

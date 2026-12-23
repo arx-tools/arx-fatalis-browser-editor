@@ -13,6 +13,7 @@ import {
   type AslSymbolGroup,
   type AslSymbols,
 } from './sourceSymbols.ts'
+import { systemVariableOf, systemVariableTypeOf } from './systemVariables.ts'
 
 /**
  * What the editor asks of its host when the author presses `F2` on a name.
@@ -241,6 +242,10 @@ function symbolPopupOf(title: string, description: string, note: string | undefi
 /**
  * Builds the popup of a name of the script.
  *
+ * @remarks
+ * A system variable says its type and what the engine reads it for; a variable of the script says the scope and the
+ * type of its sigil, and the line where it is first assigned.
+ *
  * @param symbols The names of the script.
  * @param symbol The name under the pointer.
  *
@@ -251,10 +256,22 @@ function popupOf(symbols: AslSymbols, symbol: AslSymbol): HTMLElement {
     const first = symbols.assignments.get(`${symbol.sigil}${symbol.name.toLowerCase()}`)?.[0]
     let note: string | undefined
 
+    if (symbol.sigil === '^') {
+      const info = systemVariableOf(symbol.name)
+      const type = info?.type ?? systemVariableTypeOf(symbol.name)
+      let description = 'system variable'
+
+      if (type !== undefined) {
+        description = `system variable, ${type}`
+      }
+
+      note = info?.description ?? 'The engine resolves this name at runtime.'
+
+      return symbolPopupOf(wordOf(symbol), description, note)
+    }
+
     if (first !== undefined) {
       note = `First assigned at line ${first.line}.`
-    } else if (symbol.sigil === '^') {
-      note = 'The engine resolves this name at runtime.'
     }
 
     return symbolPopupOf(wordOf(symbol), describeVariableOf(symbol.sigil), note)
@@ -274,9 +291,10 @@ function popupOf(symbols: AslSymbols, symbol: AslSymbol): HTMLElement {
  * The tooltip of a variable or of a label, over its name.
  *
  * @remarks
- * A variable says its scope and its type, which ride on its sigil, and the line of its first assignment; a label says
- * that it is a label and the line of its `>>name` mark (2026-12-14, the owner). The popup is a body tooltip, the way
- * the message of a problem is: it stands over the widgets of the dock.
+ * A variable of the script says its scope and its type, which ride on its sigil, and the line of its first assignment;
+ * a system variable says its type and the description the engine reads it for; a label says that it is a label and the
+ * line of its `>>name` mark (2026-12-14, the owner). The popup is a body tooltip, the way the message of a problem is:
+ * it stands over the widgets of the dock.
  *
  * @returns The extension of the editor.
  */

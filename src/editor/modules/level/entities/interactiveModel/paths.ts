@@ -63,6 +63,45 @@ export function entityScriptPathsOf(entity: Pick<ArxInteractiveObject, 'identifi
 }
 
 /**
+ * Reads the name of the entity a main script belongs to.
+ *
+ * @remarks
+ * The reverse of {@link entityScriptPathsOf}: the folder of the model is the entity name when the file carries the
+ * name of its folder, and the name with the `.asl` extension when the file of the object is not in a folder of its
+ * own. The path is lower case, the way the data directory keys its files.
+ *
+ * @param path The path of the main script inside the data directory.
+ *
+ * @returns The name of the entity, as a DLF name.
+ */
+export function entityNameOfScriptPathOf(path: string): string {
+  const normalized = path.replaceAll('\\', '/').toLowerCase()
+  const prefix = 'graph/obj3d/interactive/'
+  let relative = normalized
+
+  if (normalized.startsWith(prefix)) {
+    relative = normalized.slice(prefix.length)
+  }
+
+  const slash = relative.lastIndexOf('/')
+
+  if (slash === -1) {
+    return relative.replace(/\.asl$/u, '')
+  }
+
+  const folder = relative.slice(0, slash)
+  const file = relative.slice(slash + 1)
+  const stem = file.replace(/\.asl$/u, '')
+  const parent = folder.slice(folder.lastIndexOf('/') + 1)
+
+  if (parent === stem) {
+    return folder
+  }
+
+  return relative
+}
+
+/**
  * Reads the path of the model an entity has by its name.
  *
  * @remarks

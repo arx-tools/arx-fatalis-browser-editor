@@ -107,9 +107,39 @@ void describe('aslDiagnosticsOf', () => {
         line: 2,
         column: 6,
         endColumn: 7,
-        message: 'Missing closing ")".',
+        message: 'Missing closing ")". The Arx engine treats parentheses as whitespace, so it can handle this.',
       },
     ])
+  })
+
+  void it('marks a zero maximum of the random variable', () => {
+    assert.deepEqual(aslDiagnosticsOf('SET #x ^RND_0\n'), [
+      {
+        severity: 'error',
+        line: 1,
+        column: 8,
+        endColumn: 14,
+        message:
+          'The maximum of "^RND_0" must be greater than zero. A zero maximum causes an infinite loop in all Arx Fatalis versions and in Arx Libertatis versions before 1.3; the smallest valid integer maximum is ^rnd_1.',
+      },
+    ])
+  })
+
+  void it('marks a zero maximum of the random variable inside an interpolation', () => {
+    assert.deepEqual(aslDiagnosticsOf('HEROSAY "~^rnd_0~"\n'), [
+      {
+        severity: 'error',
+        line: 1,
+        column: 11,
+        endColumn: 17,
+        message:
+          'The maximum of "^rnd_0" must be greater than zero. A zero maximum causes an infinite loop in all Arx Fatalis versions and in Arx Libertatis versions before 1.3; the smallest valid integer maximum is ^rnd_1.',
+      },
+    ])
+  })
+
+  void it('accepts the positive maximums of the random variable', () => {
+    assert.deepEqual(aslDiagnosticsOf('SET #x ^RND_1\nSET #y ^rnd_2\nSET @z ^rnd_0.5\n'), [])
   })
 
   void it('does not count the brackets in comments or strings', () => {

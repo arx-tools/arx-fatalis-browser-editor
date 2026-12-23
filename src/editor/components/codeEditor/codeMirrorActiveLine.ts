@@ -41,7 +41,15 @@ export const activeLineMeasure = ViewPlugin.fromClass(
     }
 
     update(update: ViewUpdate): void {
-      if (update.selectionSet || update.docChanged || update.geometryChanged || update.viewportChanged) {
+      // a decoration can replace the row of the caret without changing the selection or the document: the diagnostics
+      // arrive after the script opens, so the place of the markers is measured again after every transaction
+      if (
+        update.selectionSet ||
+        update.docChanged ||
+        update.geometryChanged ||
+        update.viewportChanged ||
+        update.transactions.length > 0
+      ) {
         this.schedule()
       }
     }

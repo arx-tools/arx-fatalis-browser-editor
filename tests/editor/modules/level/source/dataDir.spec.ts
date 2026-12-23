@@ -250,7 +250,7 @@ void describe('the data directory the user picked', () => {
 })
 
 void describe('the interactive entity scripts', () => {
-  void it('lists every folder and ASL script of a picked folder, under both data directory shapes', async () => {
+  void it('lists every folder, ASL script and FTL model of a picked folder, under both data directory shapes', async () => {
     await setPickedDataDir(
       [
         {
@@ -272,6 +272,10 @@ void describe('the interactive entity scripts', () => {
         {
           path: 'game/graph/obj3d/interactive/npc/rat_base/rat_base.asl',
           file: new File(['asl'], 'rat_base.asl'),
+        },
+        {
+          path: 'game/graph/obj3d/interactive/npc/rat_base/rat_base.ftl',
+          file: new File(['ftl'], 'rat_base.ftl'),
         },
         {
           path: 'graph/levels/level8/fast.fts',
@@ -296,6 +300,7 @@ void describe('the interactive entity scripts', () => {
         'npc/goblin_base/goblin_base_0005/goblin_base.asl',
         'npc/rat_base/rat_base.asl',
       ],
+      models: ['items/movable/jar/jar.ftl', 'npc/rat_base/rat_base.ftl'],
     })
 
     clearPickedDataDir()
@@ -307,7 +312,11 @@ void describe('the interactive entity scripts', () => {
 
     async function fetchImpl(input: string | URL | Request): Promise<Response> {
       if (typeof input === 'string' && input.includes('entity-scripts')) {
-        return Response.json({ folders: ['npc', 'npc/human_base'], scripts: ['npc/human_base/human_base.asl'] })
+        return Response.json({
+          folders: ['npc', 'npc/human_base'],
+          scripts: ['npc/human_base/human_base.asl'],
+          models: ['npc/human_base/human_base.ftl'],
+        })
       }
 
       await Promise.resolve()
@@ -318,6 +327,7 @@ void describe('the interactive entity scripts', () => {
     assert.deepEqual(await listDataDirEntityScripts(fetchImpl, true), {
       folders: ['npc', 'npc/human_base'],
       scripts: ['npc/human_base/human_base.asl'],
+      models: ['npc/human_base/human_base.ftl'],
     })
 
     async function notFound(): Promise<Response> {
@@ -328,7 +338,7 @@ void describe('the interactive entity scripts', () => {
 
     clearEntityScriptScan()
 
-    assert.deepEqual(await listDataDirEntityScripts(notFound, true), { folders: [], scripts: [] })
+    assert.deepEqual(await listDataDirEntityScripts(notFound, true), { folders: [], scripts: [], models: [] })
 
     await forgetDataDir()
   })

@@ -3,11 +3,12 @@ import { Camera, ChevronDown, ChevronRight, CodeXml, Folder, FolderOpen, Plus, S
 import ArxLogoIcon from '../../ArxLogoIcon.vue'
 import RowActionButton from '../../RowActionButton.vue'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
-import type {
-  EntityScriptFolderNode,
-  EntityScriptInstanceNode,
-  EntityScriptMainNode,
-  EntityScriptTreeRow,
+import {
+  addableMainOf,
+  type EntityScriptFolderNode,
+  type EntityScriptInstanceNode,
+  type EntityScriptMainNode,
+  type EntityScriptTreeRow,
 } from '../../../modules/level/entities/entityScriptTree.ts'
 
 /**
@@ -90,27 +91,12 @@ function isPlayerSelected(): boolean {
 }
 
 /**
- * Reads the only main of a folder, when the folder can add an entity.
- *
- * @param folder The folder to read.
- *
- * @returns The main script, or `undefined` when the folder has none or several, or belongs to the player.
- */
-function soleMainOf(folder: EntityScriptFolderNode): EntityScriptMainNode | undefined {
-  if (folder.id === 'player' || folder.id.startsWith('player/') || folder.mains.length !== 1) {
-    return undefined
-  }
-
-  return folder.mains[0]
-}
-
-/**
- * Adds an entity of the only main of a folder.
+ * Adds an entity of a folder.
  *
  * @param folder The folder to add an entity to.
  */
 function addEntityOf(folder: EntityScriptFolderNode): void {
-  const main = soleMainOf(folder)
+  const main = addableMainOf(folder)
 
   if (main === undefined) {
     return
@@ -144,7 +130,7 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
         />
         <span class="tree-label">{{ row.node.name }}</span>
         <RowActionButton
-          v-if="soleMainOf(row.node) !== undefined"
+          v-if="addableMainOf(row.node) !== undefined"
           class="add"
           :label="`Add an entity of ${row.node.name}`"
           muted

@@ -76,6 +76,11 @@ export type EntityScriptFolderNode = {
   readonly instances: readonly EntityScriptInstanceNode[]
   readonly folders: readonly EntityScriptFolderNode[]
   /**
+   * The FTL model of the folder, when it carries one with the name of the folder. A model folder without an ASL main
+   * gets a synthetic main from it.
+   */
+  readonly modelName: string | undefined
+  /**
    * Whether the folder, or a folder under it, has an instance of the level.
    */
   readonly hasLevelInstances: boolean
@@ -196,6 +201,28 @@ function mainNameOf(relative: string): string {
 }
 
 /**
+ * The name of an FTL model: its file name without the extension.
+ *
+ * @param relative The path of the model relative to the interactive folder.
+ *
+ * @returns The name, in lower case.
+ */
+function modelNameOf(relative: string): string {
+  return baseNameOf(relative).replace(/\.ftl$/iu, '')
+}
+
+/**
+ * Tells whether a folder is a package of tweak models, which are not entities of their own.
+ *
+ * @param folder The relative path of the folder.
+ *
+ * @returns True when the path has a `tweaks` segment.
+ */
+function isTweaksFolder(folder: string): boolean {
+  return folder.split('/').includes('tweaks')
+}
+
+/**
  * The folders that lead to a path, including the path itself.
  *
  * @param path The relative folder path.
@@ -304,6 +331,73 @@ function addPlayerMain(folders: Set<string>, scripts: Set<string>): void {
 }
 
 /**
+ * Collects the FTL model folders and their model names.
+ *
+ * @param folders The folders of the tree, written in place.
+ * @param entries The data directory listing.
+ *
+ * @returns The model name by the folder, for the model folders that have a matching FTL.
+ */
+function addModelFoldersOf(folders: Set<string>, entries: DataDirEntityScripts | undefined): Map<string, string> {
+  const modelNameByFolder = new Map<string, string>()
+
+  for (const model of entries?.models ?? []) {
+    const normalized = normalizeRelativePath(model)
+
+    if (!normalized.endsWith('.ftl')) {
+      continue
+    }
+
+    const folder = parentOf(normalized)
+
+    if (folder === undefined) {
+      continue
+    }
+
+    addFolders(folders, folder)
+
+    if (isTweaksFolder(folder)) {
+      continue
+    }
+
+    const name = modelNameOf(normalized)
+
+    if (name === baseNameOf(folder)) {
+      modelNameByFolder.set(folder, name)
+    }
+  }
+
+  return modelNameByFolder
+}
+
+/**
+ * Adds a main to every model folder that has no main script of its own.
+ *
+ * @param scripts The scripts of the tree, written in place.
+ * @param modelNameByFolder The model name of each model folder.
+ */
+function addSyntheticMainsOf(scripts: Set<string>, modelNameByFolder: ReadonlyMap<string, string>): void {
+  const foldersWithMain = new Set<string>()
+
+  for (const script of scripts) {
+    const parent = parentOf(script)
+
+    if (parent !== undefined) {
+      foldersWithMain.add(parent)
+    }
+  }
+
+  for (const [folder, modelName] of modelNameByFolder) {
+    if (foldersWithMain.has(folder)) {
+      continue
+    }
+
+    scripts.add(`${folder}/${modelName}.asl`)
+    foldersWithMain.add(folder)
+  }
+}
+
+/**
  * Builds the interactive tree of the entity inspector.
  *
  * @remarks
@@ -312,7 +406,7 @@ function addPlayerMain(folders: Set<string>, scripts: Set<string>): void {
  * main or instance script is not in the data directory still gets its main, instance and folder nodes, so the list can
  * keep the entities of the level when no data directory is available.
  *
- * @param entries The folders and scripts the data directory listed, or `undefined` when it has no list.
+ * @param entries The folders, scripts and models the data directory listed, or `undefined` when it has no list.
  * @param rows The entities of the level.
  *
  * @returns The tree, with the top level folders under {@link EntityScriptTree.folders}.
@@ -344,6 +438,8 @@ export function entityScriptTreeOf(
     }
   }
 
+  const modelNameByFolder = addModelFoldersOf(folders, entries)
+
   const levelInstances = levelInstancesByFolder(rows)
 
   for (const entry of levelInstances.values()) {
@@ -366,6 +462,9 @@ export function entityScriptTreeOf(
 
   // the player script is part of every level: the Player folder keeps its main even when the data directory has no list
   addPlayerMain(folders, scripts)
+
+  // a model folder without an ASL main still has a main row, and a folder plus, from its model
+  addSyntheticMainsOf(scripts, modelNameByFolder)
 
   const scriptsByFolder = new Map<string, string[]>()
   const childFolders = new Map<string, string[]>()
@@ -506,6 +605,7 @@ export function entityScriptTreeOf(
       folders: childNodes.toSorted((left, right) => {
         return left.name.localeCompare(right.name)
       }),
+      modelName: modelNameByFolder.get(folder),
       hasLevelInstances:
         instances.length > 0 ||
         childNodes.some((child) => {
@@ -542,6 +642,40 @@ export function entityScriptFoldersOf(row: EntityRow): string[] {
   }
 
   return ancestorsOf(folder)
+}
+
+/**
+ * Reads the main a folder adds an entity of, when the folder can add one.
+ *
+ * @remarks
+ * A model folder chooses its FTL model, even when it has several main scripts. A folder with a single main of another
+ * kind adds that one. The player and the tweaks folders are not entities of their own. The parent folders without a
+ * single main stay without a plus.
+ *
+ * @param folder The folder to read.
+ *
+ * @returns The main script to add, or `undefined` when the folder can not add an entity.
+ */
+export function addableMainOf(folder: EntityScriptFolderNode): EntityScriptMainNode | undefined {
+  if (folder.id === 'player' || folder.id.startsWith('player/') || isTweaksFolder(folder.id)) {
+    return undefined
+  }
+
+  if (folder.modelName !== undefined) {
+    const modelMain = folder.mains.find((main) => {
+      return main.name === folder.modelName
+    })
+
+    if (modelMain !== undefined) {
+      return modelMain
+    }
+  }
+
+  if (folder.mains.length === 1) {
+    return folder.mains[0]
+  }
+
+  return undefined
 }
 
 /**

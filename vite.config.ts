@@ -533,11 +533,11 @@ async function textureNamesOf(root: string): Promise<string[]> {
  */
 const interactiveListings = new Map<
   string,
-  { readonly folders: readonly string[]; readonly scripts: readonly string[] }
+  { readonly folders: readonly string[]; readonly scripts: readonly string[]; readonly models: readonly string[] }
 >()
 
 /**
- * Lists every folder and every ASL script of the interactive tree of a data directory.
+ * Lists every folder, every ASL script and every FTL model of the interactive tree of a data directory.
  *
  * @remarks
  * The paths are relative to `graph/obj3d/interactive` and in lower case, the way the game's files are keyed and the
@@ -546,11 +546,13 @@ const interactiveListings = new Map<
  *
  * @param root The folder of the data directory.
  *
- * @returns The folders and scripts, in order.
+ * @returns The folders, scripts and models, in order.
  */
-async function entityScriptEntriesOf(
-  root: string,
-): Promise<{ readonly folders: readonly string[]; readonly scripts: readonly string[] }> {
+async function entityScriptEntriesOf(root: string): Promise<{
+  readonly folders: readonly string[]
+  readonly scripts: readonly string[]
+  readonly models: readonly string[]
+}> {
   const cached = interactiveListings.get(root)
 
   if (cached !== undefined) {
@@ -559,6 +561,7 @@ async function entityScriptEntriesOf(
 
   const folders = new Set<string>()
   const scripts = new Set<string>()
+  const models = new Set<string>()
 
   /**
    * Walks one folder of the interactive tree.
@@ -579,6 +582,8 @@ async function entityScriptEntriesOf(
 
       if (entry.name.toLowerCase().endsWith('.asl')) {
         scripts.add(path)
+      } else if (entry.name.toLowerCase().endsWith('.ftl')) {
+        models.add(path)
       }
     }
   }
@@ -595,13 +600,12 @@ async function entityScriptEntriesOf(
     } catch {
       // a folder that can not be read has no scripts
     }
-
-    break
   }
 
   const listed = {
     folders: [...folders].toSorted(),
     scripts: [...scripts].toSorted(),
+    models: [...models].toSorted(),
   }
 
   interactiveListings.set(root, listed)

@@ -57,11 +57,13 @@ export type DataDirFile = {
 }
 
 /**
- * The interactive tree of a data directory: every folder and every ASL script, relative to the interactive folder.
+ * The interactive tree of a data directory: every folder, every ASL script and every FTL model, relative to the
+ * interactive folder.
  */
 export type DataDirEntityScripts = {
   readonly folders: readonly string[]
   readonly scripts: readonly string[]
+  readonly models: readonly string[]
 }
 
 /**
@@ -859,7 +861,7 @@ function interactiveRelativeOf(path: string): string | undefined {
  * @param dataDir The folder of the data directory.
  * @param fetchImpl The fetch to use; the tests pass a fake one.
  *
- * @returns The folders and scripts, or `undefined` when the server does not answer with a list.
+ * @returns The folders, scripts and models, or `undefined` when the server does not answer with a list.
  */
 async function listedEntityScriptsOf(
   dataDir: string,
@@ -878,10 +880,18 @@ async function listedEntityScriptsOf(
       return undefined
     }
 
-    const { folders, scripts } = body as { folders?: unknown; scripts?: unknown }
+    const { folders, scripts, models } = body as { folders?: unknown; scripts?: unknown; models?: unknown }
 
     if (!Array.isArray(folders) || !Array.isArray(scripts)) {
       return undefined
+    }
+
+    let modelPaths: string[] = []
+
+    if (Array.isArray(models)) {
+      modelPaths = models.filter((model): model is string => {
+        return typeof model === 'string'
+      })
     }
 
     return {
@@ -891,6 +901,7 @@ async function listedEntityScriptsOf(
       scripts: scripts.filter((script): script is string => {
         return typeof script === 'string'
       }),
+      models: modelPaths,
     }
   } catch {
     // no list from the server: the entity list falls back to the entities of the level
@@ -899,7 +910,7 @@ async function listedEntityScriptsOf(
 }
 
 /**
- * Reads the interactive tree of the data directory: every folder and every ASL script.
+ * Reads the interactive tree of the data directory: every folder, every ASL script and every FTL model.
  *
  * @remarks
  * The paths are relative to `graph/obj3d/interactive` and lower case, the way the game files and the picked folder key
@@ -909,7 +920,7 @@ async function listedEntityScriptsOf(
  * @param fetchImpl The fetch to use; the tests pass a fake one.
  * @param isDev Whether the editor runs on the development server.
  *
- * @returns The folders and scripts of the interactive tree, in order.
+ * @returns The folders, scripts and models of the interactive tree, in order.
  */
 export async function listDataDirEntityScripts(
   fetchImpl: typeof fetch = fetch,
@@ -922,6 +933,7 @@ export async function listDataDirEntityScripts(
   if (picked !== undefined) {
     const folders = new Set<string>()
     const scripts = new Set<string>()
+    const models = new Set<string>()
 
     for (const path of picked.keys()) {
       const relative = interactiveRelativeOf(path)
@@ -938,12 +950,15 @@ export async function listDataDirEntityScripts(
 
       if (relative.endsWith('.asl')) {
         scripts.add(relative)
+      } else if (relative.endsWith('.ftl')) {
+        models.add(relative)
       }
     }
 
     scannedEntityScripts = {
       folders: [...folders].toSorted(),
       scripts: [...scripts].toSorted(),
+      models: [...models].toSorted(),
     }
 
     return scannedEntityScripts
@@ -952,7 +967,7 @@ export async function listDataDirEntityScripts(
   if (activeHandle !== undefined) {
     const listed = await interactiveEntriesInDirectory(activeHandle)
 
-    scannedEntityScripts = listed ?? { folders: [], scripts: [] }
+    scannedEntityScripts = listed ?? { folders: [], scripts: [], models: [] }
 
     return scannedEntityScripts
   }
@@ -966,13 +981,14 @@ export async function listDataDirEntityScripts(
       scannedEntityScripts = {
         folders: [...listed.folders].toSorted(),
         scripts: [...listed.scripts].toSorted(),
+        models: [...listed.models].toSorted(),
       }
 
       return scannedEntityScripts
     }
   }
 
-  scannedEntityScripts = { folders: [], scripts: [] }
+  scannedEntityScripts = { folders: [], scripts: [], models: [] }
 
   return scannedEntityScripts
 }

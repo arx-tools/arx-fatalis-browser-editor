@@ -70,7 +70,7 @@ void describe('textureNamesInDirectory', () => {
 })
 
 void describe('interactiveEntriesInDirectory', () => {
-  void it('lists every folder and ASL script of the interactive tree, in lower case', async () => {
+  void it('lists every folder, ASL script and FTL model of the interactive tree, in lower case', async () => {
     const handle = fakeDirectoryHandle({
       folder: {
         GRAPH: {
@@ -110,6 +110,7 @@ void describe('interactiveEntriesInDirectory', () => {
     assert.deepEqual(await interactiveEntriesInDirectory(handle), {
       folders: ['items', 'items/jar', 'npc', 'npc/goblin_base', 'npc/goblin_base/goblin_base_0005'],
       scripts: ['npc/goblin_base/goblin_base.asl', 'npc/goblin_base/goblin_base_0005/goblin_base.asl'],
+      models: ['items/jar/jar.ftl'],
     })
   })
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
+  addableMainOf,
   entityScriptFoldersOf,
   entityScriptTreeOf,
   filterEntityScriptTree,
@@ -57,6 +58,7 @@ const TREE_ENTRIES = {
     'system/camera/camera.asl',
     'system/camera/camera_0027/camera.asl',
   ],
+  models: [],
 }
 
 /**
@@ -218,6 +220,7 @@ void describe('the entity script tree', () => {
       {
         folders: ['npc/pig'],
         scripts: ['npc/pig/pig.asl'],
+        models: [],
       },
       [],
     )
@@ -235,6 +238,70 @@ void describe('the entity script tree', () => {
     assert.equal(human.mains[0]?.entityIndex, 2)
     assert.equal(human.instances[0]?.entityIndex, 2)
     assert.equal(human.instances[0]?.entityName, 'human_base_0118')
+  })
+
+  void it('gives a main to a level entity whose model has no main script', () => {
+    const tree = entityScriptTreeOf(
+      {
+        folders: ['fix_inter/ingot_maker/ingot_maker_0000'],
+        scripts: ['fix_inter/ingot_maker/ingot_maker_0000/ingot_maker.asl'],
+        models: [],
+      },
+      [
+        rowOf({
+          identifier: 0,
+          name: 'fix_inter/ingot_maker',
+          kind: 'ingot_maker',
+          entityName: 'ingot_maker_0000',
+          category: 'fix_inter',
+        }),
+      ],
+    )
+    const ingot = requiredFolderAt(requiredTopFolder(tree, 'fix_inter'), 'fix_inter/ingot_maker')
+
+    assert.deepEqual(mainNamesOf(ingot), ['ingot_maker'])
+    assert.equal(ingot.mains[0]?.dataName, 'fix_inter/ingot_maker')
+    assert.deepEqual(instanceNamesOf(ingot), ['ingot_maker_0000'])
+    assert.equal(ingot.instances[0]?.mainPath, 'graph/obj3d/interactive/fix_inter/ingot_maker/ingot_maker.asl')
+  })
+
+  void it('adds a main to an FTL model folder, but not to a tweaks folder', () => {
+    const tree = entityScriptTreeOf(
+      {
+        folders: ['fix_inter/chest_metal', 'fix_inter/chest_ylsides', 'npc/human_base/tweaks'],
+        scripts: ['fix_inter/chest_metal/chest_metal.asl'],
+        models: [
+          'fix_inter/chest_metal/chest_metal.ftl',
+          'fix_inter/chest_ylsides/chest_ylsides.ftl',
+          'npc/human_base/tweaks/human_plate.ftl',
+        ],
+      },
+      [],
+    )
+    const model = requiredFolderAt(requiredTopFolder(tree, 'fix_inter'), 'fix_inter/chest_ylsides')
+    const tweaks = requiredFolderAt(requiredTopFolder(tree, 'npc'), 'npc/human_base/tweaks')
+
+    assert.deepEqual(mainNamesOf(model), ['chest_ylsides'])
+    assert.equal(model.modelName, 'chest_ylsides')
+    assert.equal(addableMainOf(model)?.name, 'chest_ylsides')
+    assert.deepEqual(mainNamesOf(tweaks), [])
+    assert.equal(tweaks.modelName, undefined)
+    assert.equal(addableMainOf(tweaks), undefined)
+  })
+
+  void it('adds a model folder of several mains from its own model', () => {
+    const tree = entityScriptTreeOf(
+      {
+        folders: ['fix_inter/drawer_iserbius'],
+        scripts: ['fix_inter/drawer_iserbius/drawer_iserbius.asl', 'fix_inter/drawer_iserbius/drawer_iserbius2.asl'],
+        models: ['fix_inter/drawer_iserbius/drawer_iserbius.ftl'],
+      },
+      [],
+    )
+    const drawer = requiredFolderAt(requiredTopFolder(tree, 'fix_inter'), 'fix_inter/drawer_iserbius')
+
+    assert.deepEqual(mainNamesOf(drawer), ['drawer_iserbius', 'drawer_iserbius2'])
+    assert.equal(addableMainOf(drawer)?.name, 'drawer_iserbius')
   })
 
   void it('keeps both level entities that share an instance script', () => {

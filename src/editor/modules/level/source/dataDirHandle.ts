@@ -445,37 +445,45 @@ export async function textureNamesInDirectory(root: FileSystemDirectoryHandle): 
 }
 
 /**
- * Walks an interactive folder, collecting every folder and every ASL script under it.
+ * Walks an interactive folder, collecting every folder, every ASL script and every FTL model under it.
  *
  * @param folder The folder to walk.
  * @param prefix The relative path of the folder inside the interactive tree, with a trailing slash.
- * @param folders The folders found so far, written in place.
- * @param scripts The scripts found so far, written in place.
+ * @param entries The folders, scripts and models found so far, written in place.
+ * @param entries.folders The folders found under the interactive folder.
+ * @param entries.scripts The ASL scripts found under the interactive folder.
+ * @param entries.models The FTL models found under the interactive folder.
  */
 async function collectInteractiveEntries(
   folder: FileSystemDirectoryHandle,
   prefix: string,
-  folders: string[],
-  scripts: string[],
+  entries: {
+    readonly folders: string[]
+    readonly scripts: string[]
+    readonly models: string[]
+  },
 ): Promise<void> {
   for await (const [name, entry] of folder.entries()) {
     const path = `${prefix}${name}`.toLowerCase()
 
     if (entry.kind === 'directory') {
-      folders.push(path)
-      await collectInteractiveEntries(entry, `${path}/`, folders, scripts)
+      entries.folders.push(path)
+      await collectInteractiveEntries(entry, `${path}/`, entries)
 
       continue
     }
 
     if (name.toLowerCase().endsWith('.asl')) {
-      scripts.push(path)
+      entries.scripts.push(path)
+    } else if (name.toLowerCase().endsWith('.ftl')) {
+      entries.models.push(path)
     }
   }
 }
 
 /**
- * Lists the interactive tree of a data directory: every folder and every ASL script, relative to the interactive folder.
+ * Lists the interactive tree of a data directory: every folder, every ASL script and every FTL model, relative to the
+ * interactive folder.
  *
  * @remarks
  * The paths are in lower case, the way the picked folder keys its files and the routes of the development server walk
@@ -484,11 +492,21 @@ async function collectInteractiveEntries(
  *
  * @param root The data directory.
  *
- * @returns The folders and scripts, or `undefined` when the folder has no interactive tree.
+ * @returns The folders, scripts and models, or `undefined` when the folder has no interactive tree.
  */
-export async function interactiveEntriesInDirectory(
-  root: FileSystemDirectoryHandle,
-): Promise<{ readonly folders: readonly string[]; readonly scripts: readonly string[] } | undefined> {
+export async function interactiveEntriesInDirectory(root: FileSystemDirectoryHandle): Promise<
+  | {
+      readonly folders: readonly string[]
+      readonly scripts: readonly string[]
+      readonly models: readonly string[]
+    }
+  | undefined
+> {
+  const folders = new Set<string>()
+  const scripts = new Set<string>()
+  const models = new Set<string>()
+  let hasTree = false
+
   for (const prefix of DATA_DIR_PREFIXES) {
     const folder = await directoryInDirectory(root, `${prefix}${INTERACTIVE_FOLDER}`)
 
@@ -496,18 +514,38 @@ export async function interactiveEntriesInDirectory(
       continue
     }
 
-    const folders: string[] = []
-    const scripts: string[] = []
+    hasTree = true
 
-    await collectInteractiveEntries(folder, '', folders, scripts)
+    const found: {
+      readonly folders: string[]
+      readonly scripts: string[]
+      readonly models: string[]
+    } = { folders: [], scripts: [], models: [] }
 
-    return {
-      folders: folders.toSorted(),
-      scripts: scripts.toSorted(),
+    await collectInteractiveEntries(folder, '', found)
+
+    for (const path of found.folders) {
+      folders.add(path)
+    }
+
+    for (const path of found.scripts) {
+      scripts.add(path)
+    }
+
+    for (const path of found.models) {
+      models.add(path)
     }
   }
 
-  return undefined
+  if (!hasTree) {
+    return undefined
+  }
+
+  return {
+    folders: [...folders].toSorted(),
+    scripts: [...scripts].toSorted(),
+    models: [...models].toSorted(),
+  }
 }
 
 /**

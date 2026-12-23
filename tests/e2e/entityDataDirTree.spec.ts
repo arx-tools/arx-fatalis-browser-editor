@@ -76,6 +76,8 @@ test('the entity tree lists the mains of the data directory and the instances of
   const levelInstance = list.locator('.row.instance-row[data-entity-index]', { hasText: 'human_base_' }).first()
 
   await expect(levelInstance).toHaveCount(1, { timeout: 60_000 })
+  await expect(levelInstance.locator('.add')).toHaveCount(0)
+  await expect(list.locator('.tree-main', { hasText: 'human_base' }).first().locator('.add')).toHaveCount(0)
 
   const rawInstanceName = await levelInstance.locator('.name').innerText()
   const instanceName = rawInstanceName.trim()
@@ -100,4 +102,39 @@ test('the entity tree lists the mains of the data directory and the instances of
     })
     .toBe(1)
   await expect(list.locator('.total')).not.toHaveText(before)
+})
+
+test('an FTL model folder without a main script gets a main and a folder plus', async ({ page }) => {
+  test.setTimeout(120_000)
+
+  await page.goto(editorUrl())
+  await expect(page.locator('.lm-DockPanel-widget').first()).toBeVisible()
+  await page.locator('header button[aria-label="Presets"]').click()
+  await page.locator('.preset-menu .preset-row', { hasText: 'Entities' }).click()
+
+  const list = page.locator('[data-widget-kind="entity-list"]')
+
+  await expect(list).toBeVisible()
+  await list.locator('.AccordionRow', { hasText: 'fix_inter' }).locator('.head').click()
+
+  const lightDoorFolder = list.locator('.tree-folder', { hasText: 'light_door' }).first()
+
+  await expect(lightDoorFolder).toHaveCount(1, { timeout: 60_000 })
+  await expect(lightDoorFolder.locator('.add')).toHaveCount(1)
+  await lightDoorFolder.click()
+
+  const lightDoorMain = list.locator('.tree-main', { hasText: 'light_door' }).first()
+
+  // the fixture has the model of light_door but no main script: the tree adds the main from the model, and the folder
+  // carries the plus, not the main row
+  await expect(lightDoorMain).toHaveCount(1)
+  await expect(lightDoorMain.locator('.add')).toHaveCount(0)
+
+  const before = await list.locator('.total').innerText()
+
+  await lightDoorFolder.locator('.add').click()
+  await expect(list.locator('.total')).not.toHaveText(before)
+
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(list.locator('.total')).toHaveText(before)
 })

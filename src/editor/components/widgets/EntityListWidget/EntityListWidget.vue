@@ -293,7 +293,7 @@ async function loadEntityScriptEntries(): Promise<void> {
     }
   } catch {
     if (token === entityScriptEntriesToken) {
-      entityScriptEntries.value = { folders: [], scripts: [] }
+      entityScriptEntries.value = { folders: [], scripts: [], models: [] }
     }
   }
 }
@@ -364,6 +364,7 @@ function emptyFolderNodeOf(id: string): EntityScriptFolderNode {
     mains: [],
     instances: [],
     folders: [],
+    modelName: undefined,
     hasLevelInstances: false,
   }
 }

@@ -10,6 +10,7 @@ import CameraControlsWidget from './components/widgets/CameraControlsWidget/Came
 import FixedViewWidget from './components/widgets/FixedViewWidget/FixedViewWidget.vue'
 import KeyboardShortcutsWidget from './components/widgets/KeyboardShortcutsWidget/KeyboardShortcutsWidget.vue'
 import JumpToLocationWidget from './components/widgets/JumpToLocationWidget/JumpToLocationWidget.vue'
+import MinimapWidget from './components/widgets/MinimapWidget/MinimapWidget.vue'
 import NormalsControlsWidget from './components/widgets/NormalsControlsWidget/NormalsControlsWidget.vue'
 import LightingControlsWidget from './components/widgets/LightingControlsWidget/LightingControlsWidget.vue'
 import EditSettingsWidget from './components/widgets/EditSettingsWidget/EditSettingsWidget.vue'
@@ -98,6 +99,14 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
       },
     }
   }),
+  {
+    kind: WIDGET_KINDS.minimap,
+    label: 'Minimap',
+    group: 'rendering',
+    create: (): Widget => {
+      return new VueWidget(MinimapWidget)
+    },
+  },
   {
     kind: WIDGET_KINDS.cameraControls,
     label: 'Camera Controls',

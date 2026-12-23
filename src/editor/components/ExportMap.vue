@@ -12,6 +12,9 @@ import { snapshotOfHistory } from '../modules/level/edit/editing.ts'
 import type { HistorySnapshot } from '../modules/history/mapHistory.ts'
 import { levelSeed } from '../modules/level/seed.ts'
 import { levelStore } from '../modules/level/edit/levelStore.ts'
+import { blankMinimapOf, readMinimapImageOf } from '../modules/level/minimap/minimap.ts'
+import { minimapEnabled, minimapSource } from '../modules/level/minimap/minimapSettings.ts'
+import { levelZipData } from '../modules/level/source/levelZip.ts'
 import { entitiesWithoutFloorOf, strandedTextOf } from '../../generator/meshes.ts'
 import {
   currentMapId,
@@ -438,6 +441,16 @@ async function exportIt(): Promise<void> {
   }
 
   try {
+    // the minimap of the exported index: the source is the one the widget shows, and the archive writes it to the map of
+    // the real level. A switched off minimap writes a black bitmap, which hides it in the game
+    const exportLevel = levelIndexOf(levelIndex.value.toString())
+    const minimapImage = await readMinimapImageOf(exportLevel, minimapSource.value, current, levelZipData.value)
+    let minimapBytes = minimapImage
+
+    if (!minimapEnabled.value) {
+      minimapBytes = blankMinimapOf(minimapImage)
+    }
+
     // the textures the game does not have: the pictures of the level's zip and the placeholder of the generator. They
     // are read here, where the page can fetch an asset of the build, and the archive only writes the bytes
     const textures = await exportTexturesFor(current, levelTextureSources(), undefined, {
@@ -456,7 +469,7 @@ async function exportIt(): Promise<void> {
         percent.value = value
       },
       {
-        levelIndex: levelIndexOf(levelIndex.value.toString()),
+        levelIndex: exportLevel,
         // the corners that center the map, at the last minute: the level of the editor stays the way the author left it
         centerMap: centersMap.value,
         // the switches of the light layer: a layer that is off is not in the file, and a static-off level is dark.
@@ -484,6 +497,7 @@ async function exportIt(): Promise<void> {
         // a level too big for the game gets a copy of its texture (TODO 104): the bytes come from here, where the
         // catalog can reach the zip of the level, the assets of the generator and the data directory
         readTextureFile: readTextureFileOf,
+        ...(minimapBytes !== undefined && { minimap: { bytes: minimapBytes } }),
       },
     )
 

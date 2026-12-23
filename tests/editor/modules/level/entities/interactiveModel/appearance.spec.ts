@@ -439,3 +439,340 @@ void describe('appearanceOfScriptsOf', () => {
     assert.deepEqual([...appearance.textureReplacements], [])
   })
 })
+
+/**
+ * The tweak folder of the human base model.
+ */
+const HUMAN_TWEAKS = 'graph/obj3d/interactive/npc/human_base/tweaks'
+
+void describe('appearanceOfScriptsOf jumps and limits', () => {
+  void it('jumps to a label in the same event and leaves the skipped commands out', () => {
+    const instance = [
+      'on initend {',
+      '  TWEAK ALL "before"',
+      '  GOTO TARGET',
+      '  TWEAK ALL "skipped"',
+      '  ACCEPT',
+      '  >>TARGET',
+      '  TWEAK ALL "target"',
+      '  ACCEPT',
+      '}',
+    ].join('\n')
+    const appearance = appearanceOfScriptsOf(entityOf('npc/human_base', 1), { instance })
+
+    assert.equal(appearance.modelPath, `${HUMAN_TWEAKS}/target.ftl`)
+  })
+
+  void it('jumps to a top-level label and continues past the closing brace of the event', () => {
+    const instance = [
+      'on initend {',
+      '  TWEAK ALL "before"',
+      '  GOTO TOP',
+      '  ACCEPT',
+      '}',
+      'TWEAK ALL "top-before"',
+      '>>TOP',
+      'TWEAK ALL "top-after"',
+      'ACCEPT',
+    ].join('\n')
+    const appearance = appearanceOfScriptsOf(entityOf('npc/human_base', 1), { instance })
+
+    assert.equal(appearance.modelPath, `${HUMAN_TWEAKS}/top-after.ftl`)
+  })
+
+  void it('jumps out of a block to a label after the event', () => {
+    const instance = [
+      'on initend {',
+      '  IF (1 == 1) {',
+      '    TWEAK ALL "block-before"',
+      '    GOTO OUT',
+      '    TWEAK ALL "block-skipped"',
+      '  }',
+      '  TWEAK ALL "event-skipped"',
+      '  ACCEPT',
+      '}',
+      'TWEAK ALL "out-before"',
+      '>>OUT',
+      'TWEAK ALL "out"',
+      'ACCEPT',
+    ].join('\n')
+    const appearance = appearanceOfScriptsOf(entityOf('npc/human_base', 1), { instance })
+
+    assert.equal(appearance.modelPath, `${HUMAN_TWEAKS}/out.ftl`)
+  })
+
+  void it('reads an inline IF GOTO and the ELSE GOTO of the false branch', () => {
+    const paths = [0, 1].map((go) => {
+      const instance = [
+        'on init {',
+        `  SET #go ${go}`,
+        '  IF (#go == 0) goto suite',
+        '  ELSE goto suite2',
+        '  ACCEPT',
+        '}',
+        '>>suite',
+        '  TWEAK ALL "suite"',
+        '  ACCEPT',
+        '>>suite2',
+        '  TWEAK ALL "suite2"',
+        '  ACCEPT',
+      ].join('\n')
+
+      return appearanceOfScriptsOf(entityOf('npc/human_base', 1), { instance }).modelPath
+    })
+
+    assert.deepEqual(paths, [`${HUMAN_TWEAKS}/suite.ftl`, `${HUMAN_TWEAKS}/suite2.ftl`])
+  })
+
+  void it('reads an inline IF body and skips its inline ELSE when the condition holds', () => {
+    const instances = ['1 == 1', '1 == 0'].map((condition) => {
+      return [
+        'on initend {',
+        `  IF (${condition}) TWEAK HEAD "head"`,
+        '  ELSE TWEAK LOWER "lower"',
+        '  ACCEPT',
+        '}',
+      ].join('\n')
+    })
+    const parts = instances.map((instance) => {
+      return appearanceOfScriptsOf(entityOf('npc/human_base', 1), { instance }).partialTweaks[0]?.parts
+    })
+
+    assert.deepEqual(parts, [['head'], ['torso', 'legs']])
+  })
+
+  void it('runs a GOSUB, returns to the rest of its line, and continues after the call', () => {
+    const instance = [
+      'on initend {',
+      '  GOSUB BASE TWEAK TORSO "torso"',
+      '  ACCEPT',
+      '}',
+      '>>BASE',
+      '  TWEAK HEAD "head"',
+      '  RETURN',
+    ].join('\n')
+    const appearance = appearanceOfScriptsOf(entityOf('npc/human_base', 1), { instance })
+
+    assert.equal(appearance.modelPath, 'graph/obj3d/interactive/npc/human_base/human_base.ftl')
+    assert.deepEqual(
+      appearance.partialTweaks.map((tweak) => {
+        return tweak.parts
+      }),
+      [['head'], ['torso']],
+    )
+  })
+
+  void it('nests GOSUB calls and returns from each', () => {
+    const instance = [
+      'on initend {',
+      '  GOSUB OUTER',
+      '  TWEAK HEAD "caller"',
+      '  ACCEPT',
+      '}',
+      '>>OUTER',
+      '  GOSUB INNER',
+      '  TWEAK TORSO "outer"',
+      '  RETURN',
+      '>>INNER',
+      '  TWEAK LEGS "inner"',
+      '  RETURN',
+    ].join('\n')
+    const appearance = appearanceOfScriptsOf(entityOf('npc/human_base', 1), { instance })
+
+    assert.deepEqual(
+      appearance.partialTweaks.map((tweak) => {
+        return tweak.parts
+      }),
+      [['legs'], ['torso'], ['head']],
+    )
+  })
+
+  void it('leaves a subroutine with GOTO and accepts the event', () => {
+    const instance = [
+      'on initend {',
+      '  GOSUB CALL',
+      '  TWEAK ALL "after"',
+      '  ACCEPT',
+      '}',
+      '>>CALL',
+      '  GOTO OTHER',
+      '  RETURN',
+      '>>OTHER',
+      '  TWEAK ALL "other"',
+      '  ACCEPT',
+    ].join('\n')
+    const appearance = appearanceOfScriptsOf(entityOf('npc/human_base', 1), { instance })
+
+    assert.equal(appearance.modelPath, `${HUMAN_TWEAKS}/other.ftl`)
+  })
+
+  void it('does not let the closing brace of the event stop the flow after a GOSUB', () => {
+    const instance = [
+      'on initend {',
+      '  GOSUB BASE',
+      '}',
+      'TWEAK ALL "after-event"',
+      'ACCEPT',
+      '>>BASE',
+      '  TWEAK ALL "sub"',
+      '  RETURN',
+    ].join('\n')
+    const appearance = appearanceOfScriptsOf(entityOf('npc/human_base', 1), { instance })
+
+    assert.equal(appearance.modelPath, `${HUMAN_TWEAKS}/after-event.ftl`)
+  })
+
+  void it('stops the event on an unknown label and lets the next event run', () => {
+    const instance = [
+      'on initend {',
+      '  GOTO MISSING',
+      '  TWEAK ALL "bad"',
+      '}',
+      'on game_ready {',
+      '  TWEAK ALL "ready"',
+      '  ACCEPT',
+      '}',
+    ].join('\n')
+    const appearance = appearanceOfScriptsOf(entityOf('npc/human_base', 1), { instance })
+
+    assert.equal(appearance.modelPath, `${HUMAN_TWEAKS}/ready.ftl`)
+  })
+
+  void it('stops the event on an empty RETURN stack and lets the next event run', () => {
+    const instance = [
+      'on initend {',
+      '  RETURN',
+      '  TWEAK ALL "bad"',
+      '}',
+      'on game_ready {',
+      '  TWEAK ALL "ready"',
+      '  ACCEPT',
+      '}',
+    ].join('\n')
+    const appearance = appearanceOfScriptsOf(entityOf('npc/human_base', 1), { instance })
+
+    assert.equal(appearance.modelPath, `${HUMAN_TWEAKS}/ready.ftl`)
+  })
+
+  void it('matches labels case-insensitively and through an interpolated target', () => {
+    const instance = [
+      'on initend {',
+      '  SET £target "MiXeD"',
+      '  GOTO ~£target~',
+      '  TWEAK ALL "bad"',
+      '  ACCEPT',
+      '}',
+      '>>MiXeD',
+      'TWEAK ALL "ok"',
+      'ACCEPT',
+    ].join('\n')
+    const appearance = appearanceOfScriptsOf(entityOf('npc/human_base', 1), { instance })
+
+    assert.equal(appearance.modelPath, `${HUMAN_TWEAKS}/ok.ftl`)
+  })
+
+  void it('takes the first of duplicate labels and finds a label inside a repeated event block', () => {
+    const duplicated = [
+      'on initend {',
+      '  GOTO L',
+      '  ACCEPT',
+      '}',
+      '>>L',
+      'TWEAK ALL "first"',
+      'GOTO END',
+      '>>L',
+      'TWEAK ALL "second"',
+      '>>END',
+      'ACCEPT',
+    ].join('\n')
+    const repeated = [
+      'on initend {',
+      '  GOTO LATER',
+      '  ACCEPT',
+      '}',
+      'on initend {',
+      '  >>LATER',
+      '  TWEAK ALL "later"',
+      '  ACCEPT',
+      '}',
+    ].join('\n')
+
+    assert.equal(
+      appearanceOfScriptsOf(entityOf('npc/human_base', 1), { instance: duplicated }).modelPath,
+      `${HUMAN_TWEAKS}/first.ftl`,
+    )
+    assert.equal(
+      appearanceOfScriptsOf(entityOf('npc/human_base', 1), { instance: repeated }).modelPath,
+      `${HUMAN_TWEAKS}/later.ftl`,
+    )
+  })
+
+  void it('ends a normal event at its closing brace after an IF and ELSE', () => {
+    const instance = [
+      'on initend {',
+      '  IF (1 == 1) {',
+      '    TWEAK ALL "chosen"',
+      '  }',
+      '  ELSE {',
+      '    TWEAK ALL "else"',
+      '  }',
+      '}',
+      'TWEAK ALL "after-event"',
+      'ACCEPT',
+    ].join('\n')
+    const appearance = appearanceOfScriptsOf(entityOf('npc/human_base', 1), { instance })
+
+    assert.equal(appearance.modelPath, `${HUMAN_TWEAKS}/chosen.ftl`)
+  })
+
+  void it('does not run a GOTO after an unknown command such as TIMER', () => {
+    const instance = [
+      'on initend {',
+      '  TIMERfoo 1 1 GOTO TARGET',
+      '  TWEAK ALL "before"',
+      '  ACCEPT',
+      '}',
+      '>>TARGET',
+      'TWEAK ALL "bad"',
+      'ACCEPT',
+    ].join('\n')
+    const appearance = appearanceOfScriptsOf(entityOf('npc/human_base', 1), { instance })
+
+    assert.equal(appearance.modelPath, `${HUMAN_TWEAKS}/before.ftl`)
+  })
+
+  void it('aborts a loop at the step limit and lets the next event run', () => {
+    const instance = [
+      'on initend {',
+      '  TWEAK ALL "before"',
+      '  >>LOOP',
+      '  GOTO LOOP',
+      '}',
+      'on game_ready {',
+      '  TWEAK ALL "ready"',
+      '  ACCEPT',
+      '}',
+    ].join('\n')
+    const appearance = appearanceOfScriptsOf(entityOf('npc/human_base', 1), { instance })
+
+    assert.equal(appearance.modelPath, `${HUMAN_TWEAKS}/ready.ftl`)
+  })
+
+  void it('aborts a recursive GOSUB at the call depth limit and lets the next event run', () => {
+    const instance = [
+      'on initend {',
+      '  GOSUB LOOP',
+      '}',
+      '>>LOOP',
+      '  GOSUB LOOP',
+      '  RETURN',
+      'on game_ready {',
+      '  TWEAK ALL "ready"',
+      '  ACCEPT',
+      '}',
+    ].join('\n')
+    const appearance = appearanceOfScriptsOf(entityOf('npc/human_base', 1), { instance })
+
+    assert.equal(appearance.modelPath, `${HUMAN_TWEAKS}/ready.ftl`)
+  })
+})

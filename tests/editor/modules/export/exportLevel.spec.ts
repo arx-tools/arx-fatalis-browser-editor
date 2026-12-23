@@ -24,6 +24,7 @@ import { NO_ROOM } from '../../../../src/editor/modules/rooms/roomList.ts'
 import { syncGeneratedPortals } from '../../../../src/editor/modules/level/edit/generatedPortals.ts'
 import { lightingProfile, paletteBakeOptionsOf } from '../../../../src/editor/modules/level/edit/lightingProfile.ts'
 import { litLlfOf } from '../../../../src/editor/modules/level/edit/lightingLights.ts'
+import { blankBmpOf, minimapExportPathOf } from '../../../../src/editor/modules/level/minimap/minimap.ts'
 import { EDITOR_GROUPS_PATH, EDITOR_ROOMS_PATH } from '../../../../src/editor/modules/editorFiles.ts'
 import {
   ROOMS_SOURCE_PATH,
@@ -1020,6 +1021,29 @@ void describe('exportLevelZip', () => {
 
     assert.notEqual(scene, undefined)
     assert.ok((scene?.byteLength ?? 0) > 0)
+  })
+
+  void it('writes the minimap to the map of the real level and lists it in the manifest', async () => {
+    const map = flatMap()
+    const bytes = blankBmpOf(5, 3)
+    const path = minimapExportPathOf(8)
+    const { data } = await exportLevelZip(map, undefined, {
+      levelIndex: 8,
+      minimap: { bytes },
+    })
+    const archive = await JSZip.loadAsync(data)
+    const file = archive.file(path)
+    const exported = await file?.async('arraybuffer')
+
+    assert.equal(path, 'graph/levels/level0/map.bmp')
+    assert.deepEqual(new Uint8Array(exported ?? new ArrayBuffer(0)), new Uint8Array(bytes))
+    assert.equal(archive.file('graph/levels/level8/map.bmp'), null)
+
+    const manifest = JSON.parse((await archive.file('manifest.json')?.async('string')) ?? '{}') as {
+      readonly files?: readonly string[]
+    }
+
+    assert.equal(manifest.files?.includes(path), true)
   })
 
   void it('writes the edited scripts into the archive as ISO 8859-15', async () => {

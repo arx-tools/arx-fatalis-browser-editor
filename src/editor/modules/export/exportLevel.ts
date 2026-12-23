@@ -11,6 +11,7 @@ import type { GeneratedAnchorGraph } from '../anchors/generatorClient.ts'
 import { encodedScriptBytesOf } from '../asl/scriptEncoding.ts'
 import { syncGeneratedPortals } from '../level/edit/generatedPortals.ts'
 import { guardPolygonsOf } from '../level/mapGuards.ts'
+import { minimapExportPathOf } from '../level/minimap/minimap.ts'
 import { litLlfOf } from '../level/edit/lightingLights.ts'
 import { EDITOR_GROUPS_PATH, EDITOR_ROOMS_PATH, editorGroupsJsonOf, editorRoomsJsonOf } from '../editorFiles.ts'
 import { NO_ROOM } from '../rooms/roomList.ts'
@@ -37,7 +38,7 @@ import { applyGeneratedAnchors } from './level/anchors.ts'
 import { buildExportFts, cellOrderedPolygonsOf } from './level/fts.ts'
 import { buildExportLlf, freshPaletteInChunksOf, freshPaletteOf } from './level/llf.ts'
 import { buildExportManifest, editorBuildOf, namesOfExport, renumberedRoomNamesOf } from './level/manifest.ts'
-import type { ExportOptions, TextureCopyReader } from './level/options.ts'
+import type { ExportMinimap, ExportOptions, TextureCopyReader } from './level/options.ts'
 import { PLACEHOLDER_TEXTURE, TEXTURE_FOLDER, type ExportTexture } from './exportTextures.ts'
 import { splitTextureBatchesOf, textureStemOf, type TextureCopy } from './textureBatches.ts'
 
@@ -523,6 +524,34 @@ function writeAssetsOf(archive: JSZip, assets: ReadonlyMap<string, ArrayBuffer>,
 }
 
 /**
+ * Writes the minimap of the archive.
+ *
+ * @remarks
+ * The game reads the map of the real level, so the archive writes it there. The choice of the author (the game's map,
+ * the level's own map, or the black bitmap of a switched off minimap) comes in as bytes.
+ *
+ * @param archive The zip the level is written into.
+ * @param minimap The minimap bytes, when the export carries one.
+ * @param levelIndex The index of the exported level.
+ * @param written The list of the paths the archive holds, which the manifest lists.
+ */
+function writeMinimapOf(
+  archive: JSZip,
+  minimap: ExportMinimap | undefined,
+  levelIndex: number,
+  written: string[],
+): void {
+  if (minimap === undefined) {
+    return
+  }
+
+  const path = minimapExportPathOf(levelIndex)
+
+  archive.file(path, minimap.bytes)
+  written.push(path)
+}
+
+/**
  * Writes the edited scripts of the level into the archive.
  *
  * @remarks
@@ -706,6 +735,7 @@ export async function exportLevelZip(
 
   writeTexturesOf(archive, options.textures, written)
   writeTexturesOf(archive, copies.textures, written)
+  writeMinimapOf(archive, options.minimap, levelIndex, written)
   writeAssetsOf(archive, map.assets, written)
   writeScriptEditsOf(archive, options.scriptEdits, written)
 

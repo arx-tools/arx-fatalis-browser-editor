@@ -40,6 +40,16 @@ export type TextureCopyReader = (
   from: string,
 ) => Promise<{ readonly bytes: ArrayBuffer; readonly extension: string } | undefined>
 
+/**
+ * The minimap bytes the export writes beside the level.
+ */
+export type ExportMinimap = {
+  /**
+   * The bytes of `map.bmp`: the selected map when the minimap is on, or an empty black bitmap when it is off.
+   */
+  readonly bytes: ArrayBuffer
+}
+
 export type ExportOptions = ExportLights & {
   /**
    * The index the level gets: the paths inside the archive, and the header of the description.
@@ -50,6 +60,15 @@ export type ExportOptions = ExportLights & {
    * user gives. Without it the loaded index stays.
    */
   readonly levelIndex?: number
+  /**
+   * The minimap the export writes.
+   *
+   * @remarks
+   * The archive writes it to the map of the **real** level (`graph/levels/level<real>/map.bmp`), because that is the
+   * file the game loads; a sublevel such as level 8 uses the map of level 0. Without this option the export leaves the
+   * minimap of the game untouched.
+   */
+  readonly minimap?: ExportMinimap
   /**
    * The seed the manifest of the archive carries, the way the url carries it.
    */

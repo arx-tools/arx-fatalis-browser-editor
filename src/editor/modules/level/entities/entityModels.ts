@@ -4,9 +4,10 @@ import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
 import type { ZipFiles } from '../source/zipFiles.ts'
 import { appearanceOfEntity, type EntityAppearance, type EntityScriptSource } from './interactiveModel/appearance.ts'
+import { appearanceWorldOfMap } from './interactiveModel/appearanceWorld.ts'
 import { createMissingModel } from './interactiveModel/missingModel.ts'
 import { entityScriptPathsOf } from './interactiveModel/paths.ts'
-import type { ScriptEvents } from './interactiveModel/scriptProgram.ts'
+import type { ScriptProgram } from './interactiveModel/scriptProgram.ts'
 import { disposeModelGroups, loadInteractiveModel, placeByEntityAngles } from './interactiveModel/views.ts'
 
 /**
@@ -95,9 +96,9 @@ type EntityModelLoader = {
    */
   readonly templateKeys: Map<number, string>
   /**
-   * The parsed events of the scripts, by the path of the script.
+   * The parsed programs of the scripts, by the path of the script.
    */
-  readonly scriptEvents: Map<string, Promise<ScriptEvents | undefined>>
+  readonly scriptEvents: Map<string, Promise<ScriptProgram | undefined>>
   /**
    * The chain of the refreshes of the group, so a close that follows a close reads the scripts after the one before.
    */
@@ -350,12 +351,13 @@ export async function loadEntityModels(
   modelLoaders.set(group, loader)
 
   const scriptSource = scriptSourceOf(loader)
+  const world = appearanceWorldOfMap(map)
 
   // the list is read as it was when the load started: a step that adds or takes an entity out while the files are on
   // their way writes the level, and the group is about the list of the moment the read began (the view reads the models
   // again if the list moved on, see `View3DWidget`)
   for (const [index, entity] of [...map.dlf.interactiveObjects].entries()) {
-    const appearance = await appearanceOfEntity(entity, scriptSource, loader.scriptEvents)
+    const appearance = await appearanceOfEntity(entity, scriptSource, loader.scriptEvents, world)
     const { key, template, bounds } = await templateOf(loader, appearance)
     const instance = instanceOfEntityOf({
       appearance,
@@ -467,6 +469,7 @@ export async function refreshEntityModelsOf(
     }
 
     const scriptSource = scriptSourceOf(loader)
+    const world = appearanceWorldOfMap(map)
 
     for (const index of [...affected].toSorted((left, right) => {
       return left - right
@@ -480,7 +483,7 @@ export async function refreshEntityModelsOf(
         continue
       }
 
-      const appearance = await appearanceOfEntity(entity, scriptSource, loader.scriptEvents)
+      const appearance = await appearanceOfEntity(entity, scriptSource, loader.scriptEvents, world)
       const { key, template, bounds } = await templateOf(loader, appearance)
 
       // the level may have moved on while the model was on its way: the instance that is gone is not replaced

@@ -18,9 +18,24 @@ import { readDataFile } from '../../source/dataDir.ts'
 import { stemOf } from '../../source/dataDir/url.ts'
 import type { ZipFiles } from '../../source/zipFiles.ts'
 import { appearanceOfEntity } from './appearance.ts'
+import type { AppearanceWorld } from './appearanceWorld.ts'
 import { boundsOfSelection, geometryOfModel, goreTexturesOf } from './geometry.ts'
 import { disposeMaterial, materialsOf } from './materials.ts'
 import { applyMeshTweaksOf, type PartialTweak } from './meshTweak.ts'
+
+/**
+ * The fingerprint and the world of the events a model is loaded with.
+ */
+export type EntityModelLoadOptions = {
+  /**
+   * The fingerprint of the level, whose script edits are keyed by the path.
+   */
+  readonly levelFingerprint?: string
+  /**
+   * The other entities, the sender and the parameters of the events, when the caller has them.
+   */
+  readonly world?: AppearanceWorld
+}
 
 /**
  * The first three bytes of an FTL the game stores uncompressed.
@@ -450,7 +465,7 @@ export function placeByEntityAngles(group: Group, orientation: ArxRotation): voi
  * @param fetchImpl The fetch to read the data directory with.
  * @param zipFiles The files of the zip the level came from, when it came from one: its scripts and models win over the
  * game's own.
- * @param levelFingerprint The fingerprint of the level, whose script edits are keyed by the path.
+ * @param options The fingerprint of the level and the world of the events, or the fingerprint alone.
  *
  * @returns The group of the model, or `undefined` when neither the zip nor the data directory has it.
  */
@@ -458,9 +473,22 @@ export async function loadEntityModelOf(
   entity: ArxInteractiveObject,
   fetchImpl: typeof fetch = fetch,
   zipFiles?: ZipFiles,
-  levelFingerprint?: string,
+  options: string | EntityModelLoadOptions = {},
 ): Promise<Group | undefined> {
-  const appearance = await appearanceOfEntity(entity, { fetchImpl, zipFiles, levelFingerprint })
+  let source: EntityModelLoadOptions = {}
+
+  if (typeof options === 'string') {
+    source = { levelFingerprint: options }
+  } else {
+    source = options
+  }
+
+  const appearance = await appearanceOfEntity(
+    entity,
+    { fetchImpl, zipFiles, levelFingerprint: source.levelFingerprint },
+    undefined,
+    source.world,
+  )
   const group = await loadInteractiveModel(appearance.modelPath, fetchImpl, {
     zipFiles,
     textureReplacements: appearance.textureReplacements,

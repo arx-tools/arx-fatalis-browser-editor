@@ -1,13 +1,32 @@
 import type { ArxInteractiveObject } from 'arx-convert/types'
 import seedrandom from 'seedrandom'
-import { entityNameOf } from '../../../../../generator/arxMap/entityNames.ts'
 import { normalizeScriptTextOf, scriptEditKeyOf, scriptEditStore } from '../../../asl/scriptEdits.ts'
 import type { AslToken } from '../../../asl/tokens.ts'
 import { readDataFile } from '../../source/dataDir.ts'
 import type { ZipFiles } from '../../source/zipFiles.ts'
+import { asciiLowerCaseOf, typeFlagsOfFacts, type AppearanceWorld } from './appearanceWorld.ts'
+import {
+  entityIdOf,
+  existsEntityInternalOf,
+  isVisibleEntityOf,
+  normalizedTargetOf,
+  senderTextOf,
+  type AppearanceEntity,
+} from './appearanceLookup.ts'
+import {
+  booleanOf,
+  conditionOf,
+  numberValueOf,
+  setGroupCommandOf,
+  setObjectTypeCommandOf,
+  setTargetCommandOf,
+  stringValueOf,
+  wordOfToken,
+  type AppearanceScriptState,
+} from './appearanceScriptValues.ts'
 import type { BodyPart, PartialTweak } from './meshTweak.ts'
 import { baseModelPathOf, entityScriptPathsOf, modelPathOfUseMeshOf } from './paths.ts'
-import { type ScriptEvents, type ScriptNode, scriptEventsOf } from './scriptProgram.ts'
+import { commandNameOf, type ScriptProgram, scriptProgramOf } from './scriptProgram.ts'
 
 /**
  * The text of the scripts of an entity, when the source has them.
@@ -40,11 +59,6 @@ export type EntityScriptSource = {
    */
   readonly levelFingerprint: string | undefined
 }
-
-/**
- * The fields of an interactive object the appearance needs.
- */
-type AppearanceEntity = Pick<ArxInteractiveObject, 'identifier' | 'name'>
 
 /**
  * What the scripts of an entity make it look like after the load of the level.
@@ -82,28 +96,76 @@ export type EntityAppearance = {
 }
 
 /**
- * The event bodies of an entity's scripts.
+ * The programs of an entity's scripts.
  */
-type EntityScriptEvents = {
+type EntityScriptPrograms = {
   /**
-   * The events of the main (class) script.
+   * The program of the main (class) script.
    */
-  readonly main?: ScriptEvents
+  readonly main?: ScriptProgram
   /**
-   * The events of the instance script.
+   * The program of the instance script.
    */
-  readonly instance?: ScriptEvents
+  readonly instance?: ScriptProgram
 }
 
 /**
  * The result of a script event, as far as the next script and the appearance care.
  */
-type EventResult = 'accept' | 'refuse' | 'return'
+type EventResult = 'accept' | 'error' | 'refuse'
 
 /**
- * What the execution of a sequence of statements does after the current statement.
+ * What the execution of a statement does after the current command.
  */
-type ScriptFlow = 'continue' | EventResult
+type ScriptFlow =
+  | {
+      /**
+       * The statement ended, and the event continues at the next instruction.
+       */
+      readonly kind: 'continue'
+    }
+  | {
+      /**
+       * The event ended with `ACCEPT`.
+       */
+      readonly kind: 'accept'
+    }
+  | {
+      /**
+       * The event ended with `REFUSE`.
+       */
+      readonly kind: 'refuse'
+    }
+  | {
+      /**
+       * The event stopped on a script error.
+       */
+      readonly kind: 'error'
+    }
+  | {
+      /**
+       * A `RETURN` asks the interpreter to go back to the caller of a `GOSUB`.
+       */
+      readonly kind: 'return'
+    }
+  | {
+      /**
+       * A `GOTO` or a `GOSUB` asks the interpreter to jump to a label.
+       */
+      readonly kind: 'jump'
+      /**
+       * The lower case name of the target label.
+       */
+      readonly target: string
+      /**
+       * Whether the jump is a `GOSUB` that has to remember its return position.
+       */
+      readonly gosub: boolean
+      /**
+       * The token index the `GOSUB` returns to, for the rest of the statement line.
+       */
+      readonly returnTokenIndex: number
+    }
 
 /**
  * The result of executing one command of a statement.
@@ -134,35 +196,23 @@ type ScriptControl = {
 }
 
 /**
- * The flow of a conditional statement and the index of the node after it.
+ * A return position of a `GOSUB`.
  */
-type ControlResult = {
+type ReturnSite = {
   /**
-   * What the event does after the conditional statement.
+   * The statement instruction that holds the `GOSUB`.
    */
-  readonly flow: ScriptFlow
+  readonly instruction: number
   /**
-   * The index of the node after the conditional statement.
+   * The token index of the rest of the line after the target of the `GOSUB`.
    */
-  readonly nextIndex: number
+  readonly tokenIndex: number
 }
 
 /**
  * The state of the appearance while the scripts of an entity run.
  */
-type ScriptState = {
-  /**
-   * The entity whose scripts run.
-   */
-  readonly entity: AppearanceEntity
-  /**
-   * The variables the scripts set, by their name including the sigil.
-   */
-  readonly variables: Map<string, string | number>
-  /**
-   * The deterministic random generator of the entity.
-   */
-  readonly random: () => number
+type ScriptState = AppearanceScriptState & {
   /**
    * The partial `TWEAK` commands in the order they run.
    */
@@ -180,9 +230,14 @@ type ScriptState = {
    */
   usemeshPath: string | undefined
   /**
-   * The scale of the entity.
+   * The model state of the first geometric `TWEAK`, when one ran.
+   *
+   * @remarks
+   * The engine keeps the object it had before the first geometric tweak as `tweaky` and restores it on `TWEAK REMOVE`.
+   * The `USE_MESH` path is not part of this snapshot: the engine keeps `usemesh` separately, so a `TWEAK REMOVE` after
+   * a later `USE_MESH` restores the old object but leaves the new path of the tweak folder.
    */
-  scale: number
+  tweaky: AppearanceMeshSnapshot | undefined
   /**
    * The opacity of the entity; one is fully opaque, zero is fully transparent.
    */
@@ -194,24 +249,22 @@ type ScriptState = {
 }
 
 /**
- * The operators that compare text.
+ * The model state a `TWEAK REMOVE` restores.
  */
-const TEXT_OPERATORS = new Set(['!isgroup', 'isclass', 'iselement', 'isgroup', 'isin', 'istype'])
-
-/**
- * The operators the engine knows.
- */
-const KNOWN_OPERATORS = new Set(['!=', '<=', '<', '==', '>=', '>', ...TEXT_OPERATORS])
-
-/**
- * The sigils of the numeric variables and literals.
- */
-const NUMBER_SIGILS = new Set(['^', '#', '§', '&', '@'])
-
-/**
- * The sigils of the text variables and literals.
- */
-const TEXT_SIGILS = new Set(['$', '£'])
+type AppearanceMeshSnapshot = {
+  /**
+   * The full model path.
+   */
+  readonly modelPath: string
+  /**
+   * The partial tweak commands.
+   */
+  readonly partialTweaks: readonly PartialTweak[]
+  /**
+   * The texture swaps.
+   */
+  readonly textureReplacements: ReadonlyMap<string, string>
+}
 
 /**
  * The body parts a `TWEAK` subcommand replaces.
@@ -226,11 +279,6 @@ const BODY_TWEAK_PARTS: Readonly<Record<string, readonly BodyPart[]>> = {
 }
 
 /**
- * The pattern of the ascii uppercase letters.
- */
-const ASCII_UPPERCASE = /[A-Z]/gu
-
-/**
  * The pattern of a texture extension.
  */
 const TEXTURE_EXTENSION_END = /\.(?:jpe?g|bmp|png|tga)$/iu
@@ -241,28 +289,18 @@ const TEXTURE_EXTENSION_END = /\.(?:jpe?g|bmp|png|tga)$/iu
 const MODEL_EXTENSION_END = /\.(?:teo|ftl)$/iu
 
 /**
- * Lowercases the ascii letters only, the way the engine lowercases the script.
+ * The highest number of instructions one event may run.
  *
- * @param text The text to read.
- *
- * @returns The text with its ascii uppercase letters lowered.
+ * @remarks
+ * The engine has no such limit, but a script with a cycle would hold the browser forever. The limit is far above the
+ * longest first-load script, so it only cuts a broken script or a cycle.
  */
-function asciiLowerCaseOf(text: string): string {
-  return text.replaceAll(ASCII_UPPERCASE, (character) => {
-    return String.fromCodePoint((character.codePointAt(0) ?? 0) + 32)
-  })
-}
+const MAX_STEPS_PER_EVENT = 100_000
 
 /**
- * Turns a command name into the name the engine compares.
- *
- * @param text The command as the script writes it.
- *
- * @returns The name of the command without underscores and in lower case.
+ * The deepest chain of `GOSUB` calls one event may have.
  */
-function commandNameOf(text: string): string {
-  return asciiLowerCaseOf(text).replaceAll('_', '')
-}
+const MAX_GOSUB_DEPTH = 256
 
 /**
  * Reads the name of a texture without its extension, as the engine compares it.
@@ -318,353 +356,6 @@ function tweakPathOf(state: ScriptState, name: string): string {
   const folder = anchor.slice(0, anchor.lastIndexOf('/'))
 
   return `${folder}/tweaks/${modelNameOf(name)}.ftl`
-}
-
-/**
- * Reads an integer variable.
- *
- * @param state The state of the script.
- * @param name The name of the variable, including the sigil.
- *
- * @returns The value of the variable, or zero when it was not set.
- */
-function integerVariableOf(state: ScriptState, name: string): number {
-  const value = state.variables.get(name)
-
-  if (typeof value !== 'number') {
-    return 0
-  }
-
-  return Math.trunc(value)
-}
-
-/**
- * Reads a floating point variable.
- *
- * @param state The state of the script.
- * @param name The name of the variable, including the sigil.
- *
- * @returns The value of the variable, or zero when it was not set.
- */
-function floatVariableOf(state: ScriptState, name: string): number {
-  const value = state.variables.get(name)
-
-  if (typeof value !== 'number') {
-    return 0
-  }
-
-  return value
-}
-
-/**
- * Reads a text variable.
- *
- * @param state The state of the script.
- * @param name The name of the variable, including the sigil.
- *
- * @returns The value of the variable, or `void` when it was not set.
- */
-function textVariableOf(state: ScriptState, name: string): string {
-  const value = state.variables.get(name)
-
-  if (typeof value !== 'string') {
-    return 'void'
-  }
-
-  return value
-}
-
-/**
- * Reads a system variable as a number.
- *
- * @param state The state of the script.
- * @param name The name of the system variable, including the leading `^`.
- *
- * @returns The value of the variable, or zero when the variable is not known.
- */
-function systemNumberVariableOf(state: ScriptState, name: string): number {
-  if (name.startsWith('^scale')) {
-    return state.scale * 100
-  }
-
-  if (name.startsWith('^gore')) {
-    return 1
-  }
-
-  if (name.startsWith('^demo')) {
-    return 0
-  }
-
-  if (!name.startsWith('^rnd_')) {
-    return 0
-  }
-
-  const maxText = name.slice('^rnd_'.length)
-  const max = Number.parseFloat(maxText)
-
-  if (!Number.isFinite(max)) {
-    return 0
-  }
-
-  return state.random() * max
-}
-
-/**
- * Reads a variable or a literal as text.
- *
- * @param state The state of the script.
- * @param word The word of the script.
- *
- * @returns The text value.
- */
-function stringValueOf(state: ScriptState, word: string): string {
-  const first = word.charAt(0)
-
-  if (first === '^') {
-    return systemNumberVariableOf(state, word).toString()
-  }
-
-  if (first === '#' || first === '§') {
-    return integerVariableOf(state, word).toString()
-  }
-
-  if (first === '&' || first === '@') {
-    return floatVariableOf(state, word).toString()
-  }
-
-  if (first === '$' || first === '£') {
-    return textVariableOf(state, word)
-  }
-
-  return word
-}
-
-/**
- * Reads a variable or a literal as a number.
- *
- * @param state The state of the script.
- * @param word The word of the script.
- *
- * @returns The numeric value.
- */
-function numberValueOf(state: ScriptState, word: string): number {
-  if (word === '') {
-    return 0
-  }
-
-  const first = word.charAt(0)
-
-  if (first === '^') {
-    return systemNumberVariableOf(state, word)
-  }
-
-  if (first === '#' || first === '§') {
-    return integerVariableOf(state, word)
-  }
-
-  if (first === '&' || first === '@') {
-    return floatVariableOf(state, word)
-  }
-
-  const parsed = Number.parseFloat(word)
-
-  if (!Number.isFinite(parsed)) {
-    return 0
-  }
-
-  return parsed
-}
-
-/**
- * Expands the `~variable~` interpolations of a word.
- *
- * @param state The state of the script.
- * @param text The word to expand.
- *
- * @returns The word with every interpolation resolved.
- */
-function expandInterpolationsOf(state: ScriptState, text: string): string {
-  let result = ''
-  let index = 0
-
-  while (index < text.length) {
-    const start = text.indexOf('~', index)
-
-    if (start === -1) {
-      result = result + text.slice(index)
-      break
-    }
-
-    const end = text.indexOf('~', start + 1)
-
-    if (end === -1) {
-      result = result + text.slice(index)
-      break
-    }
-
-    result = result + text.slice(index, start)
-    result = result + stringValueOf(state, asciiLowerCaseOf(text.slice(start + 1, end)))
-    index = end + 1
-  }
-
-  return result
-}
-
-/**
- * Reads the word a token stands for, with quotes and interpolations resolved.
- *
- * @param state The state of the script.
- * @param token The token that holds the word.
- *
- * @returns The word in the lower case form of the engine, or `undefined` when the token is empty.
- */
-function wordOfToken(state: ScriptState, token: AslToken | undefined): string | undefined {
-  if (token === undefined) {
-    return undefined
-  }
-
-  let { text } = token
-
-  if (token.kind === 'string' && text.startsWith('"') && text.endsWith('"')) {
-    text = text.slice(1, -1)
-  }
-
-  const expanded = expandInterpolationsOf(state, text)
-
-  if (expanded === '') {
-    return ''
-  }
-
-  return asciiLowerCaseOf(expanded)
-}
-
-/**
- * Reads a boolean from the words the engine accepts.
- *
- * @param word The word of the script.
- *
- * @returns True when the word is `on` or `yes`.
- */
-function booleanOf(word: string): boolean {
-  return word === 'on' || word === 'yes'
-}
-
-/**
- * Reads the value of a comparison operand.
- *
- * @param state The state of the script.
- * @param word The script word to evaluate.
- * @param expected The type the operator expects when the word is not a variable.
- *
- * @returns The value and its type.
- */
-function operandOf(
-  state: ScriptState,
-  word: string,
-  expected: 'number' | 'text',
-): { readonly type: 'number'; readonly value: number } | { readonly type: 'text'; readonly value: string } {
-  const first = word.charAt(0)
-
-  if (NUMBER_SIGILS.has(first)) {
-    return { type: 'number', value: numberValueOf(state, word) }
-  }
-
-  if (TEXT_SIGILS.has(first)) {
-    return { type: 'text', value: textVariableOf(state, word) }
-  }
-
-  if (expected === 'text') {
-    return { type: 'text', value: word }
-  }
-
-  return { type: 'number', value: numberValueOf(state, word) }
-}
-
-/**
- * Evaluates the condition of an `IF` command.
- *
- * @param state The state of the script.
- * @param left The left word of the comparison.
- * @param operator The operator of the comparison.
- * @param right The right word of the comparison.
- *
- * @returns True when the condition holds.
- */
-function conditionOf(state: ScriptState, left: string, operator: string, right: string): boolean {
-  const name = asciiLowerCaseOf(operator)
-
-  // the engine warns of an unknown operator and executes the block
-  if (!KNOWN_OPERATORS.has(name)) {
-    return true
-  }
-
-  let expected: 'number' | 'text'
-
-  if (TEXT_OPERATORS.has(name)) {
-    expected = 'text'
-  } else {
-    expected = 'number'
-  }
-
-  const leftValue = operandOf(state, left, expected)
-  const rightValue = operandOf(state, right, leftValue.type)
-
-  if (leftValue.type !== rightValue.type) {
-    return false
-  }
-
-  if (leftValue.type === 'text' && rightValue.type === 'text') {
-    if (name === 'isclass') {
-      return leftValue.value.includes(rightValue.value) || rightValue.value.includes(leftValue.value)
-    }
-
-    if (name === 'isin') {
-      return rightValue.value.includes(leftValue.value)
-    }
-
-    if (name === 'iselement') {
-      return rightValue.value.split(' ').includes(leftValue.value)
-    }
-
-    if (name === '==') {
-      return leftValue.value === rightValue.value
-    }
-
-    if (name === '!=') {
-      return leftValue.value !== rightValue.value
-    }
-
-    // the group and type operators need the entities of the level, which the appearance by path does not read
-    return false
-  }
-
-  if (leftValue.type === 'number' && rightValue.type === 'number') {
-    if (name === '==') {
-      return leftValue.value === rightValue.value
-    }
-
-    if (name === '!=') {
-      return leftValue.value !== rightValue.value
-    }
-
-    if (name === '<=') {
-      return leftValue.value <= rightValue.value
-    }
-
-    if (name === '<') {
-      return leftValue.value < rightValue.value
-    }
-
-    if (name === '>=') {
-      return leftValue.value >= rightValue.value
-    }
-
-    if (name === '>') {
-      return leftValue.value > rightValue.value
-    }
-  }
-
-  return false
 }
 
 /**
@@ -794,6 +485,57 @@ function arithmeticCommandOf(
 }
 
 /**
+ * Copies the current model state for `TWEAK REMOVE`.
+ *
+ * @param state The state of the script.
+ *
+ * @returns The snapshot of the current model.
+ */
+function currentMeshSnapshotOf(state: ScriptState): AppearanceMeshSnapshot {
+  return {
+    modelPath: state.modelPath,
+    partialTweaks: [...state.partialTweaks],
+    textureReplacements: new Map(state.textureReplacements),
+  }
+}
+
+/**
+ * Takes the backup of the first geometric `TWEAK`.
+ *
+ * @param state The state of the script.
+ */
+function ensureTweakyOf(state: ScriptState): void {
+  const existing = state.tweaky
+
+  if (existing !== undefined) {
+    return
+  }
+
+  state.tweaky = currentMeshSnapshotOf(state)
+}
+
+/**
+ * Restores the model state saved by `ensureTweakyOf`.
+ *
+ * @remarks
+ * The `USE_MESH` path stays the one of the current state: the engine keeps `usemesh` outside `tweaky`, so a restore after
+ * a later `USE_MESH` leaves the new tweak folder in place.
+ *
+ * @param state The state of the script.
+ * @param snapshot The snapshot to restore.
+ */
+function restoreMeshSnapshotOf(state: ScriptState, snapshot: AppearanceMeshSnapshot): void {
+  state.modelPath = snapshot.modelPath
+  state.partialTweaks.length = 0
+  state.partialTweaks.push(...snapshot.partialTweaks)
+  state.textureReplacements.clear()
+
+  for (const [oldName, newName] of snapshot.textureReplacements) {
+    state.textureReplacements.set(oldName, newName)
+  }
+}
+
+/**
  * Applies a `USE_MESH` command.
  *
  * @param tokens The tokens of the statement.
@@ -868,6 +610,15 @@ function tweakCommandOf(tokens: readonly AslToken[], state: ScriptState): number
   }
 
   if (type === 'remove') {
+    // EERIE_MESH_TWEAK_Do checks the file of the path before its REMOVE branch, and the empty path of REMOVE misses
+    // that check in ArxLibertatis 1.2.1. The ticket asks for the restore of the backup, so the editor restores it here.
+    if (state.tweaky !== undefined) {
+      const snapshot = state.tweaky
+
+      state.tweaky = undefined
+      restoreMeshSnapshotOf(state, snapshot)
+    }
+
     return 2
   }
 
@@ -884,6 +635,7 @@ function tweakCommandOf(tokens: readonly AslToken[], state: ScriptState): number
       return tokens.length
     }
 
+    ensureTweakyOf(state)
     state.modelPath = tweakPathOf(state, name)
     state.partialTweaks.length = 0
     state.textureReplacements.clear()
@@ -907,6 +659,7 @@ function tweakCommandOf(tokens: readonly AslToken[], state: ScriptState): number
     return tokens.length
   }
 
+  ensureTweakyOf(state)
   state.partialTweaks.push({ parts, modelPath: tweakPathOf(state, name) })
 
   return 3
@@ -989,7 +742,7 @@ function isSelfTargetOf(state: ScriptState, target: string): boolean {
     return true
   }
 
-  return target === asciiLowerCaseOf(entityNameOf(state.entity))
+  return target === entityIdOf(state.entity)
 }
 
 /**
@@ -1025,6 +778,38 @@ function objectHideCommandOf(tokens: readonly AslToken[], state: ScriptState): n
 }
 
 /**
+ * The commands that read and write the script state of the current entity.
+ */
+type LiveStateCommand = (tokens: readonly AslToken[], state: ScriptState) => number
+
+/**
+ * Finds the handler of a command that changes the script state of the current entity.
+ *
+ * @param command The normalized name of the command.
+ *
+ * @returns The handler of the command, or `undefined` when the command is not one of them.
+ */
+function liveStateCommandOf(command: string): LiveStateCommand | undefined {
+  switch (command) {
+    case 'setgroup': {
+      return setGroupCommandOf
+    }
+
+    case 'setobjecttype': {
+      return setObjectTypeCommandOf
+    }
+
+    case 'settarget': {
+      return setTargetCommandOf
+    }
+
+    default: {
+      return undefined
+    }
+  }
+}
+
+/**
  * Executes one command of a statement.
  *
  * @param tokens The tokens of the statement.
@@ -1037,25 +822,43 @@ function executeCommandOf(tokens: readonly AslToken[], index: number, state: Scr
   const token = tokens[index]
 
   if (token === undefined) {
-    return { nextIndex: index, flow: 'continue' }
+    return { nextIndex: index, flow: { kind: 'continue' } }
   }
 
   const command = commandNameOf(token.text)
 
   if (command === 'accept') {
-    return { nextIndex: index + 1, flow: 'accept' }
+    return { nextIndex: index + 1, flow: { kind: 'accept' } }
   }
 
   if (command === 'refuse') {
-    return { nextIndex: index + 1, flow: 'refuse' }
+    return { nextIndex: index + 1, flow: { kind: 'refuse' } }
   }
 
   if (command === 'return') {
-    return { nextIndex: index + 1, flow: 'return' }
+    return { nextIndex: index + 1, flow: { kind: 'return' } }
+  }
+
+  if (command === 'goto' || command === 'gosub') {
+    const target = wordOfToken(state, tokens[index + 1])
+
+    if (target === undefined || target === '') {
+      return { nextIndex: tokens.length, flow: { kind: 'error' } }
+    }
+
+    return {
+      nextIndex: tokens.length,
+      flow: {
+        kind: 'jump',
+        target,
+        gosub: command === 'gosub',
+        returnTokenIndex: index + 2,
+      },
+    }
   }
 
   if (command === 'set') {
-    return { nextIndex: index + setCommandOf(tokens.slice(index), state), flow: 'continue' }
+    return { nextIndex: index + setCommandOf(tokens.slice(index), state), flow: { kind: 'continue' } }
   }
 
   if (['inc', 'dec', 'mul', 'div'].includes(command)) {
@@ -1082,30 +885,39 @@ function executeCommandOf(tokens: readonly AslToken[], index: number, state: Scr
       }
     }
 
-    return { nextIndex: index + arithmeticCommandOf(tokens.slice(index), state, operator), flow: 'continue' }
+    return {
+      nextIndex: index + arithmeticCommandOf(tokens.slice(index), state, operator),
+      flow: { kind: 'continue' },
+    }
   }
 
   if (command === 'usemesh') {
-    return { nextIndex: index + useMeshCommandOf(tokens.slice(index), state), flow: 'continue' }
+    return { nextIndex: index + useMeshCommandOf(tokens.slice(index), state), flow: { kind: 'continue' } }
   }
 
   if (command === 'tweak') {
-    return { nextIndex: index + tweakCommandOf(tokens.slice(index), state), flow: 'continue' }
+    return { nextIndex: index + tweakCommandOf(tokens.slice(index), state), flow: { kind: 'continue' } }
   }
 
   if (command === 'setscale') {
-    return { nextIndex: index + setScaleCommandOf(tokens.slice(index), state), flow: 'continue' }
+    return { nextIndex: index + setScaleCommandOf(tokens.slice(index), state), flow: { kind: 'continue' } }
   }
 
   if (command === 'settransparency') {
-    return { nextIndex: index + setTransparencyCommandOf(tokens.slice(index), state), flow: 'continue' }
+    return { nextIndex: index + setTransparencyCommandOf(tokens.slice(index), state), flow: { kind: 'continue' } }
+  }
+
+  const liveCommand = liveStateCommandOf(command)
+
+  if (liveCommand !== undefined) {
+    return { nextIndex: index + liveCommand(tokens.slice(index), state), flow: { kind: 'continue' } }
   }
 
   if (command === 'objecthide') {
-    return { nextIndex: index + objectHideCommandOf(tokens.slice(index), state), flow: 'continue' }
+    return { nextIndex: index + objectHideCommandOf(tokens.slice(index), state), flow: { kind: 'continue' } }
   }
 
-  return { nextIndex: index, flow: 'continue' }
+  return { nextIndex: index, flow: { kind: 'continue' } }
 }
 
 /**
@@ -1113,27 +925,28 @@ function executeCommandOf(tokens: readonly AslToken[], index: number, state: Scr
  *
  * @param tokens The tokens of the statement.
  * @param state The state of the script.
+ * @param startIndex The token index to start at, after a `GOSUB` returns into the statement.
  *
  * @returns What the event does after the statement.
  */
-function runTokenSequenceOf(tokens: readonly AslToken[], state: ScriptState): ScriptFlow {
-  let index = 0
+function runTokenSequenceOf(tokens: readonly AslToken[], state: ScriptState, startIndex = 0): ScriptFlow {
+  let index = startIndex
 
   while (index < tokens.length) {
     const result = executeCommandOf(tokens, index, state)
 
-    if (result.flow !== 'continue') {
+    if (result.flow.kind !== 'continue') {
       return result.flow
     }
 
     if (result.nextIndex === index) {
-      return 'continue'
+      return { kind: 'continue' }
     }
 
     index = result.nextIndex
   }
 
-  return 'continue'
+  return { kind: 'continue' }
 }
 
 /**
@@ -1210,12 +1023,20 @@ function controlOf(tokens: readonly AslToken[], state: ScriptState): ScriptContr
     }
   }
 
-  if (['ifvisible', 'ifexistinternal'].includes(command)) {
-    const targetToken = tokens[1]
-    const target = wordOfToken(state, targetToken)
+  if (command === 'ifvisible' || command === 'ifexistinternal') {
+    const target = wordOfToken(state, tokens[1])
+    let condition = false
+
+    if (target !== undefined) {
+      if (command === 'ifvisible') {
+        condition = isVisibleEntityOf(state, target)
+      } else {
+        condition = existsEntityInternalOf(state, target)
+      }
+    }
 
     return {
-      condition: target === 'self',
+      condition,
       inline: tokensAfterOf(tokens, 2),
     }
   }
@@ -1224,217 +1045,158 @@ function controlOf(tokens: readonly AslToken[], state: ScriptState): ScriptContr
 }
 
 /**
- * Tells whether a node is an `ELSE` statement.
+ * Reads the next instruction of a conditional command.
  *
- * @param node The node to read.
- *
- * @returns True when the node is an `ELSE` statement.
- */
-function isElseStatementOf(node: ScriptNode): boolean {
-  if (node.kind !== 'statement') {
-    return false
-  }
-
-  const token = node.tokens[0]
-
-  return token !== undefined && commandNameOf(token.text) === 'else'
-}
-
-/**
- * Executes the nodes of an event body.
- *
- * @param nodes The nodes of the event body.
+ * @param tokens The tokens of the conditional, including its inline statement.
+ * @param falseTarget The instruction of the false branch.
  * @param state The state of the script.
+ * @param currentIndex The instruction of the conditional.
  *
- * @returns What the event does after the nodes.
+ * @returns The instruction to execute next.
  */
-function runNodesOf(nodes: readonly ScriptNode[], state: ScriptState): ScriptFlow {
-  let index = 0
+function nextIndexAfterConditionalOf(
+  tokens: readonly AslToken[],
+  falseTarget: number,
+  state: ScriptState,
+  currentIndex: number,
+): number {
+  const control = controlOf(tokens, state)
 
-  /**
-   * Runs or skips the `ELSE` block after a conditional statement.
-   *
-   * @param nextIndex The index after the body of the conditional.
-   * @param condition Whether the condition of the conditional held.
-   *
-   * @returns The flow of the `ELSE` block and the index after it.
-   */
-  function runElseOf(nextIndex: number, condition: boolean): ControlResult {
-    const elseNode = nodes[nextIndex]
-
-    if (elseNode?.kind !== 'statement' || !isElseStatementOf(elseNode)) {
-      return { flow: 'continue', nextIndex }
-    }
-
-    const elseInline = elseNode.tokens.slice(1)
-
-    if (elseInline.length > 0) {
-      let flow: ScriptFlow = 'continue'
-
-      if (!condition) {
-        flow = runTokenSequenceOf(elseInline, state)
-      }
-
-      return { flow, nextIndex: nextIndex + 1 }
-    }
-
-    const elseBody = nodes[nextIndex + 1]
-
-    if (elseBody === undefined) {
-      return { flow: 'continue', nextIndex: nextIndex + 1 }
-    }
-
-    let flow: ScriptFlow = 'continue'
-
-    if (!condition) {
-      if (elseBody.kind === 'block') {
-        flow = runNodesOf(elseBody.children, state)
-      } else {
-        flow = runTokenSequenceOf(elseBody.tokens, state)
-      }
-    }
-
-    return { flow, nextIndex: nextIndex + 2 }
+  // the current interpreter skipped a conditional it could not read and went on with the body
+  if (control === undefined || control.condition) {
+    return currentIndex + 1
   }
 
-  /**
-   * Runs the body of a conditional statement and its `ELSE` block.
-   *
-   * @param control The condition and the inline statement of the conditional.
-   * @param statementIndex Where the conditional statement stands in the nodes.
-   *
-   * @returns The flow of the body and the index after the statement.
-   */
-  function runConditionalOf(control: ScriptControl, statementIndex: number): ControlResult {
-    let flow: ScriptFlow = 'continue'
-    let nextIndex = statementIndex + 1
-
-    if (control.inline === undefined) {
-      const body = nodes[nextIndex]
-
-      if (body !== undefined) {
-        if (control.condition) {
-          if (body.kind === 'block') {
-            flow = runNodesOf(body.children, state)
-          } else {
-            flow = runTokenSequenceOf(body.tokens, state)
-          }
-        }
-
-        nextIndex = nextIndex + 1
-      }
-    } else if (control.condition) {
-      flow = runTokenSequenceOf(control.inline, state)
-    }
-
-    if (flow !== 'continue') {
-      return { flow, nextIndex }
-    }
-
-    return runElseOf(nextIndex, control.condition)
-  }
-
-  while (index < nodes.length) {
-    const node = nodes[index]
-
-    if (node === undefined) {
-      index = index + 1
-      continue
-    }
-
-    if (node.kind === 'block') {
-      const flow = runNodesOf(node.children, state)
-
-      if (flow !== 'continue') {
-        return flow
-      }
-
-      index = index + 1
-      continue
-    }
-
-    const { tokens } = node
-
-    const first = tokens[0]
-    let command = ''
-
-    if (first !== undefined) {
-      command = commandNameOf(first.text)
-    }
-
-    if (['if', 'random', 'ifvisible', 'ifexistinternal'].includes(command)) {
-      const control = controlOf(tokens, state)
-
-      if (control === undefined) {
-        index = index + 1
-        continue
-      }
-
-      const result = runConditionalOf(control, index)
-
-      if (result.flow !== 'continue') {
-        return result.flow
-      }
-
-      index = result.nextIndex
-      continue
-    }
-
-    if (command === 'else') {
-      index = index + 1
-
-      if (nodes[index] !== undefined) {
-        index = index + 1
-      }
-
-      continue
-    }
-
-    const flow = runTokenSequenceOf(tokens, state)
-
-    if (flow !== 'continue') {
-      return flow
-    }
-
-    index = index + 1
-  }
-
-  return 'continue'
+  return falseTarget
 }
 
 /**
- * Executes one event of a script.
+ * Runs one event of a script program.
  *
- * @param events The event bodies of the script.
- * @param event The name of the event.
+ * @remarks
+ * The interpreter follows the engine's position through the program, not through an event tree: a jump may land in
+ * another block, another event, or the top level. After any jump the closing brace of the event no longer ends the
+ * event (the engine sets its bracket counter to a sentinel); the program ends the event only at `ACCEPT`, `REFUSE`, an
+ * error, the end of the script, or, while no jump happened, at the end of the event body.
+ *
+ * @param program The flat program of the script.
+ * @param event The name of the event to run.
  * @param state The state of the script.
  *
  * @returns The result of the event.
  */
-function runEventOf(events: ScriptEvents, event: string, state: ScriptState): EventResult {
-  const nodes = events.get(event)
+function runEventOf(program: ScriptProgram, event: string, state: ScriptState): EventResult {
+  const range = program.events.get(event)
 
-  if (nodes === undefined) {
+  if (range === undefined) {
     return 'accept'
   }
 
-  const flow = runNodesOf(nodes, state)
+  const calls: ReturnSite[] = []
+  let instructionIndex = range.start
+  let pendingTokenIndex = 0
+  let jumped = false
+  let steps = 0
 
-  if (flow === 'continue') {
-    return 'accept'
+  for (;;) {
+    if (!jumped && instructionIndex >= range.end) {
+      return 'accept'
+    }
+
+    if (instructionIndex >= program.instructions.length) {
+      return 'accept'
+    }
+
+    if (steps >= MAX_STEPS_PER_EVENT) {
+      return 'error'
+    }
+
+    steps = steps + 1
+
+    const instruction = program.instructions[instructionIndex]
+
+    if (instruction === undefined) {
+      return 'accept'
+    }
+
+    if (instruction.kind === 'conditional') {
+      instructionIndex = nextIndexAfterConditionalOf(
+        instruction.tokens,
+        instruction.falseTarget,
+        state,
+        instructionIndex,
+      )
+      continue
+    }
+
+    if (instruction.kind === 'else') {
+      instructionIndex = instruction.skipTarget
+      continue
+    }
+
+    const startIndex = pendingTokenIndex
+
+    pendingTokenIndex = 0
+
+    const flow = runTokenSequenceOf(instruction.tokens, state, startIndex)
+
+    if (flow.kind === 'accept') {
+      return 'accept'
+    }
+
+    if (flow.kind === 'refuse') {
+      return 'refuse'
+    }
+
+    if (flow.kind === 'error') {
+      return 'error'
+    }
+
+    if (flow.kind === 'jump') {
+      const target = program.labels.get(flow.target)
+
+      if (target === undefined) {
+        return 'error'
+      }
+
+      if (flow.gosub) {
+        if (calls.length >= MAX_GOSUB_DEPTH) {
+          return 'error'
+        }
+
+        calls.push({ instruction: instructionIndex, tokenIndex: flow.returnTokenIndex })
+      }
+
+      jumped = true
+      instructionIndex = target
+      continue
+    }
+
+    if (flow.kind === 'return') {
+      const site = calls.pop()
+
+      if (site === undefined) {
+        return 'error'
+      }
+
+      jumped = true
+      instructionIndex = site.instruction
+      pendingTokenIndex = site.tokenIndex
+      continue
+    }
+
+    instructionIndex = instructionIndex + 1
   }
-
-  return flow
 }
 
 /**
  * Runs the first-load events of the two scripts in the order of the engine.
  *
- * @param events The event bodies of the main and the instance script.
+ * @param programs The programs of the main and the instance script.
  * @param state The state of the script.
  */
-function runEventsOf(events: EntityScriptEvents, state: ScriptState): void {
-  const { main, instance } = events
+function runEventsOf(programs: EntityScriptPrograms, state: ScriptState): void {
+  const { main, instance } = programs
   let result: EventResult = 'accept'
 
   if (instance !== undefined) {
@@ -1476,17 +1238,35 @@ function runEventsOf(events: EntityScriptEvents, state: ScriptState): void {
  * Reads the appearance after the first-load events run.
  *
  * @param entity The interactive object of the DLF.
- * @param events The event bodies of the main and the instance script.
+ * @param programs The programs of the main and the instance script.
+ * @param world The other entities, the sender and the parameters of the events, when the caller has them.
  *
  * @returns The model, the texture swaps, the scale, the opacity and the hidden state of the entity.
  */
-function appearanceOfEventsOf(entity: AppearanceEntity, events: EntityScriptEvents): EntityAppearance {
+function appearanceOfProgramsOf(
+  entity: AppearanceEntity,
+  programs: EntityScriptPrograms,
+  world?: AppearanceWorld,
+): EntityAppearance {
+  const currentId = entityIdOf(entity)
+  const self = world?.self ?? world?.entityOf?.(currentId)
   const state: ScriptState = {
     entity,
+    world,
     variables: new Map(),
     random: createRandomOf(entity),
+    groups: new Set(
+      (self?.groups ?? []).map((group) => {
+        return asciiLowerCaseOf(group)
+      }),
+    ),
+    typeFlags: typeFlagsOfFacts(self),
+    target: normalizedTargetOf(self?.target, currentId),
+    sender: senderTextOf(world?.sender),
+    parameters: world?.parameters ?? [],
     modelPath: baseModelPathOf(entity),
     usemeshPath: undefined,
+    tweaky: undefined,
     partialTweaks: [],
     textureReplacements: new Map(),
     scale: 1,
@@ -1494,7 +1274,7 @@ function appearanceOfEventsOf(entity: AppearanceEntity, events: EntityScriptEven
     hidden: false,
   }
 
-  runEventsOf(events, state)
+  runEventsOf(programs, state)
 
   return {
     modelPath: state.modelPath,
@@ -1507,18 +1287,18 @@ function appearanceOfEventsOf(entity: AppearanceEntity, events: EntityScriptEven
 }
 
 /**
- * Reads the event bodies of a script text.
+ * Reads a script text as a flat program.
  *
- * @param text The ASL source to split into events.
+ * @param text The ASL source to read.
  *
- * @returns The event bodies, or `undefined` when the source has no script.
+ * @returns The program, or `undefined` when the source has no script.
  */
-function eventBodiesOfScriptOf(text: string | undefined): ScriptEvents | undefined {
+function programOfScriptOf(text: string | undefined): ScriptProgram | undefined {
   if (text === undefined) {
     return undefined
   }
 
-  return scriptEventsOf(text)
+  return scriptProgramOf(text)
 }
 
 /**
@@ -1530,21 +1310,27 @@ function eventBodiesOfScriptOf(text: string | undefined): ScriptEvents | undefin
  * (`SendIOScriptEvent` and `SendInitScriptEvent` in `Script.cpp`). The `ON GAME_READY` runs after the init events,
  * through the same instance-then-main path as `ON LOAD`.
  *
- * The interpreter reads the top-level statements and the brace blocks of those events, and it handles the variable
- * assignments, the arithmetic, the comparisons and the `IF`/`ELSE`/`RANDOM` control flow the engine uses for the
- * type branches of the NPCs. The commands that draw the appearance (`USE_MESH`, `TWEAK`, `SETSCALE`,
- * `OBJECT_HIDE`, `SETTRANSPARENCY`) are applied in the order of the script.
+ * The interpreter reads the whole script as one flat program: the top-level statements, the events, the labels and
+ * the brace blocks, and it follows the position through them the way the engine does. It handles the variable
+ * assignments, the arithmetic, the comparisons, the `IF`/`ELSE`/`RANDOM` control flow and the `GOTO`/`GOSUB`/`RETURN`
+ * jumps the engine uses for the type branches and the subroutines of the NPCs. The commands that draw the appearance
+ * (`USE_MESH`, `TWEAK`, `SETSCALE`, `OBJECT_HIDE`, `SETTRANSPARENCY`) are applied in the order of the script.
  *
  * @param entity The interactive object of the DLF.
  * @param scripts The text of the main and the instance scripts, when the source has them.
+ * @param world The other entities, the sender and the parameters of the events, when the caller has them.
  *
  * @returns The model, the texture swaps, the scale, the opacity and the hidden state the first load leaves.
  */
-export function appearanceOfScriptsOf(entity: AppearanceEntity, scripts: EntityScriptTexts): EntityAppearance {
-  const main = eventBodiesOfScriptOf(scripts.main)
-  const instance = eventBodiesOfScriptOf(scripts.instance)
+export function appearanceOfScriptsOf(
+  entity: AppearanceEntity,
+  scripts: EntityScriptTexts,
+  world?: AppearanceWorld,
+): EntityAppearance {
+  const main = programOfScriptOf(scripts.main)
+  const instance = programOfScriptOf(scripts.instance)
 
-  return appearanceOfEventsOf(entity, { main, instance })
+  return appearanceOfProgramsOf(entity, { main, instance }, world)
 }
 
 /**
@@ -1588,39 +1374,39 @@ export async function scriptTextOf(path: string, source: EntityScriptSource): Pr
 }
 
 /**
- * Reads the event bodies of a script at a path.
+ * Reads a script at a path as a flat program.
  *
  * @param path The path of the script inside the data directory.
  * @param source The fetch, the zip and the fingerprint of the level to read the script with.
  *
- * @returns The event bodies of the script, or `undefined` when no source has it.
+ * @returns The program of the script, or `undefined` when no source has it.
  */
-async function scriptEventsOfPathOf(path: string, source: EntityScriptSource): Promise<ScriptEvents | undefined> {
+async function scriptProgramOfPathOf(path: string, source: EntityScriptSource): Promise<ScriptProgram | undefined> {
   const text = await scriptTextOf(path, source)
 
   if (text === undefined) {
     return undefined
   }
 
-  return scriptEventsOf(text)
+  return scriptProgramOf(text)
 }
 
 /**
- * Reads the event bodies of a script at a path through the cache of the level.
+ * Reads a script at a path as a flat program through the cache of the level.
  *
  * @param path The path of the script inside the data directory.
  * @param source The fetch, the zip and the fingerprint of the level to read the script with.
  * @param cache The reads of the scripts of the level.
  *
- * @returns The event bodies of the script, or `undefined` when no source has it.
+ * @returns The program of the script, or `undefined` when no source has it.
  */
-async function cachedScriptEventsOf(
+async function cachedScriptProgramsOf(
   path: string,
   source: EntityScriptSource,
-  cache: Map<string, Promise<ScriptEvents | undefined>> | undefined,
-): Promise<ScriptEvents | undefined> {
+  cache: Map<string, Promise<ScriptProgram | undefined>> | undefined,
+): Promise<ScriptProgram | undefined> {
   if (cache === undefined) {
-    return await scriptEventsOfPathOf(path, source)
+    return await scriptProgramOfPathOf(path, source)
   }
 
   const cached = cache.get(path)
@@ -1629,7 +1415,7 @@ async function cachedScriptEventsOf(
     return await cached
   }
 
-  const read = scriptEventsOfPathOf(path, source)
+  const read = scriptProgramOfPathOf(path, source)
 
   cache.set(path, read)
 
@@ -1641,20 +1427,22 @@ async function cachedScriptEventsOf(
  *
  * @param entity The interactive object of the DLF.
  * @param source The fetch, the zip and the fingerprint of the level to read the scripts with.
- * @param cache The event bodies of the scripts of the level, so a main script shared by many entities is read once.
+ * @param cache The programs of the scripts of the level, so a main script shared by many entities is read once.
+ * @param world The other entities, the sender and the parameters of the events, when the caller has them.
  *
  * @returns The model, the texture swaps, the scale, the opacity and the hidden state the first load leaves.
  */
 export async function appearanceOfEntity(
   entity: ArxInteractiveObject,
   source: EntityScriptSource,
-  cache?: Map<string, Promise<ScriptEvents | undefined>>,
+  cache?: Map<string, Promise<ScriptProgram | undefined>>,
+  world?: AppearanceWorld,
 ): Promise<EntityAppearance> {
   const paths = entityScriptPathsOf(entity)
   const [main, instance] = await Promise.all([
-    cachedScriptEventsOf(paths.main, source, cache),
-    cachedScriptEventsOf(paths.instance, source, cache),
+    cachedScriptProgramsOf(paths.main, source, cache),
+    cachedScriptProgramsOf(paths.instance, source, cache),
   ])
 
-  return appearanceOfEventsOf(entity, { main, instance })
+  return appearanceOfProgramsOf(entity, { main, instance }, world)
 }

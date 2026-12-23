@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CompletionSource } from '@codemirror/autocomplete'
 import type { Extension } from '@codemirror/state'
-import { Redo2, Undo2, UndoDot } from 'lucide-vue-next'
+import { Redo2, Undo2, UndoDot, WandSparkles } from 'lucide-vue-next'
 import { useTemplateRef } from 'vue'
 import RowActionButton from '../../RowActionButton.vue'
 import ScriptSourceBadge from '../../ScriptSourceBadge.vue'
@@ -78,6 +78,7 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{
+  prettify: []
   revert: []
   undo: []
   redo: []
@@ -126,6 +127,14 @@ defineExpose({ revealPosition })
         <span v-if="!panel.found" class="mark is-missing" data-mark="missing">Not in the data directory</span>
         <div class="panel-actions">
           <RowActionButton
+            class="prettify"
+            :label="`Prettify the ${panelKey} script`"
+            :disabled="readOnly"
+            @click="emit('prettify')"
+          >
+            <WandSparkles :size="14" />
+          </RowActionButton>
+          <RowActionButton
             class="revert"
             label="Revert to the data directory"
             :disabled="!canRevert"
@@ -168,6 +177,7 @@ defineExpose({ revealPosition })
       :extra-extensions="extensions"
       :gutter-min-digits="4"
       :whitespace-visible="whitespaceVisible"
+      comment-prefix="//"
       guides-visible
       host-history
       :read-only="readOnly"

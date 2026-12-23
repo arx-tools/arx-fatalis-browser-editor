@@ -542,6 +542,70 @@ test('a pasted text keeps its line ends as newlines', async ({ page }) => {
   await expect(dialog.locator('[data-panel="main"] .revert')).toBeEnabled()
 })
 
+test('the prettify button formats the script as one step, and the undo takes it back', async ({ page }) => {
+  const { dialog, main } = await openTheScripts(page)
+  const source = 'ON INIT {\n\tSET #a 1   \n\n\n SET #b 2\n}\n'
+  const formatted = 'ON INIT {\n  SET #a 1\n\n  SET #b 2\n}\n'
+
+  await setSourceOf(main, source)
+
+  await expect
+    .poll(async () => {
+      return await textOf(main)
+    })
+    .toBe(source)
+
+  const prettify = dialog.locator('[data-panel="main"] .prettify')
+
+  await expect(prettify).toBeEnabled()
+  await prettify.click()
+
+  await expect
+    .poll(async () => {
+      return await textOf(main)
+    })
+    .toBe(formatted)
+
+  await dialog.locator('[data-panel="main"] .history-undo').click()
+
+  await expect
+    .poll(async () => {
+      return await textOf(main)
+    })
+    .toBe(source)
+
+  await dialog.locator('[data-panel="main"] .history-redo').click()
+
+  await expect
+    .poll(async () => {
+      return await textOf(main)
+    })
+    .toBe(formatted)
+})
+
+test('Control+/ toggles the comment of an ASL line', async ({ page }) => {
+  const { main } = await openTheScripts(page)
+
+  await setSourceOf(main, 'SET #a 1\nSET #b 2\n')
+  await main.click()
+  await page.keyboard.press('Control+Home')
+  await page.keyboard.press('Control+/')
+
+  await expect
+    .poll(async () => {
+      return await textOf(main)
+    })
+    .toBe('// SET #a 1\nSET #b 2\n')
+
+  await page.keyboard.press('Control+/')
+
+  await expect
+    .poll(async () => {
+      return await textOf(main)
+    })
+    .toBe('SET #a 1\nSET #b 2\n')
+})
+
 test('an edit of a script survives a reload, and the revert of the panel takes it back', async ({ page }) => {
   const rig = await openTheScripts(page)
   const { dialog, main, list } = rig
@@ -855,6 +919,7 @@ test('the footer of a panel counts the lines, and switches the whitespace', asyn
   const footer = dialog.locator('[data-panel="main"] .CodeEditorFooter')
 
   await expect(footer).toContainText(`${String(MAIN_SCRIPT_LINES)} lines`)
+  await expect(footer).toContainText(/\d{1,3}(?: \d{3})+ characters/u)
 
   const whitespace = footer.locator('.whitespace')
 

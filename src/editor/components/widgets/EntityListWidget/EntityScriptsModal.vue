@@ -11,6 +11,7 @@ import { zipFilesOf, type ZipFiles } from '../../../modules/level/source/zipFile
 import { aslWhitespace, type AslPanel } from '../../../modules/asl/editorPrefs.ts'
 import type { CodeDiagnostic } from '../../../modules/editorText/diagnostics.ts'
 import { lineCountOf } from '../../../modules/editorText/lines.ts'
+import { groupedNumberTextOf } from '../../../modules/editorText/counts.ts'
 import {
   createScriptEditWriter,
   normalizeScriptTextOf,
@@ -36,6 +37,7 @@ import {
   type ScriptHistory,
   type ScriptHistoryWriter,
 } from '../../../modules/asl/scriptHistory.ts'
+import { prettifyAslOf } from '../../../modules/asl/prettify.ts'
 import { aslSegmentsOf, type AslSegment } from '../../../modules/asl/segments.ts'
 import { aslSymbolsOf, definitionInOf, type AslSymbol } from '../../../modules/asl/sourceSymbols.ts'
 import {
@@ -695,6 +697,26 @@ function revertOf(key: PanelKey): void {
 }
 
 /**
+ * Formats the text of a panel as one step of its history.
+ *
+ * @param key The panel to format.
+ */
+function prettifyOf(key: PanelKey): void {
+  const panel = panels.value[key]
+  const text = prettifyAslOf(panel.text)
+
+  if (text === panel.text) {
+    return
+  }
+
+  const history = withScriptState(panel.history, text, false)
+
+  lastTypedAt[key] = 0
+  panels.value = { ...panels.value, [key]: { ...panel, text, history } }
+  saveOf(key, text, history)
+}
+
+/**
  * Puts a state of the history of a panel on the screen.
  *
  * @param key The panel to change.
@@ -800,7 +822,7 @@ function close(): void {
  * @returns The summary the footer shows when the script has no problem.
  */
 function footerSummaryOf(text: string): string {
-  return `${lineCountOf(text)} lines, ${text.length} characters`
+  return `${groupedNumberTextOf(lineCountOf(text))} lines, ${groupedNumberTextOf(text.length)} characters`
 }
 
 /**
@@ -872,6 +894,7 @@ onBeforeUnmount(() => {
         :read-only="state !== 'ready'"
         :completion-source="completionSource"
         :extensions="mainSymbolExtensions"
+        @prettify="prettifyOf('main')"
         @revert="revertOf('main')"
         @undo="undoInPanel('main')"
         @redo="redoInPanel('main')"
@@ -895,6 +918,7 @@ onBeforeUnmount(() => {
         :read-only="state !== 'ready'"
         :completion-source="completionSource"
         :extensions="instanceSymbolExtensions"
+        @prettify="prettifyOf('instance')"
         @revert="revertOf('instance')"
         @undo="undoInPanel('instance')"
         @redo="redoInPanel('instance')"

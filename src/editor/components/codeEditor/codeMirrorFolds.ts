@@ -9,6 +9,11 @@ import {
 } from '../../modules/editorText/foldBlocks.ts'
 
 /**
+ * The namespace of the SVG of the fold control.
+ */
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg'
+
+/**
  * The language of the source of the field: the braces of a `.rooms` source and of a script fold the same way.
  */
 export type FoldLanguage = 'rooms' | 'asl'
@@ -270,20 +275,34 @@ export function createFoldLayer(languageOf: () => FoldLanguage): FoldLayer {
    */
   function foldControlOf(open: boolean): HTMLElement {
     const control = document.createElement('span')
+    const icon = document.createElementNS(SVG_NAMESPACE, 'svg')
+    const path = document.createElementNS(SVG_NAMESPACE, 'path')
 
     let className = 'fold-control fold-control-closed'
-    let glyph = '›'
+    let pathData = 'M4.25 2.5L7.75 6L4.25 9.5'
     let title = 'Click to expand the range.'
 
     if (open) {
       className = 'fold-control fold-control-open'
-      glyph = '⌄'
+      pathData = 'M2.5 4.25L6 7.75L9.5 4.25'
       title = 'Click to collapse the range.'
     }
 
+    icon.setAttribute('viewBox', '0 0 12 12')
+    icon.setAttribute('width', '12')
+    icon.setAttribute('height', '12')
+    icon.setAttribute('aria-hidden', 'true')
+    path.setAttribute('d', pathData)
+    path.setAttribute('fill', 'none')
+    path.setAttribute('stroke', 'currentColor')
+    path.setAttribute('stroke-width', '1.5')
+    path.setAttribute('stroke-linecap', 'round')
+    path.setAttribute('stroke-linejoin', 'round')
+    icon.append(path)
+
     control.className = className
-    control.textContent = glyph
     control.title = title
+    control.append(icon)
 
     return control
   }

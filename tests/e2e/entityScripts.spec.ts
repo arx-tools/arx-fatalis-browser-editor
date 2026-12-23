@@ -468,8 +468,8 @@ test('the panel of a script edits with the colors of the language and the undo o
   expect(Math.abs(scrolledRows.numberTop - scrolledRows.lineTop)).toBeLessThanOrEqual(1)
   expect(Math.abs(scrolledRows.gutterLeft - scrolledRows.scrollerLeft)).toBeLessThanOrEqual(1)
 
-  // a character typed at the end of the script is an edit: the reset of the panel is enabled, and it is not in the
-  // archive of an export yet
+  // a character typed at the end of the script is an edit: the reset of the panel is enabled, and the export writes it
+  // into the archive
   await putCaretAtEndOf(main)
 
   const before = await textOf(main)

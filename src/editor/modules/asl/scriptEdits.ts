@@ -362,6 +362,28 @@ export type ScriptEditStore = {
 }
 
 /**
+ * Reads the texts of the edited scripts of a level.
+ *
+ * @param store The store of the edits.
+ * @param levelFingerprint The fingerprint of the scene of the level.
+ *
+ * @returns The texts, by their path inside the data directory.
+ */
+export function editedScriptTextsOf(store: ScriptEditStore, levelFingerprint: string): ReadonlyMap<string, string> {
+  const texts = new Map<string, string>()
+
+  for (const path of store.editedPathsOf(levelFingerprint)) {
+    const edit = store.readOf(scriptEditKeyOf(levelFingerprint, path))
+
+    if (edit !== undefined) {
+      texts.set(path, edit.text)
+    }
+  }
+
+  return texts
+}
+
+/**
  * Builds the store of the edits of the scripts.
  *
  * @remarks

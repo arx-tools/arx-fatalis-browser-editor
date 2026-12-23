@@ -1022,6 +1022,25 @@ void describe('exportLevelZip', () => {
     assert.ok((scene?.byteLength ?? 0) > 0)
   })
 
+  void it('writes the edited scripts into the archive as ISO 8859-15', async () => {
+    const map = flatMap()
+    const path = 'graph/obj3d/interactive/npc/human_base/human_base_0118/human_base.asl'
+    const { data } = await exportLevelZip(map, undefined, {
+      scriptEdits: new Map([[path, 'SET #x "€"\nSET #y "😀"\n']]),
+    })
+    const archive = await JSZip.loadAsync(data)
+    const bytes = await archive.file(path)?.async('uint8array')
+
+    assert.notEqual(bytes, undefined)
+    assert.equal(new TextDecoder('iso-8859-15').decode(bytes), 'SET #x "€"\r\nSET #y ""\r\n')
+
+    const manifest = JSON.parse((await archive.file('manifest.json')?.async('string')) ?? '{}') as {
+      readonly files?: readonly string[]
+    }
+
+    assert.equal(manifest.files?.includes(path), true)
+  })
+
   void it('keeps the level it was made from, and its steps, when the level has some', async () => {
     const map = flatMap()
     const record = { version: 1, kind: 'deleteFaces', faces: [0] } as const

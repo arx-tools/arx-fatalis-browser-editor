@@ -4,6 +4,7 @@ import {
   createScriptEditStore,
   createScriptEditWriter,
   EDITED_SCRIPTS_KEY,
+  editedScriptTextsOf,
   normalizeScriptTextOf,
   sameScriptContentOf,
   scriptEditKeyOf,
@@ -184,6 +185,15 @@ void describe('createScriptEditStore', () => {
     assert.deepEqual([...store.editedPathsOf(LEVEL)], [SCRIPT_PATH])
     assert.deepEqual([...store.editedPathsOf('ffffffff:10')], ['graph/obj3d/interactive/npc/rat_base/rat_base.asl'])
     assert.deepEqual([...store.editedPathsOf('00000000:01')], [])
+  })
+
+  void it('reads the texts of the edited scripts of a level', () => {
+    const store = createScriptEditStore(fakeStorage())
+
+    store.writeOf(keyOfTest(), { text: EDITED_TEXT })
+    store.writeOf(scriptEditKeyOf('ffffffff:10', 'graph/obj3d/interactive/npc/rat_base/rat_base.asl'), { text: 'x' })
+
+    assert.deepEqual(editedScriptTextsOf(store, LEVEL), new Map([[SCRIPT_PATH, EDITED_TEXT]]))
   })
 
   void it('keeps the records on the list it loaded', () => {

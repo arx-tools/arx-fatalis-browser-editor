@@ -149,6 +149,14 @@ export type ExportOptions = ExportLights & {
    */
   readonly roomsSourceMode?: RoomsSourceMode
   /**
+   * The texts of the scripts the author edited, by their path inside the data directory.
+   *
+   * @remarks
+   * The archive writes each edited script at its path, as ISO 8859-15 with the line ends of the game. A script the level
+   * does not have yet is created by the export.
+   */
+  readonly scriptEdits?: ReadonlyMap<string, string>
+  /**
    * The textures the archive carries beside the level files.
    *
    * @remarks

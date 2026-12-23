@@ -27,6 +27,7 @@ import { bytesOf, entryOfName, levelTextureSources } from '../modules/textures/t
 import { normaliseTextureOf } from '../modules/export/normaliseTexture.ts'
 import { roomProblemsOf } from '../modules/rooms/roomProblems.ts'
 import { roomsSourceDiagnostics } from '../modules/roomsDsl/liveRooms.ts'
+import { editedScriptTextsOf, scriptEditStore } from '../modules/asl/scriptEdits.ts'
 import Modal from './Modal.vue'
 import SectionTitle from './SectionTitle.vue'
 import NumberField from './NumberField.vue'
@@ -475,6 +476,7 @@ async function exportIt(): Promise<void> {
         history,
         roomsSource,
         roomsSourceMode,
+        scriptEdits: editedScriptTextsOf(scriptEditStore, current.fingerprint),
         textures: textures.textures,
         // the names no source of the editor has: their containers take the placeholder of the generator, so the game
         // draws that instead of a hole (2026-12-09, the owner)

@@ -8,6 +8,7 @@ import { MANIFEST_NAME } from '../../../generator/manifest.ts'
 import { anchorMode } from '../anchors/anchorMode.ts'
 import { anchorGraphOf, anchorGraphOfNow } from '../anchors/anchorGraphCache.ts'
 import type { GeneratedAnchorGraph } from '../anchors/generatorClient.ts'
+import { encodedScriptBytesOf } from '../asl/scriptEncoding.ts'
 import { syncGeneratedPortals } from '../level/edit/generatedPortals.ts'
 import { guardPolygonsOf } from '../level/mapGuards.ts'
 import { litLlfOf } from '../level/edit/lightingLights.ts'
@@ -522,6 +523,46 @@ function writeAssetsOf(archive: JSZip, assets: ReadonlyMap<string, ArrayBuffer>,
 }
 
 /**
+ * Writes the edited scripts of the level into the archive.
+ *
+ * @remarks
+ * An edited script shadows the script of the same path in the assets and the files of the level. A script the level has
+ * no file for is created at its path. The bytes are ISO 8859-15 with the line ends of the game.
+ *
+ * @param archive The archive to write into.
+ * @param scriptEdits The texts of the edited scripts, by their path in the data directory.
+ * @param written The list of the paths the archive holds, which the manifest lists.
+ */
+function writeScriptEditsOf(
+  archive: JSZip,
+  scriptEdits: ReadonlyMap<string, string> | undefined,
+  written: string[],
+): void {
+  if (scriptEdits === undefined) {
+    return
+  }
+
+  const known = new Map(
+    written.map((path) => {
+      return [path.toLowerCase(), path]
+    }),
+  )
+
+  for (const [path, text] of scriptEdits) {
+    const lower = path.toLowerCase()
+    const existing = known.get(lower)
+    const archivePath = existing ?? path
+
+    archive.file(archivePath, encodedScriptBytesOf(text))
+
+    if (existing === undefined) {
+      written.push(path)
+      known.set(lower, path)
+    }
+  }
+}
+
+/**
  * Reads the files of the copies the split of the texture batches made.
  *
  * @remarks
@@ -666,6 +707,7 @@ export async function exportLevelZip(
   writeTexturesOf(archive, options.textures, written)
   writeTexturesOf(archive, copies.textures, written)
   writeAssetsOf(archive, map.assets, written)
+  writeScriptEditsOf(archive, options.scriptEdits, written)
 
   // the state of the editor: the pose of the camera, which is not the spawn of the level, and the steps of the level when
   // it has some. A level with steps is also a save of itself: the steps are indices of the level they were made on, so

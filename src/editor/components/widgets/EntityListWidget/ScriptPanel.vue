@@ -68,6 +68,10 @@ defineProps<{
    */
   readonly readOnly: boolean
   /**
+   * The problems of the script, which the field underlines and the footer lists.
+   */
+  readonly diagnostics: readonly CodeDiagnostic[]
+  /**
    * The source of the completions of the field.
    */
   readonly completionSource?: CompletionSource
@@ -175,6 +179,7 @@ defineExpose({ revealPosition })
       :completion-source="completionSource"
       :field-label="`The ${panelKey} script`"
       :extra-extensions="extensions"
+      :diagnostics="diagnostics"
       :gutter-min-digits="4"
       :whitespace-visible="whitespaceVisible"
       comment-prefix="//"
@@ -186,6 +191,7 @@ defineExpose({ revealPosition })
       @redo="emit('redo')"
     />
     <CodeEditorFooter
+      :diagnostics="diagnostics"
       :summary="summary"
       :whitespace-visible="whitespaceVisible"
       whitespace-label="Show whitespace"

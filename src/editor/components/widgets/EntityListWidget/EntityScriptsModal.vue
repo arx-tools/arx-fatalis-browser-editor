@@ -38,6 +38,7 @@ import {
   type ScriptHistoryWriter,
 } from '../../../modules/asl/scriptHistory.ts'
 import { prettifyAslOf } from '../../../modules/asl/prettify.ts'
+import { aslDiagnosticsOf } from '../../../modules/asl/aslDiagnostics.ts'
 import { aslSegmentsOf, type AslSegment } from '../../../modules/asl/segments.ts'
 import { aslSymbolsOf, definitionInOf, type AslSymbol } from '../../../modules/asl/sourceSymbols.ts'
 import {
@@ -826,6 +827,20 @@ function footerSummaryOf(text: string): string {
 }
 
 /**
+ * The problems of the main script, which the panel marks and the footer lists.
+ */
+const mainDiagnostics = computed(() => {
+  return aslDiagnosticsOf(panels.value.main.text)
+})
+
+/**
+ * The problems of the instance script, which the panel marks and the footer lists.
+ */
+const instanceDiagnostics = computed(() => {
+  return aslDiagnosticsOf(panels.value.instance.text)
+})
+
+/**
  * Switches the marks of the whitespace of one panel.
  *
  * @remarks
@@ -892,6 +907,7 @@ onBeforeUnmount(() => {
         :segments="mainSegments"
         :whitespace-visible="aslWhitespace.main"
         :read-only="state !== 'ready'"
+        :diagnostics="mainDiagnostics"
         :completion-source="completionSource"
         :extensions="mainSymbolExtensions"
         @prettify="prettifyOf('main')"
@@ -916,6 +932,7 @@ onBeforeUnmount(() => {
         :segments="instanceSegments"
         :whitespace-visible="aslWhitespace.instance"
         :read-only="state !== 'ready'"
+        :diagnostics="instanceDiagnostics"
         :completion-source="completionSource"
         :extensions="instanceSymbolExtensions"
         @prettify="prettifyOf('instance')"

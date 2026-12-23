@@ -26,6 +26,7 @@ const meta = {
     segments: aslSegmentsOf(TEXT),
     whitespaceVisible: false,
     readOnly: false,
+    diagnostics: [],
     extensions: [],
   },
   tags: ['autodocs'],

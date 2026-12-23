@@ -19,6 +19,10 @@ const props = defineProps<{
   readonly isFolderOpen: (folder: string) => boolean
   readonly isMainEdited: (main: EntityScriptMainNode) => boolean
   readonly isInstanceEdited: (instance: EntityScriptInstanceNode) => boolean
+  /**
+   * The number of errors of a script, by its path.
+   */
+  readonly scriptErrorsOf: (path: string) => number
 }>()
 
 const emit = defineEmits<{
@@ -171,15 +175,36 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
           <CodeXml :size="14" />
         </RowActionButton>
       </li>
-      <li v-else-if="row.kind === 'main'" class="tree-row tree-main" :style="indentOf(row.depth)">
+      <li
+        v-else-if="row.kind === 'main'"
+        class="tree-row tree-main"
+        :data-scripts-edited="props.isMainEdited(row.node) ? 'true' : undefined"
+        :style="indentOf(row.depth)"
+      >
         <ArxLogoIcon class="tree-script-icon" :size="14" />
         <span class="tree-label">{{ row.node.name }}</span>
-        <span
-          v-if="props.isMainEdited(row.node)"
-          class="edited"
-          aria-hidden="true"
-          v-tooltip="`The main script of ${row.node.name} is edited`"
-        />
+        <span class="script-markers">
+          <span class="script-error-slot">
+            <span
+              v-if="props.scriptErrorsOf(row.node.path) > 0"
+              class="script-errors"
+              :data-script-errors="props.scriptErrorsOf(row.node.path)"
+              v-tooltip="'The main script has errors'"
+            >
+              <span class="error-dot" aria-hidden="true" />
+              <span class="error-count">{{ props.scriptErrorsOf(row.node.path) }}</span>
+            </span>
+          </span>
+          <span class="script-edited-slot">
+            <span
+              v-if="props.isMainEdited(row.node)"
+              class="edited"
+              aria-hidden="true"
+              v-tooltip="'The main script has edits'"
+            />
+          </span>
+        </span>
+        <span class="jump-spacer" aria-hidden="true" />
         <RowActionButton
           class="scripts"
           :label="`Edit the main script of ${row.node.name}`"
@@ -201,12 +226,27 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
       >
         <ArxLogoIcon class="tree-script-icon" :size="14" />
         <span class="name">{{ row.node.entityName }}</span>
-        <span
-          v-if="props.isInstanceEdited(row.node)"
-          class="edited"
-          aria-hidden="true"
-          v-tooltip="`The script of ${row.node.entityName} is edited`"
-        />
+        <span class="script-markers">
+          <span class="script-error-slot">
+            <span
+              v-if="props.scriptErrorsOf(row.node.instancePath) > 0"
+              class="script-errors"
+              :data-script-errors="props.scriptErrorsOf(row.node.instancePath)"
+              v-tooltip="'The instance script has errors'"
+            >
+              <span class="error-dot" aria-hidden="true" />
+              <span class="error-count">{{ props.scriptErrorsOf(row.node.instancePath) }}</span>
+            </span>
+          </span>
+          <span class="script-edited-slot">
+            <span
+              v-if="props.isInstanceEdited(row.node)"
+              class="edited"
+              aria-hidden="true"
+              v-tooltip="'The instance script has edits'"
+            />
+          </span>
+        </span>
         <RowActionButton
           v-if="row.node.entityIndex !== undefined"
           class="jump"
@@ -273,6 +313,53 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
     height: 6px;
     background: $accent;
     border-radius: 50%;
+  }
+
+  .script-markers {
+    display: inline-flex;
+    flex: none;
+    gap: 4px;
+    align-items: center;
+  }
+
+  .script-error-slot,
+  .script-edited-slot {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+  }
+
+  .script-error-slot {
+    width: 24px;
+  }
+
+  .script-edited-slot {
+    width: 6px;
+    justify-content: center;
+  }
+
+  .script-errors {
+    display: inline-flex;
+    flex: none;
+    gap: 3px;
+    align-items: center;
+    color: $diagnostic-error;
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+
+    .error-dot {
+      width: 6px;
+      height: 6px;
+      background: $diagnostic-error;
+      border-radius: 50%;
+    }
+  }
+
+  .jump-spacer {
+    flex: none;
+    width: 20px;
+    height: 20px;
   }
 }
 

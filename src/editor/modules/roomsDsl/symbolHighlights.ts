@@ -59,8 +59,8 @@ function symbolOfCaret(symbols: RoomsSymbols, offset: number): RoomsSymbol | und
  *
  * @remarks
  * The occurrences of a definition, a variable and a saved cursor are marked while the caret is on the name: the
- * highlight of the word of the VS Code, over the names of a `.rooms` source (2026-12-12, the owner). A name that stands
- * once in the source has nothing to show, and the editor draws no box for it.
+ * highlight of the word of the VS Code, over the names of a `.rooms` source (2026-12-12, the owner). The place under
+ * the caret is always marked; the other places show when the name stands more than once.
  *
  * @returns The extension of the editor.
  */
@@ -112,10 +112,6 @@ export function occurrenceHighlightsOf(): Extension {
         }
 
         const places = occurrencesOf(symbols, symbol)
-
-        if (places.length < 2) {
-          return Decoration.none
-        }
 
         return Decoration.set(
           places.map((place) => {

@@ -358,16 +358,56 @@ void describe('the entity script tree', () => {
     assert.deepEqual(instanceNamesOf(human), ['human_base_0118'])
   })
 
-  void it('filters the instances of an edited main, and hides the unedited folders', () => {
+  void it('filters an edited main and an edited instance separately, and hides the unedited folders', () => {
     const tree = entityScriptTreeOf(TREE_ENTRIES, [rowOf({ index: 2 })])
     const mainPath = 'graph/obj3d/interactive/npc/human_base/human_base.asl'
-    const onlyEdited = filterEntityScriptTree(tree, { query: '', editedPaths: new Set([mainPath]), onlyEdited: true })
+    const instancePath = 'graph/obj3d/interactive/npc/human_base/human_base_0118/human_base.asl'
+    const onlyMain = filterEntityScriptTree(tree, { query: '', editedPaths: new Set([mainPath]), onlyEdited: true })
+    const onlyInstance = filterEntityScriptTree(tree, {
+      query: '',
+      editedPaths: new Set([instancePath]),
+      onlyEdited: true,
+    })
     const system = filterEntityScriptTree(tree, { query: 'system', editedPaths: new Set([mainPath]), onlyEdited: true })
-    const human = requiredFolderAt(requiredTopFolder(onlyEdited, 'npc'), 'npc/human_base')
+    const mainFolder = requiredFolderAt(requiredTopFolder(onlyMain, 'npc'), 'npc/human_base')
+    const instanceFolder = requiredFolderAt(requiredTopFolder(onlyInstance, 'npc'), 'npc/human_base')
 
-    assert.deepEqual(topIdsOf(onlyEdited), ['npc'])
-    assert.deepEqual(instanceNamesOf(human), ['human_base_0118'])
-    assert.equal(folderAt(human, 'npc/human_base/human_base_0118'), undefined)
+    assert.deepEqual(topIdsOf(onlyMain), ['npc'])
+    assert.deepEqual(mainNamesOf(mainFolder), ['human_base'])
+    assert.deepEqual(instanceNamesOf(mainFolder), [])
+    assert.equal(folderAt(mainFolder, 'npc/human_base/human_base_0118'), undefined)
+    assert.deepEqual(topIdsOf(onlyInstance), ['npc'])
+    assert.deepEqual(mainNamesOf(instanceFolder), ['human_base'])
+    assert.deepEqual(instanceNamesOf(instanceFolder), ['human_base_0118'])
     assert.deepEqual(system.folders, [])
+  })
+
+  void it('filters an error in the main and in an instance separately, and keeps the main as context', () => {
+    const tree = entityScriptTreeOf(TREE_ENTRIES, [rowOf({ index: 2 })])
+    const mainPath = 'graph/obj3d/interactive/npc/human_base/human_base.asl'
+    const instancePath = 'graph/obj3d/interactive/npc/human_base/human_base_0118/human_base.asl'
+    const onlyMain = filterEntityScriptTree(tree, {
+      query: '',
+      editedPaths: new Set(),
+      onlyEdited: false,
+      errorPaths: new Set([mainPath]),
+      onlyScriptErrors: true,
+    })
+    const onlyInstance = filterEntityScriptTree(tree, {
+      query: '',
+      editedPaths: new Set(),
+      onlyEdited: false,
+      errorPaths: new Set([instancePath]),
+      onlyScriptErrors: true,
+    })
+    const mainFolder = requiredFolderAt(requiredTopFolder(onlyMain, 'npc'), 'npc/human_base')
+    const instanceFolder = requiredFolderAt(requiredTopFolder(onlyInstance, 'npc'), 'npc/human_base')
+
+    assert.deepEqual(topIdsOf(onlyMain), ['npc'])
+    assert.deepEqual(mainNamesOf(mainFolder), ['human_base'])
+    assert.deepEqual(instanceNamesOf(mainFolder), [])
+    assert.deepEqual(topIdsOf(onlyInstance), ['npc'])
+    assert.deepEqual(mainNamesOf(instanceFolder), ['human_base'])
+    assert.deepEqual(instanceNamesOf(instanceFolder), ['human_base_0118'])
   })
 })

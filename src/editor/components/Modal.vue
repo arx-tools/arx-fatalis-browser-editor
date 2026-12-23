@@ -119,16 +119,36 @@ function hasCompletionOfOpen(): boolean {
 }
 
 /**
- * Closes the dialog on Escape, when the completion list of the field is not open.
+ * Tells whether the rename input of a name is open.
+ *
+ * @remarks
+ * The rename popup stands in the body of the page, outside the dialog, and its input takes the Escape to cancel the
+ * rename. The dialog closes on the next Escape only.
+ *
+ * @returns True while a rename popup is visible.
+ */
+function hasRenameOfOpen(): boolean {
+  const popup = document.querySelector('.rename-popup')
+
+  if (popup === null) {
+    return false
+  }
+
+  return popup.getClientRects().length > 0
+}
+
+/**
+ * Closes the dialog on Escape, when the completion list or a rename popup is not open.
  *
  * @remarks
  * The listener runs in the capture phase, before the keymap of the code mirror: the list is still on the screen when the
- * dialog reads the key, and its own Escape closes only the list.
+ * dialog reads the key, and its own Escape closes only the list. The rename input has the same key: the dialog waits
+ * for the next Escape.
  *
  * @param event The key press of the window.
  */
 function onKey(event: KeyboardEvent): void {
-  if (event.key !== 'Escape' || hasCompletionOfOpen()) {
+  if (event.key !== 'Escape' || hasCompletionOfOpen() || hasRenameOfOpen()) {
     return
   }
 

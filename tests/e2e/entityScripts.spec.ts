@@ -609,6 +609,7 @@ test('Control+/ toggles the comment of an ASL line', async ({ page }) => {
 test('an edit of a script survives a reload, and the revert of the panel takes it back', async ({ page }) => {
   const rig = await openTheScripts(page)
   const { dialog, main, list } = rig
+  const mainRow = list.locator('.tree-main').filter({ hasText: 'human_base' }).first()
 
   await putCaretAtEndOf(main)
   await page.keyboard.type(MARKER)
@@ -622,10 +623,12 @@ test('an edit of a script survives a reload, and the revert of the panel takes i
     .toBe(true)
   await expect(dialog.locator('[data-panel="main"] .revert')).toBeEnabled()
 
-  // the close writes what the dialog waited on, and the row of the entity marks the script it has an edit of
+  // the close writes what the dialog waited on: the main row marks the edited main script, and the instance row stays
+  // unmarked
   await dialog.locator('button[aria-label="Close"]').click()
   await expect(dialog).toHaveCount(0)
-  await expect(rig.row).toHaveAttribute('data-scripts-edited', 'true')
+  await expect(mainRow).toHaveAttribute('data-scripts-edited', 'true')
+  await expect(rig.row).not.toHaveAttribute('data-scripts-edited', 'true')
 
   const recorded = await page.evaluate(() => {
     return Object.keys(localStorage).filter((key) => {
@@ -642,7 +645,8 @@ test('an edit of a script survives a reload, and the revert of the panel takes i
 
   const row = list.locator(`[data-entity-index="${rig.index}"]`)
 
-  await expect(row).toHaveAttribute('data-scripts-edited', 'true')
+  await expect(mainRow).toHaveAttribute('data-scripts-edited', 'true')
+  await expect(row).not.toHaveAttribute('data-scripts-edited', 'true')
   await row.locator('.scripts').click()
 
   const reopened = page.locator('[role="dialog"]')
@@ -657,7 +661,7 @@ test('an edit of a script survives a reload, and the revert of the panel takes i
     .toBe(true)
   await expect(reopened.locator('[data-panel="main"] .revert')).toBeEnabled()
 
-  // the revert forgets the record: the panel shows the file again, and the row loses its dot
+  // the revert forgets the record: the panel shows the file again, and the main row loses its dot
   await reopened.locator('[data-panel="main"] button[aria-label="Revert to the data directory"]').click()
 
   await expect
@@ -672,6 +676,7 @@ test('an edit of a script survives a reload, and the revert of the panel takes i
   await reopened.locator('button[aria-label="Close"]').click()
 
   await expect(row).not.toHaveAttribute('data-scripts-edited', 'true')
+  await expect(mainRow).not.toHaveAttribute('data-scripts-edited', 'true')
   await expect
     .poll(async () => {
       return await page.evaluate(() => {
@@ -757,9 +762,10 @@ test('the entity list filters the rows whose script has an edit', async ({ page 
   await dialog.locator('button[aria-label="Close"]').click()
   await expect(dialog).toHaveCount(0)
 
-  const editedRows = list.locator('.row[data-scripts-edited="true"]')
+  const editedRows = list.locator('.tree-main[data-scripts-edited="true"]')
 
-  await expect(editedRows.first()).toBeVisible()
+  await expect(editedRows).toHaveCount(1)
+  await expect(list.locator('.instance-row[data-scripts-edited="true"]')).toHaveCount(0)
 
   const editedCount = await editedRows.count()
 
@@ -773,15 +779,15 @@ test('the entity list filters the rows whose script has an edit', async ({ page 
   await expect(editedFilter).toHaveAttribute('aria-checked', 'true')
   await filters.click()
 
-  // the search is cleared, and the filter opens every folder it found rows in
+  // the search is cleared, and the filter keeps the edited main row without its unedited instances
   await list.getByRole('searchbox', { name: 'Search entities' }).fill('')
-  await expect(list.locator('.row:not(.player-row)')).toHaveCount(editedCount)
-  await expect(list.locator('.row:not([data-scripts-edited="true"])')).toHaveCount(0)
+  await expect(list.locator('.tree-row[data-scripts-edited="true"]')).toHaveCount(editedCount)
+  await expect(list.locator('.row:not(.player-row)')).toHaveCount(0)
   await expect(list.locator('.player-row')).toHaveCount(0)
 
   // a search that only finds unedited rows keeps nothing while the filter is on
   await list.getByRole('searchbox', { name: 'Search entities' }).fill('system')
-  await expect(list.locator('.row:not(.player-row)')).toHaveCount(0)
+  await expect(list.locator('.tree-row[data-scripts-edited="true"]')).toHaveCount(0)
   await expect(list).toContainText('No edited entity matches the search.')
 
   // switching the filter off brings the searched rows back

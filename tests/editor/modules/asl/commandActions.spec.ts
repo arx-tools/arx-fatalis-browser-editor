@@ -116,6 +116,13 @@ void describe('aslCompletionsOf', () => {
     assert.deepEqual(labelsOf('INVENTORY OP', 12), ['OPEN'])
   })
 
+  void it('keeps the exact command and fixed value match in the list', () => {
+    assert.ok(labelsOf('SET', 3).includes('SET'))
+    assert.ok(labelsOf('set', 3).includes('set'))
+    assert.deepEqual(labelsOf('SET_SHOP yes', 12), ['yes'])
+    assert.deepEqual(labelsOf('INVENTORY open', 14), ['open'])
+  })
+
   void it('does not complete inside a comment', () => {
     assert.deepEqual(labelsOf('// SET_SHOP ', 12), [])
   })

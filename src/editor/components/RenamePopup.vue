@@ -100,7 +100,7 @@ onMounted(() => {
       spellcheck="false"
       autocomplete="off"
       @keydown.enter.prevent="applyRename"
-      @keydown.esc.prevent="emit('close')"
+      @keydown.esc.stop.prevent="emit('close')"
     />
     <p class="rename-hint">Enter to rename, Esc to cancel</p>
   </div>

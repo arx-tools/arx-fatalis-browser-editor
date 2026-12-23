@@ -446,6 +446,31 @@ test('the name of the caret highlights every place of it (447)', async ({ page }
   await expect(occurrences).toHaveCount(0)
 })
 
+test('a name that stands once is marked from the caret (447)', async ({ page }) => {
+  await openTheSource(page)
+
+  const field = sourceField(page)
+  const occurrences = page.locator('.rooms-occurrence')
+  const singleSource = `$once = 1
+define single_room {
+  floor custom jorge-[stone].jpg
+}
+cursor save once
+`
+
+  await setSourceOf(field, singleSource)
+
+  await setCaretOf(field, singleSource.indexOf('$once') + 2)
+  await expect(occurrences).toHaveCount(1)
+  await expect(page.locator('.rooms-occurrence-current')).toHaveCount(1)
+
+  await setCaretOf(field, singleSource.indexOf('single_room') + 3)
+  await expect(occurrences).toHaveCount(1)
+
+  await setCaretOf(field, singleSource.indexOf('cursor save once') + 'cursor save '.length + 1)
+  await expect(occurrences).toHaveCount(1)
+})
+
 test('the input of the rename stands inside its panel (447)', async ({ page }) => {
   await openTheSource(page)
 

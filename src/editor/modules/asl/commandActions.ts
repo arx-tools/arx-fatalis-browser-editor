@@ -179,7 +179,8 @@ function isUppercaseOf(text: string): boolean {
  * @remarks
  * The engine strips the underscores from a command, so the author can put one anywhere in the word (`SET_SHOP`,
  * `setshop`, `s_e_t_s_h_o_p`). The label carries the typed prefix and the rest of the canonical command, so a `set_s`
- * offers `set_shop`: the suggestion follows the variant the author writes (2026-12-14, the owner).
+ * offers `set_shop`: the suggestion follows the variant the author writes. The exact match stays in the list: the
+ * command the author already wrote is still the one the list can complete (2026-12-14, the owner).
  *
  * @param prefix The word the author is typing.
  *
@@ -200,11 +201,6 @@ function commandChoicesOf(prefix: string): AslCompletionChoice[] {
 
     if (uppercase) {
       label = `${prefix}${rest.toUpperCase()}`
-    }
-
-    // the word the author already wrote is not a completion: the list of a full command would offer the same word
-    if (label === prefix) {
-      continue
     }
 
     options.push({ label, insertText: label, kind: 'command', detail: 'command' })
@@ -242,10 +238,6 @@ function choicesOf(
 
     if (uppercase) {
       label = value.toUpperCase()
-    }
-
-    if (label === prefix) {
-      continue
     }
 
     options.push({ label, insertText: label, kind, detail })

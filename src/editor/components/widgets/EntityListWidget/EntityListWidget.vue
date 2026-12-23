@@ -1,11 +1,20 @@
 <script setup lang="ts">
 import { Check, Eye, EyeOff, Folder, FolderOpen, ListFilter, Trash2 } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, shallowRef, useTemplateRef, watch } from 'vue'
+import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import EmptyMessage from '../../EmptyMessage.vue'
 import SearchField from '../../SearchField.vue'
 import WidgetHeading from '../../WidgetHeading.vue'
 import AccordionRow from '../../AccordionRow.vue'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
+import { levelZipData } from '../../../modules/level/source/levelZip.ts'
+import { zipFilesOf, type ZipFiles } from '../../../modules/level/source/zipFiles.ts'
+import { zipFilesWithAssetsOf } from '../../../modules/level/assets/assetFiles.ts'
+import { scriptTextOf, type EntityScriptSource } from '../../../modules/level/entities/interactiveModel/appearance.ts'
+import {
+  scriptErrorSummaryOf,
+  type EntityScriptErrorSummary,
+} from '../../../modules/level/entities/entityScriptErrors.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
 import { worldPositionToGame } from '../camera/cameraPose.ts'
@@ -39,6 +48,7 @@ import {
   openInstanceScriptsOf,
   openMainScriptOf,
   openPlayerScripts,
+  scriptDialogContentChange,
 } from '../../../modules/entities/entityScriptDialog.ts'
 import { scriptEditStore } from '../../../modules/asl/scriptEdits.ts'
 import { isEntitiesVisible, showHiddenEntities } from '../shared/levelDisplay.ts'
@@ -139,6 +149,11 @@ const onlyEdited = shallowRef(false)
 const onlyLevelEntities = shallowRef(false)
 
 /**
+ * Whether the list shows only the entities whose scripts have an error.
+ */
+const onlyScriptErrors = shallowRef(false)
+
+/**
  * Whether the filter panel of the search row is open.
  */
 const isFilterOpen = shallowRef(false)
@@ -191,10 +206,10 @@ const playerSelected = computed<boolean>(() => {
 })
 
 /**
- * Whether the search or the edited-script filter opens the matching branches.
+ * Whether the search or the edited-script or error filter opens the matching branches.
  */
 const searchOrEdited = computed<boolean>(() => {
-  return appliedQuery.value.trim() !== '' || onlyEdited.value
+  return appliedQuery.value.trim() !== '' || onlyEdited.value || onlyScriptErrors.value
 })
 
 /**
@@ -218,6 +233,10 @@ const activeFilters = computed<number>(() => {
     count = count + 1
   }
 
+  if (onlyScriptErrors.value) {
+    count = count + 1
+  }
+
   return count
 })
 
@@ -234,7 +253,7 @@ const sectionToggles = useOpenSections<string>()
  * @returns True while the section is open.
  */
 function isSectionOpen(folder: string): boolean {
-  // a search or the edited-script filter shows what it found: the author asked for those rows, so the sections open
+  // a search or a filter shows what it found: the author asked for those rows, so the sections open
   if (searchOrEdited.value) {
     return true
   }
@@ -256,8 +275,8 @@ function toggleSection(folder: string): void {
  *
  * @remarks
  * The row of an entity marks the script it has a local change of (TODO 381): the text of an edited script lives in the
- * browser storage, and the list reads the paths of the records of the level it shows. A script the model shares (the
- * main script of the model) marks every row of the model.
+ * browser storage, and the list reads the paths of the records of the level it shows. The main script marks the main
+ * row of the model; an instance script marks its own instance row.
  */
 const editedScriptPaths = computed<ReadonlySet<string>>(() => {
   const fingerprint = levelStore.map.value?.fingerprint
@@ -267,6 +286,148 @@ const editedScriptPaths = computed<ReadonlySet<string>>(() => {
   }
 
   return scriptEditStore.editedPathsOf(fingerprint)
+})
+
+/**
+ * The errors of the scripts of the entities of the level, by the index of the entity and by the script path.
+ */
+const scriptErrorSummary = shallowRef<EntityScriptErrorSummary>({
+  counts: new Map(),
+  errorPaths: new Set(),
+  errorsByPath: new Map(),
+})
+
+/**
+ * The number of the script files of the level that have an edit.
+ */
+const editedScriptCount = computed<number>(() => {
+  return editedScriptPaths.value.size
+})
+
+/**
+ * The number of the script files of the level that have an error.
+ */
+const errorScriptCount = computed<number>(() => {
+  return scriptErrorSummary.value.errorPaths.size
+})
+
+/**
+ * The generation of the script read, so an answer of an older level does not replace the counts of the new one.
+ */
+let scriptErrorSummaryToken = 0
+
+/**
+ * The fingerprint of the level the current counts belong to.
+ */
+let scriptErrorSummaryFingerprint: string | undefined
+
+/**
+ * The zip the script read was built from, and its reader.
+ */
+let scriptZipData: ArrayBuffer | undefined
+let scriptZipFiles: ZipFiles | undefined
+
+/**
+ * Builds the source of the scripts of a level: the edits, the zip and the data directory.
+ *
+ * @param map The level to read the scripts of.
+ *
+ * @returns The source of the script read.
+ */
+async function scriptSourceOfMap(map: ArxMap): Promise<EntityScriptSource> {
+  const data = levelZipData.value
+
+  if (data !== scriptZipData) {
+    scriptZipData = data
+
+    if (data === undefined) {
+      scriptZipFiles = undefined
+    } else {
+      try {
+        scriptZipFiles = await zipFilesOf(data)
+      } catch {
+        scriptZipFiles = undefined
+      }
+    }
+  }
+
+  return {
+    fetchImpl: fetch,
+    zipFiles: zipFilesWithAssetsOf(scriptZipFiles, map.assets),
+    levelFingerprint: map.fingerprint,
+  }
+}
+
+/**
+ * Reads the errors of the scripts of every entity of the level.
+ */
+async function loadScriptErrorSummary(): Promise<void> {
+  const token = ++scriptErrorSummaryToken
+  const map = levelStore.map.value
+  const currentRows = rows.value
+
+  if (map === undefined || currentRows.length === 0) {
+    scriptErrorSummaryFingerprint = undefined
+    scriptErrorSummary.value = { counts: new Map(), errorPaths: new Set(), errorsByPath: new Map() }
+
+    return
+  }
+
+  if (scriptErrorSummaryFingerprint !== map.fingerprint) {
+    scriptErrorSummaryFingerprint = map.fingerprint
+    scriptErrorSummary.value = { counts: new Map(), errorPaths: new Set(), errorsByPath: new Map() }
+  }
+
+  try {
+    const source = await scriptSourceOfMap(map)
+    const summary = await scriptErrorSummaryOf(currentRows, (path) => {
+      return scriptTextOf(path, source)
+    })
+
+    if (token !== scriptErrorSummaryToken) {
+      return
+    }
+
+    scriptErrorSummary.value = summary
+  } catch {
+    if (token === scriptErrorSummaryToken) {
+      scriptErrorSummary.value = { counts: new Map(), errorPaths: new Set(), errorsByPath: new Map() }
+    }
+  }
+}
+
+/**
+ * Reads the number of errors of a script row.
+ *
+ * @param path The data-directory path of the script.
+ *
+ * @returns The number of errors, or zero when the script has none.
+ */
+function scriptErrorCountOfPath(path: string): number {
+  return scriptErrorSummary.value.errorsByPath.get(path) ?? 0
+}
+
+// the scripts of the rows change with the level, the data directory and the edits; the modal closes with the content
+// change of an edited script
+watch(
+  [rows, levelZipData, dataDirState, dataDirKind, editedScriptPaths, scriptDialogContentChange],
+  () => {
+    loadScriptErrorSummary().catch(() => {
+      // a script that can not be read has no errors for the list
+    })
+  },
+  { immediate: true },
+)
+
+// the counts of a filter are read again when its menu opens: the author sees the value of the moment
+watch(isFilterOpen, (open) => {
+  if (!open) {
+    return
+  }
+
+  loadScriptErrorSummary().catch(() => {
+    // a script that can not be read has no errors for the list
+  })
 })
 
 /**
@@ -324,6 +485,8 @@ const filteredTree = computed(() => {
     query: appliedQuery.value,
     editedPaths: editedScriptPaths.value,
     onlyEdited: onlyEdited.value,
+    errorPaths: scriptErrorSummary.value.errorPaths,
+    onlyScriptErrors: onlyScriptErrors.value,
     onlyLevelEntities: onlyLevelEntities.value,
   })
 })
@@ -539,14 +702,14 @@ function isMainEdited(main: EntityScriptMainNode): boolean {
 }
 
 /**
- * Tells whether an instance has an edited record of its main or its own script.
+ * Tells whether an instance has an edited record of its own script.
  *
  * @param instance The instance to read.
  *
- * @returns True when one of the two scripts is edited.
+ * @returns True when the instance script is edited.
  */
 function isInstanceEdited(instance: EntityScriptInstanceNode): boolean {
-  return editedScriptPaths.value.has(instance.mainPath) || editedScriptPaths.value.has(instance.instancePath)
+  return editedScriptPaths.value.has(instance.instancePath)
 }
 
 /**
@@ -943,6 +1106,7 @@ async function revealSelectedEntity(): Promise<void> {
   if (hidden) {
     clearSearch()
     onlyEdited.value = false
+    onlyScriptErrors.value = false
   }
 
   const folders = entityScriptFoldersOf(row)
@@ -1116,12 +1280,37 @@ onBeforeUnmount(() => {
             <Check v-if="onlyEdited" :size="12" aria-hidden="true" />
             <span v-else class="filter-check-space" />
             <span>Has its script changed</span>
+            <span class="filter-meta" aria-hidden="true">
+              <span class="filter-indicator is-edited" />
+              <span class="filter-total">{{ editedScriptCount }}</span>
+            </span>
+          </button>
+          <button
+            class="filter-option"
+            :class="{ 'is-active': onlyScriptErrors }"
+            type="button"
+            role="menuitemcheckbox"
+            :aria-checked="onlyScriptErrors"
+            @click="onlyScriptErrors = !onlyScriptErrors"
+          >
+            <Check v-if="onlyScriptErrors" :size="12" aria-hidden="true" />
+            <span v-else class="filter-check-space" />
+            <span>Has errors in the script</span>
+            <span class="filter-meta" aria-hidden="true">
+              <span class="filter-indicator is-error" />
+              <span class="filter-total">{{ errorScriptCount }}</span>
+            </span>
           </button>
         </div>
       </div>
     </div>
     <div ref="scroller" class="sections">
-      <AccordionRow v-if="!onlyEdited" label="Player" :open="isPlayerOpen" @toggle="isPlayerOpen = !isPlayerOpen">
+      <AccordionRow
+        v-if="!onlyEdited && !onlyScriptErrors"
+        label="Player"
+        :open="isPlayerOpen"
+        @toggle="isPlayerOpen = !isPlayerOpen"
+      >
         <template #icon>
           <span class="folder-icon">
             <component
@@ -1138,6 +1327,7 @@ onBeforeUnmount(() => {
           :is-folder-open="isFolderOpen"
           :is-main-edited="isMainEdited"
           :is-instance-edited="isInstanceEdited"
+          :script-errors-of="scriptErrorCountOfPath"
           @toggle-folder="toggleFolder"
           @open-main="openMainScript"
           @open-instance="openInstanceScripts"
@@ -1174,6 +1364,7 @@ onBeforeUnmount(() => {
             :is-folder-open="isFolderOpen"
             :is-main-edited="isMainEdited"
             :is-instance-edited="isInstanceEdited"
+            :script-errors-of="scriptErrorCountOfPath"
             @toggle-folder="toggleFolder"
             @open-main="openMainScript"
             @open-instance="openInstanceScripts"
@@ -1192,6 +1383,10 @@ onBeforeUnmount(() => {
       No edited entity matches the search.
     </EmptyMessage>
     <EmptyMessage v-else-if="!hasTreeMatches && onlyEdited">No entity has an edited script.</EmptyMessage>
+    <EmptyMessage v-else-if="!hasTreeMatches && onlyScriptErrors && appliedQuery.trim() !== ''">
+      No entity with script errors matches the search.
+    </EmptyMessage>
+    <EmptyMessage v-else-if="!hasTreeMatches && onlyScriptErrors">No entity has script errors.</EmptyMessage>
     <EmptyMessage v-else-if="!hasTreeMatches && onlyLevelEntities && appliedQuery.trim() !== ''">
       No level entity matches the search.
     </EmptyMessage>
@@ -1320,6 +1515,35 @@ onBeforeUnmount(() => {
     width: 12px;
     height: 12px;
     flex: none;
+  }
+
+  .filter-meta {
+    display: inline-flex;
+    flex: none;
+    gap: 4px;
+    align-items: center;
+    margin-left: auto;
+  }
+
+  .filter-total {
+    color: $text-muted;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .filter-indicator {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+
+    &.is-edited {
+      background: $accent;
+    }
+
+    &.is-error {
+      background: $diagnostic-error;
+    }
   }
 
   .sections {

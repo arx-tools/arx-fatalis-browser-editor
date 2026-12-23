@@ -54,8 +54,8 @@ function symbolOfCaret(symbols: AslSymbols, offset: number): AslSymbol | undefin
  *
  * @remarks
  * The occurrences of a variable and of a label are marked while the caret is on the name: the highlight of the word of
- * the VS Code, over the names of a script (2026-12-14, the owner). A name that stands once in the script has nothing to
- * show, and the editor draws no box for it.
+ * the VS Code, over the names of a script (2026-12-14, the owner). The place under the caret is always marked; the
+ * other places show when the name stands more than once.
  *
  * @returns The extension of the editor.
  */
@@ -107,10 +107,6 @@ export function occurrenceHighlightsOf(): Extension {
         }
 
         const places = occurrencesOf(symbols, symbol)
-
-        if (places.length < 2) {
-          return Decoration.none
-        }
 
         return Decoration.set(
           places.map((place) => {

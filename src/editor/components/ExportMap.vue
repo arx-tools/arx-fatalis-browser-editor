@@ -3,6 +3,8 @@ import { Check, Download, LoaderCircle, X } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { downloadBinaryAs } from '../modules/export/download.ts'
 import { exportLevelZip } from '../modules/export/exportLevel.ts'
+import type { ExportMinimap } from '../modules/export/level/options.ts'
+import type { ArxMap } from '../../generator/ArxMap.ts'
 import { authorName, projectHomepage } from '../modules/export/authorFields.ts'
 import { faceGroupsJsonOf } from '../modules/groups/groupPersistence.ts'
 import { roomNamesJson } from '../modules/rooms/roomNames.ts'
@@ -12,7 +14,18 @@ import { snapshotOfHistory } from '../modules/level/edit/editing.ts'
 import type { HistorySnapshot } from '../modules/history/mapHistory.ts'
 import { levelSeed } from '../modules/level/seed.ts'
 import { levelStore } from '../modules/level/edit/levelStore.ts'
-import { blankMinimapOf, readMinimapImageOf } from '../modules/level/minimap/minimap.ts'
+import {
+  MINIMAP_GRID_PIXELS,
+  MINIMAP_OFFSETS_PATH,
+  MINIMAP_PIXELS_PER_METER,
+  blankMinimapOf,
+  minimapHasFixedOffsetOf,
+  minimapOffsetOf,
+  minimapOffsetsTextOf,
+  parseMinimapOffsetsOf,
+  readLevelFileOf,
+  readMinimapImageOf,
+} from '../modules/level/minimap/minimap.ts'
 import { minimapEnabled, minimapSource } from '../modules/level/minimap/minimapSettings.ts'
 import { levelZipData } from '../modules/level/source/levelZip.ts'
 import { entitiesWithoutFloorOf, strandedTextOf } from '../../generator/meshes.ts'
@@ -390,6 +403,280 @@ function showMark(mark: 'done' | 'failed'): void {
 }
 
 /**
+ * The minimap and offsets the export requests, with the notices they make.
+ */
+type MinimapExportPlan = {
+  /**
+   * What the export writes as the minimap, or `undefined` when it writes none.
+   */
+  readonly minimap: ExportMinimap | undefined
+  /**
+   * The corrected offsets file, when the generated map needs one.
+   */
+  readonly minimapOffsets: ArrayBuffer | undefined
+  /**
+   * What the dialog says about the minimap after the export.
+   */
+  readonly notices: readonly string[]
+}
+
+/**
+ * The corrected offsets file and the notice of a generated map.
+ */
+type MinimapOffsetsPlan = {
+  /**
+   * The bytes of the full corrected file, when one is needed.
+   */
+  readonly offsets: ArrayBuffer | undefined
+  /**
+   * What the dialog says about the offsets.
+   */
+  readonly notices: readonly string[]
+}
+
+/**
+ * Reads the offsets file of a generated map, and corrects the line of the level when needed.
+ *
+ * @param baseBytes The bytes of the existing `mini_offsets.ini`.
+ * @param exportLevel The index the exported level gets.
+ *
+ * @returns The corrected full file, when one is needed, and its notice.
+ */
+function minimapOffsetsPlanOf(baseBytes: ArrayBuffer, exportLevel: number): MinimapOffsetsPlan {
+  const baseText = new TextDecoder('iso-8859-1').decode(baseBytes)
+  const offset = minimapOffsetOf(exportLevel, parseMinimapOffsetsOf(baseText))
+
+  if (offset.x === 0 && offset.y === 0) {
+    return { offsets: undefined, notices: [] }
+  }
+
+  if (minimapHasFixedOffsetOf(exportLevel)) {
+    return {
+      offsets: undefined,
+      notices: [
+        `The game fixes the minimap offset of level ${exportLevel} to (${offset.x}, ${offset.y}); the generated map starts at the bounds of the mesh, so the marker may drift.`,
+      ],
+    }
+  }
+
+  const corrected = minimapOffsetsTextOf(baseText, exportLevel)
+
+  if (corrected === undefined) {
+    return { offsets: undefined, notices: [] }
+  }
+
+  const bytes = new TextEncoder().encode(corrected)
+
+  return {
+    offsets: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+    notices: [
+      `The archive sets the minimap offset of level ${exportLevel} to 0 0 in mini_offsets.ini, so the generated map lines up with the marker.`,
+    ],
+  }
+}
+
+/**
+ * Reads the minimap bytes of the export, or asks the export to generate them.
+ *
+ * @remarks
+ * The source of the widget is honoured: an existing map goes in as it is, a generated map is built from the exported
+ * mesh, and a missing map falls back to the generated map when the level has a mesh. A generated map starts at the
+ * bounds of the mesh, so when the game would use a different offset for the exported level, a full corrected
+ * `mini_offsets.ini` goes beside it (the engine fixes four levels, which only a notice can report). Without an existing
+ * offsets file in the level sources there is nothing to correct, so no file is written.
+ *
+ * @param current The level to export.
+ * @param exportLevel The index the exported level gets.
+ *
+ * @returns The minimap request, the offsets file and the notices.
+ */
+async function minimapPlanOf(current: ArxMap, exportLevel: number): Promise<MinimapExportPlan> {
+  const source = minimapSource.value
+  const enabled = minimapEnabled.value
+  let image: ArrayBuffer | undefined
+
+  if (source !== 'generated') {
+    image = await readMinimapImageOf(exportLevel, source, current, levelZipData.value)
+  }
+
+  const canGenerate = current.visiblePolygons.length > 0
+  const generate = source === 'generated' || (image === undefined && canGenerate)
+  let minimap: ExportMinimap | undefined
+
+  if (enabled) {
+    if (generate) {
+      minimap = { generated: true }
+    } else if (image !== undefined) {
+      minimap = { bytes: image }
+    }
+  } else if (generate) {
+    minimap = { generated: true, blank: true }
+  } else {
+    minimap = { bytes: blankMinimapOf(image) }
+  }
+
+  let minimapOffsets: ArrayBuffer | undefined
+  const messages: string[] = []
+
+  if (enabled && generate) {
+    const baseBytes = await readLevelFileOf(MINIMAP_OFFSETS_PATH, current.assets, levelZipData.value)
+
+    if (baseBytes !== undefined) {
+      const offsetsPlan = minimapOffsetsPlanOf(baseBytes, exportLevel)
+
+      minimapOffsets = offsetsPlan.offsets
+      messages.push(...offsetsPlan.notices)
+    }
+  }
+
+  return { minimap, minimapOffsets, notices: messages }
+}
+
+/**
+ * The size and the origin of the exported minimap.
+ */
+type ExportedMinimapInfo = {
+  /**
+   * The width of the bitmap in pixels.
+   */
+  readonly width: number
+  /**
+   * The height of the bitmap in pixels.
+   */
+  readonly height: number
+  /**
+   * Whether the bitmap was generated from the mesh.
+   */
+  readonly generated: boolean
+}
+
+/**
+ * What the notices of an export are read from.
+ */
+type ExportNoticeFields = {
+  /**
+   * The textures no source of the editor has.
+   */
+  readonly texturesMissing: readonly string[]
+  /**
+   * The notice of the faces the square of the map cut, when it is not empty.
+   */
+  readonly truncated: string
+  /**
+   * The minimap the export wrote, when it wrote one.
+   */
+  readonly minimap: ExportedMinimapInfo | undefined
+  /**
+   * The minimap request and its notices.
+   */
+  readonly minimapPlan: MinimapExportPlan
+  /**
+   * Whether the export added a tile under the spawn.
+   */
+  readonly floor: boolean
+  /**
+   * How many texture copies the split of the batches made.
+   */
+  readonly copies: number
+}
+
+/**
+ * Builds the notice of the missing textures.
+ *
+ * @param missing The textures no source of the editor has.
+ *
+ * @returns The notice, or `undefined` when every texture is known.
+ */
+function textureNoticeOf(missing: readonly string[]): string | undefined {
+  if (missing.length === 0) {
+    return undefined
+  }
+
+  return `The level names textures no source has, and shows the placeholder for them: ${missing.join(', ')}.`
+}
+
+/**
+ * Builds the notice of a generated minimap larger than the game's grid.
+ *
+ * @param minimap The minimap the export wrote.
+ *
+ * @returns The notice, or `undefined` when the minimap fits or the export wrote none.
+ */
+function minimapGridNoticeOf(minimap: ExportedMinimapInfo | undefined): string | undefined {
+  if (minimap?.generated !== true || !minimapEnabled.value) {
+    return undefined
+  }
+
+  if (minimap.width <= MINIMAP_GRID_PIXELS && minimap.height <= MINIMAP_GRID_PIXELS) {
+    return undefined
+  }
+
+  const widthMeters = Math.round(minimap.width / MINIMAP_PIXELS_PER_METER)
+  const heightMeters = Math.round(minimap.height / MINIMAP_PIXELS_PER_METER)
+
+  return `The generated minimap is ${minimap.width} by ${minimap.height} pixels (${widthMeters} by ${heightMeters} meters), larger than the 160 meter minimap grid of the game; the game cuts the outer part off.`
+}
+
+/**
+ * Builds the notice of the texture copies the split of the batches made.
+ *
+ * @param copies How many copies the split made.
+ *
+ * @returns The notice, or `undefined` when no copy was made.
+ */
+function copiesNoticeOf(copies: number): string | undefined {
+  if (copies === 0) {
+    return undefined
+  }
+
+  let unit = 'textures are'
+
+  if (copies === 1) {
+    unit = 'texture is'
+  }
+
+  return `${copies} ${unit} copied, because a batch of a room may hold 65 535 indices.`
+}
+
+/**
+ * Builds the notice of the tile under the spawn.
+ *
+ * @param floor Whether the export added the tile.
+ *
+ * @returns The notice, or `undefined` when the level had a floor.
+ */
+function floorNoticeOf(floor: boolean): string | undefined {
+  if (!floor) {
+    return undefined
+  }
+
+  return 'The level had no floor under the spawn, so a tile was added there.'
+}
+
+/**
+ * Builds the notices of an export.
+ *
+ * @param fields What the notices are read from.
+ *
+ * @returns The notices, in the order the dialog shows them.
+ */
+function exportNoticesOf(fields: ExportNoticeFields): readonly string[] {
+  const candidates = [
+    textureNoticeOf(fields.texturesMissing),
+    fields.truncated,
+    minimapGridNoticeOf(fields.minimap),
+    ...fields.minimapPlan.notices,
+    floorNoticeOf(fields.floor),
+    copiesNoticeOf(fields.copies),
+  ]
+  const messages = candidates.filter((candidate): candidate is string => {
+    return candidate !== undefined && candidate !== ''
+  })
+
+  return messages
+}
+
+/**
  * Writes the level as a zip, with the values of the dialog, and gives it to the browser.
  *
  * @remarks
@@ -442,14 +729,10 @@ async function exportIt(): Promise<void> {
 
   try {
     // the minimap of the exported index: the source is the one the widget shows, and the archive writes it to the map of
-    // the real level. A switched off minimap writes a black bitmap, which hides it in the game
+    // the real level. A generated map is drawn from the exported mesh; a switched off minimap writes a black bitmap,
+    // which hides it in the game
     const exportLevel = levelIndexOf(levelIndex.value.toString())
-    const minimapImage = await readMinimapImageOf(exportLevel, minimapSource.value, current, levelZipData.value)
-    let minimapBytes = minimapImage
-
-    if (!minimapEnabled.value) {
-      minimapBytes = blankMinimapOf(minimapImage)
-    }
+    const minimapPlan = await minimapPlanOf(current, exportLevel)
 
     // the textures the game does not have: the pictures of the level's zip and the placeholder of the generator. They
     // are read here, where the page can fetch an asset of the build, and the archive only writes the bytes
@@ -463,7 +746,16 @@ async function exportIt(): Promise<void> {
       normalise: normaliseTextureOf,
     })
 
-    const { name, data, clipped, dropped, floor, copies, uncopied } = await exportLevelZip(
+    const {
+      name,
+      data,
+      clipped,
+      dropped,
+      floor,
+      copies,
+      uncopied,
+      minimap: exportedMinimap,
+    } = await exportLevelZip(
       current,
       (value): void => {
         percent.value = value
@@ -497,33 +789,23 @@ async function exportIt(): Promise<void> {
         // a level too big for the game gets a copy of its texture (TODO 104): the bytes come from here, where the
         // catalog can reach the zip of the level, the assets of the generator and the data directory
         readTextureFile: readTextureFileOf,
-        ...(minimapBytes !== undefined && { minimap: { bytes: minimapBytes } }),
+        ...(minimapPlan.minimap !== undefined && { minimap: minimapPlan.minimap }),
+        ...(minimapPlan.minimapOffsets !== undefined && { minimapOffsets: minimapPlan.minimapOffsets }),
       },
     )
 
-    notices.value = []
-
     const truncated = truncatedTextOf(clipped, dropped)
 
-    if (textures.missing.length > 0) {
-      notices.value.push(
-        `The level names textures no source has, and shows the placeholder for them: ${textures.missing.join(', ')}.`,
-      )
-    }
-
-    if (truncated !== '') {
-      notices.value.push(truncated)
-    }
-
-    if (floor) {
-      notices.value.push('The level had no floor under the spawn, so a tile was added there.')
-    }
-
-    if (copies === 1) {
-      notices.value.push('1 texture is copied, because a batch of a room may hold 65 535 indices.')
-    } else if (copies > 1) {
-      notices.value.push(`${copies} textures are copied, because a batch of a room may hold 65 535 indices.`)
-    }
+    notices.value = [
+      ...exportNoticesOf({
+        texturesMissing: textures.missing,
+        truncated,
+        minimap: exportedMinimap,
+        minimapPlan,
+        floor,
+        copies,
+      }),
+    ]
 
     if (uncopied.length > 0) {
       exportProblems.value.push(

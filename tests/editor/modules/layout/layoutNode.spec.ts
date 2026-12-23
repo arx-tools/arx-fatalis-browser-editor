@@ -170,6 +170,7 @@ void describe('the viewer preset', () => {
       'top-view',
       'jump-to-location',
       'render-performance',
+      'minimap',
     ])
     assert.deepEqual(root.sizes, [
       { kind: 'fixed', px: 350 },
@@ -181,6 +182,11 @@ void describe('the viewer preset', () => {
   void it('locks the plan and the jump to the sizes the owner measured off the plate', () => {
     assert.deepEqual(lockOfKind(viewerLayout, 'top-view'), { width: 350, height: 403 })
     assert.deepEqual(lockOfKind(viewerLayout, 'jump-to-location'), { width: 350, height: 70 })
+  })
+
+  void it('puts the minimap at the bottom of the right column, locked to 340 high', () => {
+    // 2026-12-23, the owner: the map is the last block of the viewer, under the numbers of the renderer
+    assert.deepEqual(lockOfKind(viewerLayout, 'minimap'), { width: 350, height: 340 })
   })
 
   void it('puts the clipboard inspector under the keys, locked to the box of the plate', () => {

@@ -273,8 +273,8 @@ export const lighterLayout: LayoutNode = {
 }
 
 /**
- * The layout for looking at a level: the keys on the left, the walkable view in the middle and the plan, the jump and
- * the numbers of the renderer in the right column.
+ * The layout for looking at a level: the keys on the left, the walkable view in the middle and the plan, the jump, the
+ * numbers of the renderer and the minimap in the right column.
  *
  * @remarks
  * - the keys take the **left** column, locked to 350 wide (2026-11-15, the owner): they are the reference of the reader,
@@ -284,7 +284,8 @@ export const lighterLayout: LayoutNode = {
  * - the middle column is the walkable view, the whole height of the dock: this layout is not for editing, it is for
  * walking around and reading the number under the crosshair
  * - the right column is locked to 350 wide, the same as the left one (2026-11-22, the owner): the plan to 403 high, the
- * jump to 70, and the numbers of the renderer take what the two locks leave
+ * jump to 70, and the numbers of the renderer take what the two locks leave; the minimap sits at the bottom right,
+ * under the numbers, locked to 340 high (2026-12-23, the owner)
  *
  * The locks are the sizes the owner read off the badge of the plate (2026-11-01).
  */
@@ -306,11 +307,12 @@ export const viewerLayout: LayoutNode = {
     {
       type: 'split',
       orientation: 'vertical',
-      sizes: [fixed(403), fixed(70), auto(1)],
+      sizes: [fixed(403), fixed(70), auto(1), fixed(340)],
       children: [
         { type: 'widget', kind: WIDGET_KINDS.topView },
         { type: 'widget', kind: WIDGET_KINDS.jumpToLocation },
         { type: 'widget', kind: WIDGET_KINDS.renderPerformance },
+        { type: 'widget', kind: WIDGET_KINDS.minimap },
       ],
     },
   ],

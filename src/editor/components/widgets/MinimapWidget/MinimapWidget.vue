@@ -3,13 +3,16 @@ import { Power } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import ToggleButton from '../../ToggleButton.vue'
 import { cameraStore } from '../camera/cameraStore.ts'
+import { levelRevision } from '../../../modules/level/edit/editing.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import {
   boundsOfPolygonsOf,
   bmpSizeOf,
   minimapExportPathOf,
   minimapFilePathOf,
+  minimapHasFixedOffsetOf,
   minimapMarkerOf,
+  minimapMarkerRotationOf,
   readMinimapImageOf,
   readMinimapOffsetOf,
   type MinimapBounds,
@@ -17,6 +20,8 @@ import {
   type MinimapSize,
   type MinimapSource,
 } from '../../../modules/level/minimap/minimap.ts'
+import { cachedGeneratedMinimapOf } from '../../../modules/level/minimap/minimapCache.ts'
+import type { GeneratedMinimap } from '../../../modules/level/minimap/minimapGenerate.ts'
 import { minimapEnabled, minimapSource } from '../../../modules/level/minimap/minimapSettings.ts'
 import { dataDirKind, dataDirSettled, dataDirState } from '../../../modules/level/source/dataDir.ts'
 import { levelZipData } from '../../../modules/level/source/levelZip.ts'
@@ -96,6 +101,10 @@ const gameSourceTooltip = computed<string>(() => {
 
 const levelSourceTooltip = computed<string>(() => {
   return `The map beside the level's own files: ${levelPath.value}`
+})
+
+const generatedSourceTooltip = computed<string>(() => {
+  return `The map generated from the current mesh; the export writes it to ${exportPath.value}`
 })
 
 const powerTooltip = computed<string>(() => {
@@ -183,7 +192,7 @@ const marker = computed(() => {
     visible: true,
     x: framing.left + screenX,
     y: framing.top + screenY,
-    degrees: ((yaw % 360) + 360) % 360,
+    degrees: minimapMarkerRotationOf(yaw),
   }
 })
 
@@ -202,6 +211,8 @@ let imageUrl: string | undefined
 let loadToken = 0
 let resizeObserver: ResizeObserver | undefined
 let stopWatching: (() => void) | undefined
+let stopWatchingRevision: (() => void) | undefined
+let revisionTimer: ReturnType<typeof setTimeout> | undefined
 
 /**
  * Drops the image of the previous source.
@@ -228,9 +239,12 @@ function resetView(): void {
  * Reads the selected map and the bounds and offset the marker needs.
  *
  * @remarks
- * The image comes from the level's assets, its zip, or the game's data directory. The marker needs the bounds of the
- * current level, the way the game computes it from the active background, even when the map belongs to another level.
- * A failed read leaves the viewer empty, not the editor broken.
+ * The image comes from the level's assets, its zip, or the game's data directory; a generated map comes from the
+ * current mesh. When the selected file is missing the viewer switches to the generated map, so a custom level without
+ * a bitmap still shows its layout. The marker needs the bounds of the current level, the way the game computes it from
+ * the active background, even when the map belongs to another level; a generated map uses its own bounds, and its
+ * natural offset, because the export writes the corrected offsets beside it. A failed read leaves the viewer empty, not
+ * the editor broken.
  */
 async function load(): Promise<void> {
   const token = loadToken + 1
@@ -252,22 +266,42 @@ async function load(): Promise<void> {
 
   const level = map.dlf.header.levelIdx
   const zipData = levelZipData.value
+  const chosen = source.value
 
   try {
-    const [bytes, nextOffset] = await Promise.all([
-      readMinimapImageOf(level, source.value, map, zipData),
-      readMinimapOffsetOf(level, map, zipData),
-    ])
+    let bytes: ArrayBuffer | undefined
+    let generated: GeneratedMinimap | undefined
+    let generatedShown = false
+
+    if (chosen === 'generated') {
+      generated = cachedGeneratedMinimapOf(map.visiblePolygons)
+
+      if (generated !== undefined) {
+        bytes = generated.bytes
+        generatedShown = true
+      }
+    } else {
+      bytes = await readMinimapImageOf(level, chosen, map, zipData)
+
+      if (bytes === undefined && dataDirSettled.value && map.visiblePolygons.length > 0) {
+        minimapSource.value = 'generated'
+        return
+      }
+    }
 
     if (token !== loadToken) {
       return
     }
 
-    bounds.value = boundsOfPolygonsOf(map.polygons)
-    offset.value = nextOffset
-
     if (bytes === undefined) {
-      failure.value = 'No minimap image for this level.'
+      bounds.value = boundsOfPolygonsOf(map.polygons)
+
+      if (chosen === 'generated') {
+        failure.value = 'The level has no mesh to generate a minimap from.'
+      } else {
+        failure.value = 'No minimap image for this level.'
+      }
+
       return
     }
 
@@ -278,6 +312,26 @@ async function load(): Promise<void> {
       return
     }
 
+    let nextOffset: MinimapOffset
+
+    if (generatedShown && !minimapHasFixedOffsetOf(level)) {
+      nextOffset = { x: 0, y: 0 }
+    } else {
+      nextOffset = await readMinimapOffsetOf(level, map, zipData)
+    }
+
+    if (token !== loadToken) {
+      return
+    }
+
+    let nextBounds = boundsOfPolygonsOf(map.polygons)
+
+    if (generatedShown && generated !== undefined) {
+      nextBounds = generated.bounds
+    }
+
+    bounds.value = nextBounds
+    offset.value = nextOffset
     imageSize.value = size
     imageUrl = URL.createObjectURL(new Blob([bytes], { type: 'image/bmp' }))
     imageSrc.value = imageUrl
@@ -456,13 +510,36 @@ onMounted(() => {
     },
     { immediate: true },
   )
+
+  stopWatchingRevision = watch(levelRevision, () => {
+    if (minimapSource.value !== 'generated') {
+      return
+    }
+
+    if (revisionTimer !== undefined) {
+      clearTimeout(revisionTimer)
+    }
+
+    revisionTimer = setTimeout(() => {
+      revisionTimer = undefined
+      load()
+    }, 300)
+  })
 })
 
 onBeforeUnmount(() => {
   loadToken = loadToken + 1
   releaseImage()
+
+  if (revisionTimer !== undefined) {
+    clearTimeout(revisionTimer)
+    revisionTimer = undefined
+  }
+
   stopWatching?.()
   stopWatching = undefined
+  stopWatchingRevision?.()
+  stopWatchingRevision = undefined
   resizeObserver?.disconnect()
   resizeObserver = undefined
 })
@@ -523,6 +600,16 @@ onBeforeUnmount(() => {
         @click="chooseSource('level')"
       >
         Level map
+      </button>
+      <button
+        type="button"
+        class="source"
+        :class="{ 'is-active': source === 'generated' }"
+        :aria-pressed="source === 'generated'"
+        v-tooltip="generatedSourceTooltip"
+        @click="chooseSource('generated')"
+      >
+        Generated map
       </button>
     </div>
 

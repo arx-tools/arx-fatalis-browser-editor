@@ -11,7 +11,14 @@ import type { GeneratedAnchorGraph } from '../anchors/generatorClient.ts'
 import { encodedScriptBytesOf } from '../asl/scriptEncoding.ts'
 import { syncGeneratedPortals } from '../level/edit/generatedPortals.ts'
 import { guardPolygonsOf } from '../level/mapGuards.ts'
-import { minimapExportPathOf } from '../level/minimap/minimap.ts'
+import {
+  MINIMAP_OFFSETS_PATH,
+  blankMinimapOf,
+  bmpSizeOf,
+  boundsOfPolygonsOf,
+  minimapExportPathOf,
+} from '../level/minimap/minimap.ts'
+import { cachedGeneratedMinimapOf } from '../level/minimap/minimapCache.ts'
 import { litLlfOf } from '../level/edit/lightingLights.ts'
 import { EDITOR_GROUPS_PATH, EDITOR_ROOMS_PATH, editorGroupsJsonOf, editorRoomsJsonOf } from '../editorFiles.ts'
 import { NO_ROOM } from '../rooms/roomList.ts'
@@ -38,7 +45,7 @@ import { applyGeneratedAnchors } from './level/anchors.ts'
 import { buildExportFts, cellOrderedPolygonsOf } from './level/fts.ts'
 import { buildExportLlf, freshPaletteInChunksOf, freshPaletteOf } from './level/llf.ts'
 import { buildExportManifest, editorBuildOf, namesOfExport, renumberedRoomNamesOf } from './level/manifest.ts'
-import type { ExportMinimap, ExportOptions, TextureCopyReader } from './level/options.ts'
+import type { ExportOptions, TextureCopyReader } from './level/options.ts'
 import { PLACEHOLDER_TEXTURE, TEXTURE_FOLDER, type ExportTexture } from './exportTextures.ts'
 import { splitTextureBatchesOf, textureStemOf, type TextureCopy } from './textureBatches.ts'
 
@@ -130,6 +137,15 @@ type ExportedPolygons = {
    */
   readonly polygons: ArxPolygon[]
   /**
+   * The polygons of the level the minimap is drawn from.
+   *
+   * @remarks
+   * These are the visible faces of the level, cut to the square of the map, without the guard quads that only center
+   * the player arrow and without the tile under the spawn: the bounds of the bitmap still come from the exported mesh,
+   * with the guards, so the player marker of the game lands on the place of the mesh.
+   */
+  readonly minimapPolygons: ArxPolygon[]
+  /**
    * How many faces the square of the map cut a part of.
    */
   readonly clipped: number
@@ -163,14 +179,20 @@ type ExportedPolygons = {
 function exportedPolygonsOf(map: ArxMap, options: ExportOptions): ExportedPolygons {
   const polygons = map.visiblePolygons
   const container = polygons[0]?.textureContainerId ?? map.polygons[0]?.textureContainerId ?? 0
-  let withGuards = [...polygons]
-
-  if (options.centerMap === true) {
-    withGuards = [...polygons, ...guardPolygonsOf(container)]
+  const visibleClip = clippedToMapOf(polygons)
+  let guardClip: { readonly polygons: ArxPolygon[]; readonly clipped: number; readonly dropped: number } = {
+    polygons: [],
+    clipped: 0,
+    dropped: 0,
   }
 
-  const clip = clippedToMapOf(withGuards)
-  const exported = [...clip.polygons]
+  if (options.centerMap === true) {
+    guardClip = clippedToMapOf(guardPolygonsOf(container))
+  }
+
+  const minimapPolygons = [...visibleClip.polygons]
+  const exported = [...visibleClip.polygons, ...guardClip.polygons]
+
   const feet = spawnFeetOf(map)
 
   // the spawn of the level is the point the game loads the player on: a spawn off the map opens the level without a
@@ -195,10 +217,19 @@ function exportedPolygonsOf(map: ArxMap, options: ExportOptions): ExportedPolygo
 
     // the tile stands under the feet of the player, and it is cut the way the faces of the level are: a spawn near the
     // edge of the map gets half a tile, the part of the square the game has a cell for
-    exported.push(...clippedToMapOf([tile]).polygons)
+    const tileClip = clippedToMapOf([tile])
+
+    exported.push(...tileClip.polygons)
+    minimapPolygons.push(...tileClip.polygons)
   }
 
-  return { ...clip, floor, polygons: cellOrderedPolygonsOf(exported) }
+  return {
+    polygons: cellOrderedPolygonsOf(exported),
+    minimapPolygons,
+    clipped: visibleClip.clipped + guardClip.clipped,
+    dropped: visibleClip.dropped + guardClip.dropped,
+    floor,
+  }
 }
 
 /**
@@ -213,6 +244,10 @@ export type PreparedExport = {
    * The faces of the archive, in the order the FTS writes them, with the container the split gave them.
    */
   readonly polygons: readonly ArxPolygon[]
+  /**
+   * The polygons of the level the generated minimap is drawn from, without the guard quads and the spawn tile.
+   */
+  readonly minimapPolygons: readonly ArxPolygon[]
   /**
    * The copies of the textures the split made: a file for the archive, and the name the FTS carries for it.
    */
@@ -300,6 +335,7 @@ export function prepareExportOf(map: ArxMap, options: ExportOptions = {}): Prepa
   return {
     fts: { ...map.fts, textureContainers: containers },
     polygons,
+    minimapPolygons: exported.minimapPolygons,
     copies: split.copies,
     clipped: exported.clipped,
     dropped: exported.dropped,
@@ -427,7 +463,7 @@ function writeSource(map: ArxMap, archive: JSZip): string[] {
 /**
  * The mode of the `.rooms` source of an archive, when it carries one.
  *
- * @param options The options of the export.
+ * @param options The minimap request and the export options.
  * @param source The source of the archive, empty when the level has none.
  *
  * @returns The mode of the source, or `undefined` when the archive carries none.
@@ -524,11 +560,92 @@ function writeAssetsOf(archive: JSZip, assets: ReadonlyMap<string, ArrayBuffer>,
 }
 
 /**
+ * The minimap the export resolved to bytes.
+ */
+type ResolvedMinimap = {
+  /**
+   * The bytes of the bitmap.
+   */
+  readonly bytes: ArrayBuffer
+  /**
+   * Whether the bitmap was generated from the mesh.
+   */
+  readonly generated: boolean
+}
+
+/**
+ * Resolves the minimap of the export to bytes.
+ *
+ * @remarks
+ * A generated map is drawn from the visible faces of the exported mesh, with the bounds of the whole exported mesh:
+ * the guard quads that center the player arrow move the bounds, but are not drawn themselves. When the minimap is
+ * switched off, the black bitmap takes the size of the generated map.
+ *
+ * @param prepared The faces of the export.
+ * @param options The minimap request and the export options.
+ *
+ * @returns The bitmap and whether it was generated, or `undefined` when the export carries no minimap.
+ */
+function minimapOfExport(prepared: PreparedExport, options: ExportOptions): ResolvedMinimap | undefined {
+  const { minimap } = options
+
+  if (minimap === undefined) {
+    return undefined
+  }
+
+  if (!('generated' in minimap)) {
+    return { bytes: minimap.bytes, generated: false }
+  }
+
+  const generated = cachedGeneratedMinimapOf(prepared.minimapPolygons, {
+    bounds: boundsOfPolygonsOf(prepared.polygons),
+  })
+
+  if (generated === undefined) {
+    return undefined
+  }
+
+  let { bytes } = generated
+
+  if (minimap.blank === true) {
+    bytes = blankMinimapOf(generated.bytes)
+  }
+
+  return { bytes, generated: true }
+}
+
+/**
+ * Reads the size and the origin of the resolved minimap.
+ *
+ * @param minimap The resolved minimap, when the export carries one.
+ *
+ * @returns The size of the bitmap and whether it was generated, or `undefined` when there is no bitmap.
+ */
+function minimapInfoOf(minimap: ResolvedMinimap | undefined):
+  | {
+      readonly width: number
+      readonly height: number
+      readonly generated: boolean
+    }
+  | undefined {
+  if (minimap === undefined) {
+    return undefined
+  }
+
+  const size = bmpSizeOf(minimap.bytes)
+
+  if (size === undefined) {
+    return undefined
+  }
+
+  return { width: size.width, height: size.height, generated: minimap.generated }
+}
+
+/**
  * Writes the minimap of the archive.
  *
  * @remarks
- * The game reads the map of the real level, so the archive writes it there. The choice of the author (the game's map,
- * the level's own map, or the black bitmap of a switched off minimap) comes in as bytes.
+ * The game reads the map of the real level, so the archive writes it there.
  *
  * @param archive The zip the level is written into.
  * @param minimap The minimap bytes, when the export carries one.
@@ -537,7 +654,7 @@ function writeAssetsOf(archive: JSZip, assets: ReadonlyMap<string, ArrayBuffer>,
  */
 function writeMinimapOf(
   archive: JSZip,
-  minimap: ExportMinimap | undefined,
+  minimap: ResolvedMinimap | undefined,
   levelIndex: number,
   written: string[],
 ): void {
@@ -549,6 +666,22 @@ function writeMinimapOf(
 
   archive.file(path, minimap.bytes)
   written.push(path)
+}
+
+/**
+ * Writes a corrected `mini_offsets.ini` into the archive.
+ *
+ * @param archive The zip the level is written into.
+ * @param offsets The bytes of the full offsets file, when the export carries one.
+ * @param written The list of the paths the archive holds, which the manifest lists.
+ */
+function writeMinimapOffsetsOf(archive: JSZip, offsets: ArrayBuffer | undefined, written: string[]): void {
+  if (offsets === undefined) {
+    return
+  }
+
+  archive.file(MINIMAP_OFFSETS_PATH, offsets)
+  written.push(MINIMAP_OFFSETS_PATH)
 }
 
 /**
@@ -676,6 +809,14 @@ export async function exportLevelZip(
    * Whether the export put a tile under the spawn, because the level had no floor there.
    */
   readonly floor: boolean
+  /**
+   * The size and the origin of the minimap the export wrote, when it wrote one.
+   */
+  readonly minimap?: {
+    readonly width: number
+    readonly height: number
+    readonly generated: boolean
+  }
 }> {
   // the portals of a flat level come from its rooms: the file is written with the portals of the rooms it has now
   syncGeneratedPortals(map)
@@ -683,6 +824,7 @@ export async function exportLevelZip(
   // out. The polygons go in the order the FTS file writes them: the loader gives the palette its indices in that order
   const prepared = prepareExportOf(map, options)
   const source = prepared.polygons
+  const minimap = minimapOfExport(prepared, options)
 
   onProgress?.(EXPORT_PROGRESS.start)
   await nextPaint()
@@ -735,7 +877,8 @@ export async function exportLevelZip(
 
   writeTexturesOf(archive, options.textures, written)
   writeTexturesOf(archive, copies.textures, written)
-  writeMinimapOf(archive, options.minimap, levelIndex, written)
+  writeMinimapOf(archive, minimap, levelIndex, written)
+  writeMinimapOffsetsOf(archive, options.minimapOffsets, written)
   writeAssetsOf(archive, map.assets, written)
   writeScriptEditsOf(archive, options.scriptEdits, written)
 
@@ -800,5 +943,6 @@ export async function exportLevelZip(
     clipped: prepared.clipped,
     dropped: prepared.dropped,
     floor: prepared.floor,
+    minimap: minimapInfoOf(minimap),
   }
 }

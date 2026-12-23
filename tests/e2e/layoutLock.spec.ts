@@ -156,7 +156,7 @@ test('the keys of the viewer are free above the clipboard, and the clipboard kee
 }) => {
   await page.setViewportSize({ width: 1631, height: 850 })
   await page.goto(editorUrl())
-  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(6)
+  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(7)
   await waitForLayoutSettled(page)
 
   const keys = page.locator('[data-widget-kind="keyboard-shortcuts"]')

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { ArxPolygon } from 'arx-convert/types'
+import { ArxPolygonFlags, type ArxPolygon } from 'arx-convert/types'
 import {
   blankBmpOf,
   blankMinimapOf,
@@ -10,9 +10,12 @@ import {
   MINIMAP_BLANK_WIDTH,
   minimapExportPathOf,
   minimapFilePathOf,
+  minimapHasFixedOffsetOf,
   minimapLevelOf,
   minimapMarkerOf,
+  minimapMarkerRotationOf,
   minimapOffsetOf,
+  minimapOffsetsTextOf,
   parseMinimapOffsetsOf,
   realLevelOf,
 } from '../../../../../src/editor/modules/level/minimap/minimap.ts'
@@ -95,6 +98,12 @@ void describe('the paths of the minimap', () => {
     assert.equal(minimapFilePathOf(24, 'game'), 'graph/levels/level24/map.bmp')
   })
 
+  void it('points the generated source at the map of the real level', () => {
+    assert.equal(minimapLevelOf(8, 'generated'), 0)
+    assert.equal(minimapFilePathOf(8, 'generated'), 'graph/levels/level0/map.bmp')
+    assert.equal(minimapFilePathOf(24, 'generated'), 'graph/levels/level24/map.bmp')
+  })
+
   void it('writes the export to the real level of the exported index', () => {
     assert.equal(minimapExportPathOf(0), 'graph/levels/level0/map.bmp')
     assert.equal(minimapExportPathOf(8), 'graph/levels/level0/map.bmp')
@@ -156,6 +165,30 @@ void describe('the bounds of a level', () => {
   void it('gives no bounds for an empty level', () => {
     assert.equal(boundsOfPolygonsOf([]), undefined)
   })
+
+  void it('counts only the active corners of a triangle, as the engine does', () => {
+    const triangle = {
+      vertices: [
+        { x: 100, y: 0, z: 100 },
+        { x: 200, y: 0, z: 100 },
+        { x: 100, y: 0, z: 200 },
+        { x: 0, y: 0, z: 0 },
+      ],
+      flags: 0,
+    } as unknown as ArxPolygon
+    const quad = {
+      vertices: [
+        { x: 100, y: 0, z: 100 },
+        { x: 200, y: 0, z: 100 },
+        { x: 100, y: 0, z: 200 },
+        { x: 400, y: 0, z: 500 },
+      ],
+      flags: ArxPolygonFlags.Quad,
+    } as unknown as ArxPolygon
+
+    assert.deepEqual(boundsOfPolygonsOf([triangle]), { minX: 100, maxX: 200, minZ: 100, maxZ: 200 })
+    assert.deepEqual(boundsOfPolygonsOf([quad]), { minX: 100, maxX: 400, minZ: 100, maxZ: 500 })
+  })
 })
 
 void describe('the offsets of the minimap', () => {
@@ -180,6 +213,48 @@ void describe('the offsets of the minimap', () => {
     assert.deepEqual(minimapOffsetOf(15, offsets), { x: 31, y: -3.5 })
     assert.deepEqual(minimapOffsetOf(8, offsets), { x: 7, y: -2.5 })
   })
+
+  void it('tells which offsets the engine fixes', () => {
+    assert.equal(minimapHasFixedOffsetOf(0), true)
+    assert.equal(minimapHasFixedOffsetOf(1), true)
+    assert.equal(minimapHasFixedOffsetOf(14), true)
+    assert.equal(minimapHasFixedOffsetOf(15), true)
+    assert.equal(minimapHasFixedOffsetOf(8), false)
+    assert.equal(minimapHasFixedOffsetOf(25), false)
+  })
+
+  void it('builds a full offsets file with one level set to zero', () => {
+    const base = offsetsTextOf({ 2: 'Level2 0 4', 8: 'Level8 50 20', 12: 'Level12 103 -2.5' })
+    const corrected = minimapOffsetsTextOf(base, 8)
+
+    assert.notEqual(corrected, undefined)
+
+    const offsets = parseMinimapOffsetsOf(corrected ?? '')
+
+    assert.deepEqual(offsets[2], { x: 0, y: 4 })
+    assert.deepEqual(offsets[8], { x: 0, y: 0 })
+    assert.deepEqual(offsets[12], { x: 103, y: -2.5 })
+    assert.equal(
+      corrected?.split('\n').filter((line) => {
+        return line !== ''
+      }).length,
+      29,
+    )
+  })
+
+  void it('keeps the fixed levels and the missing lines of the offsets file', () => {
+    assert.equal(minimapOffsetsTextOf(offsetsTextOf({}), 0), undefined)
+    assert.equal(minimapOffsetsTextOf(offsetsTextOf({}), 1), undefined)
+    assert.equal(minimapOffsetsTextOf(offsetsTextOf({}), 14), undefined)
+    assert.equal(minimapOffsetsTextOf(offsetsTextOf({}), 15), undefined)
+    assert.equal(minimapOffsetsTextOf(offsetsTextOf({}), 29), undefined)
+    assert.equal(minimapOffsetsTextOf(offsetsTextOf({}), -1), undefined)
+
+    const short = minimapOffsetsTextOf('Level0 0 0\nLevel1 0 0', 25)
+
+    assert.notEqual(short, undefined)
+    assert.equal(parseMinimapOffsetsOf(short ?? '').length, 29)
+  })
 })
 
 void describe('minimapMarkerOf', () => {
@@ -193,5 +268,21 @@ void describe('minimapMarkerOf', () => {
     const marker = minimapMarkerOf({ x: 500, z: 1000 }, { minX: 0, maxX: 1000, minZ: 0, maxZ: 2000 }, { x: 100, y: 50 })
 
     assert.deepEqual(marker, { x: 280, y: 164 })
+  })
+})
+
+void describe('minimapMarkerRotationOf', () => {
+  void it('turns the arrow to the left for a growing yaw, the way the game does', () => {
+    assert.equal(minimapMarkerRotationOf(0), 0)
+    assert.equal(minimapMarkerRotationOf(90), 270)
+    assert.equal(minimapMarkerRotationOf(270), 90)
+    assert.equal(minimapMarkerRotationOf(180), 180)
+  })
+
+  void it('wraps a negative or a full yaw into zero to 360', () => {
+    assert.equal(minimapMarkerRotationOf(-90), 90)
+    assert.equal(minimapMarkerRotationOf(450), 270)
+    assert.equal(minimapMarkerRotationOf(360), 0)
+    assert.equal(minimapMarkerRotationOf(-720), 0)
   })
 })

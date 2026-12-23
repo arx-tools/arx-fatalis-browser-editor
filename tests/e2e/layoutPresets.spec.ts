@@ -18,7 +18,8 @@ import {
  * The lock of a widget is a box, and a preset spells it on two levels of the tree: the width on the horizontal split
  * the widget sits in and the height on the vertical one. These tests are the acceptance of the numbers (2026-11-01):
  * the viewer comes with the keys on the left at 350 wide and the whole height, the plan at 350 x 403, the jump at
- * 350 x 70 and the render performance readout at 350 wide (2026-11-15, the owner rearranged the viewer: the keys were on
+ * 350 x 70, the render performance readout at 350 wide and the minimap under it at 350 x 340 (2026-12-23, the owner:
+ * the minimap sits at the bottom right of the viewer; 2026-11-15, the owner rearranged the viewer: the keys were on
  * the right before), the editor with the plan at 350 x 300, the group inspector under it, the jump at 200 x 50, the
  * statistics at 350 x 200, the
  * inspector at 350 x 180 and the undo and redo row at 350 x 60
@@ -78,13 +79,13 @@ async function presetName(page: Page): Promise<string> {
 test('the default layout is the viewer, with the keys on the left and the plan of the owner on the right', async ({
   page,
 }) => {
-  // the right column is 403 + 70 plus the numbers, and a lock is a **maximum**: a window shorter than that squeezes
+  // the right column is 403 + 70 + 340 plus the numbers, and a lock is a **maximum**: a window shorter than that squeezes
   // the whole column, so the test of the sizes uses one that holds them (2026-11-15, the keys moved to the left)
   await page.setViewportSize({ width: 1631, height: 1200 })
   await page.goto(editorUrl())
 
   // the shell builds the dock before the level is downloaded, which is all this test needs
-  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(6)
+  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(7)
   await expect(page.locator('[data-widget-kind="top-view"]')).toBeVisible()
   await expect
     .poll(async () => {
@@ -99,6 +100,7 @@ test('the default layout is the viewer, with the keys on the left and the plan o
   const plan = await boxOf(page, 'top-view')
   const jump = await boxOf(page, 'jump-to-location')
   const numbers = await boxOf(page, 'render-performance')
+  const minimap = await boxOf(page, 'minimap')
 
   // the keys are the left column, the walkable view the middle and the plan the right one
   expect(keys.width).toBe(350)
@@ -130,14 +132,21 @@ test('the default layout is the viewer, with the keys on the left and the plan o
   expect(await page.locator('[data-widget-kind="top-view"]').getAttribute('data-locked-height')).toBe('403')
   expect(await page.locator('[data-widget-kind="jump-to-location"]').getAttribute('data-locked-width')).toBe('350')
   expect(await page.locator('[data-widget-kind="jump-to-location"]').getAttribute('data-locked-height')).toBe('70')
+  expect(minimap.width).toBe(350)
+  expect(minimap.height).toBe(340)
+  expect(await page.locator('[data-widget-kind="minimap"]').getAttribute('data-locked-width')).toBe('350')
+  expect(await page.locator('[data-widget-kind="minimap"]').getAttribute('data-locked-height')).toBe('340')
 
   // the numbers are the one block of the column that follows the window
   expect(await page.locator('[data-widget-kind="render-performance"]').getAttribute('data-locked-height')).toBeNull()
   expect(numbers.height).toBeGreaterThan(210)
 
-  // the three follow each other
+  // the four follow each other, and the minimap closes the column at the bottom right
   expect(jump.top).toBe(plan.top + plan.height + 4)
   expect(numbers.top).toBe(jump.top + jump.height + 4)
+  expect(minimap.left).toBe(plan.left)
+  expect(minimap.top).toBe(numbers.top + numbers.height + 4)
+  expect(minimap.top + minimap.height).toBe(view.top + view.height)
 })
 
 test('the editor preset comes with the sizes the owner measured', async ({ page }) => {
@@ -395,7 +404,7 @@ test('every layout keeps its own history, and the steps of the menu take it back
   await page.setViewportSize({ width: 1631, height: 850 })
   await page.goto(editorUrl())
 
-  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(6)
+  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(7)
   await waitForLayoutSettled(page)
 
   const menu = page.locator('header button[aria-label="Presets"]')

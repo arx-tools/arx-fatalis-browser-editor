@@ -41,14 +41,30 @@ export type TextureCopyReader = (
 ) => Promise<{ readonly bytes: ArrayBuffer; readonly extension: string } | undefined>
 
 /**
- * The minimap bytes the export writes beside the level.
+ * The minimap the export writes beside the level.
+ *
+ * @remarks
+ * The export either writes the bytes the caller read, or generates the map from the exported mesh. A generated map
+ * starts at the bounds of the exported mesh; `blank` writes the black bitmap that hides the minimap, with the size of
+ * the generated map.
  */
-export type ExportMinimap = {
-  /**
-   * The bytes of `map.bmp`: the selected map when the minimap is on, or an empty black bitmap when it is off.
-   */
-  readonly bytes: ArrayBuffer
-}
+export type ExportMinimap =
+  | {
+      /**
+       * The bytes of `map.bmp`: the selected map when the minimap is on, or an empty black bitmap when it is off.
+       */
+      readonly bytes: ArrayBuffer
+    }
+  | {
+      /**
+       * Build the map from the exported mesh.
+       */
+      readonly generated: true
+      /**
+       * Write a black bitmap of the generated map's size instead of the map.
+       */
+      readonly blank?: boolean
+    }
 
 export type ExportOptions = ExportLights & {
   /**
@@ -69,6 +85,15 @@ export type ExportOptions = ExportLights & {
    * minimap of the game untouched.
    */
   readonly minimap?: ExportMinimap
+  /**
+   * A full `mini_offsets.ini` the export writes beside the minimap.
+   *
+   * @remarks
+   * A generated map starts at the bounds of the exported mesh, so its natural offset is zero. When the game would use a
+   * different offset for the exported level, the export writes the whole 29 line file with that level set to zero,
+   * keeping the lines of the other levels. The levels the engine fixes cannot be moved this way.
+   */
+  readonly minimapOffsets?: ArrayBuffer
   /**
    * The seed the manifest of the archive carries, the way the url carries it.
    */

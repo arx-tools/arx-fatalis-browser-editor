@@ -1,9 +1,15 @@
-import type { Buffer } from 'node:buffer'
+import { Buffer } from 'node:buffer'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import JSZip from 'jszip'
-import { blankBmpOf, blankMinimapOf } from '../../src/editor/modules/level/minimap/minimap.ts'
+import {
+  MINIMAP_OFFSETS_PATH,
+  blankBmpOf,
+  blankMinimapOf,
+  bmpSizeOf,
+} from '../../src/editor/modules/level/minimap/minimap.ts'
+import type { LayoutNode } from '../../src/editor/modules/layout/layoutNode.ts'
 import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
 import { testLayout } from '../support/layouts.ts'
 import { LEVEL_FIXTURE_DIR } from './support/levelFixture.ts'
@@ -58,12 +64,13 @@ function solidBmpOf(red: number, green: number, blue: number): ArrayBuffer {
 /**
  * Builds a zip of the fixture level 8 with the two maps.
  *
- * @param gameMap The bytes of level 0's map.
- * @param levelMap The bytes of level 8's own map.
+ * @param gameMap The bytes of level 0's map, when the level has one.
+ * @param levelMap The bytes of level 8's own map, when the level has one.
+ * @param offsets The text of `mini_offsets.ini`, when the level has one.
  *
  * @returns The zip, ready for the url.
  */
-async function zipOfLevel8WithMaps(gameMap: ArrayBuffer, levelMap: ArrayBuffer): Promise<Buffer> {
+async function zipOfLevel8WithMaps(gameMap?: ArrayBuffer, levelMap?: ArrayBuffer, offsets?: string): Promise<Buffer> {
   const archive = new JSZip()
   const level = 8
   const levelName = `level${String(level)}`
@@ -75,20 +82,29 @@ async function zipOfLevel8WithMaps(gameMap: ArrayBuffer, levelMap: ArrayBuffer):
   archive.file(`graph/levels/${levelName}/fast.fts`, fts)
   archive.file(`graph/levels/${levelName}/${levelName}.dlf`, dlf)
   archive.file(`graph/levels/${levelName}/${levelName}.llf`, llf)
-  archive.file('graph/levels/level0/map.bmp', gameMap)
-  archive.file('graph/levels/level8/map.bmp', levelMap)
+  const files = ['graph/levels/level8/fast.fts', 'graph/levels/level8/level8.dlf', 'graph/levels/level8/level8.llf']
+
+  if (gameMap !== undefined) {
+    archive.file('graph/levels/level0/map.bmp', gameMap)
+    files.push('graph/levels/level0/map.bmp')
+  }
+
+  if (levelMap !== undefined) {
+    archive.file('graph/levels/level8/map.bmp', levelMap)
+    files.push('graph/levels/level8/map.bmp')
+  }
+
+  if (offsets !== undefined) {
+    archive.file(MINIMAP_OFFSETS_PATH, Buffer.from(offsets, 'latin1'))
+    files.push(MINIMAP_OFFSETS_PATH)
+  }
+
   archive.file(
     'manifest.json',
     JSON.stringify({
       name: 'Minimap level',
       version: '1.0.0',
-      files: [
-        'graph/levels/level8/fast.fts',
-        'graph/levels/level8/level8.dlf',
-        'graph/levels/level8/level8.llf',
-        'graph/levels/level0/map.bmp',
-        'graph/levels/level8/map.bmp',
-      ],
+      files,
     }),
   )
 
@@ -103,27 +119,61 @@ const minimapLayout = renameKinds(testLayout, {
 })
 
 /**
+ * The optional maps and offsets of the minimap test level.
+ */
+type MinimapLevelMaps = {
+  /**
+   * The bytes of level 0's map.
+   */
+  readonly gameMap?: ArrayBuffer
+  /**
+   * The bytes of level 8's own map.
+   */
+  readonly levelMap?: ArrayBuffer
+  /**
+   * The text of `mini_offsets.ini`.
+   */
+  readonly offsets?: string
+  /**
+   * The camera rotation of the url, when the test wants a known heading.
+   */
+  readonly rotation?: string
+  /**
+   * The camera position of the url, when the test wants a known heading.
+   */
+  readonly position?: string
+  /**
+   * The layout to seed, when the test wants a widget beside the minimap.
+   */
+  readonly layout?: LayoutNode
+}
+
+/**
  * Opens the minimap test level in the editor.
  *
  * @param page The page of the test.
  * @param testInfo The info of the test, for the zip file.
- * @param gameMap The bytes of the game's map.
- * @param levelMap The bytes of the level's own map.
+ * @param maps The maps and offsets the level has, when the test puts some in the zip.
  *
  * @returns The zip path.
  */
-async function openMinimapLevel(
-  page: Page,
-  testInfo: TestInfo,
-  gameMap: ArrayBuffer,
-  levelMap: ArrayBuffer,
-): Promise<string> {
+async function openMinimapLevel(page: Page, testInfo: TestInfo, maps: MinimapLevelMaps = {}): Promise<string> {
   const zipPath = testInfo.outputPath('minimap-level.zip')
+  const parameters = new URLSearchParams({ fromZip: zipPath, dataDir: LEVEL_FIXTURE_DIR })
 
-  await writeFile(zipPath, await zipOfLevel8WithMaps(gameMap, levelMap))
+  await writeFile(zipPath, await zipOfLevel8WithMaps(maps.gameMap, maps.levelMap, maps.offsets))
+
+  if (maps.rotation !== undefined) {
+    parameters.set('rotation', maps.rotation)
+  }
+
+  if (maps.position !== undefined) {
+    parameters.set('position', maps.position)
+  }
+
   await page.setViewportSize({ width: 1631, height: 850 })
-  await seedLayout(page, minimapLayout)
-  await page.goto(`/?fromZip=${encodeURIComponent(zipPath)}&dataDir=${encodeURIComponent(LEVEL_FIXTURE_DIR)}`)
+  await seedLayout(page, maps.layout ?? minimapLayout)
+  await page.goto(`/?${parameters.toString()}`)
   await waitForLevel(page)
 
   return zipPath
@@ -153,7 +203,7 @@ test('the minimap widget shows the game map, lets the source be switched, and ke
   const gameMap = solidBmpOf(GAME_MAP_COLOR.red, GAME_MAP_COLOR.green, GAME_MAP_COLOR.blue)
   const levelMap = solidBmpOf(LEVEL_MAP_COLOR.red, LEVEL_MAP_COLOR.green, LEVEL_MAP_COLOR.blue)
 
-  await openMinimapLevel(page, testInfo, gameMap, levelMap)
+  await openMinimapLevel(page, testInfo, { gameMap, levelMap })
 
   const widget = page.locator(`[data-widget-kind="${WIDGET_KINDS.minimap}"] .MinimapWidget`)
   const image = widget.locator('.minimap-image')
@@ -186,6 +236,40 @@ test('the minimap widget shows the game map, lets the source be switched, and ke
 
   await expect(widget).toHaveAttribute('data-minimap-source', 'level')
   await expect(widget).toHaveAttribute('data-minimap-path', 'graph/levels/level8/map.bmp')
+  await expect(image).toBeVisible()
+  await expect
+    .poll(async () => {
+      return await image.evaluate((element) => {
+        if (element instanceof HTMLImageElement) {
+          return element.naturalWidth
+        }
+
+        return 0
+      })
+    })
+    .toBe(MAP_WIDTH)
+
+  // the generated map comes from the current mesh, and the stock maps stay a click away
+  await widget.getByRole('button', { name: 'Generated map' }).click()
+
+  await expect(widget).toHaveAttribute('data-minimap-source', 'generated')
+  await expect(widget).toHaveAttribute('data-minimap-path', 'graph/levels/level0/map.bmp')
+  await expect(image).toBeVisible()
+  await expect
+    .poll(async () => {
+      return await image.evaluate((element) => {
+        if (element instanceof HTMLImageElement) {
+          return element.naturalWidth
+        }
+
+        return 0
+      })
+    })
+    .toBeGreaterThan(0)
+
+  await widget.getByRole('button', { name: 'Level map' }).click()
+
+  await expect(widget).toHaveAttribute('data-minimap-source', 'level')
   await expect(image).toBeVisible()
   await expect
     .poll(async () => {
@@ -258,7 +342,7 @@ test('the minimap export writes the selected map, or a black map, to the real le
   const gameMap = solidBmpOf(GAME_MAP_COLOR.red, GAME_MAP_COLOR.green, GAME_MAP_COLOR.blue)
   const levelMap = solidBmpOf(LEVEL_MAP_COLOR.red, LEVEL_MAP_COLOR.green, LEVEL_MAP_COLOR.blue)
 
-  await openMinimapLevel(page, testInfo, gameMap, levelMap)
+  await openMinimapLevel(page, testInfo, { gameMap, levelMap })
 
   const widget = page.locator(`[data-widget-kind="${WIDGET_KINDS.minimap}"] .MinimapWidget`)
 
@@ -310,4 +394,122 @@ test('the minimap export writes the selected map, or a black map, to the real le
   }
 
   expect(secondManifest.files?.includes('graph/levels/level0/map.bmp')).toBe(true)
+})
+
+test('the minimap is generated from the mesh when the level has no map, and the export corrects the offsets', async ({
+  page,
+}, testInfo) => {
+  const offsetsLines = Array.from({ length: 29 }, (_, index) => {
+    if (index === 2) {
+      return 'Level2 0 4'
+    }
+
+    if (index === 8) {
+      return 'Level8 50 20'
+    }
+
+    return `Level${index} 0 0`
+  })
+
+  await openMinimapLevel(page, testInfo, { offsets: offsetsLines.join('\n') })
+
+  const widget = page.locator(`[data-widget-kind="${WIDGET_KINDS.minimap}"] .MinimapWidget`)
+  const image = widget.locator('.minimap-image')
+
+  // no bitmap is in the zip or the data dir: the viewer falls back to the map generated from the mesh
+  await expect(widget).toHaveAttribute('data-minimap-source', 'generated')
+  await expect(widget).toHaveAttribute('data-minimap-path', 'graph/levels/level0/map.bmp')
+  await expect(image).toBeVisible()
+  await expect
+    .poll(async () => {
+      return await image.evaluate((element) => {
+        if (element instanceof HTMLImageElement) {
+          return element.naturalWidth
+        }
+
+        return 0
+      })
+    })
+    .toBeGreaterThan(0)
+
+  const shown = await image.evaluate((element) => {
+    if (element instanceof HTMLImageElement) {
+      return { width: element.naturalWidth, height: element.naturalHeight }
+    }
+
+    return { width: 0, height: 0 }
+  })
+
+  await page.locator('header button[aria-label="Export the level as a zip"]').click()
+
+  const dialog = page.locator('[role="dialog"][aria-label="Export Map"]')
+
+  await expect(dialog).toBeVisible()
+
+  const [download] = await Promise.all([page.waitForEvent('download'), dialog.locator('.export').click()])
+  const archive = await JSZip.loadAsync(await readFile((await download.path()) ?? ''))
+  const map = await archive.file('graph/levels/level0/map.bmp')?.async('arraybuffer')
+
+  expect(bmpSizeOf(map ?? new ArrayBuffer(0))).toEqual(shown)
+  expect(
+    new Uint8Array(map ?? new ArrayBuffer(0), 54).some((byte) => {
+      return byte !== 0
+    }),
+  ).toBe(true)
+  expect(map?.byteLength).toBeGreaterThan(54)
+  expect(archive.file('graph/levels/level8/map.bmp')).toBeNull()
+
+  // the generated map starts at the mesh bounds: the full offsets file keeps the other levels, and zeroes level 8
+  const offsets = (await archive.file(MINIMAP_OFFSETS_PATH)?.async('string')) ?? ''
+  const lines = offsets.split(/\r?\n/u)
+
+  expect(lines[2]).toBe('Level2 0 4')
+  expect(lines[8]).toBe('Level8 0 0')
+  expect(
+    lines.filter((line) => {
+      return line !== ''
+    }),
+  ).toHaveLength(29)
+
+  await expect(dialog).toContainText('sets the minimap offset of level 8 to 0 0')
+
+  const manifest = JSON.parse((await archive.file('manifest.json')?.async('string')) ?? '{}') as {
+    readonly files?: readonly string[]
+  }
+
+  expect(manifest.files?.includes('graph/levels/level0/map.bmp')).toBe(true)
+  expect(manifest.files?.includes(MINIMAP_OFFSETS_PATH)).toBe(true)
+})
+
+test('the minimap marker turns left with the camera, the way the plan view does', async ({ page }, testInfo) => {
+  const bothLayout = renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.minimap })
+  const gameMap = solidBmpOf(GAME_MAP_COLOR.red, GAME_MAP_COLOR.green, GAME_MAP_COLOR.blue)
+  const levelMap = solidBmpOf(LEVEL_MAP_COLOR.red, LEVEL_MAP_COLOR.green, LEVEL_MAP_COLOR.blue)
+
+  await openMinimapLevel(page, testInfo, {
+    gameMap,
+    levelMap,
+    layout: bothLayout,
+    position: '5500,500,11000',
+    rotation: '0,90,0',
+  })
+
+  const minimap = page.locator(`[data-widget-kind="${WIDGET_KINDS.minimap}"] .MinimapWidget`)
+  const minimapMarker = minimap.locator('.camera-mark')
+  const topMarker = page.locator('[data-widget-kind="top-view"] .camera-mark')
+
+  await expect(minimapMarker).toBeVisible()
+  await expect(topMarker).toBeVisible()
+
+  // yaw 90 looks to the west, which is the left of both the plan view and the map: 270 degrees in CSS
+  await expect
+    .poll(async () => {
+      return await minimapMarker.getAttribute('style')
+    })
+    .toContain('rotate(270deg)')
+  await expect
+    .poll(async () => {
+      return await topMarker.getAttribute('style')
+    })
+    .toContain('rotate(270deg)')
 })

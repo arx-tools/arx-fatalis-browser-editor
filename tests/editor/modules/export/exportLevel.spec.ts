@@ -24,7 +24,12 @@ import { NO_ROOM } from '../../../../src/editor/modules/rooms/roomList.ts'
 import { syncGeneratedPortals } from '../../../../src/editor/modules/level/edit/generatedPortals.ts'
 import { lightingProfile, paletteBakeOptionsOf } from '../../../../src/editor/modules/level/edit/lightingProfile.ts'
 import { litLlfOf } from '../../../../src/editor/modules/level/edit/lightingLights.ts'
-import { blankBmpOf, minimapExportPathOf } from '../../../../src/editor/modules/level/minimap/minimap.ts'
+import {
+  MINIMAP_OFFSETS_PATH,
+  blankBmpOf,
+  bmpSizeOf,
+  minimapExportPathOf,
+} from '../../../../src/editor/modules/level/minimap/minimap.ts'
 import { EDITOR_GROUPS_PATH, EDITOR_ROOMS_PATH } from '../../../../src/editor/modules/editorFiles.ts'
 import {
   ROOMS_SOURCE_PATH,
@@ -1044,6 +1049,98 @@ void describe('exportLevelZip', () => {
     }
 
     assert.equal(manifest.files?.includes(path), true)
+  })
+
+  void it('generates the minimap from the exported mesh and writes it to the map of the real level', async () => {
+    const map = flatMap()
+    const path = minimapExportPathOf(8)
+    const { data, minimap } = await exportLevelZip(map, undefined, {
+      levelIndex: 8,
+      minimap: { generated: true },
+    })
+    const archive = await JSZip.loadAsync(data)
+    const file = archive.file(path)
+    const exported = await file?.async('arraybuffer')
+    const size = bmpSizeOf(exported ?? new ArrayBuffer(0))
+
+    assert.equal(path, 'graph/levels/level0/map.bmp')
+    assert.notEqual(exported, undefined)
+    assert.notEqual(size, undefined)
+    assert.equal(minimap?.generated, true)
+    assert.equal(minimap?.width, size?.width)
+    assert.equal(minimap?.height, size?.height)
+    assert.ok(
+      new Uint8Array(exported ?? new ArrayBuffer(0), 54).some((byte) => {
+        return byte !== 0
+      }),
+    )
+    assert.equal(archive.file('graph/levels/level8/map.bmp'), null)
+
+    const manifest = JSON.parse((await archive.file('manifest.json')?.async('string')) ?? '{}') as {
+      readonly files?: readonly string[]
+    }
+
+    assert.equal(manifest.files?.includes(path), true)
+  })
+
+  void it('takes the bounds of the centered map into the generated minimap', async () => {
+    const map = flatMap()
+    const { data, minimap } = await exportLevelZip(map, undefined, {
+      levelIndex: 8,
+      centerMap: true,
+      minimap: { generated: true },
+    })
+    const archive = await JSZip.loadAsync(data)
+    const exported = await archive.file(minimapExportPathOf(8))?.async('arraybuffer')
+
+    assert.deepEqual(bmpSizeOf(exported ?? new ArrayBuffer(0)), { width: 480, height: 480 })
+    assert.equal(minimap?.width, 480)
+    assert.equal(minimap?.height, 480)
+  })
+
+  void it('writes the black map of the generated size when the minimap is off', async () => {
+    const map = flatMap()
+    const generated = await exportLevelZip(map, undefined, {
+      levelIndex: 8,
+      minimap: { generated: true },
+    })
+    const generatedArchive = await JSZip.loadAsync(generated.data)
+    const generatedBytes = await generatedArchive.file(minimapExportPathOf(8))?.async('arraybuffer')
+    const blank = await exportLevelZip(map, undefined, {
+      levelIndex: 8,
+      minimap: { generated: true, blank: true },
+    })
+    const blankArchive = await JSZip.loadAsync(blank.data)
+    const blankBytes = await blankArchive.file(minimapExportPathOf(8))?.async('arraybuffer')
+
+    assert.deepEqual(bmpSizeOf(blankBytes ?? new ArrayBuffer(0)), bmpSizeOf(generatedBytes ?? new ArrayBuffer(0)))
+    assert.equal(
+      new Uint8Array(blankBytes ?? new ArrayBuffer(0), 54).some((byte) => {
+        return byte !== 0
+      }),
+      false,
+    )
+    assert.equal(blank.minimap?.generated, true)
+  })
+
+  void it('writes the full offsets file the minimap asks for and lists it in the manifest', async () => {
+    const map = flatMap()
+    const offsets = new TextEncoder().encode('Level0 0 0\nLevel1 0 0\n').buffer
+    const { data } = await exportLevelZip(map, undefined, {
+      levelIndex: 25,
+      minimap: { generated: true },
+      minimapOffsets: offsets,
+    })
+    const archive = await JSZip.loadAsync(data)
+    const exported = await archive.file(MINIMAP_OFFSETS_PATH)?.async('arraybuffer')
+
+    assert.deepEqual(new Uint8Array(exported ?? new ArrayBuffer(0)), new Uint8Array(offsets))
+
+    const manifest = JSON.parse((await archive.file('manifest.json')?.async('string')) ?? '{}') as {
+      readonly files?: readonly string[]
+    }
+
+    assert.equal(manifest.files?.includes(MINIMAP_OFFSETS_PATH), true)
   })
 
   void it('writes the edited scripts into the archive as ISO 8859-15', async () => {

@@ -1,18 +1,20 @@
 import type { ArxPolygon } from 'arx-convert/types'
+import { isQuad } from 'arx-convert/utils'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { zipFilesWithAssetsOf } from '../assets/assetFiles.ts'
 import { readDataFile } from '../source/dataDir.ts'
 import { zipFilesOf, type ZipFiles } from '../source/zipFiles.ts'
 
 /**
- * The two maps the minimap viewer can show: the one the game uses for the level, and the level's own `map.bmp`.
+ * The maps the minimap viewer can show: the one the game uses for the level, the level's own `map.bmp`, and the map
+ * generated from the current mesh.
  *
  * @remarks
  * The game loads the map of the **real** level (`ARX_LEVELS_GetRealNum`), so a sublevel such as level 8 draws the map
  * of level 0 and never reads `level8/map.bmp`. The viewer can show both: `game` is the file the game would load,
- * `level` is the file beside the level's own files.
+ * `level` is the file beside the level's own files, and `generated` is the bitmap built from the visible mesh.
  */
-export type MinimapSource = 'game' | 'level'
+export type MinimapSource = 'game' | 'level' | 'generated'
 
 /**
  * A box of the level in the game's coordinates.
@@ -30,6 +32,27 @@ export type MinimapBounds = {
 export type MinimapOffset = {
   readonly x: number
   readonly y: number
+}
+
+/**
+ * How many corners of a polygon the engine reads.
+ *
+ * @remarks
+ * The FTS has four vertex slots for every face, and a triangle leaves the fourth at the origin. The engine reads only
+ * the active corners (`Mesh.cpp`: `to = (type & POLY_QUAD) ? 4 : 3`), so the padding slot must stay out of the bounds,
+ * the centre and the height of the face: counting it would put the origin into the minimap and add empty margins the
+ * game never draws.
+ *
+ * @param polygon The polygon to read.
+ *
+ * @returns Four for a quad, three for a triangle.
+ */
+export function activeVertexCountOf(polygon: Pick<ArxPolygon, 'flags'>): number {
+  if (isQuad(polygon)) {
+    return 4
+  }
+
+  return 3
 }
 
 /**
@@ -70,6 +93,20 @@ export const MINIMAP_PIXELS_PER_METER = 4
  */
 export const MINIMAP_BLANK_WIDTH = 360
 export const MINIMAP_BLANK_HEIGHT = 532
+
+/**
+ * The path of the offsets file the game reads beside the level maps.
+ */
+export const MINIMAP_OFFSETS_PATH = 'graph/levels/mini_offsets.ini'
+
+/**
+ * The largest side of the engine's minimap grid, in pixels at four pixels per meter.
+ *
+ * @remarks
+ * The game draws the minimap in a 160 meter square (`MINIMAP_MAX_X` and `MINIMAP_MAX_Z` in `MiniMap.h`). A generated
+ * bitmap larger than this is cut by the game's grid; the export warns about it.
+ */
+export const MINIMAP_GRID_PIXELS = 640
 
 /**
  * The sublevels and the cutscene levels that share the map of another level.
@@ -126,23 +163,11 @@ export function realLevelOf(level: number): number {
  * @returns The level index of the map file.
  */
 export function minimapLevelOf(level: number, source: MinimapSource): number {
-  if (source === 'game') {
+  if (source === 'game' || source === 'generated') {
     return realLevelOf(level)
   }
 
   return level
-}
-
-/**
- * The path of the map a source shows.
- *
- * @param level The index of the edited level.
- * @param source Whether the game's map or the level's own map is shown.
- *
- * @returns The path inside the game's data directory, or inside the level's zip.
- */
-export function minimapFilePathOf(level: number, source: MinimapSource): string {
-  return `graph/levels/level${minimapLevelOf(level, source)}/map.bmp`
 }
 
 /**
@@ -158,6 +183,22 @@ export function minimapFilePathOf(level: number, source: MinimapSource): string 
  */
 export function minimapExportPathOf(level: number): string {
   return `graph/levels/level${realLevelOf(level)}/map.bmp`
+}
+
+/**
+ * The path of the map a source shows.
+ *
+ * @param level The index of the edited level.
+ * @param source Whether the game's map or the level's own map is shown.
+ *
+ * @returns The path inside the game's data directory, or inside the level's zip.
+ */
+export function minimapFilePathOf(level: number, source: MinimapSource): string {
+  if (source === 'generated') {
+    return minimapExportPathOf(level)
+  }
+
+  return `graph/levels/level${minimapLevelOf(level, source)}/map.bmp`
 }
 
 /**
@@ -277,9 +318,13 @@ export async function readMinimapImageOf(
 /**
  * The bounds of a set of polygons.
  *
+ * @remarks
+ * Only the active corners of every polygon count, the way the engine computes the bounds of the background: the
+ * fourth slot of a triangle is padding at the origin and must not stretch the map.
+ *
  * @param polygons The polygons of a level.
  *
- * @returns The bounds, or `undefined` when there are no vertices.
+ * @returns The bounds, or `undefined` when there are no active corners.
  */
 export function boundsOfPolygonsOf(polygons: Iterable<ArxPolygon>): MinimapBounds | undefined {
   let minX = Number.POSITIVE_INFINITY
@@ -288,7 +333,15 @@ export function boundsOfPolygonsOf(polygons: Iterable<ArxPolygon>): MinimapBound
   let maxZ = Number.NEGATIVE_INFINITY
 
   for (const polygon of polygons) {
-    for (const vertex of polygon.vertices) {
+    const count = activeVertexCountOf(polygon)
+
+    for (let index = 0; index < count; index = index + 1) {
+      const vertex = polygon.vertices[index]
+
+      if (vertex === undefined) {
+        continue
+      }
+
       minX = Math.min(minX, vertex.x)
       maxX = Math.max(maxX, vertex.x)
       minZ = Math.min(minZ, vertex.z)
@@ -468,6 +521,51 @@ export function minimapOffsetOf(level: number, offsets: readonly MinimapOffset[]
 }
 
 /**
+ * Tells whether the engine fixes the offset of a level itself.
+ *
+ * @remarks
+ * The four levels of `MiniMap::loadOffsets` are overwritten after the file is read: 0 is `(0, -0.5)`, 1 is `(0, 0)`,
+ * 14 is `(130, 0)` and 15 is `(31, -3.5)`. A generated map can not move these with a `mini_offsets.ini` file.
+ *
+ * @param level The index of the level.
+ *
+ * @returns True when the engine overrides the line of the level.
+ */
+export function minimapHasFixedOffsetOf(level: number): boolean {
+  return [0, 1, 14, 15].includes(level)
+}
+
+/**
+ * Builds a full `mini_offsets.ini` with the line of a level set to zero.
+ *
+ * @remarks
+ * A generated map starts at the bounds of the exported mesh, so coordinate zero of the map is the minimum X and the
+ * maximum Z of the mesh: the natural offset is `(0, 0)`. The rest of the file keeps the offsets of the other levels,
+ * because a partial file would zero them. The levels the engine fixes and the indices past the 29 lines have no line
+ * to change, so they get no file.
+ *
+ * @param baseText The text of the existing `mini_offsets.ini`.
+ * @param level The index of the exported level.
+ *
+ * @returns The text of the corrected file, or `undefined` when the level can not be moved by the file.
+ */
+export function minimapOffsetsTextOf(baseText: string, level: number): string | undefined {
+  if (level < 0 || level >= MINIMAP_OFFSET_LINES || minimapHasFixedOffsetOf(level)) {
+    return undefined
+  }
+
+  const lines = baseText.split(/\r?\n/u)
+
+  while (lines.length < MINIMAP_OFFSET_LINES) {
+    lines.push(`Level${lines.length} 0 0`)
+  }
+
+  lines[level] = `Level${level} 0 0`
+
+  return `${lines.slice(0, MINIMAP_OFFSET_LINES).join('\n')}\n`
+}
+
+/**
  * Reads the minimap offset of the current level.
  *
  * @param level The index of the edited level.
@@ -481,7 +579,7 @@ export async function readMinimapOffsetOf(
   map: ArxMap | undefined,
   zipData: ArrayBuffer | undefined,
 ): Promise<MinimapOffset> {
-  const bytes = await readLevelFileOf('graph/levels/mini_offsets.ini', map?.assets ?? new Map(), zipData)
+  const bytes = await readLevelFileOf(MINIMAP_OFFSETS_PATH, map?.assets ?? new Map(), zipData)
 
   if (bytes === undefined) {
     return { x: 0, y: 0 }
@@ -551,4 +649,24 @@ export function minimapMarkerOf(camera: MinimapPosition, bounds: MinimapBounds, 
     x: posX * MARKER_TEXTURE_PIXELS_PER_SCREEN_PIXEL,
     y: posY * MARKER_TEXTURE_PIXELS_PER_SCREEN_PIXEL,
   }
+}
+
+/**
+ * The CSS rotation of the camera arrow of the minimap.
+ *
+ * @remarks
+ * The arrow points up at yaw zero, and the game's yaw turns the camera to the **left** when it grows: the arrow
+ * turns counterclockwise on the map. CSS rotates clockwise for a positive angle, so the arrow takes the negative
+ * yaw. This is the marker of the engine (`drawPlayer`) and the plan view of the fixed views.
+ *
+ * @param yaw The yaw of the camera, in the game's degrees.
+ *
+ * @returns The rotation in degrees, from zero to 360.
+ */
+export function minimapMarkerRotationOf(yaw: number): number {
+  const turned = -yaw
+  const wrapped = turned % 360
+  const positive = wrapped + 360
+
+  return positive % 360
 }

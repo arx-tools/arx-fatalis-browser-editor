@@ -12,7 +12,8 @@ export type MinimapChoice = {
    */
   readonly enabled: boolean
   /**
-   * Which map the viewer shows and the export writes: the game's map or the level's own map.
+   * Which map the viewer shows and the export writes: the game's map, the level's own map or the map generated from
+   * the current mesh.
    */
   readonly source: MinimapSource
 }
@@ -30,10 +31,10 @@ export const DEFAULT_MINIMAP_CHOICE: MinimapChoice = {
  *
  * @param value The stored value.
  *
- * @returns True when the value is one of the two sources.
+ * @returns True when the value is one of the sources.
  */
 function isMinimapSourceOf(value: unknown): value is MinimapSource {
-  return value === 'game' || value === 'level'
+  return typeof value === 'string' && ['game', 'level', 'generated'].includes(value)
 }
 
 /**

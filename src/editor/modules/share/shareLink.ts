@@ -42,7 +42,7 @@ const PARAMETERS: Readonly<Record<string, ParameterInfo>> = {
   seed: { label: 'Seed', description: 'The seed the level is generated from.', content: true },
   position: { label: 'Camera position', description: 'Where the camera of the walkable view stands.', content: true },
   rotation: { label: 'Camera rotation', description: 'Where the camera of the walkable view looks.', content: true },
-  fromZip: { label: 'Zip', description: 'The zip the level comes from.', content: true },
+  fromZip: { label: 'Archive', description: 'The archive the level comes from.', content: true },
   dataDir: {
     label: 'Data directory',
     description: 'The local folder of the game. It works only on this machine.',

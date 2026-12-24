@@ -1093,9 +1093,28 @@ void describe('exportLevelZip', () => {
     const archive = await JSZip.loadAsync(data)
     const exported = await archive.file(minimapExportPathOf(8))?.async('arraybuffer')
 
-    assert.deepEqual(bmpSizeOf(exported ?? new ArrayBuffer(0)), { width: 480, height: 480 })
-    assert.equal(minimap?.width, 480)
-    assert.equal(minimap?.height, 480)
+    assert.deepEqual(bmpSizeOf(exported ?? new ArrayBuffer(0)), { width: 640, height: 640 })
+    assert.equal(minimap?.width, 640)
+    assert.equal(minimap?.height, 640)
+  })
+
+  void it('leaves the faces with the alpha texture out of the generated minimap', async () => {
+    const map = flatMap()
+    const alpha = map.nextTextureContainerId()
+
+    map.addTextureContainer(alpha, 'alpha.bmp')
+
+    for (const polygon of map.visiblePolygons) {
+      polygon.textureContainerId = alpha
+    }
+
+    const { data, minimap } = await exportLevelZip(map, undefined, {
+      minimap: { generated: true },
+    })
+    const archive = await JSZip.loadAsync(data)
+
+    assert.equal(minimap, undefined)
+    assert.equal(archive.file(minimapExportPathOf(map.dlf.header.levelIdx)), null)
   })
 
   void it('writes the black map of the generated size when the minimap is off', async () => {

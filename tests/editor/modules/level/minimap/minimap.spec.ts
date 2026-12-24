@@ -6,8 +6,10 @@ import {
   blankMinimapOf,
   bmpSizeOf,
   boundsOfPolygonsOf,
+  isMinimapHiddenTextureOf,
   MINIMAP_BLANK_HEIGHT,
   MINIMAP_BLANK_WIDTH,
+  minimapDrawPolygonsOf,
   minimapExportPathOf,
   minimapFilePathOf,
   minimapHasFixedOffsetOf,
@@ -284,5 +286,32 @@ void describe('minimapMarkerRotationOf', () => {
     assert.equal(minimapMarkerRotationOf(450), 270)
     assert.equal(minimapMarkerRotationOf(360), 0)
     assert.equal(minimapMarkerRotationOf(-720), 0)
+  })
+})
+
+void describe('the faces the generated minimap leaves out', () => {
+  void it('recognizes the alpha texture in any case and under a folder', () => {
+    assert.equal(isMinimapHiddenTextureOf('alpha.bmp'), true)
+    assert.equal(isMinimapHiddenTextureOf('ALPHA.BMP'), true)
+    assert.equal(isMinimapHiddenTextureOf('graph/obj3d/textures/alpha.bmp'), true)
+    assert.equal(isMinimapHiddenTextureOf('[stone]_wall.bmp'), false)
+    assert.equal(isMinimapHiddenTextureOf(undefined), false)
+  })
+
+  void it('keeps the faces in their order and leaves the alpha ones out', () => {
+    const first = polygonOf([{ x: 0, z: 0 }])
+    const alpha = polygonOf([{ x: 0, z: 0 }])
+    const second = polygonOf([{ x: 0, z: 0 }])
+
+    first.textureContainerId = 1
+    alpha.textureContainerId = 2
+    second.textureContainerId = 3
+
+    const names: Record<number, string> = { 1: 'floor.bmp', 2: 'alpha.bmp', 3: 'wall.bmp' }
+    const kept = minimapDrawPolygonsOf([first, alpha, second], (id) => {
+      return names[id]
+    })
+
+    assert.deepEqual(kept, [first, second])
   })
 })

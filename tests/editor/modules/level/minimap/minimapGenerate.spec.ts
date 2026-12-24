@@ -96,16 +96,18 @@ void describe('generatedMinimapOf', () => {
     const result = generatedMinimapOf([floor])
 
     assert.notEqual(result, undefined)
-    assert.deepEqual(result?.bounds, { minX: 0, maxX: 1000, minZ: 0, maxZ: 500 })
-    assert.equal(result?.width, 40)
-    assert.equal(result?.height, 20)
-    assert.deepEqual(bmpSizeOf(result?.bytes ?? new ArrayBuffer(0)), { width: 40, height: 20 })
+    assert.deepEqual(result?.bounds, { minX: 0, maxX: 16_000, minZ: -15_500, maxZ: 500 })
+    assert.equal(result?.width, 640)
+    assert.equal(result?.height, 640)
+    assert.deepEqual(bmpSizeOf(result?.bytes ?? new ArrayBuffer(0)), { width: 640, height: 640 })
     assert.equal(new DataView(result?.bytes ?? new ArrayBuffer(0)).getUint16(28, true), 24)
 
-    const center = pixelOf(result?.bytes ?? new ArrayBuffer(0), 20, 10, { width: 40, height: 20 })
+    const center = pixelOf(result?.bytes ?? new ArrayBuffer(0), 20, 10, { width: 640, height: 640 })
+    const background = pixelOf(result?.bytes ?? new ArrayBuffer(0), 300, 300, { width: 640, height: 640 })
 
     assert.ok(center.red < 150)
     assert.ok(center.blue > 150)
+    assert.deepEqual(background, { red: 0, green: 0, blue: 0 })
   })
 
   void it('gives no map for an empty mesh, and keeps the bounds the caller gave', () => {
@@ -114,15 +116,20 @@ void describe('generatedMinimapOf', () => {
     const floor = rectangleOf({ minX: 100, minZ: 100, maxX: 300, maxZ: 300, height: 0, normalY: -1 })
     const result = generatedMinimapOf([floor], { bounds: { minX: 0, maxX: 400, minZ: 0, maxZ: 400 } })
 
-    assert.equal(result?.width, 16)
-    assert.equal(result?.height, 16)
-    assert.deepEqual(result?.bounds, { minX: 0, maxX: 400, minZ: 0, maxZ: 400 })
+    assert.equal(result?.width, 640)
+    assert.equal(result?.height, 640)
+    assert.deepEqual(result?.bounds, { minX: 0, maxX: 16_000, minZ: -15_600, maxZ: 400 })
 
-    const center = pixelOf(result?.bytes ?? new ArrayBuffer(0), 8, 8, { width: 16, height: 16 })
-    const corner = pixelOf(result?.bytes ?? new ArrayBuffer(0), 0, 0, { width: 16, height: 16 })
+    const center = pixelOf(result?.bytes ?? new ArrayBuffer(0), 8, 8, { width: 640, height: 640 })
+    const nearShadow = pixelOf(result?.bytes ?? new ArrayBuffer(0), 2, 2, { width: 640, height: 640 })
+    const farShadow = pixelOf(result?.bytes ?? new ArrayBuffer(0), 0, 0, { width: 640, height: 640 })
+    const background = pixelOf(result?.bytes ?? new ArrayBuffer(0), 100, 100, { width: 640, height: 640 })
 
     assert.ok(center.red < 150)
-    assert.ok(corner.red > 200)
+    assert.deepEqual(background, { red: 0, green: 0, blue: 0 })
+    assert.ok(nearShadow.red > 0)
+    assert.ok(nearShadow.red > farShadow.red)
+    assert.ok(farShadow.red > background.red)
   })
 
   void it('puts the maximum Z at the top of the bitmap, the way the game reads it', () => {
@@ -131,14 +138,14 @@ void describe('generatedMinimapOf', () => {
     const near = rectangleOf({ minX: 0, minZ: 0, maxX: 1000, maxZ: 200, height: 0, normalY: -1 })
     const farMap = generatedMinimapOf([far], { bounds })
     const nearMap = generatedMinimapOf([near], { bounds })
-    const farTop = pixelOf(farMap?.bytes ?? new ArrayBuffer(0), 20, 4, { width: 40, height: 40 })
-    const farBottom = pixelOf(farMap?.bytes ?? new ArrayBuffer(0), 20, 36, { width: 40, height: 40 })
-    const nearTop = pixelOf(nearMap?.bytes ?? new ArrayBuffer(0), 20, 4, { width: 40, height: 40 })
-    const nearBottom = pixelOf(nearMap?.bytes ?? new ArrayBuffer(0), 20, 36, { width: 40, height: 40 })
+    const farTop = pixelOf(farMap?.bytes ?? new ArrayBuffer(0), 20, 4, { width: 640, height: 640 })
+    const farBottom = pixelOf(farMap?.bytes ?? new ArrayBuffer(0), 20, 36, { width: 640, height: 640 })
+    const nearTop = pixelOf(nearMap?.bytes ?? new ArrayBuffer(0), 20, 4, { width: 640, height: 640 })
+    const nearBottom = pixelOf(nearMap?.bytes ?? new ArrayBuffer(0), 20, 36, { width: 640, height: 640 })
 
     assert.ok(farTop.red < 150)
-    assert.ok(farBottom.red > 200)
-    assert.ok(nearTop.red > 200)
+    assert.ok(farBottom.red < 50)
+    assert.ok(nearTop.red < 50)
     assert.ok(nearBottom.red < 150)
   })
 
@@ -160,11 +167,11 @@ void describe('generatedMinimapOf', () => {
     } as unknown as ArxPolygon
     const result = generatedMinimapOf([triangle])
 
-    assert.deepEqual(result?.bounds, { minX: 100, maxX: 300, minZ: 100, maxZ: 300 })
-    assert.equal(result?.width, 8)
-    assert.equal(result?.height, 8)
+    assert.deepEqual(result?.bounds, { minX: 100, maxX: 16_100, minZ: -15_700, maxZ: 300 })
+    assert.equal(result?.width, 640)
+    assert.equal(result?.height, 640)
 
-    const inside = pixelOf(result?.bytes ?? new ArrayBuffer(0), 2, 6, { width: 8, height: 8 })
+    const inside = pixelOf(result?.bytes ?? new ArrayBuffer(0), 2, 6, { width: 640, height: 640 })
 
     assert.ok(inside.red < 150)
   })
@@ -184,11 +191,11 @@ void describe('generatedMinimapOf', () => {
       new Uint8Array(ceiling?.bytes ?? new ArrayBuffer(0)),
     )
 
-    const floorCenter = pixelOf(floor?.bytes ?? new ArrayBuffer(0), 20, 20, { width: 40, height: 40 })
-    const ceilingCenter = pixelOf(ceiling?.bytes ?? new ArrayBuffer(0), 20, 20, { width: 40, height: 40 })
+    const floorCenter = pixelOf(floor?.bytes ?? new ArrayBuffer(0), 20, 20, { width: 640, height: 640 })
+    const ceilingCenter = pixelOf(ceiling?.bytes ?? new ArrayBuffer(0), 20, 20, { width: 640, height: 640 })
 
     assert.ok(floorCenter.red < 150)
-    assert.ok(ceilingCenter.red > 200)
+    assert.ok(ceilingCenter.red < 50)
   })
 
   void it('paints the higher floor over the lower one and shades them by height', () => {
@@ -200,9 +207,9 @@ void describe('generatedMinimapOf', () => {
     const lowOnly = generatedMinimapOf([low, rangeTop, rangeLow])
     const both = generatedMinimapOf([low, top, rangeTop, rangeLow])
 
-    const highPixel = pixelOf(highOnly?.bytes ?? new ArrayBuffer(0), 24, 20, { width: 48, height: 40 })
-    const lowPixel = pixelOf(lowOnly?.bytes ?? new ArrayBuffer(0), 24, 20, { width: 48, height: 40 })
-    const bothPixel = pixelOf(both?.bytes ?? new ArrayBuffer(0), 24, 20, { width: 48, height: 40 })
+    const highPixel = pixelOf(highOnly?.bytes ?? new ArrayBuffer(0), 24, 20, { width: 640, height: 640 })
+    const lowPixel = pixelOf(lowOnly?.bytes ?? new ArrayBuffer(0), 24, 20, { width: 640, height: 640 })
+    const bothPixel = pixelOf(both?.bytes ?? new ArrayBuffer(0), 24, 20, { width: 640, height: 640 })
 
     assert.deepEqual(bothPixel, highPixel)
     assert.notDeepEqual(bothPixel, lowPixel)
@@ -269,12 +276,14 @@ void describe('cachedGeneratedMinimapOf', () => {
       [rectangleOf({ minX: 30, minZ: 30, maxX: 330, maxZ: 330, height: 0, normalY: -1 })],
       { bounds: { ...bounds } },
     )
-    const other = cachedGeneratedMinimapOf(polygons, { bounds: { minX: 0, maxX: 600, minZ: 0, maxZ: 600 } })
+    const other = cachedGeneratedMinimapOf(polygons, { bounds: { minX: 0, maxX: 20_000, minZ: 0, maxZ: 20_000 } })
 
     assert.equal(same, first)
     assert.notEqual(other, first)
-    assert.equal(first?.width, 16)
-    assert.equal(other?.width, 24)
+    assert.equal(first?.width, 640)
+    assert.equal(first?.height, 640)
+    assert.equal(other?.width, 800)
+    assert.equal(other?.height, 800)
   })
 
   void it('keeps the bitmap when only what the minimap ignores changes, and redraws for a moved corner', () => {

@@ -28,12 +28,12 @@ function chooseZip(): void {
 }
 
 /**
- * Loads the level of the zip the user chose.
+ * Loads the level of the archive the user chose.
  *
  * @remarks
- * The zip is the way a level comes back into the editor from the disk: its three files are found by their extension and
- * the name of their level folder, or by the manifest of the zip (see `modules/level/zipSource.ts`). The level it holds
- * replaces the one on the screen.
+ * The archive is the way a level comes back into the editor from the disk: its three files are found by their extension
+ * and the name of their level folder, or by the manifest of the archive (see `modules/level/source/zipSource.ts`). A
+ * ZIP is read by JSZip and a RAR, 7z or TAR by libarchive. The level it holds replaces the one on the screen.
  *
  * @param event The change of the file input.
  */
@@ -92,19 +92,19 @@ async function loadZip(event: Event): Promise<void> {
     <button
       class="open-level"
       type="button"
-      v-tooltip="'Open a level from a zip'"
-      aria-label="Open a level from a zip"
+      v-tooltip="'Open a level from a zip, rar, 7z or tar archive'"
+      aria-label="Open a level from an archive"
       @click="chooseZip"
     >
       <FolderOpen :size="14" />
-      <span class="label">Import from ZIP</span>
+      <span class="label">Import archive</span>
     </button>
     <input
       ref="zipInput"
       class="zip-input"
       type="file"
-      accept=".zip,application/zip"
-      aria-label="A level zip"
+      accept=".zip,.rar,.7z,.tar,.tar.gz,.tgz"
+      aria-label="A level archive"
       @change="loadZip"
     />
   </div>

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import JSZip from 'jszip'
 import { findTextureFiles, zipImageNames } from '../../../../../../src/editor/modules/level/edit/levelTextures/load.ts'
 
@@ -120,5 +122,17 @@ void describe('zipImageNames', () => {
     const data = await zipOf({ 'graph/obj3d/textures/[stone]_wall.BMP': 'bmp' })
 
     assert.deepEqual(await zipImageNames(data), ['[stone]_wall.BMP'])
+  })
+})
+
+void describe('the textures of a RAR level', () => {
+  void it('lists the pictures of a RAR like the ones of a ZIP', async () => {
+    const data = await readFile(
+      fileURLToPath(new URL('../../../../../e2e/fixtures/archives/mini-level.rar', import.meta.url)),
+    )
+    const bytes = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)
+    const images = await zipImageNames(bytes)
+
+    assert.deepEqual(images, ['jorge-[stone].jpg'])
   })
 })

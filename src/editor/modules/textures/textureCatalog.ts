@@ -12,11 +12,11 @@
  * ({@link loadBitmap}): a data directory has a few thousand textures, and a page of the list is a hundred of them.
  */
 
-import JSZip from 'jszip'
 import { computed, shallowRef, watch, type ComputedRef, type ShallowRef } from 'vue'
 import { BLANK_LEVEL_TEXTURE, GENERATOR_ASSETS } from '../../../generator/assets.ts'
 import type { ArxMap } from '../../../generator/ArxMap.ts'
 import { dataDirState, listDataDirTextures, readDataFile } from '../level/source/dataDir.ts'
+import { openArchive } from '../level/source/archive.ts'
 import { TEXTURE_FOLDER } from '../level/source/dataDir/url.ts'
 import { decodeTextureBitmap } from './image.ts'
 import { groupOf, type TextureGroup } from './search.ts'
@@ -43,67 +43,21 @@ export function stemOf(name: string): string {
 }
 
 /**
- * Reads the name of a file of a zip path.
- *
- * @param path The path inside the zip.
- *
- * @returns The part after the last slash.
- */
-function baseNameOf(path: string): string {
-  return path.split('/').at(-1) ?? path
-}
-
-/**
- * The files of the zip of the level on the screen, by their base name in lower case.
- */
-let zipArchive: { readonly data: ArrayBuffer; readonly entries: Promise<Map<string, JSZip.JSZipObject>> } | undefined
-
-/**
- * Reads the files of a zip, by their base name in lower case.
- *
- * @param data The bytes of the zip.
- *
- * @returns The files of the archive.
- */
-async function entriesOfZip(data: ArrayBuffer): Promise<Map<string, JSZip.JSZipObject>> {
-  const archive = await JSZip.loadAsync(data)
-  const entries = new Map<string, JSZip.JSZipObject>()
-
-  for (const file of Object.values(archive.files)) {
-    if (file.dir) {
-      continue
-    }
-
-    const name = baseNameOf(file.name).toLowerCase()
-
-    if (!entries.has(name)) {
-      entries.set(name, file)
-    }
-  }
-
-  return entries
-}
-
-/**
- * Finds a file of the zip of the level on the screen.
+ * Reads a file of the archive of the level on the screen.
  *
  * @remarks
- * The archive is opened once and kept until another level is published: the list shows the images the level does not
- * use, and each of their tiles reads a file of the same zip.
+ * The archive is cached by its bytes, so the list shows the images the level does not use, and each of their tiles reads
+ * a file of the same archive without opening it again.
  *
- * @param data The bytes of the zip.
+ * @param data The bytes of the archive.
  * @param name The name of the file, as the level or the list calls it.
  *
- * @returns The file, or `undefined` when the zip has none with that name.
+ * @returns The bytes of the file, or `undefined` when the archive has none with that name.
  */
-async function zipFileOf(data: ArrayBuffer, name: string): Promise<JSZip.JSZipObject | undefined> {
-  if (zipArchive?.data !== data) {
-    zipArchive = { data, entries: entriesOfZip(data) }
-  }
+async function zipFileOf(data: ArrayBuffer, name: string): Promise<ArrayBuffer | undefined> {
+  const archive = await openArchive(data)
 
-  const entries = await zipArchive.entries
-
-  return entries.get(name.toLowerCase())
+  return await archive.read(name)
 }
 
 /**
@@ -300,7 +254,7 @@ export async function bytesOf(entry: TextureEntry): Promise<ArrayBuffer | undefi
       const file = await zipFileOf(zip, entry.name)
 
       if (file !== undefined) {
-        return await file.async('arraybuffer')
+        return file
       }
     }
 
@@ -469,8 +423,6 @@ export function publishLevelTextures(sources: LevelTextureSources): void {
   if (previous?.map === sources.map) {
     return
   }
-
-  zipArchive = undefined
 
   dropped.value = []
   bitmaps.clear()

@@ -16,6 +16,7 @@ import {
   blankMinimapOf,
   bmpSizeOf,
   boundsOfPolygonsOf,
+  minimapDrawPolygonsOf,
   minimapExportPathOf,
 } from '../level/minimap/minimap.ts'
 import { cachedGeneratedMinimapOf } from '../level/minimap/minimapCache.ts'
@@ -47,6 +48,7 @@ import { buildExportLlf, freshPaletteInChunksOf, freshPaletteOf } from './level/
 import { buildExportManifest, editorBuildOf, namesOfExport, renumberedRoomNamesOf } from './level/manifest.ts'
 import type { ExportOptions, TextureCopyReader } from './level/options.ts'
 import { PLACEHOLDER_TEXTURE, TEXTURE_FOLDER, type ExportTexture } from './exportTextures.ts'
+import { writeSourceArchiveOf, type SourceArchiveInfo } from './sourceArchive.ts'
 import { splitTextureBatchesOf, textureStemOf, type TextureCopy } from './textureBatches.ts'
 
 /**
@@ -578,15 +580,17 @@ type ResolvedMinimap = {
  *
  * @remarks
  * A generated map is drawn from the visible faces of the exported mesh, with the bounds of the whole exported mesh:
- * the guard quads that center the player arrow move the bounds, but are not drawn themselves. When the minimap is
- * switched off, the black bitmap takes the size of the generated map.
+ * the guard quads that center the player arrow move the bounds, but are not drawn themselves, and the faces with a
+ * hidden texture (the fall catcher under the level) stay out of the drawing while their bounds still place the map.
+ * When the minimap is switched off, the black bitmap takes the size of the generated map.
  *
  * @param prepared The faces of the export.
  * @param options The minimap request and the export options.
+ * @param map The level, whose texture containers name the faces.
  *
  * @returns The bitmap and whether it was generated, or `undefined` when the export carries no minimap.
  */
-function minimapOfExport(prepared: PreparedExport, options: ExportOptions): ResolvedMinimap | undefined {
+function minimapOfExport(prepared: PreparedExport, options: ExportOptions, map: ArxMap): ResolvedMinimap | undefined {
   const { minimap } = options
 
   if (minimap === undefined) {
@@ -597,7 +601,10 @@ function minimapOfExport(prepared: PreparedExport, options: ExportOptions): Reso
     return { bytes: minimap.bytes, generated: false }
   }
 
-  const generated = cachedGeneratedMinimapOf(prepared.minimapPolygons, {
+  const drawPolygons = minimapDrawPolygonsOf(prepared.minimapPolygons, (textureContainerId) => {
+    return map.textureNameOf(textureContainerId)
+  })
+  const generated = cachedGeneratedMinimapOf(drawPolygons, {
     bounds: boundsOfPolygonsOf(prepared.polygons),
   })
 
@@ -779,7 +786,7 @@ async function textureCopiesOf(
  *
  * @returns The bytes of the archive and the name the browser saves it under.
  *
- * @throws When the level has no polygon left (`buildExportFts` throws).
+ * @throws When the level has no polygon left (`buildExportFts` throws), or when the source archive can not be opened.
  */
 export async function exportLevelZip(
   map: ArxMap,
@@ -817,6 +824,10 @@ export async function exportLevelZip(
     readonly height: number
     readonly generated: boolean
   }
+  /**
+   * What the export kept of the source archive, when the level was opened from one.
+   */
+  readonly sourceArchive?: SourceArchiveInfo
 }> {
   // the portals of a flat level come from its rooms: the file is written with the portals of the rooms it has now
   syncGeneratedPortals(map)
@@ -824,7 +835,7 @@ export async function exportLevelZip(
   // out. The polygons go in the order the FTS file writes them: the loader gives the palette its indices in that order
   const prepared = prepareExportOf(map, options)
   const source = prepared.polygons
-  const minimap = minimapOfExport(prepared, options)
+  const minimap = minimapOfExport(prepared, options, map)
 
   onProgress?.(EXPORT_PROGRESS.start)
   await nextPaint()
@@ -917,6 +928,14 @@ export async function exportLevelZip(
     written.push(...writeSource(map, archive))
   }
 
+  // the rest of the archive the level came from: the assets of the mod go back unchanged, except what the export wrote
+  // itself and the state of the editor (TODO 510)
+  const sourceArchive = await writeSourceArchiveOf(archive, options.sourceArchive, {
+    written,
+    minimapWritten: options.minimap !== undefined,
+    sourceLevelPaths: options.sourceLevelPaths,
+  })
+
   const manifest = buildExportManifest({
     seed: options.seed,
     files: written,
@@ -944,5 +963,6 @@ export async function exportLevelZip(
     dropped: prepared.dropped,
     floor: prepared.floor,
     minimap: minimapInfoOf(minimap),
+    sourceArchive,
   }
 }

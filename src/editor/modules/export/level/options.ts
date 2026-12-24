@@ -108,6 +108,24 @@ export type ExportOptions = ExportLights & {
    */
   readonly manifest?: LevelManifest
   /**
+   * The bytes of the archive the level was opened from, when it came from one.
+   *
+   * @remarks
+   * The archive of a mod carries more than the three files of its level: custom models, scripts, sounds, localisation
+   * and interface files. The export keeps every file of the source archive the editor does not write itself, so an
+   * imported level goes back out as complete as it came in (TODO 510). The manifest and the `editor/` folder are never
+   * kept: the export writes its own.
+   */
+  readonly sourceArchive?: ArrayBuffer
+  /**
+   * The paths of the three files of the level the source archive was opened as.
+   *
+   * @remarks
+   * The export writes the level under the index of the dialog, so the old copies of its three files must not be kept
+   * beside the result. The paths come from `sourceLevelPathsOf` of the source archive.
+   */
+  readonly sourceLevelPaths?: readonly string[]
+  /**
    * The pose of the camera on the level when the archive is written.
    *
    * @remarks

@@ -171,7 +171,7 @@ export async function rowOf(page: Page, kind: string, label: string): Promise<st
 export async function openZip(page: Page, name: string, content: Buffer): Promise<void> {
   const chooser = page.waitForEvent('filechooser')
 
-  await page.locator('header button[aria-label="Open a level from a zip"]').click()
+  await page.locator('header button[aria-label="Open a level from an archive"]').click()
 
   const fileChooser = await chooser
 

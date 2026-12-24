@@ -10,11 +10,11 @@
  * [`../levelTextures.ts`](../levelTextures.ts).
  */
 
-import JSZip from 'jszip'
 import { RepeatWrapping, SRGBColorSpace, Texture } from 'three'
 import { BLANK_LEVEL_TEXTURE, GENERATOR_ASSETS } from '../../../../../generator/assets.ts'
 import { hasGameFlatColor, registerFlatColor } from '../../../../../generator/flatColors.ts'
 import { averageColorOfImage, decodeTextureBitmap } from '../../../textures/image.ts'
+import { openArchive, type Archive, type ArchiveEntry } from '../../source/archive.ts'
 
 /**
  * The extensions of the image files a zip may carry.
@@ -54,17 +54,23 @@ function baseNameOf(path: string): string {
  *
  * @returns The base names of the files the manifest wrote down, or `undefined` when the zip has no usable manifest.
  */
-async function listedNamesOf(archive: JSZip): Promise<Set<string> | undefined> {
-  const entry = Object.values(archive.files).find((file) => {
-    return !file.dir && baseNameOf(file.name).toLowerCase() === 'manifest.json'
+async function listedNamesOf(archive: Archive): Promise<Set<string> | undefined> {
+  const entry = archive.entries.find((file) => {
+    return baseNameOf(file.path).toLowerCase() === 'manifest.json'
   })
 
   if (entry === undefined) {
     return undefined
   }
 
+  const bytes = await archive.readByPath(entry.path)
+
+  if (bytes === undefined) {
+    return undefined
+  }
+
   try {
-    const manifest: unknown = JSON.parse(await entry.async('string'))
+    const manifest: unknown = JSON.parse(new TextDecoder().decode(bytes))
 
     if (typeof manifest !== 'object' || manifest === null) {
       return undefined
@@ -108,7 +114,7 @@ const TEXTURE_EXTENSIONS = ['', '.jpg', '.bmp', '.png', '.jpeg'] as const
  *
  * @returns The file, or `undefined` when the zip has none of the names tried.
  */
-function entryOf(byName: ReadonlyMap<string, JSZip.JSZipObject>, name: string): JSZip.JSZipObject | undefined {
+function entryOf(byName: ReadonlyMap<string, ArchiveEntry>, name: string): ArchiveEntry | undefined {
   const lower = name.toLowerCase()
 
   for (const extension of TEXTURE_EXTENSIONS) {
@@ -138,14 +144,15 @@ function entryOf(byName: ReadonlyMap<string, JSZip.JSZipObject>, name: string): 
  * @returns The bytes of every texture the zip holds, by the name of the container.
  */
 export async function findTextureFiles(data: ArrayBuffer, names: readonly string[]): Promise<Map<string, ArrayBuffer>> {
-  const archive = await JSZip.loadAsync(data)
-  const entries = Object.values(archive.files).filter((entry) => {
-    return !entry.dir
-  })
-  const byName = new Map<string, JSZip.JSZipObject>()
+  const archive = await openArchive(data)
+  const byName = new Map<string, ArchiveEntry>()
 
-  for (const entry of entries) {
-    byName.set(baseNameOf(entry.name).toLowerCase(), entry)
+  for (const entry of archive.entries) {
+    const name = baseNameOf(entry.path).toLowerCase()
+
+    if (!byName.has(name)) {
+      byName.set(name, entry)
+    }
   }
 
   const listed = await listedNamesOf(archive)
@@ -159,11 +166,15 @@ export async function findTextureFiles(data: ArrayBuffer, names: readonly string
     }
 
     // the manifest lists the file with its extension, and a container may name it without one
-    if (listed !== undefined && !listed.has(baseNameOf(entry.name).toLowerCase())) {
+    if (listed !== undefined && !listed.has(baseNameOf(entry.path).toLowerCase())) {
       continue
     }
 
-    files.set(name, await entry.async('arraybuffer'))
+    const bytes = await archive.readByPath(entry.path)
+
+    if (bytes !== undefined) {
+      files.set(name, bytes)
+    }
   }
 
   return files
@@ -193,21 +204,17 @@ const TEXTURE_FOLDER = 'graph/obj3d/'
  * @returns The base names of the images, without a repeat, in the order of the zip.
  */
 export async function zipImageNames(data: ArrayBuffer): Promise<string[]> {
-  const archive = await JSZip.loadAsync(data)
+  const archive = await openArchive(data)
   const names = new Set<string>()
 
-  for (const file of Object.values(archive.files)) {
-    if (file.dir) {
-      continue
-    }
-
-    const path = `/${file.name.toLowerCase()}`
+  for (const file of archive.entries) {
+    const path = `/${file.path.toLowerCase()}`
 
     if (!path.includes(`/${TEXTURE_FOLDER}`)) {
       continue
     }
 
-    const name = baseNameOf(file.name)
+    const name = baseNameOf(file.path)
 
     if (IMAGE_EXTENSIONS.test(name)) {
       names.add(name)

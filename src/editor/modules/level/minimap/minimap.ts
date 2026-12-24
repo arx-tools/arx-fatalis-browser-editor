@@ -3,7 +3,7 @@ import { isQuad } from 'arx-convert/utils'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { zipFilesWithAssetsOf } from '../assets/assetFiles.ts'
 import { readDataFile } from '../source/dataDir.ts'
-import { zipFilesOf, type ZipFiles } from '../source/zipFiles.ts'
+import { openArchive, type Archive } from '../source/archive.ts'
 
 /**
  * The maps the minimap viewer can show: the one the game uses for the level, the level's own `map.bmp`, and the map
@@ -100,13 +100,60 @@ export const MINIMAP_BLANK_HEIGHT = 532
 export const MINIMAP_OFFSETS_PATH = 'graph/levels/mini_offsets.ini'
 
 /**
- * The largest side of the engine's minimap grid, in pixels at four pixels per meter.
+ * The side of the engine's minimap grid, in pixels at four pixels per meter.
  *
  * @remarks
  * The game draws the minimap in a 160 meter square (`MINIMAP_MAX_X` and `MINIMAP_MAX_Z` in `MiniMap.h`). A generated
- * bitmap larger than this is cut by the game's grid; the export warns about it.
+ * bitmap covers this whole grid when the mesh fits in it, so the game does not run out of map; a mesh larger than the
+ * grid grows the bitmap past it, and the export warns that the game cuts the outer part off.
  */
 export const MINIMAP_GRID_PIXELS = 640
+
+/**
+ * The textures whose faces the generated minimap leaves out.
+ *
+ * @remarks
+ * The generator draws the faces of the level, but a level can carry faces that are not meant to be seen: a fall catcher
+ * under the level, for example, is a huge floor with the `alpha.bmp` texture so the player falls through the islands
+ * onto something and a zone can catch them. Those faces stay in the level and the game, but they would cover the whole
+ * map of the generated minimap and make it hard to read, so the map leaves them out. The editor-only per-face flag of
+ * TODO 511 will let a face opt out without changing its texture.
+ */
+export const MINIMAP_HIDDEN_TEXTURES: readonly string[] = ['alpha.bmp']
+
+/**
+ * Tells whether a texture name is one the generated minimap does not draw.
+ *
+ * @param name The file name of a texture, or `undefined`.
+ *
+ * @returns True when the face with that texture stays out of the generated map.
+ */
+export function isMinimapHiddenTextureOf(name: string | undefined): boolean {
+  if (name === undefined) {
+    return false
+  }
+
+  const base = (name.replaceAll('\\', '/').split('/').at(-1) ?? name).toLowerCase()
+
+  return MINIMAP_HIDDEN_TEXTURES.includes(base)
+}
+
+/**
+ * Keeps the faces the generated minimap draws.
+ *
+ * @param polygons The faces of the level, in the order of the mesh.
+ * @param textureNameOf Reads the file name of the texture of a container.
+ *
+ * @returns The faces that are not hidden, in their original order.
+ */
+export function minimapDrawPolygonsOf(
+  polygons: readonly ArxPolygon[],
+  textureNameOf: (textureContainerId: number) => string | undefined,
+): ArxPolygon[] {
+  return polygons.filter((polygon) => {
+    return !isMinimapHiddenTextureOf(textureNameOf(polygon.textureContainerId))
+  })
+}
 
 /**
  * The sublevels and the cutscene levels that share the map of another level.
@@ -221,35 +268,36 @@ function pathCandidatesOf(path: string): readonly string[] {
 }
 
 /**
- * The parsed zips, by the bytes they were read from.
+ * The opened archives, by the bytes they were read from.
  *
  * @remarks
- * The widget reads the map, the scene and the offsets of one level at the same time. Parsing the zip three times would
- * be waste, and `JSZip.loadAsync` is the expensive part of reading a custom level.
+ * The widget reads the map, the scene and the offsets of one level at the same time. Opening the archive three times
+ * would be waste, and the common archive reader caches it by the bytes anyway; a file that is not an archive is left
+ * out here instead of failing the map.
  */
-const zipFilesByData = new WeakMap<ArrayBuffer, Promise<ZipFiles | undefined>>()
+const archivesByData = new WeakMap<ArrayBuffer, Promise<Archive | undefined>>()
 
 /**
- * Parses a zip once for a given buffer.
+ * Opens an archive once for a given buffer.
  *
- * @param zipData The bytes of the zip.
+ * @param zipData The bytes of the archive.
  *
- * @returns The reader of the zip, or `undefined` when the bytes are not a zip.
+ * @returns The reader of the archive, or `undefined` when the bytes are not an archive.
  */
-async function zipFilesOfData(zipData: ArrayBuffer): Promise<ZipFiles | undefined> {
-  const cached = zipFilesByData.get(zipData)
+async function archiveOfData(zipData: ArrayBuffer): Promise<Archive | undefined> {
+  const cached = archivesByData.get(zipData)
 
   if (cached !== undefined) {
     return await cached
   }
 
-  const parsing = zipFilesOf(zipData).catch((): undefined => {
+  const opening = openArchive(zipData).catch((): undefined => {
     return undefined
   })
 
-  zipFilesByData.set(zipData, parsing)
+  archivesByData.set(zipData, opening)
 
-  return await parsing
+  return await opening
 }
 
 /**
@@ -271,13 +319,13 @@ export async function readLevelFileOf(
   zipData: ArrayBuffer | undefined,
 ): Promise<ArrayBuffer | undefined> {
   const candidates = pathCandidatesOf(path)
-  let zipFiles: ZipFiles | undefined
+  let archive: Archive | undefined
 
   if (zipData !== undefined) {
-    zipFiles = await zipFilesOfData(zipData)
+    archive = await archiveOfData(zipData)
   }
 
-  const reader = zipFilesWithAssetsOf(zipFiles, assets)
+  const reader = zipFilesWithAssetsOf(archive, assets)
 
   if (reader !== undefined) {
     for (const candidate of candidates) {

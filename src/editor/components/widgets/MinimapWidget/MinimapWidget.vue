@@ -8,6 +8,7 @@ import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import {
   boundsOfPolygonsOf,
   bmpSizeOf,
+  minimapDrawPolygonsOf,
   minimapExportPathOf,
   minimapFilePathOf,
   minimapHasFixedOffsetOf,
@@ -274,7 +275,12 @@ async function load(): Promise<void> {
     let generatedShown = false
 
     if (chosen === 'generated') {
-      generated = cachedGeneratedMinimapOf(map.visiblePolygons)
+      const allPolygons = map.visiblePolygons
+      const drawPolygons = minimapDrawPolygonsOf(allPolygons, (textureContainerId) => {
+        return map.textureNameOf(textureContainerId)
+      })
+
+      generated = cachedGeneratedMinimapOf(drawPolygons, { bounds: boundsOfPolygonsOf(allPolygons) })
 
       if (generated !== undefined) {
         bytes = generated.bytes

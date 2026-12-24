@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import JSZip from 'jszip'
 import {
   createZipLevelSource,
   createZipUrlLevelSource,
   readLevelFromZip,
+  sourceLevelPathsOf,
   zipFetchUrl,
 } from '../../../../../src/editor/modules/level/source/zipSource.ts'
 
@@ -111,6 +114,51 @@ void describe('the editor files of a zip', () => {
     await source.load()
 
     assert.equal(source.roomsSource(), roomsSource)
+  })
+})
+
+/**
+ * Reads one archive fixture.
+ *
+ * @param name The name of the file in the fixtures folder.
+ *
+ * @returns The bytes of the fixture.
+ */
+async function archiveFixtureOf(name: string): Promise<ArrayBuffer> {
+  const data = await readFile(fileURLToPath(new URL(`../../../../e2e/fixtures/archives/${name}`, import.meta.url)))
+
+  return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)
+}
+
+/**
+ * Reads a level out of one archive fixture, and checks its files and its source paths.
+ *
+ * @param name The name of the fixture.
+ */
+async function assertArchiveLevelOf(name: string): Promise<void> {
+  const data = await archiveFixtureOf(name)
+  const level = await readLevelFromZip(data, name)
+
+  assert.equal(level.label, 'Mini archive fixture', name)
+  assert.equal(level.files.fts.byteLength, 1666, name)
+  assert.equal(level.files.dlf.byteLength, 8551, name)
+  assert.equal(level.files.llf.byteLength, 110, name)
+  assert.deepEqual(sourceLevelPathsOf(data).toSorted(), [
+    'game/graph/levels/level1/fast.fts',
+    'graph/levels/level1/level1.dlf',
+    'graph/levels/level1/level1.llf',
+  ])
+}
+
+void describe('readLevelFromZip with an archive other than ZIP', () => {
+  void it('reads a RAR, 7z, TAR and tar.gz level from the fixtures', async () => {
+    const rar = await archiveFixtureOf('mini-level.rar')
+
+    assert.ok(rar.byteLength > 0)
+    await assertArchiveLevelOf('mini-level.rar')
+    await assertArchiveLevelOf('mini-level.7z')
+    await assertArchiveLevelOf('mini-level.tar')
+    await assertArchiveLevelOf('mini-level.tar.gz')
   })
 })
 
@@ -342,14 +390,14 @@ void describe('readLevelFromZip', () => {
     )
   })
 
-  void it('says when the file is not a zip at all', async () => {
+  void it('says when the file is not an archive at all', async () => {
     const notAZip = new TextEncoder().encode('this is not a zip')
 
     await assert.rejects(
       (async (): Promise<unknown> => {
         return await readLevelFromZip(notAZip.buffer, 'note.txt')
       })(),
-      /note\.txt is not a zip/u,
+      /note\.txt is not a supported archive/u,
     )
   })
 })

@@ -110,8 +110,9 @@ class MeshHasher {
  *
  * @remarks
  * Only what the drawing reads goes in: the active vertex positions, the normals and the quad flags of every polygon,
- * in the order of the mesh, plus the bounds the bitmap covers. The padding slot of a triangle is not read, so it stays
- * out too. Textures, rooms, lights and the rest of the level stay out, so an edit that changes none of the shapes keeps
+ * in the order of the mesh, plus the bounds of the mesh the bitmap is anchored to. The padding slot of a triangle is
+ * not read, so it stays out too. Textures, rooms, lights and the rest of the level stay out, except that a face which
+ * changes to or from a texture the map hides leaves or joins the list, so an edit that changes none of the shapes keeps
  * the cached bitmap.
  *
  * @param polygons The polygons of the mesh, in the order of the mesh.
@@ -183,7 +184,7 @@ function trimCache(): void {
  * the widget and the export share it.
  *
  * @param polygons The polygons of the mesh, in the order of the mesh.
- * @param options The bounds of the exported mesh, when the caller has them.
+ * @param options The bounds of the mesh the bitmap is anchored to, when the caller has them.
  *
  * @returns The bitmap and its size, or `undefined` when the mesh has no polygon.
  */

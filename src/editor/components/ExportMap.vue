@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { downloadBinaryAs } from '../modules/export/download.ts'
 import { exportLevelZip } from '../modules/export/exportLevel.ts'
 import type { ExportMinimap } from '../modules/export/level/options.ts'
+import type { SourceArchiveInfo } from '../modules/export/sourceArchive.ts'
 import type { ArxMap } from '../../generator/ArxMap.ts'
 import { authorName, projectHomepage } from '../modules/export/authorFields.ts'
 import { faceGroupsJsonOf } from '../modules/groups/groupPersistence.ts'
@@ -28,6 +29,7 @@ import {
 } from '../modules/level/minimap/minimap.ts'
 import { minimapEnabled, minimapSource } from '../modules/level/minimap/minimapSettings.ts'
 import { levelZipData } from '../modules/level/source/levelZip.ts'
+import { sourceLevelPathsOf } from '../modules/level/source/zipSource.ts'
 import { entitiesWithoutFloorOf, strandedTextOf } from '../../generator/meshes.ts'
 import {
   currentMapId,
@@ -578,6 +580,10 @@ type ExportNoticeFields = {
    * How many texture copies the split of the batches made.
    */
   readonly copies: number
+  /**
+   * What the export kept of the source archive, when the level was opened from one.
+   */
+  readonly sourceArchive: SourceArchiveInfo | undefined
 }
 
 /**
@@ -639,6 +645,46 @@ function copiesNoticeOf(copies: number): string | undefined {
 }
 
 /**
+ * Builds the notice of the files the export kept from the source archive.
+ *
+ * @param sourceArchive What the export kept of the source archive, when the level was opened from one.
+ *
+ * @returns The notice, or `undefined` when the archive kept no file of the source archive.
+ */
+function keptSourceNoticeOf(sourceArchive: SourceArchiveInfo | undefined): string | undefined {
+  if (sourceArchive === undefined || sourceArchive.preserved === 0) {
+    return undefined
+  }
+
+  if (sourceArchive.preserved === 1) {
+    return 'The archive keeps 1 file of the source archive that the editor did not change.'
+  }
+
+  return `The archive keeps ${sourceArchive.preserved} files of the source archive that the editor did not change.`
+}
+
+/**
+ * Builds the notice of the files of the source archive the editor could not read.
+ *
+ * @param sourceArchive What the export kept of the source archive, when the level was opened from one.
+ *
+ * @returns The notice, or `undefined` when every file of the source archive could be read.
+ */
+function unreadableSourceNoticeOf(sourceArchive: SourceArchiveInfo | undefined): string | undefined {
+  if (sourceArchive === undefined || sourceArchive.unreadable.length === 0) {
+    return undefined
+  }
+
+  const paths = sourceArchive.unreadable.join(', ')
+
+  if (sourceArchive.unreadable.length === 1) {
+    return `The editor could not read 1 file of the source archive, so the archive does not carry it: ${paths}.`
+  }
+
+  return `The editor could not read ${sourceArchive.unreadable.length} files of the source archive, so the archive does not carry them: ${paths}.`
+}
+
+/**
  * Builds the notice of the tile under the spawn.
  *
  * @param floor Whether the export added the tile.
@@ -668,6 +714,8 @@ function exportNoticesOf(fields: ExportNoticeFields): readonly string[] {
     ...fields.minimapPlan.notices,
     floorNoticeOf(fields.floor),
     copiesNoticeOf(fields.copies),
+    keptSourceNoticeOf(fields.sourceArchive),
+    unreadableSourceNoticeOf(fields.sourceArchive),
   ]
   const messages = candidates.filter((candidate): candidate is string => {
     return candidate !== undefined && candidate !== ''
@@ -697,6 +745,7 @@ async function exportIt(): Promise<void> {
   failure.value = ''
   notices.value = []
   exportProblems.value = []
+  const sourceArchiveData = levelZipData.value
 
   // the button has to read as busy **before** the packing takes the thread: one frame of it
   await nextTick()
@@ -755,6 +804,7 @@ async function exportIt(): Promise<void> {
       copies,
       uncopied,
       minimap: exportedMinimap,
+      sourceArchive: keptSourceArchive,
     } = await exportLevelZip(
       current,
       (value): void => {
@@ -789,6 +839,11 @@ async function exportIt(): Promise<void> {
         // a level too big for the game gets a copy of its texture (TODO 104): the bytes come from here, where the
         // catalog can reach the zip of the level, the assets of the generator and the data directory
         readTextureFile: readTextureFileOf,
+        // the archive the level came from: its files the export does not write itself go back into the archive (TODO 510)
+        ...(sourceArchiveData !== undefined && {
+          sourceArchive: sourceArchiveData,
+          sourceLevelPaths: sourceLevelPathsOf(sourceArchiveData),
+        }),
         ...(minimapPlan.minimap !== undefined && { minimap: minimapPlan.minimap }),
         ...(minimapPlan.minimapOffsets !== undefined && { minimapOffsets: minimapPlan.minimapOffsets }),
       },
@@ -804,6 +859,7 @@ async function exportIt(): Promise<void> {
         minimapPlan,
         floor,
         copies,
+        sourceArchive: keptSourceArchive,
       }),
     ]
 

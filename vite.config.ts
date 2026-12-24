@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs'
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
 import { basename, dirname, extname, join, resolve, sep } from 'node:path'
@@ -155,16 +155,26 @@ function localLevelRoute(): Plugin {
 }
 
 /**
- * The route the page asks a zip of the disk from, on the development server.
+ * The extensions of an archive a level can come in.
+ *
+ * @remarks
+ * The ZIP is read by JSZip and the rest by libarchive.js; the extension here is only what the development route of a
+ * local file serves and what the file picker offers. The reader decides by the magic bytes, so a renamed archive works
+ * too.
+ */
+const ARCHIVE_EXTENSIONS = ['.zip', '.rar', '.7z', '.tar', '.tgz', '.gz'] as const
+
+/**
+ * The route the page asks an archive of the disk from, on the development server.
  *
  * @remarks
  * The browser can not read a `file://` url of a page served over http, so `?fromZip=file:///…` (or a plain path)
  * can not be fetched by the editor itself. The development server can read the disk, so it serves the file: the
- * editor asks for it here, and the response is the bytes of the zip.
+ * editor asks for it here, and the response is the bytes of the archive.
  *
- * It is a **development** route (`apply: 'serve'`): the shipped editor has no server behind it, and a zip of the
+ * It is a **development** route (`apply: 'serve'`): the shipped editor has no server behind it, and an archive of the
  * disk is chosen there in the picker of the header. It only answers a request of the machine it runs on and only a
- * file that ends with `.zip`, so a server bound to a network address does not become a file reader.
+ * file with an archive extension, so a server bound to a network address does not become a file reader.
  *
  * @returns The plugin that adds the route to the server.
  */
@@ -177,22 +187,27 @@ function localZipRoute(): Plugin {
         const address = request.socket.remoteAddress ?? ''
         const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address)
         const requested = new URL(request.url ?? '/', 'http://localhost').searchParams.get('path') ?? ''
+        const lower = requested.toLowerCase()
 
         if (!local) {
           response.statusCode = 403
-          response.end('The local zip route is for the machine of the server.')
+          response.end('The local archive route is for the machine of the server.')
 
           return
         }
 
-        if (!requested.toLowerCase().endsWith('.zip')) {
+        if (
+          ARCHIVE_EXTENSIONS.every((extension) => {
+            return !lower.endsWith(extension)
+          })
+        ) {
           response.statusCode = 400
-          response.end('The local zip route serves .zip files.')
+          response.end('The local archive route serves .zip, .rar, .7z and .tar files.')
 
           return
         }
 
-        response.setHeader('Content-Type', 'application/zip')
+        response.setHeader('Content-Type', 'application/octet-stream')
         createReadStream(requested)
           .on('error', () => {
             response.statusCode = 404
@@ -200,6 +215,82 @@ function localZipRoute(): Plugin {
           })
           .pipe(response)
       })
+    },
+  }
+}
+
+/**
+ * The files libarchive.js needs, by their names in its package.
+ */
+const LIBARCHIVE_FILES = ['worker-bundle.js', 'libarchive.wasm'] as const
+
+/**
+ * Serves and copies the worker and the WebAssembly binary of libarchive.js.
+ *
+ * @remarks
+ * The library keeps its worker and its wasm module beside each other, and the worker loads the wasm by its own URL; the
+ * two files can not be bundled like the JavaScript. The development server serves them under the base of the editor,
+ * and the build copies them beside the output, so `Archive.init` finds them at `libarchive/worker-bundle.js`. They are
+ * only fetched when a RAR, 7z or TAR archive is opened; a ZIP never loads them.
+ *
+ * @returns The plugin that serves and copies the files.
+ */
+function libArchiveAssets(): Plugin {
+  const source = fileURLToPath(new URL('node_modules/libarchive.js/dist/', import.meta.url))
+  let output = 'dist'
+
+  return {
+    name: 'arx-libarchive-assets',
+    configResolved(config): void {
+      output = resolve(config.root, config.build.outDir)
+    },
+    configureServer(server): void {
+      server.middlewares.use((request, response, next) => {
+        const path = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname)
+        const under = path.startsWith('/editor/libarchive/') || path.startsWith('/libarchive/')
+
+        if (!under) {
+          next()
+
+          return
+        }
+
+        const name = LIBARCHIVE_FILES.find((candidate) => {
+          return path.endsWith(`/${candidate}`)
+        })
+
+        if (name === undefined) {
+          next()
+
+          return
+        }
+
+        void readFile(join(source, name))
+          .then((bytes) => {
+            let contentType = 'text/javascript'
+
+            if (name.endsWith('.wasm')) {
+              contentType = 'application/wasm'
+            }
+
+            response.setHeader('Content-Type', contentType)
+            response.setHeader('Cache-Control', 'public, max-age=300')
+            response.end(bytes)
+          })
+          .catch(() => {
+            response.statusCode = 404
+            response.end(`No such file: ${name}`)
+          })
+      })
+    },
+    async closeBundle(): Promise<void> {
+      const target = join(output, 'libarchive')
+
+      await mkdir(target, { recursive: true })
+
+      for (const name of LIBARCHIVE_FILES) {
+        await copyFile(join(source, name), join(target, name))
+      }
     },
   }
 }
@@ -800,7 +891,7 @@ export default defineConfig(async () => {
     // /editor/, and the hashed file names of the assets make the browser fetch a new one after
     // every build without any ?v= suffix.
     base: '/editor/',
-    plugins: [vue(), localZipRoute(), localDataRoute(), localLevelRoute()],
+    plugins: [vue(), localZipRoute(), localDataRoute(), localLevelRoute(), libArchiveAssets()],
     build: {
       // the level, the dock, vue and three in one chunk is a megabyte the browser takes in one piece, and
       // every deploy of the editor makes it download the level code again. The split below does not make
@@ -813,6 +904,7 @@ export default defineConfig(async () => {
           codeSplitting: {
             groups: [
               { name: 'three', test: /node_modules[/\\](?:three|three-mesh-bvh)[/\\]/ },
+              { name: 'libarchive', test: /node_modules[/\\]libarchive\.js[/\\]/ },
               { name: 'vendor', test: /node_modules[/\\]/ },
             ],
           },

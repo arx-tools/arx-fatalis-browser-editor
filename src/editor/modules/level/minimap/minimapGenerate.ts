@@ -1,6 +1,12 @@
 import type { ArxPolygon } from 'arx-convert/types'
 import { polygonFillTriangles } from '../../../../generator/polygons.ts'
-import { MINIMAP_PIXELS_PER_METER, activeVertexCountOf, boundsOfPolygonsOf, type MinimapBounds } from './minimap.ts'
+import {
+  MINIMAP_GRID_PIXELS,
+  MINIMAP_PIXELS_PER_METER,
+  activeVertexCountOf,
+  boundsOfPolygonsOf,
+  type MinimapBounds,
+} from './minimap.ts'
 
 /**
  * A colour of the raster.
@@ -70,7 +76,11 @@ export type GeneratedMinimap = {
  */
 export type GeneratedMinimapOptions = {
   /**
-   * The world bounds of the bitmap, when the caller has the bounds of the exported mesh.
+   * The world bounds of the mesh, when the caller has them.
+   *
+   * @remarks
+   * The bitmap always covers at least the 160 meter grid anchored at the minimum X and the maximum Z of these bounds;
+   * the mesh may be smaller, and then the rest of the grid is background. A mesh larger than the grid grows the bitmap.
    */
   readonly bounds?: MinimapBounds
 }
@@ -78,7 +88,7 @@ export type GeneratedMinimapOptions = {
 /**
  * How many subpixels one pixel of the bitmap is rendered from.
  */
-const SUPERSAMPLE = 2
+const SUPERSAMPLE = 4
 
 /**
  * The pixels of a world unit at the four pixels per meter of the engine.
@@ -91,20 +101,28 @@ const PIXEL_SCALE = MINIMAP_PIXELS_PER_METER / 100
 const UINT32_MAX = 4_294_967_295
 
 /**
- * The background and the fill noise seeds.
+ * The fill noise seed.
  */
-const BACKGROUND_SEED = 7
 const GRAIN_SEED = 31
 
 /**
- * The raw outline colour of the floor union.
+ * The radius of the soft shadow around the mesh, in output pixels.
+ *
+ * @remarks
+ * The shadow is the blurred floor coverage, so it fades out over this radius instead of ending at the first pixel
+ * beside the mesh. Two passes soften the falloff.
  */
-const OUTLINE_COLOR: Rgb = { red: 250, green: 252, blue: 255 }
+const SHADOW_RADIUS = 5
 
 /**
- * The raw halo colour around the floor union.
+ * How strongly the blurred coverage turns into the dark shadow.
  */
-const HALO_COLOR: Rgb = { red: 255, green: 255, blue: 255 }
+const SHADOW_GAIN = 2.4
+
+/**
+ * The darkest opacity of the shadow.
+ */
+const SHADOW_OPACITY = 0.95
 
 /**
  * A floor below this normalized normal Y is a walkable floor or a ramp.
@@ -313,33 +331,6 @@ function wallColorOf(ratio: number): Rgb {
 }
 
 /**
- * Reads the mottled background colour of an output pixel.
- *
- * @param x The X of the pixel.
- * @param y The Y of the pixel.
- *
- * @returns The raw negative colour between light cyan and white.
- */
-function backgroundOf(x: number, y: number): Rgb {
-  const first = fbmOf(x + 300, y + 100, BACKGROUND_SEED)
-  const scaledX = x * 2.7
-  const scaledY = y * 2.7
-  const second = fbmOf(scaledX + 10, scaledY + 70, 23)
-  const firstLight = first * 22
-  const secondLight = second * 8
-  const firstGreen = first * 12
-  const secondGreen = second * 6
-  const firstBlue = first * 5
-  const secondBlue = second * 5
-
-  return {
-    red: 226 + firstLight + secondLight,
-    green: 241 + firstGreen + secondGreen,
-    blue: 250 + firstBlue + secondBlue,
-  }
-}
-
-/**
  * Computes the cross product of the two edges of a triangle at a point.
  *
  * @param origin The shared corner of the triangle.
@@ -357,6 +348,71 @@ function crossOf(origin: Point, first: Point, second: Point): number {
   const secondTerm = firstY * secondX
 
   return firstTerm - secondTerm
+}
+
+/**
+ * Blurs a per-pixel coverage map with a separable box filter.
+ *
+ * @remarks
+ * The shadow of the mesh is the blurred floor coverage: near a floor the fraction of the floor in the window is high,
+ * so the raw shadow is near white and the game's inverse blend makes it dark; farther out the fraction falls to zero
+ * and the book page shows through. The blur is done in two passes (horizontal and vertical) and a second call softens
+ * the falloff.
+ *
+ * @param source The coverage of every output pixel.
+ * @param width The width of the bitmap.
+ * @param height The height of the bitmap.
+ * @param radius The radius of the box filter, in output pixels.
+ *
+ * @returns The blurred coverage of every output pixel.
+ */
+function blurredCoverageOf(source: Float32Array, width: number, height: number, radius: number): Float32Array {
+  const horizontal = new Float32Array(source.length)
+  const vertical = new Float32Array(source.length)
+
+  for (let y = 0; y < height; y = y + 1) {
+    const row = y * width
+
+    for (let x = 0; x < width; x = x + 1) {
+      let sum = 0
+      let count = 0
+
+      for (let offset = -radius; offset <= radius; offset = offset + 1) {
+        const sampleX = x + offset
+
+        if (sampleX >= 0 && sampleX < width) {
+          sum = sum + (source[row + sampleX] ?? 0)
+          count = count + 1
+        }
+      }
+
+      horizontal[row + x] = sum / count
+    }
+  }
+
+  for (let y = 0; y < height; y = y + 1) {
+    const row = y * width
+
+    for (let x = 0; x < width; x = x + 1) {
+      let sum = 0
+      let count = 0
+
+      for (let offset = -radius; offset <= radius; offset = offset + 1) {
+        const sampleY = y + offset
+
+        if (sampleY >= 0 && sampleY < height) {
+          const sampleRow = sampleY * width
+
+          sum = sum + (horizontal[sampleRow + x] ?? 0)
+          count = count + 1
+        }
+      }
+
+      vertical[row + x] = sum / count
+    }
+  }
+
+  return vertical
 }
 
 /**
@@ -407,6 +463,11 @@ class MinimapRaster {
    * The supersampled floor mask: one where a floor was painted.
    */
   readonly mask: Uint8Array
+
+  /**
+   * The blurred floor coverage of the output pixels, the soft shadow of the mesh.
+   */
+  shadow: Float32Array | undefined
 
   /**
    * Builds the raster of a bitmap.
@@ -597,37 +658,6 @@ class MinimapRaster {
   }
 
   /**
-   * Paints the outline of the floor union.
-   */
-  outlineFloors(): void {
-    const copy = new Uint8Array(this.mask)
-
-    for (let y = 1; y < this.subHeight - 1; y = y + 1) {
-      for (let x = 1; x < this.subWidth - 1; x = x + 1) {
-        const rowStart = y * this.subWidth
-        const index = rowStart + x
-
-        if (copy[index] !== 1) {
-          continue
-        }
-
-        if (
-          copy[index - this.subWidth] === 0 ||
-          copy[index + this.subWidth] === 0 ||
-          copy[index - 1] === 0 ||
-          copy[index + 1] === 0
-        ) {
-          const pixel = index * 3
-
-          this.pixels[pixel] = OUTLINE_COLOR.red
-          this.pixels[pixel + 1] = OUTLINE_COLOR.green
-          this.pixels[pixel + 2] = OUTLINE_COLOR.blue
-        }
-      }
-    }
-  }
-
-  /**
    * Reads the fill coverage and colour of one output pixel.
    *
    * @param x The X of the output pixel.
@@ -678,37 +708,6 @@ class MinimapRaster {
   }
 
   /**
-   * Tells whether a floor stands beside an output pixel.
-   *
-   * @param x The X of the output pixel.
-   * @param y The Y of the output pixel.
-   *
-   * @returns True when one of the neighbouring output pixels has a floor.
-   */
-  hasFloorNearbyOutput(x: number, y: number): boolean {
-    for (let offsetY = -1; offsetY <= 1; offsetY = offsetY + 1) {
-      for (let offsetX = -1; offsetX <= 1; offsetX = offsetX + 1) {
-        if (offsetX === 0 && offsetY === 0) {
-          continue
-        }
-
-        const sampleX = x + offsetX
-        const sampleY = y + offsetY
-
-        if (sampleX >= 0 && sampleX < this.width && sampleY >= 0 && sampleY < this.height) {
-          const sample = this.sampleOf(sampleX, sampleY)
-
-          if (sample.coverage > 0) {
-            return true
-          }
-        }
-      }
-    }
-
-    return false
-  }
-
-  /**
    * Builds the output bitmap bytes.
    *
    * @remarks
@@ -736,6 +735,25 @@ class MinimapRaster {
     view.setInt32(38, 2835, true)
     view.setInt32(42, 2835, true)
 
+    // the soft shadow is the blurred coverage of the mesh: near a floor it turns white in the raw image, which the
+    // game's inverse blend draws as dark, and it fades out over a few pixels instead of ending at a hard edge
+    const coverage = new Float32Array(this.width * this.height)
+
+    for (let y = 0; y < this.height; y = y + 1) {
+      const row = y * this.width
+
+      for (let x = 0; x < this.width; x = x + 1) {
+        coverage[row + x] = this.sampleOf(x, y).coverage
+      }
+    }
+
+    this.shadow = blurredCoverageOf(
+      blurredCoverageOf(coverage, this.width, this.height, SHADOW_RADIUS),
+      this.width,
+      this.height,
+      SHADOW_RADIUS,
+    )
+
     const output = new Uint8Array(bytes)
 
     for (let y = 0; y < this.height; y = y + 1) {
@@ -757,7 +775,8 @@ class MinimapRaster {
   }
 
   /**
-   * Reads the final colour of an output pixel, with the background, the grain and the halo.
+   * Reads the final colour of an output pixel, with the transparent background, the soft shadow, the grain and the
+   * antialiased coverage of the mesh.
    *
    * @param x The X of the pixel.
    * @param y The Y of the pixel.
@@ -766,19 +785,16 @@ class MinimapRaster {
    */
   outputColorOf(x: number, y: number): Rgb {
     const sample = this.sampleOf(x, y)
-    const background = backgroundOf(x, y)
+    // the background stays black: the game blends the raw map over the book page with inverse source colour, so black
+    // leaves the paper of the book untouched. The shadow is the blurred floor coverage, near white at the mesh and
+    // fading to black away from it, which the inverse blend draws as a soft dark edge over the paper.
+    const row = y * this.width
+    const blurred = this.shadow?.[row + x] ?? 0
+    const shadowStrength = Math.min(1, blurred * SHADOW_GAIN) * SHADOW_OPACITY
+    const shade = shadowStrength * 255
+    const background: Rgb = { red: shade, green: shade, blue: shade }
 
     if (sample.coverage === 0) {
-      if (this.hasFloorNearbyOutput(x, y)) {
-        const halo = 0.65
-
-        return {
-          red: mixOf(background.red, HALO_COLOR.red, halo),
-          green: mixOf(background.green, HALO_COLOR.green, halo),
-          blue: mixOf(background.blue, HALO_COLOR.blue, halo),
-        }
-      }
-
       return background
     }
 
@@ -863,14 +879,20 @@ function heightRangeOf(floors: readonly FloorRecord[], polygons: readonly ArxPol
  * @remarks
  * The bitmap is 24 bits per pixel, at four pixels per meter of the engine, with the origin at the minimum X and the
  * maximum Z of the bounds: the game's own convention, so a player marker lands on the place of the mesh. The image is
- * the negative of the in-game map: the light background and the blue floor shapes turn dark and gold when the engine
- * blends them with inverse source colour. The walkable floors are filled in the order of their height, the walls add
- * light edge lines, and the background is mottled the way the hand-drawn maps of the game are.
+ * the negative of the in-game map: the blue floor shapes turn gold when the engine blends them with inverse source
+ * colour, and the near-white blurred coverage around the mesh turns into a soft dark shadow. The background stays
+ * black, so the inverse blend leaves the paper of the journal page and its own texture untouched there. The walkable
+ * floors are filled in the order of their height, and the walls add light edge lines.
  *
- * @param polygons The polygons of the level, in the order of the mesh.
- * @param options The bounds of the exported mesh, when the caller has them.
+ * The bitmap covers the **whole 160 meter minimap grid** of the game when the mesh fits in it, and the mesh starts at
+ * its top left corner: the game draws the map over that grid and would otherwise leave black bands beside a smaller
+ * bitmap. A mesh larger than the grid grows the bitmap to its bounds, so the editor can show it and the export can warn
+ * about the part the game cuts off.
  *
- * @returns The bitmap and its size, or `undefined` when the mesh has no polygon.
+ * @param polygons The polygons of the level to draw, in the order of the mesh.
+ * @param options The bounds of the exported mesh, and the bounds of the image when the caller has them.
+ *
+ * @returns The bitmap, its size and the bounds it covers, or `undefined` when the mesh has no polygon.
  */
 export function generatedMinimapOf(
   polygons: readonly ArxPolygon[],
@@ -900,9 +922,21 @@ export function generatedMinimapOf(
   }
 
   const heights = heightRangeOf(floors, polygons)
-  const width = Math.max(1, Math.ceil((bounds.maxX - bounds.minX) * PIXEL_SCALE))
-  const height = Math.max(1, Math.ceil((bounds.maxZ - bounds.minZ) * PIXEL_SCALE))
-  const raster = new MinimapRaster(width, height, bounds, heights)
+  const contentWidth = Math.max(1, Math.ceil((bounds.maxX - bounds.minX) * PIXEL_SCALE))
+  const contentHeight = Math.max(1, Math.ceil((bounds.maxZ - bounds.minZ) * PIXEL_SCALE))
+  const width = Math.max(MINIMAP_GRID_PIXELS, contentWidth)
+  const height = Math.max(MINIMAP_GRID_PIXELS, contentHeight)
+  const widthUnits = width / PIXEL_SCALE
+  const heightUnits = height / PIXEL_SCALE
+  // the game draws the map over its 160 meter grid, anchored at the minimum X and the maximum Z of the mesh: the
+  // bitmap covers that grid so no black band stays beside it, and grows past it only when the mesh does not fit
+  const covered: MinimapBounds = {
+    minX: bounds.minX,
+    maxX: bounds.minX + widthUnits,
+    minZ: bounds.maxZ - heightUnits,
+    maxZ: bounds.maxZ,
+  }
+  const raster = new MinimapRaster(width, height, covered, heights)
 
   floors.sort((left, right) => {
     return right.height - left.height
@@ -916,7 +950,5 @@ export function generatedMinimapOf(
     raster.drawWallOf(wall)
   }
 
-  raster.outlineFloors()
-
-  return { bytes: raster.toBmpOf(), width, height, bounds }
+  return { bytes: raster.toBmpOf(), width, height, bounds: covered }
 }

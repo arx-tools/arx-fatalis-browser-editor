@@ -121,7 +121,9 @@
   }
 }
 
-// the reset of the source in the footer: the small action of the bar, the way the switch of the whitespace is
+// the actions of the source in the footer (the prettify and the reset): the small buttons of the bar, the way the switch
+// of the whitespace is
+.prettify-source,
 .reset-source {
   flex: none;
   padding: 0;

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
-import { Eye, LoaderCircle, UndoDot } from 'lucide-vue-next'
+import { Eye, LoaderCircle, UndoDot, WandSparkles } from 'lucide-vue-next'
 import CodeMirrorEditor from '../../codeEditor/CodeMirrorEditor.vue'
 import CodeEditorFooter from '../../codeEditor/CodeEditorFooter.vue'
 import ToggleButton from '../../ToggleButton.vue'
@@ -31,6 +31,7 @@ import { bytesOf, textureCatalog } from '../../../modules/textures/textureCatalo
 import type { TextureEntry } from '../../../modules/textures/textureEntry.ts'
 import { quotedTextureNameOf, textureTokensOf, type TextureToken } from '../../../modules/roomsDsl/textureTokens.ts'
 import { textureOptionsOf, textureThumbnailsOf } from '../../../modules/roomsDsl/textureThumbnails.ts'
+import { prettifyRoomsOf } from '../../../modules/roomsDsl/prettify.ts'
 import {
   definitionJumpsOf,
   renamesOf,
@@ -320,6 +321,24 @@ function onLines(lines: readonly number[]): void {
  */
 function toggleScriptPreview(value: boolean): void {
   isScriptPreviewOn.value = value
+}
+
+/**
+ * Formats the source of the field.
+ *
+ * @remarks
+ * The formatted text goes through the field in one change, so the rebuild and the history see it the way they see a
+ * keystroke: the step takes the caret with the text, and the undo and the redo take the formatting back and put it on
+ * again as one step.
+ */
+function prettifySource(): void {
+  const formatted = prettifyRoomsOf(text.value)
+
+  if (formatted === text.value) {
+    return
+  }
+
+  core.value?.replaceRange(0, text.value.length, formatted, false)
 }
 
 /**
@@ -641,6 +660,16 @@ onBeforeUnmount(() => {
     >
       <!-- the reset of the source of a blank level: an action of the field, at the right edge of its footer -->
       <template v-if="isReady" #actions>
+        <button
+          type="button"
+          class="prettify-source"
+          aria-label="Prettify the .rooms source"
+          :disabled="!isReady || isResettingHistory"
+          v-tooltip="'Prettify the .rooms source'"
+          @click="prettifySource"
+        >
+          <WandSparkles :size="12" />
+        </button>
         <button
           type="button"
           class="reset-source"

@@ -7,6 +7,7 @@ import {
   editedMapIdsOf,
   hasChangesOf,
   isAdditiveRoomsSourceOf,
+  isBlankMapOf,
   mapEntryOf,
   missingDataDirMapOf,
   pascalCaseOf,
@@ -53,6 +54,15 @@ void describe('roomsSourceOfMap', () => {
     assert.equal(roomsSourceOfMap('blank:minimal'), MINIMAL_PRESET.source)
     assert.equal(roomsSourceOfMap('arx:8'), undefined)
     assert.equal(roomsSourceOfMap('custom:0'), undefined)
+  })
+})
+
+void describe('isBlankMapOf', () => {
+  void it('names the blank presets and nothing else', () => {
+    assert.equal(isBlankMapOf('blank:flat'), true)
+    assert.equal(isBlankMapOf('blank:minimal'), true)
+    assert.equal(isBlankMapOf('arx:8'), false)
+    assert.equal(isBlankMapOf('custom:0'), false)
   })
 })
 

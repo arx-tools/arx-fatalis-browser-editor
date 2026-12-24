@@ -3,9 +3,10 @@ import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 import JSZip from 'jszip'
 import { ArxMap } from '../../src/generator/ArxMap.ts'
+import { MAP_GUARD_CORNERS } from '../../src/editor/modules/level/mapGuards.ts'
 import { NO_ROOM } from '../../src/editor/modules/rooms/roomList.ts'
 import { testLayout } from '../support/layouts.ts'
-import { seedLayout, selectionCount, statOf, waitForLevel } from './support/editor.ts'
+import { openImportDialog, seedLayout, selectionCount, statOf, waitForLevel } from './support/editor.ts'
 
 /**
  * The OBJ import (TODO 304): the dialog of the header, the faces of the file in the level, the step of the history and
@@ -100,22 +101,18 @@ test('an OBJ file comes into the level, and the undo takes it out', async ({ pag
 
   const before = await waitForLevel(page)
 
-  await page.locator('header button[aria-label="Import a mesh from an OBJ file"]').click()
+  const dialog = await openImportDialog(page)
 
-  const dialog = page.locator('[role="dialog"][aria-label="Import OBJ"]')
-
-  await expect(dialog).toBeVisible()
-
-  const importButton = dialog.locator('footer button')
+  const importButton = dialog.getByRole('button', { name: 'Import mesh' })
 
   // the dialog waits for a file: the button can not run before one is chosen
   await expect(importButton).toBeDisabled()
-  await expect(dialog.locator('.file-name')).toHaveText('no file chosen')
+  await expect(dialog.locator('.ImportObj .file-name')).toHaveText('no file chosen')
   // the scale starts on the units of the file: a model made in the units of the game needs no number
   await expect(dialog.locator('#import-obj-scale')).toHaveValue('1')
 
   await page.locator('.ImportObj input[type="file"]').setInputFiles(CUBE_OBJ)
-  await expect(dialog.locator('.file-name')).toHaveText('cube.obj')
+  await expect(dialog.locator('.ImportObj .file-name')).toHaveText('cube.obj')
 
   await dialog.locator('#import-obj-scale').fill(String(CUBE_SCALE))
   await expect(importButton).toBeEnabled()
@@ -148,14 +145,20 @@ test('an OBJ file comes into the level, and the undo takes it out', async ({ pag
   // the file carries the cube around the origin of the level, with the one container of the level
   const imported = await exportedLevelOf(page)
 
-  expect(imported.polygons.length).toBe(before + CUBE_FACES)
+  // the blank map is centered in the world by default: the export adds the two guard quads beside the faces of the level
+  expect(imported.polygons.length).toBe(before + CUBE_FACES + MAP_GUARD_CORNERS.length)
 
   // the export sorts the faces of the level into the cells of the file, so the faces of the cube are the ones with no
   // room (the blank level has its floor in room 1, and an imported mesh is out of every room until the author moves it)
-  const cube = imported.polygons.filter((polygon) => {
-    return polygon.room === NO_ROOM
-  })
   const scene = imported.scenePosition
+  const cube = imported.polygons.filter((polygon) => {
+    return (
+      polygon.room === NO_ROOM &&
+      polygon.vertices.every((vertex) => {
+        return Math.abs(vertex.x - scene.x) <= CUBE_HALF + 1 && Math.abs(vertex.z - scene.z) <= CUBE_HALF + 1
+      })
+    )
+  })
   const places = cube.flatMap((polygon) => {
     return polygon.vertices
   })
@@ -242,15 +245,11 @@ test('an OBJ with an MTL brings its material text', async ({ page }) => {
 
   const before = await waitForLevel(page)
 
-  await page.locator('header button[aria-label="Import a mesh from an OBJ file"]').click()
-
-  const dialog = page.locator('[role="dialog"][aria-label="Import OBJ"]')
-
-  await expect(dialog).toBeVisible()
+  const dialog = await openImportDialog(page)
   await page.locator('.ImportObj input[type="file"]').setInputFiles([TEXTURED_OBJ, TEXTURED_MTL, TEXTURED_TEXTURE])
-  await expect(dialog.locator('.file-name')).toHaveText('textured.obj (+2 file(s))')
+  await expect(dialog.locator('.ImportObj .file-name')).toHaveText('textured.obj (+2 file(s))')
 
-  await dialog.locator('footer button').click()
+  await dialog.getByRole('button', { name: 'Import mesh' }).click()
   await expect(dialog).toBeHidden()
 
   await expect
@@ -260,11 +259,11 @@ test('an OBJ with an MTL brings its material text', async ({ page }) => {
     .toBe(before + 1)
 
   const imported = await exportedLevelOf(page)
-  const face = imported.polygons.find((polygon) => {
-    return polygon.room === NO_ROOM
-  })
   const container = imported.fts.textureContainers.find((entry) => {
     return entry.filename === 'npc_human_chainmail_sacred_body.jpg'
+  })
+  const face = imported.polygons.find((polygon) => {
+    return polygon.room === NO_ROOM && polygon.textureContainerId === container?.id
   })
 
   expect(container).toBeDefined()

@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
-import { accordionValueOf, editorUrl, waitForLayoutSettled } from './support/editor.ts'
+import { accordionValueOf, editorUrl, openImportDialog, waitForLayoutSettled } from './support/editor.ts'
 
 /**
  * The two triangles the merge test imports.
@@ -13,17 +13,13 @@ test('two imported triangles merge into a quad from the Face Flag Mapper', async
 
   await page.goto(editorUrl())
 
-  const importButton = page.locator('header button[aria-label="Import a mesh from an OBJ file"]')
+  await expect(page.locator('header button[aria-label="Import"]')).toBeEnabled({ timeout: 90_000 })
 
-  await expect(importButton).toBeEnabled({ timeout: 90_000 })
-
-  await importButton.click()
-
-  const dialog = page.locator('[role="dialog"][aria-label="Import OBJ"]')
+  const dialog = await openImportDialog(page)
 
   await page.locator('.ImportObj input[type="file"]').setInputFiles(TWO_TRIANGLES)
-  await expect(dialog.locator('.file-name')).toHaveText('twoTriangles.obj')
-  await dialog.locator('footer button').click()
+  await expect(dialog.locator('.ImportObj .file-name')).toHaveText('twoTriangles.obj')
+  await dialog.getByRole('button', { name: 'Import mesh' }).click()
   await expect(dialog).toBeHidden()
 
   await page.locator('header button[aria-label="Presets"]').click()

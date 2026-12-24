@@ -24,8 +24,10 @@ import {
 import { cachedGeneratedMinimapOf } from '../../../modules/level/minimap/minimapCache.ts'
 import type { GeneratedMinimap } from '../../../modules/level/minimap/minimapGenerate.ts'
 import { minimapEnabled, minimapSource } from '../../../modules/level/minimap/minimapSettings.ts'
+import { guardPolygonsOf } from '../../../modules/level/mapGuards.ts'
 import { dataDirKind, dataDirSettled, dataDirState } from '../../../modules/level/source/dataDir.ts'
 import { levelZipData } from '../../../modules/level/source/levelZip.ts'
+import { currentMapId, isBlankMapOf } from '../../../modules/level/source/maps.ts'
 
 /**
  * The smallest source a minimap can be: the scale of the marker and the framing of the map.
@@ -279,8 +281,16 @@ async function load(): Promise<void> {
       const drawPolygons = minimapDrawPolygonsOf(allPolygons, (textureContainerId) => {
         return map.textureNameOf(textureContainerId)
       })
+      // a blank map starts near the middle of the world, and the export centers it in the game's map with two guard
+      // quads: the same corners set the bounds of the generated map already while editing, so the plane is not in the
+      // top left corner of the 160 meter grid (2026-12-24, the owner)
+      let boundsPolygons = allPolygons
 
-      generated = cachedGeneratedMinimapOf(drawPolygons, { bounds: boundsOfPolygonsOf(allPolygons) })
+      if (isBlankMapOf(currentMapId.value)) {
+        boundsPolygons = [...allPolygons, ...guardPolygonsOf(0)]
+      }
+
+      generated = cachedGeneratedMinimapOf(drawPolygons, { bounds: boundsOfPolygonsOf(boundsPolygons) })
 
       if (generated !== undefined) {
         bytes = generated.bytes

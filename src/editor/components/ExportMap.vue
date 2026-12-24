@@ -35,6 +35,7 @@ import {
   currentMapId,
   currentMapManifest,
   currentMapSettings,
+  isBlankMapOf,
   poseOfMap,
   roomsSourceOfMap,
 } from '../modules/level/source/maps.ts'
@@ -126,9 +127,11 @@ const seed = ref<string>(levelSeed.value ?? '')
  * Whether the archive carries the corners that put the level in the middle of the game's map.
  *
  * @remarks
- * Off by default: the two quads that carry them are not faces the author made, and a level of the game must not get
- * them (2026-11-27, the owner). The choice stays for the session the dialog lives in, and the level itself is not
- * touched: the export adds them at the last minute.
+ * Off for a level of the game: the two quads that carry them are not faces the author made, and a level of the game
+ * must not get them (2026-11-27, the owner). On by default for a blank map (2026-12-24, the owner): the map starts
+ * near the middle of the world, and the generated minimap is centered with the same corners already while editing. The
+ * dialog sets the value from the map on every open, and the level itself is not touched: the export adds them at the
+ * last minute.
  */
 const centersMap = ref<boolean>(false)
 
@@ -365,6 +368,7 @@ function open(): void {
 
   seed.value = levelSeed.value ?? ''
   levelIndex.value = current.dlf.header.levelIdx.toString()
+  centersMap.value = isBlankMapOf(currentMapId.value)
 
   // the author and the page of the level are the ones the zip carries, and only while that zip is the level on the
   // screen: a value left from another map would sign this archive with them (2026-11-28, the owner: a flat level kept

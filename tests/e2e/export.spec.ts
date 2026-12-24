@@ -12,6 +12,7 @@ import {
   E2E_LEVEL,
   editorUrl,
   editorUrlForLevel,
+  openImportDialog,
   openZip,
   readPose,
   renameKinds,
@@ -167,6 +168,29 @@ test('the export dialog writes the level under the fields of the dialog', async 
 
   // the end of the export is on the button of the dialog
   await expect(dialog.locator('.export')).toHaveText('Downloaded')
+})
+
+test('the centered map is the default for a blank map, and not for a level of the game', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 850 })
+  await seedLayout(page, testLayout)
+  await page.goto('/?map=blank-flat')
+  await waitForLevel(page)
+
+  await page.locator('header button[aria-label="Export the level as a zip"]').click()
+
+  const dialog = page.locator('[role="dialog"][aria-label="Export Map"]')
+
+  await expect(dialog).toBeVisible()
+  await expect(dialog.locator('#export-center-map')).toBeChecked()
+  await dialog.locator('button[aria-label="Close"]').click()
+  await expect(dialog).toBeHidden()
+
+  // a level of the game keeps its own corners: the option stays off for it
+  await page.goto(editorUrl())
+  await waitForLevel(page)
+  await page.locator('header button[aria-label="Export the level as a zip"]').click()
+  await expect(dialog).toBeVisible()
+  await expect(dialog.locator('#export-center-map')).not.toBeChecked()
 })
 
 test('the author and the page of the dialog are the ones of the zip on the screen, and they leave with it', async ({
@@ -476,15 +500,11 @@ test('the faces that stand past the map are cut down to it at the export', async
 
   // a cube of the units of the file, scaled to stand over the edges of the map on every side: the game has a cell of the
   // map for a face inside it only, and the export cuts the ones that stand past it
-  await page.locator('header button[aria-label="Import a mesh from an OBJ file"]').click()
-
-  const importDialog = page.locator('[role="dialog"][aria-label="Import OBJ"]')
-
-  await expect(importDialog).toBeVisible()
+  const importDialog = await openImportDialog(page)
 
   await page.locator('.ImportObj input[type="file"]').setInputFiles(CUBE_OBJ)
   await importDialog.locator('#import-obj-scale').fill(String(OUT_OF_BOUNDS_SCALE))
-  await importDialog.locator('footer button').click()
+  await importDialog.getByRole('button', { name: 'Import mesh' }).click()
   await expect(importDialog).toBeHidden()
 
   await page.locator('header button[aria-label="Export the level as a zip"]').click()

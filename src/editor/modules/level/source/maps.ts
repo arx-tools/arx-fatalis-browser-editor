@@ -160,6 +160,19 @@ const BLANK_PRESETS: ReadonlyArray<{ id: string; label: string; preset: NewLevel
 ]
 
 /**
+ * Tells whether a map id is one of the blank presets the editor brings.
+ *
+ * @param id The value of the map, like `blank:flat`.
+ *
+ * @returns True when the map is a blank level.
+ */
+export function isBlankMapOf(id: string): boolean {
+  return BLANK_PRESETS.some((candidate) => {
+    return `blank:${candidate.id}` === id
+  })
+}
+
+/**
  * The `.rooms` source the editor built a level of the list from.
  *
  * @remarks

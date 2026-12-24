@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, watch } from 'vue'
-import Cover from './components/Cover.vue'
 import HelpPopup from './components/HelpPopup.vue'
 import Dock from './components/Dock.vue'
 import EditorHeader from './components/EditorHeader.vue'
@@ -408,7 +407,6 @@ const levelFingerprint = computed(() => {
     <EditorHeader />
     <Dock />
     <PersistenceNotice />
-    <Cover />
     <MissingMapPrompt />
     <HelpPopup />
     <EntityScriptsModal

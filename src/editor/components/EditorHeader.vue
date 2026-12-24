@@ -4,10 +4,8 @@
 import { siGithub } from 'simple-icons'
 import DataDirPicker from './DataDirPicker.vue'
 import ExportMap from './ExportMap.vue'
-import ImportObj from './ImportObj.vue'
-import LevelSelector from './LevelSelector.vue'
+import ImportMap from './ImportMap.vue'
 import MapsToOpen from './MapsToOpen.vue'
-import ShareLink from './ShareLink.vue'
 import WidgetManager from './WidgetManager.vue'
 
 /**
@@ -58,19 +56,16 @@ const build = ` (${EDITOR_INFO.commit}, ${EDITOR_INFO.builtAt})`
     </div>
 
     <div class="levels">
-      <LevelSelector />
+      <ImportMap />
       <span class="dot" aria-hidden="true">·</span>
       <DataDirPicker />
       <span class="dot" aria-hidden="true">·</span>
       <MapsToOpen />
       <span class="dot" aria-hidden="true">·</span>
-      <ImportObj />
-      <span class="dot" aria-hidden="true">·</span>
       <ExportMap />
     </div>
 
     <WidgetManager />
-    <ShareLink />
   </header>
 </template>
 
@@ -88,9 +83,10 @@ const build = ` (${EDITOR_INFO.commit}, ${EDITOR_INFO.builtAt})`
   border-bottom: 1px solid $border-dark;
   background: $surface-float;
 
-  // the level of the document and the folder of the game sit in the middle of the header: they are what the editor
-  // shows, and the widget tools on the right are about the view of it. The box is out of the row of the flex, so the
-  // middle is the middle of the header and not the middle of the space the brand leaves
+  // the import dialog, the data directory of the game, the map of the document and the export sit in the middle of the
+  // header: they are what the editor does with the level, and the widget tools on the right are about the view of it.
+  // The box is out of the row of the flex, so the middle is the middle of the header and not the middle of the space
+  // the brand leaves
   .levels {
     position: absolute;
     left: 50%;
@@ -186,6 +182,25 @@ const build = ` (${EDITOR_INFO.commit}, ${EDITOR_INFO.builtAt})`
       .support {
         display: none;
       }
+    }
+  }
+
+  // Below 1270 the middle of the bar and the tools of the layout no longer fit with every label: the rare labels step
+  // aside and the icon, its tooltip and its aria-label carry the name. The boxes keep their order and their place, so
+  // the bar stays one line, and the labels come back as soon as the window gives them room (TODO 140/340).
+  @media (max-width: 1269.98px) {
+    .levels {
+      :deep(.ImportMap .label),
+      :deep(.DataDirPicker .name),
+      :deep(.MapsToOpen > .label),
+      :deep(.ExportMap .label) {
+        display: none;
+      }
+    }
+
+    :deep(.WidgetManager > .label),
+    :deep(.WidgetManager .presets > .label) {
+      display: none;
     }
   }
 }

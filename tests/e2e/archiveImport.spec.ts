@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 import { testLayout } from '../support/layouts.ts'
-import { openZip, seedLayout, statOf, waitForLevel } from './support/editor.ts'
+import { openImportDialog, openZip, seedLayout, statOf, waitForLevel } from './support/editor.ts'
 
 /**
  * The archive formats the editor reads besides the ZIP.
@@ -65,17 +65,22 @@ test('a RAR of the local disk opens from the fromZip url', async ({ page }) => {
   expect(await statOf(page, 'Total faces')).toBe(1)
 })
 
-test('the import picker takes the archive formats', async ({ page }) => {
+test('the import dialog takes the archive formats', async ({ page }) => {
   await openStarter(page)
 
-  await expect(page.locator('header button[aria-label="Open a level from an archive"]')).toContainText('Import archive')
-  await expect(page.locator('input.zip-input')).toHaveAttribute('accept', /\.zip,\.rar,\.7z,\.tar/u)
+  const dialog = await openImportDialog(page)
+
+  await expect(dialog.locator('section').first()).toContainText('Level archive')
+  await expect(dialog.locator('.ImportArchive input.zip-input')).toHaveAttribute('accept', /\.zip,\.rar,\.7z,\.tar/u)
 })
 
 test('a file that is not an archive says so', async ({ page }) => {
   await openStarter(page)
   await openZip(page, 'broken.rar', Buffer.from('this is not an archive'))
 
+  await expect(page.locator('[role="dialog"][aria-label="Import"] .ImportArchive .failure')).toContainText(
+    'broken.rar is not a supported archive',
+  )
   await expect(page.locator('[data-widget-kind="3d-view"] .status')).toContainText(
     'broken.rar is not a supported archive',
   )

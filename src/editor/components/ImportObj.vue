@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { FileUp, LoaderCircle } from 'lucide-vue-next'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { BLANK_LEVEL_TEXTURE } from '../../generator/assets.ts'
 import { commandOf } from '../modules/history/commands.ts'
 import { createImportMeshRecord } from '../modules/history/records/import.ts'
@@ -15,7 +15,6 @@ import { NO_ROOM } from '../modules/rooms/roomList.ts'
 import { selectionStore } from '../modules/selection/selectionStore.ts'
 import { addDroppedTextures, entryOfName, stemOf } from '../modules/textures/textureCatalog.ts'
 import Button from './Button.vue'
-import Modal from './Modal.vue'
 
 /**
  * How an OBJ file comes into the level: a mesh of its own, at the origin of the level, in a room of its own.
@@ -33,7 +32,10 @@ import Modal from './Modal.vue'
  * texture the editor cannot find) keeps the **missing texture of the generator** (`jorge-[stone].jpg`), and a hand
  * painted face is a `setTexture` step the editor already has.
  */
-const isOpen = ref(false)
+const emit = defineEmits<{
+  busy: [value: boolean]
+  imported: []
+}>()
 
 const fileName = ref('')
 
@@ -63,6 +65,10 @@ const rotation = ref({ x: 0, y: 0, z: 0 })
 const busy = ref(false)
 
 const failure = ref('')
+
+watch(busy, (value) => {
+  emit('busy', value)
+})
 
 const map = computed(() => {
   return levelStore.map.value
@@ -97,19 +103,6 @@ const hasFileName = computed(() => {
  * The file input of the dialog, which the button of the dialog opens.
  */
 const fileInput = ref<HTMLInputElement>()
-
-function open(): void {
-  failure.value = ''
-  isOpen.value = true
-}
-
-function close(): void {
-  if (busy.value) {
-    return
-  }
-
-  isOpen.value = false
-}
 
 function chooseFile(): void {
   if (fileInput.value !== undefined) {
@@ -375,7 +368,7 @@ async function importMesh(): Promise<void> {
       'replace',
     )
 
-    isOpen.value = false
+    emit('imported')
   } catch (error: unknown) {
     if (error instanceof Error) {
       failure.value = error.message
@@ -391,17 +384,6 @@ async function importMesh(): Promise<void> {
 
 <template>
   <div class="ImportObj">
-    <button
-      class="open"
-      type="button"
-      :disabled="!map"
-      aria-label="Import a mesh from an OBJ file"
-      v-tooltip="'Import a mesh from an OBJ file'"
-      @click="open"
-    >
-      <FileUp :size="14" />
-      <span class="label">Import OBJ</span>
-    </button>
     <input
       ref="fileInput"
       class="file-input"
@@ -412,105 +394,68 @@ async function importMesh(): Promise<void> {
       @change="readFile"
     />
 
-    <Modal v-if="isOpen" title="Import OBJ" @close="close">
-      <div class="field">
-        <label for="import-obj-file">File</label>
-        <div class="file-row">
-          <button class="choose" type="button" @click="chooseFile">Choose file</button>
-          <span class="file-name" :class="{ 'is-empty': !hasFileName }">{{ fileNameLabel }}</span>
-        </div>
-        <p class="helper">
-          Choose the .obj with its .mtl and texture files. The mesh goes to the origin of the level, in a room of its
-          own, and the faces take the textures of their materials. A material without a texture keeps the missing
-          texture.
-        </p>
+    <div class="field">
+      <div class="file-row">
+        <button class="choose" type="button" @click="chooseFile">Choose file</button>
+        <span class="file-name" :class="{ 'is-empty': !hasFileName }">{{ fileNameLabel }}</span>
       </div>
+      <p class="helper">Choose the .obj with its .mtl and texture files.</p>
+    </div>
 
-      <div class="field">
-        <label for="import-obj-scale">Scale</label>
-        <input id="import-obj-scale" v-model.number="scale" type="number" step="1" min="0" autocomplete="off" />
-        <p class="helper">
-          How much a unit of the file grows: one keeps the units of the file, and a hundred puts a meter of the model
-          into the centimeters of the game.
-        </p>
+    <div class="field">
+      <label for="import-obj-scale">Scale</label>
+      <div class="turns single">
+        <label for="import-obj-scale">
+          <span aria-hidden="true"></span>
+          <input id="import-obj-scale" v-model.number="scale" type="number" step="1" min="1" autocomplete="off" />
+        </label>
       </div>
+    </div>
 
-      <div class="field">
-        <label>Rotation</label>
-        <div class="turns">
-          <label for="import-obj-rotation-x">
-            <span>X</span>
-            <input id="import-obj-rotation-x" v-model.number="rotation.x" type="number" step="15" autocomplete="off" />
-          </label>
-          <label for="import-obj-rotation-y">
-            <span>Y</span>
-            <input id="import-obj-rotation-y" v-model.number="rotation.y" type="number" step="15" autocomplete="off" />
-          </label>
-          <label for="import-obj-rotation-z">
-            <span>Z</span>
-            <input id="import-obj-rotation-z" v-model.number="rotation.z" type="number" step="15" autocomplete="off" />
-          </label>
-        </div>
-        <p class="helper">In degrees, applied in the order of the axes. The new faces are selected after the import.</p>
+    <div class="field">
+      <label>Rotation (in degrees)</label>
+      <div class="turns">
+        <label for="import-obj-rotation-x">
+          <span>X</span>
+          <input id="import-obj-rotation-x" v-model.number="rotation.x" type="number" step="15" autocomplete="off" />
+        </label>
+        <label for="import-obj-rotation-y">
+          <span>Y</span>
+          <input id="import-obj-rotation-y" v-model.number="rotation.y" type="number" step="15" autocomplete="off" />
+        </label>
+        <label for="import-obj-rotation-z">
+          <span>Z</span>
+          <input id="import-obj-rotation-z" v-model.number="rotation.z" type="number" step="15" autocomplete="off" />
+        </label>
       </div>
+    </div>
 
-      <p v-if="failure !== ''" class="failure">{{ failure }}</p>
+    <p v-if="failure !== ''" class="failure">{{ failure }}</p>
 
-      <template #actions>
-        <Button class="import" label="Import" :disabled="!canImport" @click="importMesh">
-          <LoaderCircle v-if="busy" class="spinner" :size="14" />
-          <FileUp v-else :size="14" />
-        </Button>
-      </template>
-    </Modal>
+    <Button class="import" label="Import mesh" :disabled="!canImport" @click="importMesh">
+      <LoaderCircle v-if="busy" class="spinner" :size="14" />
+      <FileUp v-else :size="14" />
+    </Button>
+    <p class="helper">
+      The mesh goes to the origin of the level, in a room of its own, and the faces take the textures of their
+      materials. A material without a texture keeps the missing texture. The new faces are selected after the import.
+    </p>
   </div>
 </template>
 
 <style scoped lang="scss">
 @use '../palette' as *;
 
-// the way in of a mesh: the same frame as the buttons of the header, with its own label
 .ImportObj {
-  display: inline-flex;
-  align-items: center;
+  display: block;
 
-  .open {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    height: 22px;
-    padding: 0 8px;
-    color: $text-icon;
-    font: inherit;
-    background: transparent;
-    border: 1px solid $border;
-    border-radius: 4px;
-    cursor: pointer;
-
-    &:hover:not(:disabled) {
-      background: $surface-panel;
-    }
-
-    &:disabled {
-      opacity: 0.5;
-      cursor: default;
-    }
-
-    .label {
-      white-space: nowrap;
-    }
-  }
-
-  // the picker of the file: the button of the dialog is the way in, the input stays out of the way of the header
+  // the picker of the file: the button of the section is the way in, the input stays out of the way of the dialog
   .file-input {
     display: none;
   }
 }
 
-// the dialog: `Modal.vue` teleports its content to the body, so these elements are **not** under `.ImportObj`, and the
-// styles of the dialog are at the top level of the block
-
-// one value of the dialog: the label above the field, the helper lines under it (the same as the export dialog)
+// one value of the import section: the label above the field, the helper lines under it (the same as the export dialog)
 .field {
   margin-bottom: 14px;
 
@@ -534,12 +479,6 @@ async function importMesh(): Promise<void> {
       border-color: $interactive;
       outline: none;
     }
-  }
-
-  .helper {
-    margin: 3px 0 0;
-    color: $text-subtle;
-    font-size: 0.9em;
   }
 
   .file-row {
@@ -579,6 +518,10 @@ async function importMesh(): Promise<void> {
     display: flex;
     gap: 8px;
 
+    &.single label {
+      flex: 0 1 calc((100% - 16px) / 3);
+    }
+
     label {
       display: flex;
       flex: 1;
@@ -592,6 +535,12 @@ async function importMesh(): Promise<void> {
       }
     }
   }
+}
+
+.helper {
+  margin: 3px 0 0;
+  color: $text-subtle;
+  font-size: 0.9em;
 }
 
 .failure {

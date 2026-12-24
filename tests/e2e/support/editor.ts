@@ -158,7 +158,24 @@ export async function rowOf(page: Page, kind: string, label: string): Promise<st
 }
 
 /**
- * Opens a zip through the file picker of the header.
+ * Opens the import dialog of the header.
+ *
+ * @param page The page to drive.
+ *
+ * @returns The dialog, ready for the sections inside it.
+ */
+export async function openImportDialog(page: Page): Promise<Locator> {
+  await page.locator('header button[aria-label="Import"]').click()
+
+  const dialog = page.locator('[role="dialog"][aria-label="Import"]')
+
+  await expect(dialog).toBeVisible()
+
+  return dialog
+}
+
+/**
+ * Opens a zip through the import dialog of the header.
  *
  * @remarks
  * The browser does not let a script choose a file, so the button only presses the input: the chooser event is what the
@@ -169,13 +186,17 @@ export async function rowOf(page: Page, kind: string, label: string): Promise<st
  * @param content The bytes of the zip.
  */
 export async function openZip(page: Page, name: string, content: Buffer): Promise<void> {
+  const dialog = await openImportDialog(page)
   const chooser = page.waitForEvent('filechooser')
 
-  await page.locator('header button[aria-label="Open a level from an archive"]').click()
+  await dialog.locator('.ImportArchive .choose').click()
 
   const fileChooser = await chooser
 
   await fileChooser.setFiles({ name, mimeType: 'application/zip', buffer: content })
+
+  await expect(dialog.locator('.ImportArchive .file-name')).toHaveText(name)
+  await dialog.getByRole('button', { name: 'Open level' }).click()
 }
 
 /**

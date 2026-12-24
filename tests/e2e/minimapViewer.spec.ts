@@ -481,6 +481,57 @@ test('the minimap is generated from the mesh when the level has no map, and the 
   expect(manifest.files?.includes(MINIMAP_OFFSETS_PATH)).toBe(true)
 })
 
+test('a blank flat map is centered on the minimap already while editing', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 850 })
+  await seedLayout(page, minimapLayout)
+  await page.goto('/?map=blank-flat')
+  await waitForLevel(page)
+
+  const widget = page.locator(`[data-widget-kind="${WIDGET_KINDS.minimap}"] .MinimapWidget`)
+
+  await expect(widget).toHaveAttribute('data-minimap-source', 'generated')
+
+  const image = widget.locator('.minimap-image')
+
+  await expect(image).toBeVisible()
+  await expect
+    .poll(async () => {
+      return await image.evaluate((element) => {
+        if (element instanceof HTMLImageElement) {
+          return element.naturalWidth
+        }
+
+        return 0
+      })
+    })
+    .toBe(640)
+
+  const marker = widget.locator('.camera-mark')
+
+  await expect(marker).toBeVisible()
+
+  const imageBox = await image.boundingBox()
+  const markerBox = await marker.boundingBox()
+
+  if (imageBox === null || markerBox === null) {
+    throw new TypeError('the minimap image or its marker has no box')
+  }
+
+  const markerHalfWidth = markerBox.width / 2
+  const markerHalfHeight = markerBox.height / 2
+  const markerCenterX = markerBox.x + markerHalfWidth
+  const markerCenterY = markerBox.y + markerHalfHeight
+  const ratioX = (markerCenterX - imageBox.x) / imageBox.width
+  const ratioY = (markerCenterY - imageBox.y) / imageBox.height
+
+  // the blank map stands at 6000 of the 16000 world, and the guard corners put it at 37.5 percent of the sheet both
+  // ways, instead of the top left corner where the bounds of the mesh alone would anchor it
+  expect(ratioX).toBeGreaterThan(0.33)
+  expect(ratioX).toBeLessThan(0.42)
+  expect(ratioY).toBeGreaterThan(0.33)
+  expect(ratioY).toBeLessThan(0.42)
+})
+
 test('the minimap marker turns left with the camera, the way the plan view does', async ({ page }, testInfo) => {
   const bothLayout = renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.minimap })
   const gameMap = solidBmpOf(GAME_MAP_COLOR.red, GAME_MAP_COLOR.green, GAME_MAP_COLOR.blue)

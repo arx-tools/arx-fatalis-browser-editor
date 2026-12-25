@@ -182,34 +182,28 @@ function isRowDisabled(row: HelpRow): boolean {
 }
 
 /**
- * The character of the branch of a row under its switch.
+ * Tells whether a child row has a sibling after it in the section.
  *
  * @remarks
- * The children of a switch are a tree with the line on the right of their labels: a child that has a sibling after it
- * keeps the line going (`┤`), and the last one closes it (`┘`). The section of the view context is the one that has
- * children today (the portals, the rooms and the textures under the mesh).
+ * The children of a switch are a tree: the last child closes the vertical line of their connector, the others keep it
+ * running down to the next row. The section of the view context is the one that has children today (the portals, the
+ * rooms and the textures under the mesh).
  *
  * @param rows The rows of the section the child is in.
  * @param index The position of the row in the section.
  *
- * @returns The character of its branch.
+ * @returns True when a later row shares the parent of this one.
  */
-function branchOf(rows: readonly HelpRow[], index: number): string {
+function hasLaterSibling(rows: readonly HelpRow[], index: number): boolean {
   const row = rows[index]
 
   if (row === undefined || row.parent === undefined) {
-    return ''
+    return false
   }
 
-  const sibling = rows.slice(index + 1).some((next) => {
+  return rows.slice(index + 1).some((next) => {
     return next.parent === row.parent
   })
-
-  if (sibling) {
-    return '┤'
-  }
-
-  return '┘'
 }
 
 function toggleTitle(row: HelpRow): string {
@@ -254,9 +248,12 @@ function toggleTitle(row: HelpRow): string {
             </dt>
             <dd :class="{ 'is-disabled': isRowDisabled(row) }">
               <span class="action">{{ row.action }}</span>
-              <span v-if="row.parent !== undefined" class="branch" aria-hidden="true">{{
-                branchOf(section.rows, rowIndex)
-              }}</span>
+              <span
+                v-if="row.parent !== undefined"
+                class="branch"
+                :class="{ 'is-last-child': !hasLaterSibling(section.rows, rowIndex) }"
+                aria-hidden="true"
+              ></span>
               <IconButton
                 v-if="row.button !== undefined"
                 class="history-button"
@@ -357,12 +354,36 @@ function toggleTitle(row: HelpRow): string {
     opacity: 0.45;
   }
 
-  // the corner of a child, after its label: it pulls the label a little left of the edge the other rows end at, so the
-  // child reads as one under the row above it
+  // the branch of a child: the stem drops from the parent row through the children, and each child turns a short arm
+  // to its label; the last child closes the stem at its own row
   .branch {
-    margin-right: 10px;
-    color: $text-subtle;
-    font-size: 12px;
+    position: relative;
+    flex: none;
+    align-self: stretch;
+    width: 14px;
+    margin-right: 4px;
+
+    &::before {
+      content: '';
+      position: absolute;
+      top: -4px;
+      bottom: -4px;
+      left: 50%;
+      border-left: 1px solid $border-strong;
+    }
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 0;
+      width: 50%;
+      border-bottom: 1px solid $border-strong;
+    }
+
+    &.is-last-child::before {
+      bottom: 50%;
+    }
   }
 
   // the action sits at the right edge, with the switch of the row after it

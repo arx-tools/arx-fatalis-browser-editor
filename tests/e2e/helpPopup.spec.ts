@@ -107,14 +107,41 @@ test('the textures sit under the mesh, and the T of the help flips them', async 
     'Textures',
   ])
 
-  // the tree of the rows under the mesh: the line goes on through the first children and closes on the last one
+  // the tree of the rows under the mesh: the stem goes on through the first children and closes on the last one
   const branches = await dialog.locator('dd .branch').evaluateAll((nodes) => {
     return nodes.map((node) => {
-      return node.textContent?.trim() ?? ''
+      const vertical = getComputedStyle(node, '::before')
+      const horizontal = getComputedStyle(node, '::after')
+
+      return {
+        text: node.textContent?.trim() ?? '',
+        last: node.classList.contains('is-last-child'),
+        vertical: vertical.borderLeftStyle,
+        horizontal: horizontal.borderBottomStyle,
+      }
     })
   })
 
-  expect(branches).toEqual(['┤', '┤', '┘'])
+  expect(branches).toEqual([
+    { text: '', last: false, vertical: 'solid', horizontal: 'solid' },
+    { text: '', last: false, vertical: 'solid', horizontal: 'solid' },
+    { text: '', last: true, vertical: 'solid', horizontal: 'solid' },
+  ])
+
+  // the arm of the branch stops before the label: the line does not run onto the text
+  const portalsRow = dialog.locator('dd', { hasText: 'Portals' })
+  const labelBox = await portalsRow.locator('.action').boundingBox()
+  const branchBox = await portalsRow.locator('.branch').boundingBox()
+  const armLeft = await portalsRow.locator('.branch').evaluate((node) => {
+    return Number.parseFloat(getComputedStyle(node, '::after').left)
+  })
+
+  expect(labelBox).not.toBeNull()
+  expect(branchBox).not.toBeNull()
+
+  if (labelBox !== null && branchBox !== null) {
+    expect(branchBox.x + armLeft).toBeGreaterThan(labelBox.x + labelBox.width)
+  }
 
   // the textures start on, and the row says so
   const textures = dialog.getByRole('button', { name: 'Hide the textures' })

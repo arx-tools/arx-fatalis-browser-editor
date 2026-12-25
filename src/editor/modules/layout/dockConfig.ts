@@ -14,11 +14,13 @@
 import type { DockLayout, Widget } from '@lumino/widgets'
 import {
   emptyLayout,
+  instanceOfNode,
   lockedBoxOf,
   pickSizes,
   type ChildSize,
   type LayoutNode,
   type LayoutNodeSplit,
+  type LayoutNodeWidget,
   type LockBox,
 } from './layoutNode.ts'
 
@@ -134,12 +136,13 @@ function sizeOfChild(
  * Converts a lumino layout config into the persisted tree.
  *
  * @remarks
- * A tab area keeps only its first widget: a kind exists at most once on the dock, so a tab area with
- * two widgets is not something the editor produces. A split with a single surviving child collapses
- * into that child.
+ * A tab area keeps only its first widget: the editor does not put two widgets of one tab into the layout yet, so a tab
+ * area with two widgets is not something the layout can store. A split with a single surviving child collapses into
+ * that child.
  *
  * @param config The config of a `DockLayout.saveLayout()` call.
  * @param kindOf Reads the kind of a widget.
+ * @param instanceOf Reads the instance id of a widget; the kind when it is omitted.
  *
  * @returns The tree, or `null` when there is nothing usable in the config. An unparented dock has no root, and it is
  * read back as the empty layout: from the `Custom` preset on (2026-11-06) an empty dock is a layout like any other.
@@ -147,6 +150,7 @@ function sizeOfChild(
 export function toLayoutNode(
   config: DockLayout.ILayoutConfig,
   kindOf: (widget: Widget) => string | undefined,
+  instanceOf?: (widget: Widget) => string | undefined,
 ): LayoutNode | null {
   const { main } = config
 
@@ -167,20 +171,27 @@ export function toLayoutNode(
       return null
     }
 
+    const instance = instanceOf?.(widget) ?? kind
+    let base: LayoutNodeWidget = { type: 'widget', kind }
+
+    if (instance !== kind) {
+      base = { type: 'widget', kind, instance }
+    }
+
     const box = lockedBoxOf(widget)
 
     if (box === undefined) {
-      return { type: 'widget', kind }
+      return base
     }
 
-    return { type: 'widget', kind, lock: box }
+    return { ...base, lock: box }
   }
 
   const children: LayoutNode[] = []
   const kept: number[] = []
 
   for (const [index, child] of main.children.entries()) {
-    const node = toLayoutNode({ main: child }, kindOf)
+    const node = toLayoutNode({ main: child }, kindOf, instanceOf)
 
     if (node !== null) {
       children.push(node)
@@ -248,20 +259,20 @@ function weightsOf(
  * Builds a lumino layout config from the persisted tree.
  *
  * @remarks
- * A widget whose kind has no live instance is dropped, and so is the split that loses a child: the
+ * A widget whose instance has no live widget is dropped, and so is the split that loses a child: the
  * caller gets `null` when nothing is left, and falls back to the default layout, so the screen is never
  * empty. The **empty layout** is the one exception: it has no config at all (the dock is cleared, not
  * restored), so it gives `null` and the caller builds that on its own.
  *
  * @param node The node to build from.
- * @param widgetOf Finds the live widget of a kind.
+ * @param widgetOf Finds the live widget of an instance.
  * @param sizes The planned pixel size of every child of a split, when the caller has a plan.
  *
  * @returns The config for `restoreLayout`, or `null` when the tree can not be built.
  */
 export function toDockConfig(
   node: LayoutNode,
-  widgetOf: (kind: string) => Widget | undefined,
+  widgetOf: (instance: string) => Widget | undefined,
   sizes?: ReadonlyMap<LayoutNode, number>,
 ): DockLayout.ILayoutConfig | null {
   if (node.type === 'empty') {
@@ -269,7 +280,7 @@ export function toDockConfig(
   }
 
   if (node.type === 'widget') {
-    const widget = widgetOf(node.kind)
+    const widget = widgetOf(instanceOfNode(node))
 
     if (widget === undefined) {
       return null

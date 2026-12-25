@@ -86,20 +86,29 @@ test('the flat normals switch stays with the browser', async ({ page }) => {
  * The list of the kinds grew longer than a squeezed window is tall, so the three categories (rendering, controls, info)
  * are the three columns of the popup, each one a list of its own.
  */
-test('the picker lists the widgets in three columns', async ({ page }) => {
+test('the picker lists the widgets in three equal columns', async ({ page }) => {
   await page.goto(editorUrl())
 
   await page.locator('button[aria-label="Add a widget"]').click()
 
-  const positions = await page.locator('.WidgetPicker .group').evaluateAll((groups) => {
+  const columns = await page.locator('.WidgetPicker .group').evaluateAll((groups) => {
     return groups.map((group) => {
-      return Math.round(group.getBoundingClientRect().x)
+      const box = group.getBoundingClientRect()
+
+      return { x: Math.round(box.x), width: Math.round(box.width) }
     })
   })
 
-  expect(positions.length).toBe(3)
-  expect(positions[0]).toBeLessThan(positions[1] ?? 0)
-  expect(positions[1]).toBeLessThan(positions[2] ?? 0)
+  expect(columns.length).toBe(3)
+  expect(columns[0]?.x).toBeLessThan(columns[1]?.x ?? 0)
+  expect(columns[1]?.x).toBeLessThan(columns[2]?.x ?? 0)
+  expect(
+    new Set(
+      columns.map((column) => {
+        return column.width
+      }),
+    ).size,
+  ).toBe(1)
 })
 
 /**

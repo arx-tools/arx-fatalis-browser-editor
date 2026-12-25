@@ -1,15 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { roomsLayout } from '../../src/editor/modules/layout/layoutPresets.ts'
-import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
-import { testLayout } from '../support/layouts.ts'
-import {
-  editorUrl,
-  lockPointer,
-  renameKinds,
-  seedLayout,
-  waitForLayoutSettled,
-  waitForLevel,
-} from './support/editor.ts'
+import { choosePreset, editorUrl, seedLayout, waitForLayoutSettled, waitForLevel } from './support/editor.ts'
 
 /**
  * The factory presets carry the sizes the owner measured.
@@ -507,87 +498,25 @@ test('every layout keeps its own history, and the steps of the menu take it back
 })
 
 /**
- * The factory presets are on the function keys, in the order of the Presets menu.
+ * The presets have no hotkey: the menu is how the layout is chosen.
  *
  * @remarks
- * The list is a list, not a sorted one: F1 is the viewer of the menu's first row, and so on to the `.rooms` editor
- * (2026-11-22 and 2026-12-05, the owner). The blank layout has no key of its own. The browser would open its own F1 (the
- * help), F3 (the find) and F5 (the reload) on those keys, and the editor stops it: a page that reloaded would lose the
- * preset the test just read.
+ * The factory presets were on the function keys, and the browser owns those keys (F1 help, F3 find, F5 reload). The
+ * owner took the keys off the layouts, so neither the menu nor the browser should show a key for a preset.
  */
-test('the function keys switch the presets in the order of the menu', async ({ page }) => {
+test('the preset menu shows the layouts without hotkeys, and the function keys leave the layout alone', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1631, height: 850 })
   await page.goto(editorUrl())
 
   await expect(page.locator('.lm-DockPanel-widget').first()).toBeVisible()
+  await expect(page.locator('header button[aria-label="Presets"] .KeyHint')).toHaveCount(0)
 
-  const presets = [
-    ['F1', 'Viewer'],
-    ['F2', 'Editor'],
-    ['F3', 'Painter'],
-    ['F4', 'Rooms'],
-    ['F5', 'Lighter'],
-    ['F6', 'Entities'],
-    ['F7', '.rooms Editor'],
-  ] as const
-
-  for (const [key, name] of presets) {
-    await page.keyboard.press(key)
-
-    await expect
-      .poll(async () => {
-        return await presetName(page)
-      })
-      .toBe(name)
-
-    // the closed button counts the layouts with the same key the menu row shows, so the active one reads at a glance
-    await expect(page.locator('header button[aria-label="Presets"]')).toContainText(`(${key})`)
-  }
-
-  // the blank layout has no key of its own: a key without a preset leaves the layout where it is (the last preset)
-  await page.keyboard.press('F8')
-
-  await expect
-    .poll(async () => {
-      return await presetName(page)
-    })
-    .toBe('.rooms Editor')
-
-  // the rows of the menu say the keys of the same list, and the blank layout says none: the key of a row finds it,
-  // because the names of the two `Rooms` rows are one prefix of the other
+  await page.locator('header button[aria-label="Presets"]').click()
+  await expect(page.locator('.preset-menu .KeyHint')).toHaveCount(0)
   await page.locator('header button[aria-label="Presets"]').click()
 
-  const rows = page.locator('.preset-menu .preset-row')
-
-  for (const [key, name] of presets) {
-    await expect(rows.filter({ hasText: `(${key})` }).locator('.name')).toHaveText(name)
-  }
-
-  await expect(rows.filter({ hasText: 'Blank' })).not.toContainText('(')
-})
-
-/**
- * A text field keeps the function keys of the browser.
- *
- * @remarks
- * The `.rooms` and the ASL editor are where the author writes, and the `F3` find of the browser is what the key is for
- * there: the presets do not switch the layout while a field has the focus (2026-12-08, the owner; the 2026-12-05
- * decision was the other way around).
- */
-test('a text field keeps the function keys of the browser', async ({ page }) => {
-  await page.setViewportSize({ width: 1631, height: 850 })
-  // the layout of the tests, with the polygon inspector turned into the `.rooms Editor`: the statistics are in it, and
-  // the field is the one the author types in
-  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
-  await page.goto(editorUrl())
-
-  await waitForLevel(page)
-  const field = page.locator('[data-widget-kind="rooms-editor"] .cm-content')
-
-  await expect(field).toHaveAttribute('contenteditable', 'true', { timeout: 90_000 })
-  await field.click()
-
-  // the preset of the header is the one the layout came from, and the keys leave it there while the field has the focus
   const before = await presetName(page)
 
   await page.keyboard.press('F1')
@@ -599,16 +528,14 @@ test('a text field keeps the function keys of the browser', async ({ page }) => 
     })
     .toBe(before)
 
-  // a click outside of the field gives the keys back to the editor
-  await page.locator('header button[aria-label="Presets"]').focus()
-
-  await page.keyboard.press('F1')
+  // the menu still switches the layout
+  await choosePreset(page, 'Editor')
 
   await expect
     .poll(async () => {
       return await presetName(page)
     })
-    .toBe('Viewer')
+    .toBe('Editor')
 })
 
 /**
@@ -616,11 +543,8 @@ test('a text field keeps the function keys of the browser', async ({ page }) => 
  *
  * @remarks
  * The canvas of the view is the probe: a rebuilt widget brings a new canvas, and the tag put on the old one is gone.
- * The pointer lock is the owner's symptom of the rebuild: a switch under a locked pointer used to drop it.
  */
-test('a preset switch keeps the walkable view and the pointer lock', async ({ page, browserName }) => {
-  test.skip(browserName !== 'chromium', 'the pointer lock of the walkable view needs chromium here')
-
+test('a preset switch keeps the walkable view', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 850 })
   // the rooms preset is the one with the statistics the level is waited for: the switch goes to the viewer
   await seedLayout(page, roomsLayout)
@@ -636,16 +560,7 @@ test('a preset switch keeps the walkable view and the pointer lock', async ({ pa
     node.dataset.keep = 'yes'
   })
 
-  await lockPointer(page, canvas)
-  await expect
-    .poll(async () => {
-      return await page.evaluate(() => {
-        return globalThis.document.pointerLockElement !== null
-      })
-    })
-    .toBe(true)
-
-  await page.keyboard.press('F1')
+  await choosePreset(page, 'Viewer')
 
   await expect
     .poll(async () => {
@@ -655,15 +570,8 @@ test('a preset switch keeps the walkable view and the pointer lock', async ({ pa
 
   await waitForLayoutSettled(page)
 
-  // the same canvas with the tag, and the pointer is still in the view: the widget was rearranged, not rebuilt
+  // the same canvas with the tag: the widget was rearranged, not rebuilt
   await expect(canvas).toHaveAttribute('data-keep', 'yes')
-  await expect
-    .poll(async () => {
-      return await page.evaluate(() => {
-        return globalThis.document.pointerLockElement !== null
-      })
-    })
-    .toBe(true)
 })
 
 /**
@@ -671,8 +579,8 @@ test('a preset switch keeps the walkable view and the pointer lock', async ({ pa
  *
  * @remarks
  * The tab bar of the dock is the probe: a rebuild of the layout (`restoreLayout`) throws the old bars away and makes
- * new ones, even when the widgets themselves are kept, so the tag on the old bar is gone. Pressing the key of the active
- * preset has to leave the dock alone (TODO 281).
+ * new ones, even when the widgets themselves are kept, so the tag on the old bar is gone. Choosing the active preset
+ * has to leave the dock alone (TODO 281).
  */
 test('the active preset is not built again', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 850 })
@@ -690,8 +598,8 @@ test('the active preset is not built again', async ({ page }) => {
     node.dataset.keep = 'yes'
   })
 
-  // F1 is the Viewer, the layout of the start: pressing it again is not a change
-  await page.keyboard.press('F1')
+  // Viewer is the layout of the start: choosing it again is not a change
+  await choosePreset(page, 'Viewer')
 
   await expect
     .poll(async () => {
@@ -725,7 +633,7 @@ test('the fixed view keeps its canvas across the layouts that show it', async ({
   })
 
   // the painter has no fixed view, so the widget is off the dock; the editor takes the same canvas back
-  await page.keyboard.press('F3')
+  await choosePreset(page, 'Painter')
   await expect
     .poll(async () => {
       return await presetName(page)
@@ -733,7 +641,7 @@ test('the fixed view keeps its canvas across the layouts that show it', async ({
     .toBe('Painter')
   await expect(fixed).toHaveCount(0)
 
-  await page.keyboard.press('F2')
+  await choosePreset(page, 'Editor')
   await expect
     .poll(async () => {
       return await presetName(page)

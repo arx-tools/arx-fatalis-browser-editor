@@ -110,11 +110,11 @@ export type DragBoard = {
    */
   readonly boxes: ReadonlyMap<LayoutNode, DragRect>
   /**
-   * The widgets of the dock, by kind.
+   * The widgets of the dock, by instance.
    */
   readonly widgets: ReadonlyMap<string, Widget>
   /**
-   * The locks of the widgets that are locked, by kind.
+   * The locks of the widgets that are locked, by instance.
    *
    * @remarks
    * The sides matter: a split holds a child only when the lock keeps the axis of that split (a width lock does not hold
@@ -191,15 +191,15 @@ export function dragTargetsOf(board: DragBoard, handle: DragRect): Map<string, B
   const grandparents = parentOfSplits(board.tree)
   const targets = new Map<string, BorderDragTarget>()
 
-  for (const kind of board.locked.keys()) {
-    const split = parents.get(kind)
+  for (const instance of board.locked.keys()) {
+    const split = parents.get(instance)
 
     if (split === undefined) {
       continue
     }
 
     if (axisOfSplit(split) === axis && hasBorder(split, board.boxes, handle, board.spacing)) {
-      targets.set(kind, { edge: 'own', axis })
+      targets.set(instance, { edge: 'own', axis })
 
       continue
     }
@@ -211,7 +211,7 @@ export function dragTargetsOf(board: DragBoard, handle: DragRect): Map<string, B
     }
 
     if (hasBorder(parent, board.boxes, handle, board.spacing)) {
-      targets.set(kind, { edge: 'cross', axis })
+      targets.set(instance, { edge: 'cross', axis })
     }
   }
 
@@ -279,19 +279,19 @@ export function heldSizes(sizes: readonly number[], held: readonly boolean[], av
  * new lock, so it keeps that size when the window changes again. Only the axis the border resized is written: the other
  * side of the lock stays the size the widget had, and a container drag never writes anything.
  *
- * @param targets The locked widgets the drag resizes, by kind.
- * @param widgetOf Reads the live widget of a kind.
+ * @param targets The locked widgets the drag resizes, by instance.
+ * @param widgetOf Reads the live widget of an instance.
  *
  * @returns Whether any lock changed.
  */
 export function applyDragEdges(
   targets: ReadonlyMap<string, BorderDragTarget>,
-  widgetOf: (kind: string) => Widget | undefined,
+  widgetOf: (instance: string) => Widget | undefined,
 ): boolean {
   let changed = false
 
-  for (const [kind, target] of targets) {
-    const widget = widgetOf(kind)
+  for (const [instance, target] of targets) {
+    const widget = widgetOf(instance)
 
     if (widget === undefined) {
       continue

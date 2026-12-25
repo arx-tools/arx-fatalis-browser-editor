@@ -21,13 +21,6 @@ export type KeyboardActionId =
   | 'moveSlower'
   | 'openCameraDialog'
   | 'pasteSelection'
-  | 'presetEditor'
-  | 'presetEntities'
-  | 'presetLighter'
-  | 'presetPainter'
-  | 'presetRooms'
-  | 'presetRoomsEditor'
-  | 'presetViewer'
   | 'toggleAnchors'
   | 'toggleCameraInfo'
   | 'toggleEntities'
@@ -54,7 +47,7 @@ export type KeyboardActionId =
  * The group an action belongs to in the help panel.
  */
 export type KeyboardGroup =
-  'camera' | 'developer' | 'history' | 'layouts' | 'miscellaneous' | 'movement' | 'overlay' | 'selection' | 'view'
+  'camera' | 'developer' | 'history' | 'miscellaneous' | 'movement' | 'overlay' | 'selection' | 'view'
 
 /**
  * One row of the action table: what it is called, where it lives and which combos fire it.
@@ -73,18 +66,6 @@ export type KeyboardAction = {
   modes?: KeyboardMode[]
   hold?: boolean
 }
-
-/**
- * The modes of a preset action.
- *
- * @remarks
- * The presets are controls of the shell, but a function key **belongs to the browser while a text field has the focus**
- * (2026-12-08, the owner): in the `.rooms` and the ASL editor the author wants the `F3` find of the browser, and the
- * layout switch took that key away (the 2026-12-05 decision was the other way around). The presets fire in the editor
- * and under a locked pointer, and a field keeps the function keys of the browser. The layout comes back with a click on
- * a widget, or with the menu of the presets (a key for a field can follow, if the author asks for one).
- */
-const PRESET_MODES: KeyboardMode[] = ['editor', 'pointerLocked']
 
 /**
  * The action table: every page function, with or without a hotkey.
@@ -303,41 +284,6 @@ export const keyboardActions: readonly KeyboardAction[] = [
     hold: true,
   },
   {
-    id: 'presetViewer',
-    label: 'Viewer',
-    group: 'layouts',
-    keys: [{ code: 'F1' }],
-    modes: PRESET_MODES,
-  },
-  {
-    id: 'presetEditor',
-    label: 'Editor',
-    group: 'layouts',
-    keys: [{ code: 'F2' }],
-    modes: PRESET_MODES,
-  },
-  {
-    id: 'presetPainter',
-    label: 'Painter',
-    group: 'layouts',
-    keys: [{ code: 'F3' }],
-    modes: PRESET_MODES,
-  },
-  {
-    id: 'presetRooms',
-    label: 'Rooms',
-    group: 'layouts',
-    keys: [{ code: 'F4' }],
-    modes: PRESET_MODES,
-  },
-  {
-    id: 'presetLighter',
-    label: 'Lighter',
-    group: 'layouts',
-    keys: [{ code: 'F5' }],
-    modes: PRESET_MODES,
-  },
-  {
     id: 'stepPreviousFace',
     label: 'Previous face of the selection',
     group: 'selection',
@@ -381,19 +327,5 @@ export const keyboardActions: readonly KeyboardAction[] = [
     // temporary hotkey (2026-12-21, the owner)
     keys: [{ code: 'KeyO' }],
     modes: ['editor', 'pointerLocked'],
-  },
-  {
-    id: 'presetEntities',
-    label: 'Entities',
-    group: 'layouts',
-    keys: [{ code: 'F6' }],
-    modes: PRESET_MODES,
-  },
-  {
-    id: 'presetRoomsEditor',
-    label: '.rooms Editor',
-    group: 'layouts',
-    keys: [{ code: 'F7' }],
-    modes: PRESET_MODES,
   },
 ]

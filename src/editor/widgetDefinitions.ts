@@ -41,9 +41,8 @@ import type { WidgetDefinition } from './modules/layout/widgetDefinition.ts'
 /**
  * The widget kinds of the shell.
  *
- * A kind exists at most once on the dock (the picker marks the placed kinds instead of letting them
- * be dragged in twice), so the `kind` is a stable identifier of both the widget and its place in the
- * saved layout.
+ * The kind names the widget definition; a widget instance has its own identifier in the layout, so two widgets of the
+ * same kind can live on the dock. The picker still adds a kind once for now, until the UI of the instances is designed.
  *
  * The statistics and the controls are placeholders for now: the real numbers and the key table come with
  * the later rounds.
@@ -61,8 +60,8 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
     kind: WIDGET_KINDS.fixedView,
     label: 'Fixed View',
     group: 'rendering',
-    create: (): Widget => {
-      return new VueWidget(FixedViewWidget)
+    create: (_label, instance): Widget => {
+      return new VueWidget(FixedViewWidget, { instance })
     },
   },
   {

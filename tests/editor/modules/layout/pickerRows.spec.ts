@@ -75,20 +75,39 @@ void describe('pickerRows', () => {
     )
   })
 
-  void it('marks the kinds that are on the dock', () => {
+  void it('counts the widgets of a kind that are on the dock', () => {
     const groups = pickerRows(definitions, ['statistics'])
 
     const marked = groups.flatMap((group) => {
       return group.rows
         .filter((row) => {
-          return row.isPlaced
+          return row.count > 0
         })
         .map((row) => {
-          return row.kind
+          return [row.kind, row.count]
         })
     })
 
-    assert.deepEqual(marked, ['statistics'])
+    assert.deepEqual(marked, [['statistics', 1]])
+  })
+
+  void it('counts more than one widget of the same kind', () => {
+    const groups = pickerRows(definitions, ['statistics', 'statistics', 'view3d'])
+
+    const counts = groups.flatMap((group) => {
+      return group.rows
+        .filter((row) => {
+          return row.count > 0
+        })
+        .map((row) => {
+          return [row.kind, row.count]
+        })
+    })
+
+    assert.deepEqual(counts, [
+      ['view3d', 1],
+      ['statistics', 2],
+    ])
   })
 
   void it('keeps the label of the definition', () => {
@@ -105,7 +124,7 @@ void describe('pickerRows', () => {
   void it('gives a free row for every kind of an empty dock', () => {
     const placed = pickerRows(definitions, []).flatMap((group) => {
       return group.rows.filter((row) => {
-        return row.isPlaced
+        return row.count > 0
       })
     })
 
@@ -115,7 +134,7 @@ void describe('pickerRows', () => {
   void it('ignores a placed kind that is not offered', () => {
     const placed = pickerRows(definitions, ['not-a-widget']).flatMap((group) => {
       return group.rows.filter((row) => {
-        return row.isPlaced
+        return row.count > 0
       })
     })
 

@@ -4,8 +4,8 @@
  *
  * @remarks
  * The menu row and the button say what they do, and the key of the same action follows in the parentheses, a step
- * quieter than the name: the undo button writes `Undo (Ctrl+Z)`, the row of a preset `Lighter (F5)` (2026-11-22, the
- * owner: the two read as one thing, and the key is the second half of it).
+ * quieter than the name: the undo button writes `Undo (Ctrl+Z)` (2026-11-22, the owner: the two read as one thing, and
+ * the key is the second half of it).
  */
 defineProps<{
   /**

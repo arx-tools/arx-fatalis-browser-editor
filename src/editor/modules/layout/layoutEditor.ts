@@ -1,9 +1,9 @@
 import type { DockPanel, Widget } from '@lumino/widgets'
 import { dragWidget } from './dragDrop.ts'
 import { toLayoutNode } from './dockConfig.ts'
-import { keptLockOf, lockAxesOfKind, lockWidgetTo, lockedBoxOf, type LockAxes } from './layoutNode.ts'
+import { keptLockOf, lockAxesOfInstance, lockWidgetTo, lockedBoxOf, type LockAxes } from './layoutNode.ts'
 import { placeWidget } from './placement.ts'
-import { widgetKind } from './widgetDefinition.ts'
+import { widgetInstance, widgetKind } from './widgetDefinition.ts'
 
 /**
  * What the overlay of a widget shows and does.
@@ -230,12 +230,12 @@ export class LayoutEditor {
     }
 
     if (lockedBoxOf(widget) === undefined) {
-      const kind = widgetKind(widget)
-      const tree = toLayoutNode(this.dock.saveLayout(), widgetKind)
+      const instance = widgetInstance(widget)
+      const tree = toLayoutNode(this.dock.saveLayout(), widgetKind, widgetInstance)
       let axes: LockAxes = { width: true, height: true }
 
-      if (tree !== null && kind !== undefined) {
-        axes = lockAxesOfKind(tree, kind)
+      if (tree !== null && instance !== undefined) {
+        axes = lockAxesOfInstance(tree, instance)
       }
 
       const box = widget.node.getBoundingClientRect()

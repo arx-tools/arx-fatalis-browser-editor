@@ -248,18 +248,4 @@ export const helpSections: readonly HelpSection[] = [
       { actionId: 'createFaceGroup', action: 'Group or ungroup the selection' },
     ],
   },
-  {
-    // the last section: the factory presets on the function keys, in the order the Presets menu shows them (a
-    // list, not a sorted one), and the blank layout has no key of its own (2026-11-22 and 2026-12-05, the owner)
-    title: 'Layout presets',
-    rows: [
-      { actionId: 'presetViewer', action: 'Viewer' },
-      { actionId: 'presetEditor', action: 'Editor' },
-      { actionId: 'presetPainter', action: 'Painter' },
-      { actionId: 'presetRooms', action: 'Rooms' },
-      { actionId: 'presetLighter', action: 'Lighter' },
-      { actionId: 'presetEntities', action: 'Entities' },
-      { actionId: 'presetRoomsEditor', action: '.rooms Editor' },
-    ],
-  },
 ]

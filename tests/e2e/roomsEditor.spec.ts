@@ -4,6 +4,7 @@ import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
 import { testLayout } from '../support/layouts.ts'
 import {
   caretOf,
+  choosePreset,
   editorUrl,
   renameKinds,
   seedLayout,
@@ -26,11 +27,13 @@ import {
 
 test.setTimeout(120_000)
 
-test('F7 puts the .rooms editor on the dock with the walkable view and the history', async ({ page }) => {
+test('the .rooms Editor preset puts the .rooms editor on the dock with the walkable view and the history', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto(editorUrl())
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   await expect
     .poll(async () => {
@@ -65,7 +68,7 @@ test('the flat plane opens with the source the editor built it from', async ({ p
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
   await waitForRoomsEditor(page)
 
   // a blank level is the editor's own source: the field shows the definition the place came from, not an empty page
@@ -83,7 +86,7 @@ test('the field shows the whitespace, and Tab indents the selected lines', async
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -138,7 +141,7 @@ test('Tab writes the indentation at the caret, and Shift+Tab outdents the line o
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -177,7 +180,7 @@ test('the field numbers its lines, and the numbers scroll with the text', async 
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -269,7 +272,7 @@ test('the field colours the source under its text', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -1094,7 +1097,7 @@ test('the source of the .rooms editor keeps the text through a layout switch and
   // 454)
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
   await waitForLevelInStore(page)
 
   await setSourceOf(sourceField(page), SOURCE)
@@ -1109,13 +1112,12 @@ test('the source of the .rooms editor keeps the text through a layout switch and
     `${SOURCE.split('\n').length} lines, ${SOURCE.length} characters`,
   )
 
-  // a text field keeps the function keys of the browser (2026-12-08, the owner: the `F3` find in the editor), so the
-  // layout switches after the field lets the focus go: the text follows it (the flush of the widget writes the text
-  // before it goes)
+  // a layout switch lets the field lose the focus: the text follows it (the flush of the widget writes the text before
+  // it goes)
   await sourceField(page).evaluate((element) => {
     ;(element as HTMLTextAreaElement).blur()
   })
-  await page.keyboard.press('F2')
+  await choosePreset(page, 'Editor')
   await expect
     .poll(async () => {
       return await presetName(page)
@@ -1123,7 +1125,7 @@ test('the source of the .rooms editor keeps the text through a layout switch and
     .toBe('Editor')
   await expect(page.locator('[data-widget-kind="rooms-editor"]')).toHaveCount(0)
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
   await expect
     .poll(async () => {
       return await sourceOf(sourceField(page))
@@ -1145,7 +1147,7 @@ test('the editor underlines the word of a diagnostic, and the gutter marks its l
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -1228,7 +1230,7 @@ test('the footer opens the list of the problems of the source', async ({ page })
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -1262,7 +1264,7 @@ test('a problem of the footer puts the caret on its place, and the list is a zeb
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -1315,7 +1317,7 @@ test('a misspelled modifier is underlined at the word of it', async ({ page }) =
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -1380,7 +1382,7 @@ test('the popup of a problem keeps the text selectable, and its action jumps to 
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -1445,7 +1447,7 @@ test('the line of the cursor is stronger in the numbers, and marked by the faint
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 

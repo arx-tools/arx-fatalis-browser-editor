@@ -12,6 +12,7 @@ installDom()
 const { DockLayout, Widget } = await import('@lumino/widgets')
 const { flexSizes } = await import('../../../../src/editor/modules/layout/layoutNode.ts')
 const { dockWidgets } = await import('../../../../src/editor/modules/layout/dockWidgets.ts')
+const { widgetInstance, widgetKind } = await import('../../../../src/editor/modules/layout/widgetDefinition.ts')
 const { clearPersistedRefRegistry } = await import('../../../../src/editor/modules/persistedRef/persistedRef.ts')
 const { createEditorShell } = await import('../../../../src/editor/modules/shell/createEditorShell.ts')
 
@@ -584,16 +585,57 @@ void describe('createEditorShell', () => {
     shell.dispose()
   })
 
-  void it('removes a widget by its kind', () => {
+  void it('removes every widget of a kind', () => {
     const { shell } = buildShell()
 
-    shell.removeWidgetByKind('map-statistics')
+    shell.addWidget('keyboard-shortcuts')
 
-    assert.equal(dockWidgets(shell.dock).length, 4)
+    assert.equal(dockWidgets(shell.dock).length, 5)
+
+    shell.removeWidgetByKind('keyboard-shortcuts')
+
+    assert.equal(dockWidgets(shell.dock).length, 3)
+    assert.equal(shell.placedKinds.value.includes('keyboard-shortcuts'), false)
 
     shell.removeWidgetByKind('nope')
 
-    assert.equal(dockWidgets(shell.dock).length, 4)
+    assert.equal(dockWidgets(shell.dock).length, 3)
+    shell.dispose()
+  })
+
+  void it('gives a second widget of a kind its own instance, and removes it by that instance', () => {
+    const { shell } = buildShell()
+    const first = dockWidgets(shell.dock).find((widget) => {
+      return widgetKind(widget) === 'keyboard-shortcuts'
+    })
+    const second = shell.addWidget('keyboard-shortcuts')
+    const secondInstance = widgetInstance(second)
+
+    assert.ok(first)
+
+    if (secondInstance === undefined) {
+      throw new Error('the second widget has no instance')
+    }
+
+    assert.equal(widgetInstance(first), 'keyboard-shortcuts')
+    assert.notEqual(secondInstance, 'keyboard-shortcuts')
+    assert.equal(shell.placedInstances.value.length, dockWidgets(shell.dock).length)
+    assert.equal(
+      shell.placedKinds.value.filter((kind) => {
+        return kind === 'keyboard-shortcuts'
+      }).length,
+      2,
+    )
+
+    shell.removeWidgetByInstance(secondInstance)
+
+    assert.equal(shell.placedInstances.value.includes(secondInstance), false)
+    assert.equal(
+      shell.placedKinds.value.filter((kind) => {
+        return kind === 'keyboard-shortcuts'
+      }).length,
+      1,
+    )
     shell.dispose()
   })
 

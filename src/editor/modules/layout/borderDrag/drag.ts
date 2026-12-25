@@ -9,8 +9,8 @@
  */
 
 import type { Widget } from '@lumino/widgets'
-import { lockedBoxOf, type LayoutNode, type LayoutNodeSplit, type LockBox } from '../layoutNode.ts'
-import { widgetKind } from '../widgetDefinition.ts'
+import { instanceOfNode, lockedBoxOf, type LayoutNode, type LayoutNodeSplit, type LockBox } from '../layoutNode.ts'
+import { widgetInstance } from '../widgetDefinition.ts'
 import {
   axisOfSplit,
   gapsOf,
@@ -36,7 +36,7 @@ import {
  */
 type DragState = {
   /**
-   * The locked widgets the border resizes, by kind.
+   * The locked widgets the border resizes, by instance.
    */
   readonly targets: ReadonlyMap<string, BorderDragTarget>
   /**
@@ -44,7 +44,7 @@ type DragState = {
    */
   readonly holds: readonly HeldSplit[]
   /**
-   * The widgets of the dock at the press, by kind.
+   * The widgets of the dock at the press, by instance.
    */
   readonly widgets: ReadonlyMap<string, Widget>
   /**
@@ -303,14 +303,15 @@ export function heldSplitsOf(board: DragBoard): HeldSplit[] {
         return undefined
       }
 
-      const widget = board.widgets.get(child.kind)
+      const instance = instanceOfNode(child)
+      const widget = board.widgets.get(instance)
       const box = board.boxes.get(child)
 
       if (widget === undefined || box === undefined) {
         return undefined
       }
 
-      children.push({ widget, size: sizeAlong(box, axis), locked: board.locked.has(child.kind) })
+      children.push({ widget, size: sizeAlong(box, axis), locked: board.locked.has(instance) })
     }
 
     return children
@@ -391,7 +392,7 @@ export function heldSplitsOf(board: DragBoard): HeldSplit[] {
  * Reads the dock as the press saw it.
  *
  * @param tree The live tree of the dock.
- * @param widgets The live widgets, by kind.
+ * @param widgets The live widgets, by instance.
  * @param handles The visible handles of the dock.
  * @param spacing The room a gap between two children takes.
  *
@@ -406,26 +407,26 @@ export function boardOf(
   const rects = new Map<string, DragRect>()
   const locked = new Map<string, LockBox>()
 
-  for (const [kind, widget] of widgets) {
+  for (const [instance, widget] of widgets) {
     const rect = rectOfWidget(widget)
 
     if (rect === undefined) {
       continue
     }
 
-    rects.set(kind, rect)
+    rects.set(instance, rect)
 
     const sides = lockedBoxOf(widget)
 
     if (sides !== undefined) {
-      locked.set(kind, sides)
+      locked.set(instance, sides)
     }
   }
 
   return {
     tree,
-    boxes: nodeBoxes(tree, (kind) => {
-      return rects.get(kind)
+    boxes: nodeBoxes(tree, (instance) => {
+      return rects.get(instance)
     }),
     widgets,
     locked,
@@ -453,18 +454,18 @@ export function watchBorderDrag(host: HTMLElement, context: BorderDragContext): 
   let state: DragState | undefined
 
   /**
-   * Reads the live widgets of the dock, by kind.
+   * Reads the live widgets of the dock, by instance.
    *
-   * @returns Every widget of the dock that carries a kind.
+   * @returns Every widget of the dock that carries an instance.
    */
-  function widgetsByKind(): Map<string, Widget> {
+  function widgetsByInstance(): Map<string, Widget> {
     const widgets = new Map<string, Widget>()
 
     for (const widget of context.widgets()) {
-      const kind = widgetKind(widget)
+      const instance = widgetInstance(widget)
 
-      if (kind !== undefined) {
-        widgets.set(kind, widget)
+      if (instance !== undefined) {
+        widgets.set(instance, widget)
       }
     }
 
@@ -503,7 +504,7 @@ export function watchBorderDrag(host: HTMLElement, context: BorderDragContext): 
       return
     }
 
-    const widgets = widgetsByKind()
+    const widgets = widgetsByInstance()
     const board = boardOf(tree, widgets, visibleHandles(host), context.spacing)
     const box = handle.getBoundingClientRect()
     const handleRect: DragRect = { left: box.left, top: box.top, width: box.width, height: box.height }
@@ -612,8 +613,8 @@ export function watchBorderDrag(host: HTMLElement, context: BorderDragContext): 
     }
 
     if (!canceled) {
-      applyDragEdges(current.targets, (kind) => {
-        return current.widgets.get(kind)
+      applyDragEdges(current.targets, (instance) => {
+        return current.widgets.get(instance)
       })
     }
 

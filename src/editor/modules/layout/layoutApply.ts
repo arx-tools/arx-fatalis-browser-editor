@@ -17,17 +17,19 @@ import { MIN_WIDGET_HEIGHT, MIN_WIDGET_WIDTH, type WidgetFit } from './contentFi
 import { toDockConfig, toLayoutNode } from './dockConfig.ts'
 import { dockWidgets } from './dockWidgets.ts'
 import {
-  collectKinds,
+  collectWidgetNodes,
+  instanceOfNode,
   keptLockOf,
   lockedBoxOf,
-  lockAxesOfKind,
+  lockAxesOfInstance,
   lockWidgetTo,
   type LayoutNode,
+  type LayoutNodeWidget,
   type LockBox,
 } from './layoutNode.ts'
 import { defaultLayout, factoryPresets } from './layoutPresets.ts'
 import { WIDGET_KINDS } from './widgetKinds.ts'
-import { createWidget, widgetKind, type WidgetDefinition } from './widgetDefinition.ts'
+import { createWidget, widgetInstance, widgetKind, type WidgetDefinition } from './widgetDefinition.ts'
 
 /**
  * What the applied layout needs from the shell.
@@ -123,20 +125,33 @@ export type LayoutApply = {
 const FIXED_VIEW_KINDS: ReadonlySet<string> = new Set([WIDGET_KINDS.fixedView])
 
 /**
- * The fixed view of the factory presets, in the order it first appears.
+ * The fixed view instances of the factory presets, in the order they first appear.
  *
  * @remarks
- * One fixed view kind is used by several presets, so it is prepared once and reused as the layouts change.
+ * One fixed view instance is used by several presets, so it is prepared once and reused as the layouts change.
  */
-const PREPARED_KINDS: readonly string[] = [
-  ...new Set(
-    factoryPresets.flatMap((preset) => {
-      return collectKinds(preset.layout)
-    }),
-  ),
-].filter((kind) => {
-  return FIXED_VIEW_KINDS.has(kind)
-})
+const PREPARED_WIDGETS: ReadonlyArray<{ readonly kind: string; readonly instance: string }> = ((): ReadonlyArray<{
+  readonly kind: string
+  readonly instance: string
+}> => {
+  const prepared = new Map<string, { readonly kind: string; readonly instance: string }>()
+
+  for (const preset of factoryPresets) {
+    for (const leaf of collectWidgetNodes(preset.layout)) {
+      if (!FIXED_VIEW_KINDS.has(leaf.kind)) {
+        continue
+      }
+
+      const instance = instanceOfNode(leaf)
+
+      if (!prepared.has(instance)) {
+        prepared.set(instance, { kind: leaf.kind, instance })
+      }
+    }
+  }
+
+  return prepared.values().toArray()
+})()
 
 /**
  * Builds the managed layout of the shell.
@@ -182,7 +197,7 @@ export function createLayoutApply(context: LayoutApplyContext): LayoutApply {
   let pendingTree: LayoutNode | null = null
 
   /**
-   * The widgets that came off the dock and wait for the next layout that has their kind.
+   * The widgets that came off the dock and wait for the next layout that has their instance.
    *
    * @remarks
    * A fixed view builds a scene of the level, so rebuilding it on every switch between two layouts that show a different
@@ -202,9 +217,10 @@ export function createLayoutApply(context: LayoutApplyContext): LayoutApply {
     lockWidgetTo(widget, undefined)
 
     const kind = widgetKind(widget)
+    const instance = widgetInstance(widget)
 
-    if (kind !== undefined && FIXED_VIEW_KINDS.has(kind)) {
-      readyWidgets.set(kind, widget)
+    if (kind !== undefined && instance !== undefined && FIXED_VIEW_KINDS.has(kind)) {
+      readyWidgets.set(instance, widget)
 
       return
     }
@@ -217,22 +233,22 @@ export function createLayoutApply(context: LayoutApplyContext): LayoutApply {
    * build it.
    *
    * @remarks
-   * The widgets are created without the decoration of the edit mode: a layout that takes one decorates it. The kinds
-   * already on the dock (and the ones already waiting) are left alone.
+   * The widgets are created without the decoration of the edit mode: a layout that takes one decorates it. The
+   * instances already on the dock (and the ones already waiting) are left alone.
    */
   function prepareWidgets(): void {
     const placed = new Set<string>()
 
     for (const widget of dockWidgets(dock)) {
-      const kind = widgetKind(widget)
+      const instance = widgetInstance(widget)
 
-      if (kind !== undefined) {
-        placed.add(kind)
+      if (instance !== undefined) {
+        placed.add(instance)
       }
     }
 
-    for (const kind of PREPARED_KINDS) {
-      if (placed.has(kind) || readyWidgets.has(kind)) {
+    for (const { kind, instance } of PREPARED_WIDGETS) {
+      if (placed.has(instance) || readyWidgets.has(instance)) {
         continue
       }
 
@@ -244,7 +260,7 @@ export function createLayoutApply(context: LayoutApplyContext): LayoutApply {
         continue
       }
 
-      readyWidgets.set(kind, createWidget(definition))
+      readyWidgets.set(instance, createWidget(definition, instance))
     }
   }
 
@@ -268,15 +284,15 @@ export function createLayoutApply(context: LayoutApplyContext): LayoutApply {
    * shrink again.
    *
    * @param widget The live widget, when the dock has it.
-   * @param kind The kind of the widget.
    *
    * @returns The height of its rows, or `undefined` for a view and for a widget that is not on the dock.
    */
-  function contentHeightOf(widget: Widget | undefined, kind: string): number | undefined {
+  function contentHeightOf(widget: Widget | undefined): number | undefined {
     if (widget === undefined) {
       return undefined
     }
 
+    const kind = widgetKind(widget)
     const definition = definitions.find((candidate) => {
       return candidate.kind === kind
     })
@@ -308,13 +324,13 @@ export function createLayoutApply(context: LayoutApplyContext): LayoutApply {
    * keeps the width it had as well. The **floor** is {@link MIN_WIDGET_HEIGHT} and {@link MIN_WIDGET_WIDTH}: below
    * that the splitter could not be grabbed.
    *
-   * @param kind The kind of the widget.
+   * @param instance The instance id of the widget.
    *
    * @returns What the layout may do with it, per axis.
    */
-  function fitOf(kind: string): WidgetFit {
+  function fitOf(instance: string): WidgetFit {
     const widget = dockWidgets(dock).find((candidate) => {
-      return widgetKind(candidate) === kind
+      return widgetInstance(candidate) === instance
     })
     let box: LockBox | undefined
 
@@ -325,7 +341,7 @@ export function createLayoutApply(context: LayoutApplyContext): LayoutApply {
     return {
       width: { min: MIN_WIDGET_WIDTH, floor: MIN_WIDGET_WIDTH, max: box?.width ?? Number.POSITIVE_INFINITY },
       height: {
-        min: contentHeightOf(widget, kind) ?? MIN_WIDGET_HEIGHT,
+        min: contentHeightOf(widget) ?? MIN_WIDGET_HEIGHT,
         floor: MIN_WIDGET_HEIGHT,
         max: box?.height ?? Number.POSITIVE_INFINITY,
       },
@@ -355,7 +371,7 @@ export function createLayoutApply(context: LayoutApplyContext): LayoutApply {
       return
     }
 
-    const tree = pendingTree ?? toLayoutNode(layout.saveLayout(), widgetKind)
+    const tree = pendingTree ?? toLayoutNode(layout.saveLayout(), widgetKind, widgetInstance)
 
     if (tree === null) {
       return
@@ -373,17 +389,17 @@ export function createLayoutApply(context: LayoutApplyContext): LayoutApply {
     const widgets = new Map<string, Widget>()
 
     for (const widget of dockWidgets(dock)) {
-      const kind = widgetKind(widget)
+      const instance = widgetInstance(widget)
 
-      if (kind !== undefined) {
-        widgets.set(kind, widget)
+      if (instance !== undefined) {
+        widgets.set(instance, widget)
       }
     }
 
     const config = toDockConfig(
       tree,
-      (kind) => {
-        return widgets.get(kind)
+      (instance) => {
+        return widgets.get(instance)
       },
       sizes,
     )
@@ -400,7 +416,7 @@ export function createLayoutApply(context: LayoutApplyContext): LayoutApply {
       isRebuilding = false
     }
 
-    appliedTree = toLayoutNode(dock.saveLayout(), widgetKind)
+    appliedTree = toLayoutNode(dock.saveLayout(), widgetKind, widgetInstance)
   }
 
   /**
@@ -456,8 +472,9 @@ export function createLayoutApply(context: LayoutApplyContext): LayoutApply {
       }
 
       if (current.type === 'widget') {
+        const instance = instanceOfNode(current)
         const widget = dockWidgets(dock).find((candidate) => {
-          return widgetKind(candidate) === current.kind
+          return widgetInstance(candidate) === instance
         })
 
         if (widget === undefined) {
@@ -467,7 +484,7 @@ export function createLayoutApply(context: LayoutApplyContext): LayoutApply {
         // the sides the tree carries, cut to the axes the live dock has: a side with no split behind it is the dock's
         // own size, and keeping it would freeze the window, not the widget (2026-11-25, the owner)
         const kept = keptLockOf(
-          lockAxesOfKind(node, current.kind),
+          lockAxesOfInstance(node, instance),
           current.lock?.width ?? box.width,
           current.lock?.height ?? box.height,
         )
@@ -525,7 +542,7 @@ export function createLayoutApply(context: LayoutApplyContext): LayoutApply {
 
     // the echo of this rebuild is not a change of the user (the `layoutModified` of the removed widgets arrives a
     // message later, when the flag above is already down)
-    appliedTree = toLayoutNode(dock.saveLayout(), widgetKind)
+    appliedTree = toLayoutNode(dock.saveLayout(), widgetKind, widgetInstance)
 
     for (const widget of previous) {
       retire(widget)
@@ -535,14 +552,63 @@ export function createLayoutApply(context: LayoutApplyContext): LayoutApply {
   }
 
   /**
+   * Resolves the live widget of a leaf: keeps the one on the dock, takes the one waiting off it, or creates and
+   * decorates a new one.
+   *
+   * @param leaf The widget leaf of the tree.
+   * @param kept The widgets of the dock before the rebuild, by instance.
+   *
+   * @returns The widget of the leaf, or `undefined` when its kind is unknown.
+   */
+  function widgetForLeaf(leaf: LayoutNodeWidget, kept: Map<string, Widget>): Widget | undefined {
+    const { kind } = leaf
+    const instance = instanceOfNode(leaf)
+    const definition = definitions.find((candidate) => {
+      return candidate.kind === kind
+    })
+
+    if (definition === undefined) {
+      return undefined
+    }
+
+    const existing = kept.get(instance)
+
+    if (existing !== undefined && widgetKind(existing) === kind) {
+      // the box of the old tree does not belong to this one: the locks are written after the restore, and the plan
+      // below must not read the old lock either (a preset leaves a widget free that the previous one pinned)
+      lockWidgetTo(existing, undefined)
+      kept.delete(instance)
+
+      return existing
+    }
+
+    const waiting = readyWidgets.get(instance)
+
+    if (waiting !== undefined && widgetKind(waiting) === kind) {
+      // a fixed view that came off the dock waits for the next layout: it keeps its renderer and its canvas, so a
+      // switch between the layouts that show it does not build them again
+      readyWidgets.delete(instance)
+      lockWidgetTo(waiting, undefined)
+      decorate(waiting)
+
+      return waiting
+    }
+
+    const widget = createWidget(definition, instance)
+    decorate(widget)
+
+    return widget
+  }
+
+  /**
    * Keeps the widgets the tree has a place for, creates the missing ones and rebuilds the dock from them.
    *
    * @remarks
-   * The kinds of the tree decide what happens to the widgets that are already on the dock. A widget of a kind the tree
-   * has is **kept**: a preset switch rearranges the dock instead of throwing the Vue apps away, so the walkable view
-   * keeps its canvas, its camera and the pointer lock (TODO 281). A fixed view of a kind the tree has no place for is
-   * unparented by the restore and waits on the bench for the next layout; any other widget of such a kind is disposed
-   * below. A kind without a live widget is taken from the bench, or created and decorated.
+   * The instances of the tree decide what happens to the widgets that are already on the dock. A widget of an instance
+   * the tree has is **kept**: a preset switch rearranges the dock instead of throwing the Vue apps away, so the walkable
+   * view keeps its canvas, its camera and the pointer lock (TODO 281). A fixed view whose instance the tree has no place
+   * for is unparented by the restore and waits on the bench for the next layout; any other widget is disposed below. An
+   * instance without a live widget is taken from the bench, or created and decorated.
    *
    * A kind that is no longer in the registry is dropped with its share; when nothing is left, the default layout takes
    * over, so the screen is never empty by accident. An **empty** tree is not an accident: it clears the dock and
@@ -562,52 +628,27 @@ export function createLayoutApply(context: LayoutApplyContext): LayoutApply {
     const kept = new Map<string, Widget>()
 
     for (const widget of previous) {
-      const kind = widgetKind(widget)
+      const instance = widgetInstance(widget)
 
-      if (kind !== undefined && !kept.has(kind)) {
-        kept.set(kind, widget)
+      if (instance !== undefined && !kept.has(instance)) {
+        kept.set(instance, widget)
       }
     }
 
     const widgets = new Map<string, Widget>()
 
-    for (const kind of collectKinds(node)) {
-      const definition = definitions.find((candidate) => {
-        return candidate.kind === kind
-      })
+    for (const leaf of collectWidgetNodes(node)) {
+      const instance = instanceOfNode(leaf)
 
-      if (definition === undefined) {
+      if (widgets.has(instance)) {
         continue
       }
 
-      const existing = kept.get(kind)
+      const widget = widgetForLeaf(leaf, kept)
 
-      if (existing !== undefined) {
-        // the box of the old tree does not belong to this one: the locks are written after the restore, and the plan
-        // below must not read the old lock either (a preset leaves a widget free that the previous one pinned)
-        lockWidgetTo(existing, undefined)
-        widgets.set(kind, existing)
-        kept.delete(kind)
-
-        continue
+      if (widget !== undefined) {
+        widgets.set(instance, widget)
       }
-
-      const waiting = readyWidgets.get(kind)
-
-      if (waiting !== undefined) {
-        // a fixed view that came off the dock waits for the next layout: it keeps its renderer and its canvas, so a
-        // switch between the layouts that show it does not build them again
-        readyWidgets.delete(kind)
-        lockWidgetTo(waiting, undefined)
-        decorate(waiting)
-        widgets.set(kind, waiting)
-
-        continue
-      }
-
-      const widget = createWidget(definition)
-      decorate(widget)
-      widgets.set(kind, widget)
     }
 
     // the first layout of the dock is the plan of the tree, not the weights of its sizes: a flexible child is a share
@@ -624,8 +665,8 @@ export function createLayoutApply(context: LayoutApplyContext): LayoutApply {
 
     const config = toDockConfig(
       node,
-      (kind) => {
-        return widgets.get(kind)
+      (instance) => {
+        return widgets.get(instance)
       },
       sizes,
     )
@@ -661,7 +702,7 @@ export function createLayoutApply(context: LayoutApplyContext): LayoutApply {
 
     // the echo of this rebuild is not a change of the user either: without this the locks of the tree would be
     // overwritten by the sizes of the preset before the first pass of the sizes has applied them
-    appliedTree = toLayoutNode(dock.saveLayout(), widgetKind)
+    appliedTree = toLayoutNode(dock.saveLayout(), widgetKind, widgetInstance)
 
     // a widget that ended up nowhere (the tree changed under it) is thrown away, not left alive
     const live = new Set(dockWidgets(dock))

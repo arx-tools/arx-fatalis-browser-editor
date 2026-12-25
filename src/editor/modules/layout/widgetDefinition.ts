@@ -7,6 +7,12 @@ import type { Widget } from '@lumino/widgets'
 const kinds = new WeakMap<Widget, string>()
 
 /**
+ * The instance id of every widget the shell created, so a layout with two widgets of a kind stays unambiguous and a
+ * widget keeps its own state.
+ */
+const instances = new WeakMap<Widget, string>()
+
+/**
  * The category of a widget in the picker.
  *
  * @remarks
@@ -65,30 +71,35 @@ export type WidgetDefinition = {
    */
   readonly contentSized?: boolean
   /**
-   * Creates a new, unparented widget of the kind.
+   * Creates a new, unparented widget of the kind and instance.
    *
    * @remarks
    * The label comes along, so a widget that shows its own title (the info widgets do) can pass it to the
    * component instead of spelling the name twice.
    *
    * @param label The label of the definition, the same text the dock and the picker show.
+   * @param instance The identifier of the widget instance, when it is not the singleton of its kind.
    */
-  readonly create: (label: string) => Widget
+  readonly create: (label: string, instance?: string) => Widget
 }
 
 /**
- * Creates a widget of the given kind, sets its title label and remembers its kind.
+ * Creates a widget of the given kind and instance, sets its title label and remembers its identity.
  *
  * @param definition The widget kind to create.
+ * @param instance The identifier of the instance; the kind itself when it is omitted, so the single widget of a kind
+ * keeps the layout and the state it had before the instance ids.
  *
  * @returns A new, unparented widget.
  */
-export function createWidget(definition: WidgetDefinition): Widget {
-  const widget = definition.create(definition.label)
+export function createWidget(definition: WidgetDefinition, instance = definition.kind): Widget {
+  const widget = definition.create(definition.label, instance)
   widget.title.label = definition.label
   widget.node.dataset.widget = definition.label
   widget.node.dataset.widgetKind = definition.kind
+  widget.node.dataset.widgetInstance = instance
   kinds.set(widget, definition.kind)
+  instances.set(widget, instance)
 
   return widget
 }
@@ -102,4 +113,15 @@ export function createWidget(definition: WidgetDefinition): Widget {
  */
 export function widgetKind(widget: Widget): string | undefined {
   return kinds.get(widget)
+}
+
+/**
+ * Tells the instance of a widget the shell created.
+ *
+ * @param widget The widget to look up.
+ *
+ * @returns The instance id, or `undefined` when the widget was not created by {@link createWidget}.
+ */
+export function widgetInstance(widget: Widget): string | undefined {
+  return instances.get(widget)
 }

@@ -84,6 +84,28 @@ function childAt(tree: LayoutNode, index: number): LayoutNode {
 }
 
 void describe('fitOfNode', () => {
+  void it('reads the limits by instance, not by kind', () => {
+    const tree: LayoutNode = {
+      type: 'split',
+      orientation: 'vertical',
+      sizes: flexSizes(0.5, 0.5),
+      children: [
+        { type: 'widget', kind: 'list' },
+        { type: 'widget', kind: 'list', instance: 'list#2' },
+      ],
+    }
+
+    const fit = fitOfNode(tree, 'vertical', (instance) => {
+      if (instance === 'list#2') {
+        return list(300)
+      }
+
+      return list(200)
+    })
+
+    assert.equal(fit.min, 500)
+  })
+
   void it('adds up the heights of a column', () => {
     const tree: LayoutNode = {
       type: 'split',

@@ -1,5 +1,6 @@
 import { parseJson } from '../../../modules/persistedRef/functions.ts'
-import { persistedRef } from '../../../modules/persistedRef/persistedRef.ts'
+import { WIDGET_KINDS } from '../../../modules/layout/widgetKinds.ts'
+import { persistedRef, type PersistedRef } from '../../../modules/persistedRef/persistedRef.ts'
 import type { CameraViewMode } from './cameraAlign.ts'
 
 /**
@@ -36,24 +37,51 @@ function isFixedViewMode(value: unknown): value is CameraViewMode {
 }
 
 /**
- * The direction the fixed view shows the level from.
+ * The mode refs of the fixed view instances, keyed by their instance id.
+ */
+const modes = new Map<string, PersistedRef<CameraViewMode>>()
+
+/**
+ * The direction one fixed view instance shows the level from.
  *
  * @remarks
- * One fixed view widget is on the dock, so its direction is one preference of the editor and not a value of the level.
- * The direction is kept in the localStorage, so the next visit starts on the view the author left it on; a stored
- * value this build does not know falls back to the top view.
+ * The direction belongs to the widget instance and not to the level. The singleton instance of the kind keeps the old
+ * `fixedViewMode` key, so the existing saved choice survives; a second fixed view gets its own key by its instance id.
+ * A stored value this build does not know falls back to the top view.
+ *
+ * @param instance The instance id of the fixed view; the singleton of the kind when it is omitted.
+ *
+ * @returns The persisted direction ref of that instance.
  */
-export const fixedViewMode = persistedRef<CameraViewMode>({
-  key: 'fixedViewMode',
-  defaultValue: 'top',
-  persistInLocalStorage: true,
-  deserialize: (raw: string): CameraViewMode | undefined => {
-    const value: unknown = parseJson(raw)
+export function fixedViewModeOf(instance: string = WIDGET_KINDS.fixedView): PersistedRef<CameraViewMode> {
+  const existing = modes.get(instance)
 
-    if (isFixedViewMode(value)) {
-      return value
-    }
+  if (existing !== undefined) {
+    return existing
+  }
 
-    return undefined
-  },
-})
+  let key = `fixedViewMode:${instance}`
+
+  if (instance === WIDGET_KINDS.fixedView) {
+    key = 'fixedViewMode'
+  }
+
+  const mode = persistedRef<CameraViewMode>({
+    key,
+    defaultValue: 'top',
+    persistInLocalStorage: true,
+    deserialize: (raw: string): CameraViewMode | undefined => {
+      const value: unknown = parseJson(raw)
+
+      if (isFixedViewMode(value)) {
+        return value
+      }
+
+      return undefined
+    },
+  })
+
+  modes.set(instance, mode)
+
+  return mode
+}

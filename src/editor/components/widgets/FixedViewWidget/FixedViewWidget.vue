@@ -44,7 +44,7 @@ import { lightsRevision } from '../../../modules/level/edit/lightEditing.ts'
 import { pickPolygonAt } from '../View3DWidget/polygonSelection.ts'
 import { createViewScene, disposeViewScene, resizeViewScene, type ViewScene } from '../shared/viewScene.ts'
 import { createFixedViewLevel, type FixedViewLevel } from './fixedViewLevel.ts'
-import { FIXED_VIEW_MODES, fixedViewMode } from './fixedViewMode.ts'
+import { FIXED_VIEW_MODES, fixedViewModeOf } from './fixedViewMode.ts'
 import { useFixedViewPointer } from './useFixedViewPointer.ts'
 import { drawFixedViewMarks } from './fixedViewMarks.ts'
 import { useFixedViewCamera } from './useFixedViewCamera.ts'
@@ -54,9 +54,11 @@ import { useFixedViewCamera } from './useFixedViewCamera.ts'
  *
  * @remarks
  * The view is fixed: no pointer lock, no walkable camera, and the url's `position`/`rotation` never reach it. The six
- * directions of the former fixed views are the options of its dropdown; the direction is a preference of the editor,
- * and switching it frames the new direction.
+ * directions of the former fixed views are the options of its dropdown; the direction belongs to the widget instance and
+ * switching it frames the new direction.
  */
+const props = defineProps<{ instance?: string }>()
+const direction = fixedViewModeOf(props.instance)
 const host = useTemplateRef<HTMLElement>('host')
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 const lightsCanvas = useTemplateRef<HTMLCanvasElement>('lights')
@@ -177,13 +179,13 @@ const { marker, zoom, zoomLabel, frameView, panBy, followCamera } = useFixedView
     return level
   },
   modeOf: () => {
-    return fixedViewMode.value
+    return direction.value
   },
   requestRender,
 })
 
 // choosing another direction frames the view again: a zoomed view starts from its framed state in the new direction
-const stopWatchingMode = watch(fixedViewMode, () => {
+const stopWatchingMode = watch(direction, () => {
   zoom.value = 1
   frameView()
 })
@@ -204,7 +206,7 @@ const pointer = useFixedViewPointer({
     return level?.scenePosition()
   },
   mode: () => {
-    return fixedViewMode.value
+    return direction.value
   },
   zoom,
   panBy,
@@ -674,7 +676,7 @@ onBeforeUnmount(() => {
       <polygon points="5.5,1 10,15 1,15" />
     </svg>
     <div class="direction">
-      <select v-model="fixedViewMode" aria-label="The direction of the fixed view" @wheel.stop>
+      <select v-model="direction" aria-label="The direction of the fixed view" @wheel.stop>
         <option v-for="option in FIXED_VIEW_MODES" :key="option.id" :value="option.id">{{ option.label }}</option>
       </select>
     </div>

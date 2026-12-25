@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { Check, GripVertical, Trash2 } from 'lucide-vue-next'
+import { GripVertical, Trash2 } from 'lucide-vue-next'
 import { dragWidget } from '../modules/layout/dragDrop.ts'
 import { pickerRows } from '../modules/layout/pickerRows.ts'
 import { useEditorShell } from '../modules/shell/editorShellContext.ts'
@@ -13,7 +13,7 @@ const shell = useEditorShell()
 const isDragging = ref(false)
 
 /**
- * The categories of the popup: a placed kind offers the trash, a free one can be dragged in.
+ * The categories of the popup: the count of a kind on the dock, and the rows to drag another widget in.
  */
 const groups = computed(() => {
   const current = shell.value
@@ -39,13 +39,29 @@ function remove(kind: string): void {
   spotlight(null)
 }
 
+/**
+ * The label of the trash of a row: it removes every widget of the kind.
+ *
+ * @param label The name of the kind.
+ * @param count How many widgets of the kind are on the dock.
+ *
+ * @returns The label of the trash button.
+ */
+function removalLabelOf(label: string, count: number): string {
+  if (count > 1) {
+    return `Remove all ${label} widgets`
+  }
+
+  return `Remove the ${label} widget`
+}
+
 // if the popup closes while a row is hovered, no pointerleave arrives, so the marks are cleared here
 onBeforeUnmount(() => {
   spotlight(null)
 })
 
 /**
- * Drags a free kind out of the popup and puts the new widget where it is dropped.
+ * Drags a kind out of the popup and puts a new widget where it is dropped.
  *
  * @param event The press that arms the drag.
  * @param kind The kind of the widget to create.
@@ -60,7 +76,7 @@ async function startDrag(event: PointerEvent, kind: string): Promise<void> {
       return candidate.kind === kind
     })
 
-  if (current === undefined || row === undefined || row.isPlaced || event.button !== 0) {
+  if (current === undefined || row === undefined || event.button !== 0) {
     return
   }
 
@@ -96,22 +112,24 @@ async function startDrag(event: PointerEvent, kind: string): Promise<void> {
           v-for="row in group.rows"
           :key="row.kind"
           class="row"
-          :class="{ 'is-placed': row.isPlaced }"
+          :class="{ 'is-placed': row.count > 0 }"
           role="menuitem"
           :data-picker-kind="row.kind"
           @pointerdown="startDrag($event, row.kind)"
-          @pointerenter="spotlight(row.isPlaced ? row.kind : null)"
+          @pointerenter="spotlight(row.count > 0 ? row.kind : null)"
           @pointerleave="spotlight(null)"
         >
-          <Check v-if="row.isPlaced" class="mark" :size="14" aria-hidden="true" />
-          <GripVertical v-else class="grip" :size="14" aria-hidden="true" />
-          <span class="name">{{ row.label }}</span>
+          <GripVertical class="grip" :size="14" aria-hidden="true" />
+          <span class="title">
+            <span class="name">{{ row.label }}</span>
+            <span v-if="row.count > 0" class="count">({{ row.count }})</span>
+          </span>
           <button
-            v-if="row.isPlaced"
+            v-if="row.count > 0"
             class="trash"
             type="button"
-            v-tooltip="`Remove the ${row.label} widget`"
-            :aria-label="`Remove the ${row.label} widget`"
+            v-tooltip="removalLabelOf(row.label, row.count)"
+            :aria-label="removalLabelOf(row.label, row.count)"
             @pointerdown.stop
             @click="remove(row.kind)"
           >
@@ -128,9 +146,9 @@ async function startDrag(event: PointerEvent, kind: string): Promise<void> {
 <style scoped lang="scss">
 @use '../palette' as *;
 
-// The popup of the `+` button: one row per widget kind. The left slot is the grip of a free row and
-// the check of a placed one (so no row looks half-done), the right one is the trash of a placed kind;
-// while a widget is dragged out of the popup it fades to 75% transparency.
+// The popup of the `+` button: one row per widget kind. The left slot is the grip of every row (a kind
+// can be dragged in more than once), the right one is the trash of a kind that is on the dock, with its
+// count next to the name; while a widget is dragged out of the popup it fades to 75% transparency.
 .WidgetPicker {
   position: absolute;
   z-index: 50;
@@ -138,7 +156,7 @@ async function startDrag(event: PointerEvent, kind: string): Promise<void> {
   left: 0;
   transform: translateX(-50%);
   display: grid;
-  grid-template-columns: repeat(3, auto);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0 4px;
   width: max-content;
   max-width: calc(100vw - 16px);
@@ -194,29 +212,30 @@ async function startDrag(event: PointerEvent, kind: string): Promise<void> {
       background: $surface-panel;
     }
 
-    &.is-placed {
-      cursor: default;
-    }
-
-    .grip,
-    .mark {
-      flex: none;
-    }
-
     .grip {
+      flex: none;
       color: $text-subtle;
     }
 
-    .mark {
-      color: $ok;
+    .title {
+      display: flex;
+      flex: 1;
+      gap: 4px;
+      align-items: baseline;
+      min-width: 0;
+      line-height: 1.15;
+      white-space: nowrap;
     }
 
     .name {
-      flex: 1;
       min-width: 0;
-      line-height: 1.15;
       overflow-wrap: normal;
-      white-space: nowrap;
+    }
+
+    .count {
+      flex: none;
+      color: $text-subtle;
+      font-variant-numeric: tabular-nums;
     }
 
     .trash-slot {

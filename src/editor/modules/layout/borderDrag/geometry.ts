@@ -10,7 +10,7 @@
  * The **locks** the drag writes are [`locks.ts`](locks.ts); the pointer is [`drag.ts`](drag.ts).
  */
 
-import type { LayoutNode, LayoutNodeSplit } from '../layoutNode.ts'
+import { instanceOfNode, type LayoutNode, type LayoutNodeSplit } from '../layoutNode.ts'
 
 /**
  * The axis a border of the dock resizes.
@@ -199,11 +199,14 @@ export function unionOf(boxes: readonly DragRect[]): DragRect | undefined {
  * the node that has no widget left under it.
  *
  * @param tree The tree to walk.
- * @param rectOf Reads the box of a widget kind, or `undefined` when the widget is not on the dock.
+ * @param rectOf Reads the box of a widget instance, or `undefined` when the widget is not on the dock.
  *
  * @returns The box of every node that has a widget under it.
  */
-export function nodeBoxes(tree: LayoutNode, rectOf: (kind: string) => DragRect | undefined): Map<LayoutNode, DragRect> {
+export function nodeBoxes(
+  tree: LayoutNode,
+  rectOf: (instance: string) => DragRect | undefined,
+): Map<LayoutNode, DragRect> {
   const boxes = new Map<LayoutNode, DragRect>()
 
   /**
@@ -219,7 +222,7 @@ export function nodeBoxes(tree: LayoutNode, rectOf: (kind: string) => DragRect |
     }
 
     if (node.type === 'widget') {
-      const rect = rectOf(node.kind)
+      const rect = rectOf(instanceOfNode(node))
 
       if (rect === undefined) {
         return undefined
@@ -259,7 +262,7 @@ export function nodeBoxes(tree: LayoutNode, rectOf: (kind: string) => DragRect |
  *
  * @param tree The tree to walk.
  *
- * @returns The split of the widget kinds that are a direct child of a split.
+ * @returns The split of the widget instances that are a direct child of a split.
  */
 export function parentSplitsOf(tree: LayoutNode): Map<string, LayoutNodeSplit> {
   const parents = new Map<string, LayoutNodeSplit>()
@@ -277,7 +280,7 @@ export function parentSplitsOf(tree: LayoutNode): Map<string, LayoutNodeSplit> {
 
     for (const child of node.children) {
       if (child.type === 'widget') {
-        parents.set(child.kind, node)
+        parents.set(instanceOfNode(child), node)
       }
 
       walk(child)

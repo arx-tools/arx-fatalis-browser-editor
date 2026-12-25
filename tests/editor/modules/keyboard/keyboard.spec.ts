@@ -403,39 +403,11 @@ void describe('handleKeyDown', () => {
     assert.equal(calls, 0)
   })
 
-  void it('leaves a function key to the browser while a text field has the focus', () => {
-    let calls = 0
-
-    onKeyboardAction('presetPainter', () => {
-      calls = calls + 1
-    })
-    const { event, preventDefaultCalls } = createEvent('F3', { target: { tagName: 'INPUT' } })
-
-    // the `Find` of the browser is what the author typed for in a field: the preset does not switch the layout, and the
-    // editor does not stop the key either (2026-12-08, the owner)
-    assert.equal(handleKeyDown(event), undefined)
-    assert.equal(calls, 0)
-    assert.equal(preventDefaultCalls(), 0)
-  })
-
   void it('leaves an unbound function key to the browser', () => {
     const { event, preventDefaultCalls } = createEvent('F9', { target: { tagName: 'INPUT' } })
 
     assert.equal(handleKeyDown(event), undefined)
     assert.equal(preventDefaultCalls(), 0)
-  })
-
-  void it('fires the preset of a function key, and stops the browser default', () => {
-    let calls = 0
-
-    onKeyboardAction('presetEditor', () => {
-      calls = calls + 1
-    })
-    const { event, preventDefaultCalls } = createEvent('F2')
-
-    assert.equal(handleKeyDown(event), 'presetEditor')
-    assert.equal(calls, 1)
-    assert.equal(preventDefaultCalls(), 1)
   })
 
   void it('fires the dialog action while a text field has the focus', () => {
@@ -458,7 +430,6 @@ void describe('keyboardShortcutOf', () => {
       undoShortcut = '⌘Z'
     }
 
-    t.assert.strictEqual(keyboardShortcutOf('presetViewer'), 'F1')
     t.assert.strictEqual(keyboardShortcutOf('undo'), undoShortcut)
   })
 

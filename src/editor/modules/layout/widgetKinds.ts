@@ -2,11 +2,11 @@
  * The kinds of the widgets the shell can put on the dock.
  *
  * @remarks
- * A kind is a stable identifier, and it is used in four places at once: the key of the saved layout, the
- * `data-widget-kind` attribute of the widget node (the stylesheet hangs the per widget sizes on it), the
- * `data-picker-kind` attribute of the picker row, and the widget itself when it says that it is there
- * ({@link ../layout/widgetPresence.ts}). So the names are written here once, and the name says what the
- * widget is (`camera-controls`, not `camera`).
+ * A kind is a stable identifier of a widget type: the layout leaf names the kind and an optional widget instance, the
+ * widget node carries the `data-widget-kind` attribute (the stylesheet hangs the per widget sizes on it) and the
+ * `data-picker-kind` attribute of the picker row is the same name. The widget instance knows that it is there
+ * ({@link ../layout/widgetPresence.ts}). So the names are written here once, and the name says what the widget is
+ * (`camera-controls`, not `camera`).
  *
  * The kinds were renamed on 2026-10-28, and again on 2026-10-31 (`controls` became `keyboard-shortcuts`, so the
  * name of the kind is the name of the widget). A layout that was saved under the old names is **not** migrated:

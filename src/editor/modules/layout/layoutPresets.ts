@@ -406,8 +406,7 @@ export const roomsLayout: LayoutNode = {
  * The owner asked for a copy of the rooms layout (2026-11-22) and then rearranged it for the entity work: the **entity
  * list** is the **left column** (in place of the statistics and the selection inspector), the walkable view is the
  * middle, and the right column is the plan, the history and the **selection inspector** (in the place the list had in the
- * copy, for a while). The tree is written out (and not cloned from the rooms one) so the two layouts can part ways; the
- * function keys follow the rows, so this one is `F6` and the blank layout has none.
+ * copy, for a while). The tree is written out (and not cloned from the rooms one) so the two layouts can part ways.
  *
  * The **entity editor** came over the list (2026-11-26, the owner): the 350 wide column is split in two, the editor takes
  * a locked **200** at the top and the list what is left, so the editor keeps its size and the list does not have to be

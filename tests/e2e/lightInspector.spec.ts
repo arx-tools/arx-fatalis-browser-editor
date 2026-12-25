@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { testLayout } from '../support/layouts.ts'
 import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
 import {
+  choosePreset,
   clickCrosshair,
   editorUrl,
   editorUrlForLevel,
@@ -192,7 +193,7 @@ test('a level of hundreds of lights draws a window of the list, and reaches the 
   // the level is a few megabytes of the game: the list starts empty, and the wait below is on the list, not on the dock
   // (the sizes of the dock settle long before the level arrives)
   await page.goto(editorUrlForLevel(0))
-  await page.keyboard.press('F5')
+  await choosePreset(page, 'Lighter')
 
   const inspector = page.locator('[data-widget-kind="light-inspector"]')
 

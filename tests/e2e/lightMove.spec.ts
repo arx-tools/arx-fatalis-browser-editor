@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { testLayout } from '../support/layouts.ts'
-import { nextFrames, screenshotDifference, seedLayout, waitForLevel } from './support/editor.ts'
+import { choosePreset, nextFrames, screenshotDifference, seedLayout, waitForLevel } from './support/editor.ts'
 
 /**
  * The gizmos of a light: the move and the scale, and the step each one leaves.
@@ -41,7 +41,7 @@ async function openTheLight(page: Page): Promise<LightRig> {
   await waitForLevel(page)
 
   // the lighter preset puts the light inspector on the dock
-  await page.keyboard.press('F5')
+  await choosePreset(page, 'Lighter')
   await expect(page.locator('[data-widget-kind="light-inspector"]')).toBeVisible()
 
   const rig = {

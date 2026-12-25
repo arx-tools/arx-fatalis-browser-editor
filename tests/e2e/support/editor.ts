@@ -680,6 +680,17 @@ const CAMERA_FIELDS = ['x', 'y', 'z', 'pitch', 'yaw', 'roll'] as const
 export type CameraPoseFields = Record<(typeof CAMERA_FIELDS)[number], string>
 
 /**
+ * Opens the Presets menu and chooses a layout by its label.
+ *
+ * @param page The page to change.
+ * @param label The exact name of the preset row.
+ */
+export async function choosePreset(page: Page, label: string): Promise<void> {
+  await page.locator('header button[aria-label="Presets"]').click()
+  await page.locator('.preset-menu').getByRole('button', { name: label, exact: true }).click()
+}
+
+/**
  * Waits for the boxes of the dock to settle.
  *
  * @remarks

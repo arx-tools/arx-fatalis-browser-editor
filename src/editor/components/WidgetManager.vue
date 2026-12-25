@@ -3,7 +3,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, ChevronDown, LockKeyhole, LockKeyholeOpen, Redo2, Settings, Undo2 } from 'lucide-vue-next'
 import type { PresetId } from '../modules/layout/layoutPresets.ts'
 import { useEditorShell } from '../modules/shell/editorShellContext.ts'
-import KeyHint from './KeyHint.vue'
 import ToggleButton from './ToggleButton.vue'
 import WidgetPicker from './WidgetPicker.vue'
 
@@ -39,19 +38,6 @@ const selectedLabel = computed(() => {
       return preset.id === selectedPreset.value
     })?.label ?? ''
   )
-})
-
-/**
- * The key of the selected preset, which the button shows next to the name.
- *
- * @remarks
- * The closed button is the counter of the layouts: the function key of the preset says which one is on, the same way
- * the open menu does (2026-11-22, the owner). The blank layout has no key, so its button says its name alone.
- */
-const selectedShortcut = computed(() => {
-  return presets.value.find((preset) => {
-    return preset.id === selectedPreset.value
-  })?.shortcut
 })
 
 function choosePreset(id: string): void {
@@ -204,13 +190,12 @@ onBeforeUnmount(() => {
         @click="togglePresets"
       >
         <span class="name">{{ selectedLabel }}</span>
-        <KeyHint v-if="selectedShortcut !== undefined" :text="selectedShortcut" />
         <ChevronDown :size="12" />
       </button>
       <div v-if="isPresetOpen" class="preset-menu" role="menu">
         <!-- every layout carries its own history: the row is the chip of the preset and its two steps, and a row shows
-             how far its own history got (the keys of the browser belong to the map, not to the layout). The blank layout
-             is set apart from the presets that carry a tree, the way the custom slot was before the histories -->
+             how far its own history got. The layout has no hotkey of its own: the menu chooses it. The blank layout is set
+             apart from the presets that carry a tree, the way the custom slot was before the histories -->
         <template v-for="preset in presets" :key="preset.id">
           <hr v-if="preset.id === 'custom'" class="divider" />
           <div class="preset-row" :class="{ 'is-selected': preset.id === selectedPreset }" role="menuitem">
@@ -218,7 +203,6 @@ onBeforeUnmount(() => {
               <Check v-if="preset.id === selectedPreset" :size="12" />
               <span v-else class="spacer"></span>
               <span class="name">{{ preset.label }}</span>
-              <KeyHint v-if="preset.shortcut !== undefined" :text="preset.shortcut" />
             </button>
             <button
               class="step"

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { editorUrlForLevel } from './support/editor.ts'
+import { choosePreset, editorUrlForLevel } from './support/editor.ts'
 
 /**
  * The flares of the lights: the halo of a burning light, on the switch of the particles.
@@ -24,7 +24,7 @@ test('the flares of the burning lights are drawn with the particles', async ({ p
   // behind it on the z axis, looking at it with the game's yaw of 180
   await page.goto(`${editorUrlForLevel(1)}&position=10424.21,2915.08,9907.10&rotation=0,180,0`)
   // the Lighter preset carries the Lighting Controls, whose Particles switch draws the flares too
-  await page.keyboard.press('F5')
+  await choosePreset(page, 'Lighter')
 
   const view = page.locator('[data-widget-kind="3d-view"] [data-flares]')
 

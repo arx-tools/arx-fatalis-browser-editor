@@ -2,12 +2,16 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   collectKinds,
+  collectInstances,
   emptyLayout,
   flexSizes,
+  instanceOfNode,
   layoutEquals,
   layoutShapeEquals,
+  lockAxesOfInstance,
   parseLayoutNode,
   type LayoutNode,
+  type LayoutNodeWidget,
 } from '../../../../src/editor/modules/layout/layoutNode.ts'
 import {
   editorLayout,
@@ -20,11 +24,16 @@ import {
  * A widget leaf of the test trees.
  *
  * @param kind The identifier of the widget kind.
+ * @param instance The identifier of the widget instance, when it is not the singleton of the kind.
  *
  * @returns The leaf.
  */
-function widget(kind: string): LayoutNode {
-  return { type: 'widget', kind }
+function widget(kind: string, instance?: string): LayoutNodeWidget {
+  if (instance === undefined) {
+    return { type: 'widget', kind }
+  }
+
+  return { type: 'widget', kind, instance }
 }
 
 /**
@@ -255,6 +264,25 @@ void describe('collectKinds', () => {
   })
 })
 
+void describe('widget instances', () => {
+  void it('reads the kind as the instance of a leaf without one', () => {
+    assert.equal(instanceOfNode(widget('help')), 'help')
+    assert.equal(instanceOfNode(widget('help', 'help#2')), 'help#2')
+  })
+
+  void it('lists the instances in order, without duplicates', () => {
+    const tree = split('vertical', [widget('help'), split('horizontal', [widget('help', 'help#2'), widget('camera')])])
+
+    assert.deepEqual(collectInstances(tree), ['help', 'help#2', 'camera'])
+  })
+
+  void it('finds the lock axes of a leaf by its instance', () => {
+    const tree = split('horizontal', [widget('help'), widget('camera', 'camera#2')])
+
+    assert.deepEqual(lockAxesOfInstance(tree, 'camera#2'), { width: true, height: false })
+  })
+})
+
 void describe('layoutEquals', () => {
   void it('accepts the same tree', () => {
     assert.equal(layoutEquals(editorLayout, editorLayout), true)
@@ -262,6 +290,10 @@ void describe('layoutEquals', () => {
 
   void it('sees a different kind', () => {
     assert.equal(layoutEquals(widget('help'), widget('camera')), false)
+  })
+
+  void it('sees a different instance of the same kind', () => {
+    assert.equal(layoutEquals(widget('help'), widget('help', 'help#2')), false)
   })
 
   void it('sees a different shape', () => {
@@ -313,6 +345,10 @@ void describe('layoutShapeEquals', () => {
     assert.equal(layoutShapeEquals(widget('help'), widget('camera')), false)
   })
 
+  void it('sees a different instance of the same kind', () => {
+    assert.equal(layoutShapeEquals(widget('help'), widget('help', 'help#2')), false)
+  })
+
   void it('sees a different shape', () => {
     const tree = split('horizontal', [widget('help')])
 
@@ -341,6 +377,19 @@ void describe('parseLayoutNode', () => {
 
     assert.ok(parsed)
     assert.equal(layoutEquals(parsed, editorLayout), true)
+  })
+
+  void it('reads the instance of a widget back', () => {
+    assert.deepEqual(parseLayoutNode({ type: 'widget', kind: 'help', instance: 'help#2' }), widget('help', 'help#2'))
+  })
+
+  void it('drops an instance that is not a string or is empty', () => {
+    assert.equal(parseLayoutNode({ type: 'widget', kind: 'help', instance: 2 }), null)
+    assert.equal(parseLayoutNode({ type: 'widget', kind: 'help', instance: '' }), null)
+  })
+
+  void it('leaves the instance of the singleton out', () => {
+    assert.deepEqual(parseLayoutNode({ type: 'widget', kind: 'help', instance: 'help' }), widget('help'))
   })
 
   void it('rejects everything that is not a layout', () => {

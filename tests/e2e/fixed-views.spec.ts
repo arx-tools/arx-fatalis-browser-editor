@@ -36,6 +36,19 @@ const fixedViewsLayout: LayoutNode = {
 }
 
 /**
+ * A layout with two instances of the same fixed view kind.
+ */
+const twoFixedViewsLayout: LayoutNode = {
+  type: 'split',
+  orientation: 'horizontal',
+  sizes: flexSizes(0.5, 0.5),
+  children: [
+    { type: 'widget', kind: WIDGET_KINDS.fixedView },
+    { type: 'widget', kind: WIDGET_KINDS.fixedView, instance: 'fixed-view#2' },
+  ],
+}
+
+/**
  * A point of the page.
  */
 type Point = {
@@ -251,6 +264,38 @@ test('the dropdown switches the fixed view direction, and the choice survives a 
   await waitForLevel(page)
 
   await expect(viewOf(page).locator('.direction select')).toHaveValue('left')
+})
+
+test('two fixed views of one kind keep their own direction and state', async ({ page }) => {
+  test.setTimeout(120_000)
+
+  await seedLayout(page, twoFixedViewsLayout)
+  await page.goto(editorUrl())
+
+  const first = page.locator('.lm-DockPanel-widget[data-widget-instance="fixed-view"]')
+  const second = page.locator('.lm-DockPanel-widget[data-widget-instance="fixed-view#2"]')
+
+  await expect(first).toHaveCount(1)
+  await expect(second).toHaveCount(1)
+
+  const firstSelect = first.locator('.direction select')
+  const secondSelect = second.locator('.direction select')
+
+  await expect(firstSelect).toHaveValue('top')
+  await expect(secondSelect).toHaveValue('top')
+  await firstSelect.selectOption('left')
+  await secondSelect.selectOption('right')
+  await expect(firstSelect).toHaveValue('left')
+  await expect(secondSelect).toHaveValue('right')
+
+  await page.reload()
+
+  await expect(page.locator('.lm-DockPanel-widget[data-widget-instance="fixed-view"] .direction select')).toHaveValue(
+    'left',
+  )
+  await expect(page.locator('.lm-DockPanel-widget[data-widget-instance="fixed-view#2"] .direction select')).toHaveValue(
+    'right',
+  )
 })
 
 test('the fixed view zooms with the wheel in every direction, and comes back to the framed view', async ({ page }) => {

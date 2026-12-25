@@ -5,8 +5,10 @@ import type { Widget } from '@lumino/widgets'
  *
  * @remarks
  * - lumino's own `saveLayout()` is **not** serializable: a tab area carries `widgets: Widget[]`, so the
- * config is circular and `JSON.stringify` blows up on it. This tree is the serializable form: the
- * leaves are widget kinds, and a kind exists at most once on the dock, so a leaf is unambiguous
+ * config is circular and `JSON.stringify` blows up on it. This tree is the serializable form: a leaf names the widget
+ * kind and, when it is not the only one of its kind, its widget instance
+ * - a leaf without an instance id is the singleton of its kind: its instance id is the kind itself. The layouts written
+ * before the instance ids keep loading that way, and a kind that is on the dock once needs no extra field
  * - the tree is what the `persistedRef` stores (a state of the `layoutHistories` key), what `restoreLayout` is built
  * from, and what the default layout is written as
  * - a layout may also be **empty** (`{ type: 'empty' }`, the `Blank` preset): then it has no leaf at all, and it is
@@ -107,7 +109,7 @@ export type LayoutNodeSplit = {
 }
 
 /**
- * A widget: its kind is the leaf of the tree.
+ * A widget: its kind names the definition, its instance identifies the widget.
  */
 export type LayoutNodeWidget = {
   readonly type: 'widget'
@@ -115,6 +117,14 @@ export type LayoutNodeWidget = {
    * The identifier of the widget kind.
    */
   readonly kind: string
+  /**
+   * The identifier of the widget instance, when it is not the singleton of its kind.
+   *
+   * @remarks
+   * The kind names the widget definition; the instance names one live widget of it. A leaf without this field is the
+   * singleton instance, so its id is the kind. Two widgets of the same kind differ in this field.
+   */
+  readonly instance?: string
   /**
    * The sides the widget was locked to, when it was locked.
    *
@@ -128,6 +138,17 @@ export type LayoutNodeWidget = {
    * keeps that side alone (2026-11-25, the owner).
    */
   readonly lock?: LockBox
+}
+
+/**
+ * Reads the instance id of a widget leaf.
+ *
+ * @param node The widget leaf to read.
+ *
+ * @returns The instance id: the stored one, or the kind for the singleton of the kind.
+ */
+export function instanceOfNode(node: LayoutNodeWidget): string {
+  return node.instance ?? node.kind
 }
 
 /**
@@ -265,11 +286,11 @@ export function keptLockOf(axes: LockAxes, width: number | undefined, height: nu
  * to take the rest of the space from it, and the box is the size the user asked for.
  *
  * @param node The tree to walk.
- * @param kind The kind of the widget to read.
+ * @param instance The instance id of the widget to read.
  *
  * @returns The axes its lock may use.
  */
-export function lockAxesOfKind(node: LayoutNode, kind: string): LockAxes {
+export function lockAxesOfInstance(node: LayoutNode, instance: string): LockAxes {
   let horizontal = false
   let vertical = false
 
@@ -280,7 +301,7 @@ export function lockAxesOfKind(node: LayoutNode, kind: string): LockAxes {
    * @param width Whether a horizontal split was met on the way.
    * @param height Whether a vertical split was met on the way.
    *
-   * @returns True when the widget of the kind is under the node.
+   * @returns True when the widget of the instance is under the node.
    */
   function walk(current: LayoutNode, width: boolean, height: boolean): boolean {
     if (current.type === 'empty') {
@@ -288,7 +309,7 @@ export function lockAxesOfKind(node: LayoutNode, kind: string): LockAxes {
     }
 
     if (current.type === 'widget') {
-      if (current.kind !== kind) {
+      if (instanceOfNode(current) !== instance) {
         return false
       }
 
@@ -367,6 +388,27 @@ export function lockWidgetTo(widget: Widget, box: LockBox | undefined): void {
 const SIZE_EPSILON = 0.005
 
 /**
+ * Collects the widget leaves of a tree, in the order of the layout.
+ *
+ * @param node The tree to walk.
+ *
+ * @returns Every leaf, including two leaves of the same kind when their instances differ.
+ */
+export function collectWidgetNodes(node: LayoutNode): LayoutNodeWidget[] {
+  if (node.type === 'widget') {
+    return [node]
+  }
+
+  if (node.type === 'empty') {
+    return []
+  }
+
+  return node.children.flatMap((child) => {
+    return collectWidgetNodes(child)
+  })
+}
+
+/**
  * Collects the widget kinds of a tree, in the order of the layout.
  *
  * @param node The tree to walk.
@@ -374,19 +416,30 @@ const SIZE_EPSILON = 0.005
  * @returns The kinds, without duplicates.
  */
 export function collectKinds(node: LayoutNode): string[] {
-  if (node.type === 'widget') {
-    return [node.kind]
-  }
+  return [
+    ...new Set(
+      collectWidgetNodes(node).map((leaf) => {
+        return leaf.kind
+      }),
+    ),
+  ]
+}
 
-  if (node.type === 'empty') {
-    return []
-  }
-
-  const kinds = node.children.flatMap((child) => {
-    return collectKinds(child)
-  })
-
-  return [...new Set(kinds)]
+/**
+ * Collects the widget instances of a tree, in the order of the layout.
+ *
+ * @param node The tree to walk.
+ *
+ * @returns The instance ids, without duplicates.
+ */
+export function collectInstances(node: LayoutNode): string[] {
+  return [
+    ...new Set(
+      collectWidgetNodes(node).map((leaf) => {
+        return instanceOfNode(leaf)
+      }),
+    ),
+  ]
 }
 
 /**
@@ -431,7 +484,7 @@ function sizeEquals(first: ChildSize, second: ChildSize | undefined): boolean {
  * @param first The layout the editor has now.
  * @param second The one to compare against (the default layout).
  *
- * @returns `true` when the trees have the same shape, the same kinds and close enough sizes.
+ * @returns `true` when the trees have the same shape, the same kinds and instances, and close enough sizes.
  */
 export function layoutEquals(first: LayoutNode, second: LayoutNode): boolean {
   // the empty layout has nothing to compare: two empty layouts are the same, an empty one and a tree never are
@@ -440,7 +493,12 @@ export function layoutEquals(first: LayoutNode, second: LayoutNode): boolean {
   }
 
   if (first.type === 'widget' || second.type === 'widget') {
-    return first.type === 'widget' && second.type === 'widget' && first.kind === second.kind
+    return (
+      first.type === 'widget' &&
+      second.type === 'widget' &&
+      first.kind === second.kind &&
+      instanceOfNode(first) === instanceOfNode(second)
+    )
   }
 
   if (first.orientation !== second.orientation || first.children.length !== second.children.length) {
@@ -472,7 +530,7 @@ export function layoutEquals(first: LayoutNode, second: LayoutNode): boolean {
  * @param first One layout.
  * @param second The other one.
  *
- * @returns `true` when the trees have the same splits and the same kinds in the same places.
+ * @returns `true` when the trees have the same splits and the same kinds and instances in the same places.
  */
 export function layoutShapeEquals(first: LayoutNode, second: LayoutNode): boolean {
   // the empty layout has nothing to compare: two empty layouts are the same, an empty one and a tree never are
@@ -481,7 +539,12 @@ export function layoutShapeEquals(first: LayoutNode, second: LayoutNode): boolea
   }
 
   if (first.type === 'widget' || second.type === 'widget') {
-    return first.type === 'widget' && second.type === 'widget' && first.kind === second.kind
+    return (
+      first.type === 'widget' &&
+      second.type === 'widget' &&
+      first.kind === second.kind &&
+      instanceOfNode(first) === instanceOfNode(second)
+    )
   }
 
   if (first.orientation !== second.orientation || first.children.length !== second.children.length) {
@@ -579,10 +642,22 @@ function parseWidgetNode(candidate: Record<string, unknown>): LayoutNodeWidget |
     return null
   }
 
+  const { instance } = candidate
+
+  if (instance !== undefined && (typeof instance !== 'string' || instance.length === 0)) {
+    return null
+  }
+
+  let base: LayoutNodeWidget = { type: 'widget', kind: candidate.kind }
+
+  if (instance !== undefined && instance !== candidate.kind) {
+    base = { type: 'widget', kind: candidate.kind, instance }
+  }
+
   const box = candidate.lock
 
   if (box === undefined) {
-    return { type: 'widget', kind: candidate.kind }
+    return base
   }
 
   if (typeof box !== 'object' || box === null) {
@@ -595,11 +670,11 @@ function parseWidgetNode(candidate: Record<string, unknown>): LayoutNodeWidget |
   // side that is there and is not a size makes the whole lock unknown
   if (typeof width === 'number' && isLockSize(width)) {
     if (height === undefined) {
-      return { type: 'widget', kind: candidate.kind, lock: { width } }
+      return { ...base, lock: { width } }
     }
 
     if (typeof height === 'number' && isLockSize(height)) {
-      return { type: 'widget', kind: candidate.kind, lock: { width, height } }
+      return { ...base, lock: { width, height } }
     }
 
     return null
@@ -610,7 +685,7 @@ function parseWidgetNode(candidate: Record<string, unknown>): LayoutNodeWidget |
   }
 
   if (typeof height === 'number' && isLockSize(height)) {
-    return { type: 'widget', kind: candidate.kind, lock: { height } }
+    return { ...base, lock: { height } }
   }
 
   return null

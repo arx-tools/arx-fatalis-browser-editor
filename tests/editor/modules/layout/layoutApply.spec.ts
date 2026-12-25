@@ -10,7 +10,7 @@ const { dockWidgets } = await import('../../../../src/editor/modules/layout/dock
 const { createLayoutApply } = await import('../../../../src/editor/modules/layout/layoutApply.ts')
 const { emptyLayout, flexSizes, lockedBoxOf, lockWidgetTo } =
   await import('../../../../src/editor/modules/layout/layoutNode.ts')
-const { widgetKind } = await import('../../../../src/editor/modules/layout/widgetDefinition.ts')
+const { widgetInstance, widgetKind } = await import('../../../../src/editor/modules/layout/widgetDefinition.ts')
 
 // the pass of the sizes asks for a frame when a layout is applied: the tests read the dock before that frame would
 // run, so they do not need it at all
@@ -23,29 +23,24 @@ Object.defineProperty(globalThis, 'requestAnimationFrame', {
 })
 
 /**
- * The kinds the harness can build: the three fixed views of the presets, the other three fixed views and two widgets
- * that are not fixed views.
+ * The kinds the harness can build: the walkable view, the fixed view and a widget that is not a view.
  */
-const KINDS = [
-  '3d-view',
-  'fixed-view',
-  'fixed-view',
-  'fixed-view',
-  'fixed-view',
-  'fixed-view',
-  'fixed-view',
-  'camera-controls',
-]
+const KINDS = ['3d-view', 'fixed-view', 'camera-controls']
 
 /**
  * A leaf of a test layout.
  *
  * @param kind The identifier of the widget kind.
+ * @param instance The identifier of the widget instance, when it is not the singleton of the kind.
  *
  * @returns The node of the layout.
  */
-function leaf(kind: string): LayoutNode {
-  return { type: 'widget', kind }
+function leaf(kind: string, instance?: string): LayoutNode {
+  if (instance === undefined) {
+    return { type: 'widget', kind }
+  }
+
+  return { type: 'widget', kind, instance }
 }
 
 /**
@@ -155,6 +150,23 @@ function liveOf(dock: InstanceType<typeof DockPanel>, kind: string): InstanceTyp
   })
 }
 
+/**
+ * Finds the live widget of an instance on the dock.
+ *
+ * @param dock The dock to read.
+ * @param instance The instance id to look for.
+ *
+ * @returns The widget, or `undefined` when it is not on the dock.
+ */
+function liveOfInstance(
+  dock: InstanceType<typeof DockPanel>,
+  instance: string,
+): InstanceType<typeof Widget> | undefined {
+  return dockWidgets(dock).find((widget) => {
+    return widgetInstance(widget) === instance
+  })
+}
+
 void describe('applyLayout', () => {
   void it('keeps the widgets the new tree has a place for, and drops the rest', () => {
     const { apply, dock, undecorated } = buildHarness()
@@ -194,6 +206,30 @@ void describe('applyLayout', () => {
     apply.applyLayout(row(leaf('3d-view'), leaf('fixed-view')))
 
     assert.equal(liveOf(dock, 'fixed-view'), view)
+  })
+
+  void it('keeps two widgets of one kind apart by their instance', () => {
+    const { apply, dock, created } = buildHarness()
+
+    apply.applyLayout(row(leaf('camera-controls'), leaf('camera-controls', 'camera-controls#2')))
+
+    const first = liveOfInstance(dock, 'camera-controls')
+    const second = liveOfInstance(dock, 'camera-controls#2')
+
+    assert.ok(first)
+    assert.ok(second)
+    assert.notEqual(first, second)
+    assert.equal(
+      created.filter((kind) => {
+        return kind === 'camera-controls'
+      }).length,
+      2,
+    )
+
+    apply.applyLayout(row(leaf('camera-controls'), leaf('camera-controls', 'camera-controls#2')))
+
+    assert.equal(liveOfInstance(dock, 'camera-controls'), first)
+    assert.equal(liveOfInstance(dock, 'camera-controls#2'), second)
   })
 
   void it('creates the widgets the tree has and the dock does not', () => {

@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
 import { testLayout } from '../support/layouts.ts'
 import {
+  choosePreset,
   editorUrlForLevel,
   renameKinds,
   seedLayout,
@@ -23,7 +24,7 @@ test('hovering an underlined word opens a fixed popup of its message', async ({ 
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -105,7 +106,7 @@ test('reads the cursor, the default definition and the variables of a source', a
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
   const dialog = page.locator('[data-widget-kind="rooms-editor"]')
@@ -139,7 +140,7 @@ test('the field folds the block of a source, and the numbering jumps', async ({ 
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -211,7 +212,7 @@ test('the folds of a source go with the steps of its text', async ({ page }) => 
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -291,7 +292,7 @@ test('the folds of a source come back after a reload and a layout switch', async
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -325,11 +326,11 @@ room add 500 500 500 room
   await expect(page.locator('[data-widget-kind="rooms-editor"] .cm-foldPlaceholder')).toHaveText('...')
 
   // a layout switch: the widget goes with the preset and comes back with the source, and the folds stay
-  await page.keyboard.press('F1')
+  await choosePreset(page, 'Viewer')
 
   await expect(page.locator('[data-widget-kind="rooms-editor"]')).toHaveCount(0)
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
   await waitForRoomsEditor(page)
 
   await expect(page.locator('[data-widget-kind="rooms-editor"] .cm-foldPlaceholder')).toHaveText('...')
@@ -339,7 +340,7 @@ test('the field offers the commands of the line, the variables and the definitio
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -424,7 +425,7 @@ test('a warning of the source is underlined in orange, and the footer says it', 
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -486,7 +487,7 @@ test('the completion of a definition offers only the faces it does not write yet
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -571,7 +572,7 @@ test('the textures of a face show their picture, and the picker replaces the nam
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -751,7 +752,7 @@ test('the picker marks the current texture where it stands, and the filter leave
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -796,7 +797,7 @@ test('the picture of a texture opens in a preview beside the thumbnail on hover'
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -833,7 +834,7 @@ test('the picker stays on the screen when the thumbnail is near the bottom', asy
   await page.setViewportSize({ width: 1100, height: 760 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -877,7 +878,7 @@ test('the missing texture is a question mark, and its preview names the problem'
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -921,7 +922,7 @@ test('the thumbnail of a texture goes with the folded block, and comes back with
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
   const panel = page.locator('[data-widget-kind="rooms-editor"]')
@@ -1061,7 +1062,7 @@ test('the history of the source survives a layout switch', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
 
@@ -1082,14 +1083,13 @@ test('the history of the source survives a layout switch', async ({ page }) => {
 
   await expect(undo).toBeEnabled()
 
-  // the F5 puts another layout on the dock (the preset keys are the editor's: the field gives the keyboard back), and
-  // the F7 brings the .rooms editor back
+  // the Lighter preset puts another layout on the dock, and the .rooms Editor preset brings the .rooms editor back
   await page.evaluate(() => {
     const active = globalThis.document.activeElement as HTMLElement | null
 
     active?.blur()
   })
-  await page.keyboard.press('F5')
+  await choosePreset(page, 'Lighter')
 
   await expect
     .poll(async () => {
@@ -1097,7 +1097,7 @@ test('the history of the source survives a layout switch', async ({ page }) => {
     })
     .toBe('Lighter')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   await expect
     .poll(async () => {
@@ -1456,7 +1456,7 @@ test('the Tab of the completion list takes the choice, and the Tab of the field 
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')
 
-  await page.keyboard.press('F7')
+  await choosePreset(page, '.rooms Editor')
 
   const field = sourceField(page)
   const list = page.locator('.cm-tooltip-autocomplete')

@@ -8,7 +8,7 @@
  * of its children, and goes on with the box each child got.
  */
 
-import type { ChildSize, LayoutNode } from '../layoutNode.ts'
+import { instanceOfNode, type ChildSize, type LayoutNode } from '../layoutNode.ts'
 import { splitSizes, sum, type ChildFit, type LayoutSpace, type WidgetFit } from './split.ts'
 
 /**
@@ -38,17 +38,17 @@ function axisOf(fit: WidgetFit, orientation: 'horizontal' | 'vertical'): ChildFi
  *
  * @param node The node to read.
  * @param orientation The axis to read it for.
- * @param fitOf Reads the limits of a widget.
+ * @param fitOf Reads the limits of a widget instance.
  *
  * @returns The limits of the node along that axis.
  */
 export function fitOfNode(
   node: LayoutNode,
   orientation: 'horizontal' | 'vertical',
-  fitOf: (kind: string) => WidgetFit,
+  fitOf: (instance: string) => WidgetFit,
 ): ChildFit {
   if (node.type === 'widget') {
-    return axisOf(fitOf(node.kind), orientation)
+    return axisOf(fitOf(instanceOfNode(node)), orientation)
   }
 
   // the empty layout has nothing to measure: it is the root of an empty dock, and the walk never asks for its children
@@ -131,9 +131,9 @@ type PlanContext = {
    */
   readonly sizes: Map<LayoutNode, number>
   /**
-   * Reads the limits of a widget.
+   * Reads the limits of a widget instance.
    */
-  readonly fitOf: (kind: string) => WidgetFit
+  readonly fitOf: (instance: string) => WidgetFit
   /**
    * The room one gap between two children takes.
    */
@@ -201,7 +201,7 @@ function walk(current: LayoutNode, box: LayoutSpace, context: PlanContext): void
  *
  * @param node The tree to walk.
  * @param space The box of the whole layout.
- * @param fitOf Reads the limits of a widget: its content, its lock and the css floor.
+ * @param fitOf Reads the limits of a widget instance: its content, its lock and the css floor.
  * @param spacing The room one gap between two children takes, which the split does not share with them.
  *
  * @returns The size of every child of every split, along the axis of the split it is in.
@@ -209,7 +209,7 @@ function walk(current: LayoutNode, box: LayoutSpace, context: PlanContext): void
 export function planLayout(
   node: LayoutNode,
   space: LayoutSpace,
-  fitOf: (kind: string) => WidgetFit,
+  fitOf: (instance: string) => WidgetFit,
   spacing = 0,
 ): Map<LayoutNode, number> {
   const sizes = new Map<LayoutNode, number>()

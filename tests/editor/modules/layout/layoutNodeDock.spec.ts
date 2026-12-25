@@ -6,10 +6,19 @@ installDom()
 
 const { DockLayout, DockPanel, Widget } = await import('@lumino/widgets')
 const { testLayout } = await import('../../../support/layouts.ts')
-const { collectKinds, emptyLayout, flexSizes, layoutEquals, lockedBoxOf, lockWidgetTo, parseLayoutNode } =
-  await import('../../../../src/editor/modules/layout/layoutNode.ts')
+const {
+  collectInstances,
+  collectKinds,
+  emptyLayout,
+  flexSizes,
+  layoutEquals,
+  lockedBoxOf,
+  lockWidgetTo,
+  parseLayoutNode,
+} = await import('../../../../src/editor/modules/layout/layoutNode.ts')
 const { toDockConfig, toLayoutNode } = await import('../../../../src/editor/modules/layout/dockConfig.ts')
-const { createWidget, widgetKind } = await import('../../../../src/editor/modules/layout/widgetDefinition.ts')
+const { createWidget, widgetInstance, widgetKind } =
+  await import('../../../../src/editor/modules/layout/widgetDefinition.ts')
 
 /**
  * The widgets of the test, keyed by their kind.
@@ -97,6 +106,53 @@ void describe('toLayoutNode', () => {
     assert.equal(node.type, 'split')
   })
 
+  void it('writes the instance of a widget that is not its kind', () => {
+    const definition = {
+      kind: 'help',
+      label: 'Help',
+      group: 'rendering' as const,
+      create: (): InstanceType<typeof Widget> => {
+        return new Widget()
+      },
+    }
+    const first = createWidget(definition)
+    const second = createWidget(definition, 'help#2')
+    const node = {
+      type: 'split' as const,
+      orientation: 'horizontal' as const,
+      sizes: flexSizes(0.5, 0.5),
+      children: [
+        { type: 'widget' as const, kind: 'help' },
+        { type: 'widget' as const, kind: 'help', instance: 'help#2' },
+      ],
+    }
+    const config = toDockConfig(node, (instance) => {
+      if (instance === 'help') {
+        return first
+      }
+
+      return second
+    })
+
+    assert.ok(config)
+
+    const host = document.createElement('div')
+    document.body.append(host)
+
+    const dock = new DockPanel()
+    Widget.attach(dock, host)
+    dock.restoreLayout(config)
+
+    const { layout } = dock
+
+    assert.ok(layout instanceof DockLayout)
+
+    const tree = toLayoutNode(layout.saveLayout(), kindOf, widgetInstance)
+
+    assert.ok(tree)
+    assert.deepEqual(collectInstances(tree), ['help', 'help#2'])
+  })
+
   void it('reads an unparented dock as the empty layout', () => {
     assert.deepEqual(toLayoutNode({ main: null }, kindOf), emptyLayout)
   })
@@ -112,7 +168,7 @@ void describe('toLayoutNode', () => {
       kind: 'help',
       label: 'Controls',
       group: 'info',
-      create: () => {
+      create: (): InstanceType<typeof Widget> => {
         return new Widget()
       },
     })
@@ -138,6 +194,50 @@ void describe('toLayoutNode', () => {
 })
 
 void describe('toDockConfig', () => {
+  void it('finds the widgets by instance, not by kind', () => {
+    const definition = {
+      kind: 'help',
+      label: 'Help',
+      group: 'rendering' as const,
+      create: (): InstanceType<typeof Widget> => {
+        return new Widget()
+      },
+    }
+    const first = createWidget(definition)
+    const second = createWidget(definition, 'help#2')
+    const config = toDockConfig(
+      {
+        type: 'split',
+        orientation: 'horizontal',
+        sizes: flexSizes(0.5, 0.5),
+        children: [
+          { type: 'widget', kind: 'help' },
+          { type: 'widget', kind: 'help', instance: 'help#2' },
+        ],
+      },
+      (instance) => {
+        if (instance === 'help') {
+          return first
+        }
+
+        return second
+      },
+    )
+    const main = config?.main
+
+    assert.ok(main)
+    assert.equal(main.type, 'split-area')
+
+    const [left, right] = main.children
+
+    if (left?.type !== 'tab-area' || right?.type !== 'tab-area') {
+      throw new Error('the test expects two tab areas')
+    }
+
+    assert.equal(left.widgets[0], first)
+    assert.equal(right.widgets[0], second)
+  })
+
   void it('builds the editor layout from its tree', () => {
     const widgets = makeWidgets(collectKinds(testLayout))
     const config = toDockConfig(testLayout, (kind) => {

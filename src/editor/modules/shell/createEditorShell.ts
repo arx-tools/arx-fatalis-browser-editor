@@ -21,18 +21,18 @@ import {
 } from '../layout/layoutHistory.ts'
 import { LayoutEditor, type MountWidgetOverlay } from '../layout/layoutEditor.ts'
 import {
+  collectWidgetNodes,
+  instanceOfNode,
   keptLockOf,
   layoutEquals,
   layoutShapeEquals,
-  lockAxesOfKind,
+  lockAxesOfInstance,
   lockedBoxOf,
   lockWidgetTo,
   type LayoutNode,
   type LockAxes,
 } from '../layout/layoutNode.ts'
-import { createWidget, widgetKind, type WidgetDefinition } from '../layout/widgetDefinition.ts'
-import { keyboardShortcutOf, onKeyboardAction } from '../keyboard/keyboard.ts'
-import type { KeyboardActionId } from '../keyboard/actions.ts'
+import { createWidget, widgetInstance, widgetKind, type WidgetDefinition } from '../layout/widgetDefinition.ts'
 import { persistedRef } from '../persistedRef/persistedRef.ts'
 
 /**
@@ -55,6 +55,11 @@ export type EditorShell = {
    * The kinds that are currently on the dock. It is reactive, so the picker follows the dock.
    */
   readonly placedKinds: Ref<readonly string[]>
+  /**
+   * The widget instances that are currently on the dock, in the order of the dock. It is reactive, so the UI can follow
+   * the instances when two widgets of a kind are on the dock.
+   */
+  readonly placedInstances: Ref<readonly string[]>
   /**
    * Tells whether the layout edit mode is on (the open lock). It is reactive, so the lock button and
    * the escape key stay in sync.
@@ -99,11 +104,17 @@ export type EditorShell = {
    */
   addWidget: (kind: string, options?: DockPanel.IAddOptions) => Widget
   /**
-   * Removes the widget of a kind from the dock, exactly like the trash of its overlay does.
+   * Removes every widget of a kind from the dock, the way the trash of the picker row does.
    *
    * @param kind The identifier of the widget kind.
    */
   removeWidgetByKind: (kind: string) => void
+  /**
+   * Removes one widget instance from the dock.
+   *
+   * @param instance The identifier of the widget instance.
+   */
+  removeWidgetByInstance: (instance: string) => void
   /**
    * Puts a preset on the dock, at the state its history is on.
    *
@@ -129,23 +140,6 @@ export type EditorShell = {
 }
 
 /**
- * The keyboard action which switches to each factory preset.
- *
- * @remarks
- * The blank layout is missing on purpose: the keys follow the rows of the menu, and the last row is the empty dock
- * (2026-11-22, the owner).
- */
-const presetActions: Readonly<Partial<Record<PresetId, KeyboardActionId>>> = {
-  viewer: 'presetViewer',
-  editor: 'presetEditor',
-  painter: 'presetPainter',
-  rooms: 'presetRooms',
-  lighter: 'presetLighter',
-  entities: 'presetEntities',
-  'rooms-editor': 'presetRoomsEditor',
-}
-
-/**
  * One row of the preset dropdown of the header.
  */
 export type PresetOption = {
@@ -165,11 +159,6 @@ export type PresetOption = {
    * Tells whether the layout has a step to make again.
    */
   readonly canRedo: boolean
-  /**
-   * The key of the preset, when it has one: the factory presets are on `F1`..`F7`, the blank layout has none
-   * (2026-11-22 and 2026-12-05, the owner).
-   */
-  readonly shortcut?: string
 }
 
 /**
@@ -250,6 +239,17 @@ export function createEditorShell(
   }
 
   /**
+   * Reads the instance of a live widget.
+   *
+   * @param widget The widget to read.
+   *
+   * @returns The instance id, or `undefined` for a widget that did not come from this shell.
+   */
+  function instanceOf(widget: Widget): string | undefined {
+    return widgetInstance(widget)
+  }
+
+  /**
    * The layout the dock is on: the preset the header shows, and the row the steps belong to.
    *
    * @remarks
@@ -308,36 +308,38 @@ export function createEditorShell(
     return factoryPresets.map((preset): PresetOption => {
       const history = historyFor(preset.id)
 
-      const action = presetActions[preset.id]
-      let shortcut: string | undefined
-
-      if (action !== undefined) {
-        shortcut = keyboardShortcutOf(action)
-      }
-
       return {
         id: preset.id,
         label: preset.label,
         canUndo: canUndoOf(history),
         canRedo: canRedoOf(history),
-        shortcut,
       }
     })
   })
 
-  // the dock changes are lumino's, not vue's: the signal of the dock refreshes the reactive list
+  // the dock changes are lumino's, not vue's: the signal of the dock refreshes the reactive lists
   const placedKinds = ref<readonly string[]>([])
+  const placedInstances = ref<readonly string[]>([])
 
   /**
-   * Reads the kinds that are on the dock into the reactive list.
+   * Reads the kinds and the instances that are on the dock into the reactive lists.
    */
-  function refreshPlacedKinds(): void {
-    placedKinds.value = dockWidgets(dock)
+  function refreshPlaced(): void {
+    const widgets = dockWidgets(dock)
+
+    placedKinds.value = widgets
       .map((widget) => {
         return widgetKind(widget)
       })
       .filter((kind): kind is string => {
         return kind !== undefined
+      })
+    placedInstances.value = widgets
+      .map((widget) => {
+        return widgetInstance(widget)
+      })
+      .filter((instance): instance is string => {
+        return instance !== undefined
       })
   }
 
@@ -357,14 +359,14 @@ export function createEditorShell(
       return undefined
     }
 
-    return toLayoutNode(layout.saveLayout(), kindOf) ?? undefined
+    return toLayoutNode(layout.saveLayout(), kindOf, instanceOf) ?? undefined
   }
 
   /**
    * Reads the kinds of the dock and the tree of the layout.
    */
   function syncLayout(): void {
-    refreshPlacedKinds()
+    refreshPlaced()
   }
 
   /**
@@ -412,7 +414,7 @@ export function createEditorShell(
       return
     }
 
-    const tree = toLayoutNode(dock.saveLayout(), widgetKind)
+    const tree = toLayoutNode(dock.saveLayout(), widgetKind, widgetInstance)
 
     for (const widget of dockWidgets(dock)) {
       const lock = lockedBoxOf(widget)
@@ -421,11 +423,11 @@ export function createEditorShell(
         continue
       }
 
-      const kind = widgetKind(widget)
+      const instance = widgetInstance(widget)
       let axes: LockAxes = { width: true, height: true }
 
-      if (tree !== null && kind !== undefined) {
-        axes = lockAxesOfKind(tree, kind)
+      if (tree !== null && instance !== undefined) {
+        axes = lockAxesOfInstance(tree, instance)
       }
 
       const rect = widget.node.getBoundingClientRect()
@@ -503,6 +505,65 @@ export function createEditorShell(
   }
 
   /**
+   * Gives the next instance of a kind its identifier.
+   *
+   * @remarks
+   * The first widget of a kind keeps the kind as its instance, so the single-widget layouts and the saved settings keep
+   * their identity. A second widget of the same kind gets a numbered id; the number skips every instance the dock, the
+   * factory layouts and the histories already know, so a reloaded layout can not collide with a new widget.
+   *
+   * @param kind The kind of the widget to add.
+   *
+   * @returns The instance id of the new widget.
+   */
+  function instanceIdFor(kind: string): string {
+    const onDock = dockWidgets(dock)
+    const kindIsOnDock = onDock.some((widget) => {
+      return widgetKind(widget) === kind
+    })
+
+    if (!kindIsOnDock) {
+      return kind
+    }
+
+    const used = new Set<string>()
+
+    for (const widget of onDock) {
+      const instance = widgetInstance(widget)
+
+      if (instance !== undefined) {
+        used.add(instance)
+      }
+    }
+
+    for (const preset of factoryPresets) {
+      for (const leaf of collectWidgetNodes(preset.layout)) {
+        used.add(instanceOfNode(leaf))
+      }
+    }
+
+    for (const history of Object.values(histories.value)) {
+      if (history === undefined) {
+        continue
+      }
+
+      for (const state of history.states) {
+        for (const leaf of collectWidgetNodes(state)) {
+          used.add(instanceOfNode(leaf))
+        }
+      }
+    }
+
+    let index = 2
+
+    while (used.has(`${kind}#${index}`)) {
+      index = index + 1
+    }
+
+    return `${kind}#${index}`
+  }
+
+  /**
    * Creates a widget of the kind, decorates it for the edit mode and puts it into the dock.
    *
    * @param kind The identifier of the widget kind.
@@ -521,7 +582,7 @@ export function createEditorShell(
       throw new Error(`Unknown widget kind: ${kind}`)
     }
 
-    const widget = createWidget(definition)
+    const widget = createWidget(definition, instanceIdFor(kind))
     editor.decorate(widget)
 
     // a new widget never lands in a tab area: lumino's default mode is `tab-after`, which would hide the
@@ -535,13 +596,35 @@ export function createEditorShell(
   }
 
   /**
-   * Removes the widget of a kind from the dock.
+   * Removes every widget of a kind from the dock.
    *
    * @param kind The identifier of the widget kind.
    */
   function removeWidgetByKind(kind: string): void {
-    const widget = dockWidgets(dock).find((candidate) => {
+    const widgets = dockWidgets(dock).filter((candidate) => {
       return widgetKind(candidate) === kind
+    })
+
+    if (widgets.length === 0) {
+      return
+    }
+
+    for (const widget of widgets) {
+      editor.removeWidget(widget)
+    }
+
+    syncLayout()
+    requestManagedSizesAfterDrag()
+  }
+
+  /**
+   * Removes one widget instance from the dock.
+   *
+   * @param instance The identifier of the widget instance.
+   */
+  function removeWidgetByInstance(instance: string): void {
+    const widget = dockWidgets(dock).find((candidate) => {
+      return widgetInstance(candidate) === instance
     })
 
     if (widget !== undefined) {
@@ -568,9 +651,9 @@ export function createEditorShell(
    * Switching **keeps every history**: a layout that was tweaked is left on its last state, and coming back puts that
    * state on the dock, with its cursor where it was.
    *
-   * The preset that is already on the dock is **not built again** (TODO 281): pressing its menu row or its function key
-   * while it is active is not a change, and a rebuild would throw the state of the widgets away (the camera of the
-   * walkable view, the pointer lock). The tree is what says whether the layout is still that preset's: a shape that
+   * The preset that is already on the dock is **not built again** (TODO 281): choosing its menu row while it is active
+   * is not a change, and a rebuild would throw the state of the widgets away (the camera of the walkable view, the
+   * pointer lock). The tree is what says whether the layout is still that preset's: a shape that
    * differs is the way back to the preset's own state, and a switch that is still on its way settles to the same shape.
    *
    * @param id The preset to apply.
@@ -665,7 +748,7 @@ export function createEditorShell(
   apply.applyLayout(stateOf(historyFor(activePreset.value)))
 
   dock.layoutModified.connect(() => {
-    const tree = toLayoutNode(dock.saveLayout(), kindOf)
+    const tree = toLayoutNode(dock.saveLayout(), kindOf, instanceOf)
 
     // the dock echoes a rebuild of the pass: that is not a change of the user
     if (apply.isRebuilding || (tree !== null && apply.appliedTree !== null && layoutEquals(tree, apply.appliedTree))) {
@@ -692,7 +775,7 @@ export function createEditorShell(
         return null
       }
 
-      return toLayoutNode(layout.saveLayout(), kindOf)
+      return toLayoutNode(layout.saveLayout(), kindOf, instanceOf)
     },
     widgets: () => {
       return dockWidgets(dock)
@@ -727,22 +810,12 @@ export function createEditorShell(
     })
   })
 
-  // the five factory presets on the function keys, in the order the Presets menu shows them (a list, not a sorted one):
-  // the blank layout has no key of its own (2026-11-22, the owner). The rows of the menu read the keys from the same
-  // map, so a preset's key and the row that says it can not drift apart
-  for (const [preset, action] of Object.entries(presetActions)) {
-    if (action !== undefined) {
-      onKeyboardAction(action, () => {
-        applyPreset(preset)
-      })
-    }
-  }
-
   return {
     host,
     dock,
     definitions,
     placedKinds,
+    placedInstances,
     editor,
     isEditing,
     pickerOpen,
@@ -754,6 +827,7 @@ export function createEditorShell(
     },
     addWidget,
     removeWidgetByKind,
+    removeWidgetByInstance,
     applyPreset,
     undoPreset,
     redoPreset,

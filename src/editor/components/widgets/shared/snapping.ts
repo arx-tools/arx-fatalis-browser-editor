@@ -45,12 +45,26 @@ export const rotationSnapDegrees = persistedRef<number>({
 })
 
 /**
+ * Whether the rotate gizmo takes its coarse step.
+ *
+ * @remarks
+ * Off by default, which keeps the usual `rotationSnapDegrees` step (15 by default). The toggle of the 3D view turns it
+ * on and off; Shift negates it temporarily, so the switch takes the other step while Shift is held. The coarse step is
+ * 45 degrees.
+ */
+export const rotationSnapCoarse = persistedRef<boolean>({
+  key: 'rotationSnapCoarse',
+  defaultValue: false,
+  persistInLocalStorage: true,
+})
+
+/**
  * Whether Shift is held, as the last key event of the window said.
  *
  * @remarks
  * It is a ref of the **editor**, not of a widget: the magnet of the 3D view and the rotate gizmo both read it, and the
- * view has to light the magnet up on the key itself, before the pointer moves (the key event is the whole gesture on
- * those two switches). The listeners live in {@link startSnapModifier}.
+ * view has to flip the two switches on the key itself, before the pointer moves (the key event is the whole gesture on
+ * those two switches). Holding Shift negates the clicked state of both. The listeners live in {@link startSnapModifier}.
  */
 export const snapModifierHeld = shallowRef(false)
 
@@ -132,6 +146,31 @@ export function rotationSnapFor(shiftHeld: boolean): number {
 }
 
 /**
+ * The step the rotate gizmo uses for a selection.
+ *
+ * @remarks
+ * The faces take the configured step by default and the coarse 45 degree step while the switch is on; Shift negates the
+ * switch. The point-like kinds have no step of their own, so they take only the coarse step.
+ *
+ * @param hasFaces Whether the selection holds faces.
+ * @param coarse Whether the coarse step is on.
+ * @param shiftHeld Whether Shift is held.
+ *
+ * @returns The step in degrees, or `undefined` when the turn is free.
+ */
+export function rotationSnapStepOf(hasFaces: boolean, coarse: boolean, shiftHeld: boolean): number | undefined {
+  if (coarse !== shiftHeld) {
+    return COARSE_ROTATION_SNAP_DEGREES
+  }
+
+  if (hasFaces) {
+    return rotationSnapDegrees.value
+  }
+
+  return undefined
+}
+
+/**
  * The distance, in the pixels of the canvas, a snap may take the selection, when the author did not set one.
  *
  * @remarks
@@ -174,7 +213,7 @@ export const snapThresholdPx = persistedRef<number>({
  *
  * @remarks
  * The magnet of the 3D view is this switch, and it starts **off**: the snap is a help, not the rule. Holding Shift
- * turns it on for the length of a drag, the same way it takes the rotate gizmo to its coarse step. The Edit Settings
+ * negates it for the length of a drag, the same way it negates the coarse switch of the rotate gizmo. The Edit Settings
  * widget shows the same switch, and picks which of the snaps it runs.
  */
 export const snapEnabled = persistedRef<boolean>({

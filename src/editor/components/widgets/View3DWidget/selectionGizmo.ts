@@ -24,12 +24,7 @@ import {
 } from '../../../modules/level/entities/playerSpawn.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { rotateVisible, scaleVisible, transformVisible } from '../shared/editModes.ts'
-import {
-  COARSE_ROTATION_SNAP_DEGREES,
-  rotationSnapDegrees,
-  rotationSnapFor,
-  snapModifierHeld,
-} from '../shared/snapping.ts'
+import { rotationSnapCoarse, rotationSnapDegrees, rotationSnapStepOf, snapModifierHeld } from '../shared/snapping.ts'
 import { movedEntityPoseOf, scaledEntityPoseOf, turnedEntityPoseOf, type EntityPose } from './entityTransform.ts'
 import { makeGizmoOpaque } from './gizmo/opaque.ts'
 import { GAME_TURN } from './gizmo/frame.ts'
@@ -262,7 +257,7 @@ function lightMovedOf(before: ArxLight, after: ArxLight): boolean {
  *
  * The **snaps of the translate** are the ones of the faces: when the selection holds faces, the corners of the faces
  * snap to the vertices, the edges and the planes of the level, and the whole selection follows the snapped offset. The
- * rotate keeps the snap step of the rotate gizmo (the setting, or 45 degrees while Shift is held).
+ * rotate keeps the snap step of the rotate gizmo (15 degrees by default, 45 with the coarse switch; Shift negates it).
  *
  * The yellow box is drawn whenever the selection holds something, even when the author put the modes away: it is the
  * frame of what the selection is. The gizmo can not be grabbed while the camera holds the pointer.
@@ -291,28 +286,32 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
    * Writes the snap the rings use now.
    *
    * @remarks
-   * The faces keep the snap setting of the rotate gizmo (and the 45 degree step of Shift). A selection of the point-like
-   * kinds keeps the free turn of the entity gizmo, with the 45 degree step of Shift: these kinds had no snap step of
-   * their own before the common gizmo (2026-12-06, the owner).
+   * The faces keep the snap setting of the rotate gizmo (15 degrees by default), and the 45 degree step while the
+   * coarse switch is on; Shift negates the switch. A selection of the point-like kinds keeps the free turn of the
+   * entity gizmo, with the 45 degree step of Shift or the coarse switch: these kinds had no snap step of their own
+   * before the common gizmo (2026-12-06, the owner).
    */
   function applyRotationSnap(): void {
-    if (selectionStore.faces.value.size > 0) {
-      controls.setRotationSnap(MathUtils.degToRad(rotationSnapFor(snapModifierHeld.value)))
+    const step = rotationSnapStepOf(
+      selectionStore.faces.value.size > 0,
+      rotationSnapCoarse.value,
+      snapModifierHeld.value,
+    )
+
+    if (step === undefined) {
+      controls.setRotationSnap(null)
 
       return
     }
 
-    if (snapModifierHeld.value) {
-      controls.setRotationSnap(MathUtils.degToRad(COARSE_ROTATION_SNAP_DEGREES))
-
-      return
-    }
-
-    controls.setRotationSnap(null)
+    controls.setRotationSnap(MathUtils.degToRad(step))
   }
 
   applyRotationSnap()
-  const stopSnapSetting = watch([rotationSnapDegrees, snapModifierHeld, selectionStore.faces], applyRotationSnap)
+  const stopSnapSetting = watch(
+    [rotationSnapDegrees, rotationSnapCoarse, snapModifierHeld, selectionStore.faces],
+    applyRotationSnap,
+  )
 
   options.scene.add(selectionBox.object)
   options.scene.add(helper)

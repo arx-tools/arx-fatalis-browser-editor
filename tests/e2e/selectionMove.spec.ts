@@ -127,9 +127,10 @@ test('the magnet of the translate gizmo is on the view, and it stays off until i
   await magnet.click()
   await expect(magnet).toHaveAttribute('aria-pressed', 'true')
 
-  // the switch the author left on stays on when the key goes: the ring of Shift is a state of its own
+  // Shift negates the clicked state: the switch the author left on goes off while Shift is held, then comes back
   await page.keyboard.down('Shift')
-  await expect(magnet).toHaveAttribute('aria-pressed', 'true')
+  await expect(magnet).toHaveAttribute('aria-pressed', 'false')
+  await expect(magnet).toHaveAttribute('data-shifted', 'true')
   await page.keyboard.up('Shift')
   await expect(magnet).toHaveAttribute('aria-pressed', 'true')
 
@@ -285,6 +286,119 @@ test('the edit modes are exclusive, and the keys and the eyes flip them', async 
   })
 
   expect(stored).toEqual({ transform: 'false', rotate: 'true' })
+})
+
+test('the view switches the edit modes, and each snap sits under its mode', async ({ page }) => {
+  await seedLayout(page, layoutWithTheKeys())
+  await page.goto('/?map=blank-flat')
+  await waitForLevel(page)
+
+  const view = page.locator('[data-widget-kind="3d-view"]')
+  const transform = view.getByRole('button', { name: 'Transform', exact: true })
+  const rotate = view.getByRole('button', { name: 'Rotate', exact: true })
+  const scale = view.getByRole('button', { name: 'Scale', exact: true })
+  const snap = view.locator('.snap-toggle')
+  const rotationSnap = view.locator('.rotation-snap-toggle')
+
+  await expect(view).toBeVisible()
+  await expect(transform).toHaveAttribute('aria-pressed', 'true')
+  await expect(rotate).toHaveAttribute('aria-pressed', 'false')
+  await expect(scale).toHaveAttribute('aria-pressed', 'false')
+  await expect(snap).toBeVisible()
+  await expect(snap).toBeEnabled()
+  await expect(snap).toHaveAttribute('aria-pressed', 'false')
+  await expect(rotationSnap).toHaveCount(0)
+
+  // the snap sits under the transform
+  const transformBox = await transform.boundingBox()
+  const snapBox = await snap.boundingBox()
+
+  expect(transformBox).not.toBeNull()
+  expect(snapBox).not.toBeNull()
+
+  if (transformBox !== null && snapBox !== null) {
+    expect(Math.abs(snapBox.x - transformBox.x)).toBeLessThanOrEqual(1)
+    expect(snapBox.y).toBeGreaterThan(transformBox.y)
+  }
+
+  // the rotate takes the transform away: the snap of the translate goes, and the rotation step comes under the rotate
+  await rotate.click()
+  await expect(rotate).toHaveAttribute('aria-pressed', 'true')
+  await expect(transform).toHaveAttribute('aria-pressed', 'false')
+  await expect(scale).toHaveAttribute('aria-pressed', 'false')
+  await expect(snap).toHaveCount(0)
+  await expect(rotationSnap).toBeVisible()
+  await expect(rotationSnap).toHaveAttribute('aria-pressed', 'false')
+  await expect(rotationSnap).toHaveText('15°')
+
+  const rotateBox = await rotate.boundingBox()
+  const rotationBox = await rotationSnap.boundingBox()
+
+  expect(rotateBox).not.toBeNull()
+  expect(rotationBox).not.toBeNull()
+
+  if (rotateBox !== null && rotationBox !== null) {
+    const rotationHalf = rotationBox.width / 2
+    const rotateHalf = rotateBox.width / 2
+    const rotationCenter = rotationBox.x + rotationHalf
+    const rotateCenter = rotateBox.x + rotateHalf
+
+    expect(rotationBox.y).toBeGreaterThan(rotateBox.y)
+    expect(Math.abs(rotationCenter - rotateCenter)).toBeLessThanOrEqual(1)
+  }
+
+  // Shift lights the switch up and shows the coarse step, then the off state comes back
+  await page.keyboard.down('Shift')
+  await expect(rotationSnap).toHaveAttribute('aria-pressed', 'true')
+  await expect(rotationSnap).toHaveAttribute('data-shifted', 'true')
+  await expect(rotationSnap).toHaveText('45°')
+  await page.keyboard.up('Shift')
+  await expect(rotationSnap).toHaveAttribute('aria-pressed', 'false')
+  await expect(rotationSnap).toHaveAttribute('data-shifted', 'false')
+  await expect(rotationSnap).toHaveText('15°')
+
+  // the switch is a click toggle: the 45 degree step stays on until the next click
+  await rotationSnap.click()
+  await expect(rotationSnap).toHaveAttribute('aria-pressed', 'true')
+  await expect(rotationSnap).toHaveText('45°')
+
+  // Shift negates the clicked state here too: the 45 degree switch goes back to 15 while Shift is held
+  await page.keyboard.down('Shift')
+  await expect(rotationSnap).toHaveAttribute('aria-pressed', 'false')
+  await expect(rotationSnap).toHaveAttribute('data-shifted', 'true')
+  await expect(rotationSnap).toHaveText('15°')
+  await page.keyboard.up('Shift')
+  await expect(rotationSnap).toHaveAttribute('aria-pressed', 'true')
+  await expect(rotationSnap).toHaveAttribute('data-shifted', 'false')
+  await expect(rotationSnap).toHaveText('45°')
+
+  await rotationSnap.click()
+  await expect(rotationSnap).toHaveAttribute('aria-pressed', 'false')
+  await expect(rotationSnap).toHaveText('15°')
+
+  await scale.click()
+  await expect(scale).toHaveAttribute('aria-pressed', 'true')
+  await expect(rotate).toHaveAttribute('aria-pressed', 'false')
+  await expect(snap).toHaveCount(0)
+  await expect(rotationSnap).toHaveCount(0)
+
+  await transform.click()
+  await expect(transform).toHaveAttribute('aria-pressed', 'true')
+  await expect(scale).toHaveAttribute('aria-pressed', 'false')
+  await expect(snap).toBeVisible()
+  await expect(rotationSnap).toHaveCount(0)
+
+  // no edit mode hides both mode snaps
+  await transform.click()
+  await expect(transform).toHaveAttribute('aria-pressed', 'false')
+  await expect(rotate).toHaveAttribute('aria-pressed', 'false')
+  await expect(scale).toHaveAttribute('aria-pressed', 'false')
+  await expect(snap).toHaveCount(0)
+  await expect(rotationSnap).toHaveCount(0)
+
+  await page.keyboard.press('1')
+  await expect(transform).toHaveAttribute('aria-pressed', 'true')
+  await expect(snap).toBeVisible()
 })
 
 /**

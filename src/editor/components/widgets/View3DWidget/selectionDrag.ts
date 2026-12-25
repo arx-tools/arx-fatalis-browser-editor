@@ -190,12 +190,12 @@ export function createSelectionDrag(options: SelectionDragOptions): SelectionDra
   let snapStart: ArxVector3 = { x: 0, y: 0, z: 0 }
 
   /**
-   * Whether the translate drag snaps to the vertices: the magnet, or Shift for the length of the drag.
+   * Whether the translate drag snaps to the vertices: the magnet, negated by Shift for the length of the drag.
    *
    * @returns True when the corner of the selection should take the nearest vertex.
    */
   function isSnapActive(): boolean {
-    return snapEnabled.value || snapModifierHeld.value
+    return snapEnabled.value !== snapModifierHeld.value
   }
 
   /**

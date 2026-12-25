@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
-import { Magnet } from 'lucide-vue-next'
+import { Magnet, Move3d, Rotate3d, Scale3d } from 'lucide-vue-next'
 import { PerspectiveCamera, Raycaster, type Group, type Mesh, type Vector3 } from 'three'
 import Crosshair from '../../Crosshair.vue'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
@@ -14,8 +14,13 @@ import { levelZipData } from '../../../modules/level/source/levelZip.ts'
 import { getModifierOfKey } from '../../../modules/keyboard/functions.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
 import { renderPerformanceStore } from '../shared/renderPerformance.ts'
-import { transformVisible } from '../shared/editModes.ts'
-import { snapModifierHeld } from '../shared/snapping.ts'
+import { rotateVisible, scaleVisible, transformVisible } from '../shared/editModes.ts'
+import {
+  COARSE_ROTATION_SNAP_DEGREES,
+  rotationSnapCoarse,
+  rotationSnapFor,
+  snapModifierHeld,
+} from '../shared/snapping.ts'
 import { addPreviewLights, type LevelWireframe } from '../shared/levelScene.ts'
 import type { NormalsOverlay } from '../shared/normalsOverlay.ts'
 import type { LightMarkerTextures } from '../shared/lightMarkers.ts'
@@ -57,7 +62,7 @@ import { createParticleField, type ParticleField } from './particleField.ts'
 import { createFlareField, type FlareField } from './flareField.ts'
 import { createSelectionGizmo, type SelectionGizmo } from './selectionGizmo.ts'
 import { cancelNormalsRebuild, type OverlayHost } from './overlays.ts'
-import { hasLevel, hud, roomReadout, snapActive, status, toggleMagnet } from './readout.ts'
+import { hasLevel, hud, roomReadout, snapActive, snapTooltip, status, toggleMagnet } from './readout.ts'
 import { bindViewWatches, type ViewWatchesHost } from './viewWatches.ts'
 import type { EntityOutline, PlayerOutline } from './entityOutline.ts'
 import { createEntityModelCache } from './entityModelCache.ts'
@@ -116,6 +121,40 @@ let playerModel: PlayerModel | undefined
 const isSwapCurtainShown = computed(() => {
   return levelStore.status.value === 'loading' && levelStore.progress.value.percent >= LOAD_STEPS.paint.percent
 })
+
+/**
+ * Whether the rotation step switch is in its coarse state now: the clicked state, negated while Shift is held.
+ */
+const rotationSnapCoarseActive = computed<boolean>(() => {
+  return rotationSnapCoarse.value !== snapModifierHeld.value
+})
+
+/**
+ * The degree label of the rotation step switch: the usual step when the coarse state is off, the coarse step when it
+ * is on.
+ */
+const rotationSnapLabel = computed<string>(() => {
+  if (rotationSnapCoarseActive.value) {
+    return `${COARSE_ROTATION_SNAP_DEGREES}°`
+  }
+
+  return `${rotationSnapFor(false)}°`
+})
+
+/**
+ * The tooltip of the rotation step switch.
+ */
+const rotationSnapTooltip = computed<string>(() => {
+  return `Rotation snaps every ${rotationSnapLabel.value} (click or hold Shift)`
+})
+
+/**
+ * Flips the coarse rotation step. Shift asks for the same step temporarily; the click leaves the chosen state in the
+ * browser.
+ */
+function toggleRotationSnapCoarse(): void {
+  rotationSnapCoarse.value = !rotationSnapCoarse.value
+}
 
 /**
  * Whether the model of the player is on the screen.
@@ -1143,18 +1182,66 @@ onBeforeUnmount(() => {
     <div v-if="isSwapCurtainShown" class="swap-curtain" aria-hidden="true" />
     <!-- the crosshair marks the middle of the level: while the level loads, the status text is there -->
     <Crosshair v-if="status === '' && hasLevel" />
-    <ToggleButton
-      v-if="transformVisible"
-      class="snap-toggle"
-      :pressed="snapActive"
-      label="Snap the selection"
-      :tooltip="snapModifierHeld ? 'Snapping while Shift is held' : 'Snap the selection (hold Shift)'"
-      tooltip-placement="left"
-      :data-shifted="snapModifierHeld"
-      @update:pressed="toggleMagnet"
-    >
-      <Magnet :size="15" />
-    </ToggleButton>
+    <!-- the tools of the view, in the top right corner: the edit modes, with the snap of the transform under the
+         translate and the rotation step under the rotate -->
+    <div class="view-tools">
+      <div class="mode-switcher" role="group" aria-label="Edit mode">
+        <ToggleButton
+          class="mode-toggle tool-toggle"
+          :pressed="transformVisible"
+          label="Transform"
+          tooltip="Transform (1)"
+          tooltip-placement="left"
+          @update:pressed="transformVisible = $event"
+        >
+          <Move3d :size="15" aria-hidden="true" />
+        </ToggleButton>
+        <ToggleButton
+          class="mode-toggle tool-toggle"
+          :pressed="rotateVisible"
+          label="Rotate"
+          tooltip="Rotate (2)"
+          tooltip-placement="left"
+          @update:pressed="rotateVisible = $event"
+        >
+          <Rotate3d :size="15" aria-hidden="true" />
+        </ToggleButton>
+        <ToggleButton
+          class="mode-toggle tool-toggle"
+          :pressed="scaleVisible"
+          label="Scale"
+          tooltip="Scale (3)"
+          tooltip-placement="left"
+          @update:pressed="scaleVisible = $event"
+        >
+          <Scale3d :size="15" aria-hidden="true" />
+        </ToggleButton>
+      </div>
+      <ToggleButton
+        v-if="transformVisible"
+        class="snap-toggle tool-toggle"
+        :pressed="snapActive"
+        label="Snap the selection"
+        :tooltip="snapTooltip"
+        tooltip-placement="left"
+        :data-shifted="snapModifierHeld"
+        @update:pressed="toggleMagnet"
+      >
+        <Magnet :size="15" />
+      </ToggleButton>
+      <ToggleButton
+        v-if="rotateVisible"
+        class="rotation-snap-toggle tool-toggle"
+        :pressed="rotationSnapCoarseActive"
+        label="Rotation snap step"
+        :tooltip="rotationSnapTooltip"
+        tooltip-placement="left"
+        :data-shifted="snapModifierHeld"
+        @update:pressed="toggleRotationSnapCoarse"
+      >
+        {{ rotationSnapLabel }}
+      </ToggleButton>
+    </div>
     <div class="gizmo" aria-hidden="true">
       <canvas ref="gizmoCanvas"></canvas>
     </div>
@@ -1193,12 +1280,21 @@ onBeforeUnmount(() => {
     pointer-events: none;
   }
 
-  // the magnet of the translate gizmo: a small switch in the corner of the view, above the canvas, so the pointer can
-  // reach it while the camera is not locked
-  .snap-toggle {
+  // the tools of the view: the three edit modes on top, the snap of the transform under the translate and the
+  // rotation step under the rotate, in the top right corner above the canvas
+  .view-tools {
     position: absolute;
     top: 8px;
     right: 8px;
+    display: grid;
+    grid-template-columns: repeat(3, 28px);
+    gap: 4px 2px;
+    align-items: start;
+    justify-items: start;
+  }
+
+  .tool-toggle {
+    flex: none;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1222,10 +1318,35 @@ onBeforeUnmount(() => {
       box-shadow: 0 0 0 1px $accent;
     }
 
-    &:hover {
+    &:hover:not(:disabled) {
       color: $text;
       background: rgba($surface-app, 0.72);
     }
+  }
+
+  // the mode buttons sit together as one group: the one that is on is the active edit mode
+  .mode-switcher {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 2px;
+  }
+
+  // the snap of the translate sits under the transform, and the step of the rotate under the rotate
+  .snap-toggle {
+    grid-column: 1;
+  }
+
+  .rotation-snap-toggle {
+    grid-column: 2;
+    justify-self: center;
+    width: auto;
+    min-width: 38px;
+    padding: 0 6px;
+    // the text reads lighter than the icon at the same token: this keeps the off state beside the magnet icon
+    color: $text-icon;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   // the compass sits in a translucent disc, so the thin triad reads on a light level and on the dark

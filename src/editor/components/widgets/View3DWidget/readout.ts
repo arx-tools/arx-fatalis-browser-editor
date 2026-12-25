@@ -12,11 +12,22 @@ import { snapEnabled, snapModifierHeld } from '../shared/snapping.ts'
  * Whether the snap of the translate gizmo is on now: the magnet, or Shift for the length of the drag.
  *
  * @remarks
- * The icon follows both: a Shift press lights it up **on the key event**, before the pointer moves, so the author sees
- * the key is held when the magnet itself is off.
+ * The icon follows both: holding Shift negates the clicked state, and the view flips it **on the key event**, before
+ * the pointer moves.
  */
 export const snapActive = computed(() => {
-  return snapEnabled.value || snapModifierHeld.value
+  return snapEnabled.value !== snapModifierHeld.value
+})
+
+/**
+ * The tooltip of the snap button of the transform.
+ */
+export const snapTooltip = computed<string>(() => {
+  if (snapActive.value) {
+    return 'Turn the snap off (click or hold Shift)'
+  }
+
+  return 'Turn the snap on (click or hold Shift)'
 })
 
 /**

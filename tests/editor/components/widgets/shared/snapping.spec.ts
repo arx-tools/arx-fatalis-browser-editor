@@ -5,6 +5,7 @@ import {
   nearestSnapPair,
   rotationSnapDegrees,
   rotationSnapFor,
+  rotationSnapStepOf,
   snapAxesOf,
   snapModifierOfEvent,
 } from '../../../../../src/editor/components/widgets/shared/snapping.ts'
@@ -25,6 +26,24 @@ void describe('rotationSnapFor', () => {
 
     assert.equal(rotationSnapFor(false), 10)
     assert.equal(rotationSnapFor(true), 45)
+  })
+})
+
+void describe('rotationSnapStepOf', () => {
+  void it('negates the coarse switch with Shift for the faces', () => {
+    rotationSnapDegrees.value = 15
+
+    assert.equal(rotationSnapStepOf(true, false, false), 15)
+    assert.equal(rotationSnapStepOf(true, true, false), 45)
+    assert.equal(rotationSnapStepOf(true, false, true), 45)
+    assert.equal(rotationSnapStepOf(true, true, true), 15)
+  })
+
+  void it('gives the point-like kinds only the coarse step, negated by Shift', () => {
+    assert.equal(rotationSnapStepOf(false, false, false), undefined)
+    assert.equal(rotationSnapStepOf(false, true, false), 45)
+    assert.equal(rotationSnapStepOf(false, false, true), 45)
+    assert.equal(rotationSnapStepOf(false, true, true), undefined)
   })
 })
 

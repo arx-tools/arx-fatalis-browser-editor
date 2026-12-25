@@ -127,6 +127,17 @@ void describe('indentChangeOf', () => {
     assert.deepEqual(change.selection, { start: 0, end: 0 })
   })
 
+  void it('takes the empty line after the last line break as the line of the caret', () => {
+    const text = '  room add 100\n'
+
+    // the caret at the end of the text stands on the empty line after the break, not on the line before it
+    const outdent = indentChangeOf(text, text.length, text.length, 'out')
+    const indent = indentChangeOf(text, text.length, text.length, 'in')
+
+    assert.deepEqual(outdent.edits, [])
+    assert.equal(appliedOf(text, indent), '  room add 100\n  ')
+  })
+
   void it('takes the caret with the text it is in', () => {
     const text = 'IF a\nIF b'
     const change = indentChangeOf(text, 2, 7, 'in')

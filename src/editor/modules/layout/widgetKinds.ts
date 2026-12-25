@@ -51,7 +51,8 @@ export const WIDGET_KINDS = {
    */
   rightView: 'right-view',
   /**
-   * The minimap of the level: the bitmap the game draws, with the marker of the walkable camera.
+   * The controls of the minimap: the bitmap, its source, the marker of the walkable camera and the switch of the
+   * export.
    */
   minimap: 'minimap',
   /**

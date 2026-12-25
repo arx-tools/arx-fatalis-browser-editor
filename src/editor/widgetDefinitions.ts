@@ -101,8 +101,8 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   }),
   {
     kind: WIDGET_KINDS.minimap,
-    label: 'Minimap',
-    group: 'rendering',
+    label: 'Minimap Controls',
+    group: 'controls',
     create: (): Widget => {
       return new VueWidget(MinimapWidget)
     },

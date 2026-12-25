@@ -134,6 +134,45 @@ test('the field shows the whitespace, and Tab indents the selected lines', async
     .toBe('room add 100 100 100 plane\nwith light\n')
 })
 
+test('Tab writes the indentation at the caret, and Shift+Tab outdents the line of the caret', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await page.keyboard.press('F7')
+
+  const field = sourceField(page)
+
+  await waitForRoomsEditor(page)
+
+  // a source with an empty line after the last line break: the caret is at the end of the text, on that empty line
+  await setSourceOf(field, '  room add 100\n')
+
+  await page.keyboard.press('Tab')
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe('  room add 100\n  ')
+
+  await page.keyboard.press('Shift+Tab')
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe('  room add 100\n')
+
+  // a caret inside a line writes the spaces where it stands, not at the start of the line
+  await setSourceOf(field, '  room add 100\n')
+  await setCaretOf(field, 6)
+
+  await page.keyboard.press('Tab')
+  await expect
+    .poll(async () => {
+      return await sourceOf(field)
+    })
+    .toBe('  room   add 100\n')
+})
+
 test('the field numbers its lines, and the numbers scroll with the text', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 900 })
   await page.goto('/?map=blank-flat')

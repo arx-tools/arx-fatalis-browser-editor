@@ -307,15 +307,33 @@ function toggleCommentOfSelection(editor: EditorView): boolean {
 }
 
 /**
- * Indents or outdents the lines of the selection, as one step of the history.
+ * Indents the editor: with a selection, the lines of it; with only a caret, the caret itself.
+ *
+ * @remarks
+ * A Tab with only a caret writes one indentation level at the caret, so an empty line gets its indentation where the
+ * caret stands. With a selection the lines of it are indented or outdented, the way the editors do; a Shift+Tab with
+ * only a caret outdents the line of the caret.
  *
  * @param editor The editor to change.
  * @param direction Which way the lines move.
  *
- * @returns True when the selection had lines to indent.
+ * @returns True when the editor changed.
  */
-function indentSelectionOf(editor: EditorView, direction: IndentDirection): boolean {
+function indentOf(editor: EditorView, direction: IndentDirection): boolean {
   const { from, to } = editor.state.selection.main
+
+  if (direction === 'in' && from === to) {
+    const spaces = ' '.repeat(INDENT_SIZE)
+
+    editor.dispatch({
+      changes: { from, insert: spaces },
+      selection: { anchor: from + spaces.length },
+      scrollIntoView: true,
+    })
+
+    return true
+  }
+
   const change = indentChangeOf(editor.state.doc.toString(), from, to, direction)
 
   if (change.edits.length === 0) {
@@ -353,13 +371,13 @@ const codeKeymap = keymap.of([
   {
     key: 'Tab',
     run: (editor: EditorView): boolean => {
-      return indentSelectionOf(editor, 'in')
+      return indentOf(editor, 'in')
     },
   },
   {
     key: 'Shift-Tab',
     run: (editor: EditorView): boolean => {
-      return indentSelectionOf(editor, 'out')
+      return indentOf(editor, 'out')
     },
   },
 ])

@@ -13,7 +13,7 @@ import type { LayoutNode } from '../../src/editor/modules/layout/layoutNode.ts'
 import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
 import { testLayout } from '../support/layouts.ts'
 import { LEVEL_FIXTURE_DIR } from './support/levelFixture.ts'
-import { renameKinds, seedLayout, waitForLevel } from './support/editor.ts'
+import { editorUrl, renameKinds, seedLayout, waitForLevel } from './support/editor.ts'
 
 /**
  * The minimap widget, and the map the export writes.
@@ -196,6 +196,22 @@ async function bytesOf(archive: JSZip, path: string): Promise<Uint8Array | undef
 
   return await file.async('uint8array')
 }
+
+test('the minimap is a control in the widget picker', async ({ page }) => {
+  await page.goto(editorUrl())
+  await page.locator('button[aria-label="Add a widget"]').click()
+
+  const picker = page.locator('.WidgetPicker')
+  const controls = picker.locator('.group').filter({
+    has: page.locator('.heading', { hasText: 'Controls' }),
+  })
+  const rendering = picker.locator('.group').filter({
+    has: page.locator('.heading', { hasText: 'Rendering' }),
+  })
+
+  await expect(controls.locator(`[data-picker-kind="${WIDGET_KINDS.minimap}"] .name`)).toHaveText('Minimap Controls')
+  await expect(rendering.locator(`[data-picker-kind="${WIDGET_KINDS.minimap}"]`)).toHaveCount(0)
+})
 
 test('the minimap widget shows the game map, lets the source be switched, and keeps the map visible when switched off', async ({
   page,

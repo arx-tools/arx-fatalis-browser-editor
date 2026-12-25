@@ -1,4 +1,4 @@
-import { offsetLinesOf } from './lines.ts'
+import { offsetLinesOf, type OffsetLine } from './lines.ts'
 
 /**
  * The width of one indentation level of the texts, in columns.
@@ -175,6 +175,28 @@ function lineTextsOf(text: string, lines: ReadonlyArray<{ readonly start: number
 }
 
 /**
+ * Reads the lines of the text for the indentation.
+ *
+ * @remarks
+ * A text that ends with a line break has an empty line after it for the caret: the indentation must move that line, not
+ * the line before it. `offsetLinesOf` leaves the empty line out, so the indentation adds it, the way the line of an
+ * offset and the lines of a selection count it.
+ *
+ * @param text The text to read.
+ *
+ * @returns The lines, with the empty line after the last line break.
+ */
+function indentationLinesOf(text: string): OffsetLine[] {
+  const lines = offsetLinesOf(text)
+
+  if (text.endsWith('\n')) {
+    return [...lines, { text: '', start: text.length }]
+  }
+
+  return lines
+}
+
+/**
  * Reads what the indentation of the selected lines takes.
  *
  * @remarks
@@ -193,7 +215,7 @@ function lineTextsOf(text: string, lines: ReadonlyArray<{ readonly start: number
  * @returns The edits of the lines, and the selection after them.
  */
 export function indentChangeOf(text: string, start: number, end: number, direction: IndentDirection): IndentChange {
-  const lines = offsetLinesOf(text)
+  const lines = indentationLinesOf(text)
 
   if (lines.length === 0) {
     return { firstLine: 0, lastLine: 0, edits: [], selection: { start, end } }

@@ -458,7 +458,7 @@ async function reconnectDir(): Promise<void> {
       <template #title-actions>
         <a
           class="title-link"
-          href="https://wiki.arx-libertatis.org/Data_directories"
+          href="https://arx-tools.github.io/wiki/Data_directories"
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Read more about data directories on the Arx Libertatis wiki"

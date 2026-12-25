@@ -52,7 +52,7 @@ test('the dialog shows the folder of the url, and has no path input any more', a
   const links = page.locator('.Modal .title-actions a')
 
   await expect(links).toHaveCount(2)
-  await expect(links.first()).toHaveAttribute('href', 'https://wiki.arx-libertatis.org/Data_directories')
+  await expect(links.first()).toHaveAttribute('href', 'https://arx-tools.github.io/wiki/Data_directories')
   await expect(links.nth(1)).toHaveAttribute('href', /youtu\.be/u)
   await expect(page.locator('.Modal .intro')).toHaveCount(0)
   await expect(page.locator('.Modal .lead')).toContainText('nothing is uploaded')

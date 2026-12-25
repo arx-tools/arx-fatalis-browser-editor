@@ -10,7 +10,7 @@
 /**
  * The URL of the command catalogue of the wiki.
  */
-export const COMMAND_WIKI_URL = 'https://wiki.arx-libertatis.org/Script:Commands'
+export const COMMAND_WIKI_URL = 'https://arx-tools.github.io/wiki/Script:Commands'
 
 /**
  * The pattern of the ASCII uppercase letters.
@@ -147,7 +147,7 @@ const COMMAND_SUMMARIES = new Map<string, string>([
   ['setshadow', 'Turns the shadow of the entity on or off.'],
   [
     'setshop',
-    "Whether the entity's inventory functions as a `shop` (value `yes`) or not (value `no`). A shop is an inventory where items can only be taken out for gold. See [SHOP_MULTIPLY](https://wiki.arx-libertatis.org/Script:shopmultiply) for info on how to adjust item prices or [SHOP_CATEGORY](https://wiki.arx-libertatis.org/Script:shopcategory) to set which items are accepted in the inventory in shop mode.",
+    "Whether the entity's inventory functions as a `shop` (value `yes`) or not (value `no`). A shop is an inventory where items can only be taken out for gold. See [SHOP_MULTIPLY](https://arx-tools.github.io/wiki/Script:shopmultiply) for info on how to adjust item prices or [SHOP_CATEGORY](https://arx-tools.github.io/wiki/Script:shopcategory) to set which items are accepted in the inventory in shop mode.",
   ],
   ['setunique', 'Marks the entity as unique.'],
   ['setworldcollision', 'Turns the collision of the entity with the world on or off.'],

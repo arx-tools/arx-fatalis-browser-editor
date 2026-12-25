@@ -305,7 +305,7 @@ test('the button of the header shows the state of the data directory', async ({ 
   const links = dialog.locator('.title-actions a')
 
   await expect(links).toHaveCount(2)
-  await expect(links.first()).toHaveAttribute('href', 'https://wiki.arx-libertatis.org/Data_directories')
+  await expect(links.first()).toHaveAttribute('href', 'https://arx-tools.github.io/wiki/Data_directories')
   await expect(links.first()).toHaveAttribute(
     'aria-label',
     'Read more about data directories on the Arx Libertatis wiki',

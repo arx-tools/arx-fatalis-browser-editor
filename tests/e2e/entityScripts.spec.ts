@@ -1457,13 +1457,13 @@ test('a command says what it does, and its fixed operands are offered', async ({
   await expect(popup).toContainText('set_shop')
   await expect(popup).toContainText("Whether the entity's inventory functions as a")
   await expect(popup).toContainText('items can only be taken out for gold')
-  await expect(popup.locator('a[href="https://wiki.arx-libertatis.org/Script:shopmultiply"]')).toHaveText(
+  await expect(popup.locator('a[href="https://arx-tools.github.io/wiki/Script:shopmultiply"]')).toHaveText(
     'SHOP_MULTIPLY',
   )
-  await expect(popup.locator('a[href="https://wiki.arx-libertatis.org/Script:shopcategory"]')).toHaveText(
+  await expect(popup.locator('a[href="https://arx-tools.github.io/wiki/Script:shopcategory"]')).toHaveText(
     'SHOP_CATEGORY',
   )
-  await expect(popup.locator('a[href="https://wiki.arx-libertatis.org/Script:Commands"]')).toBeVisible()
+  await expect(popup.locator('a[href="https://arx-tools.github.io/wiki/Script:Commands"]')).toBeVisible()
 
   // the completion of the operand offers the two values of the command, and Enter writes the choice
   await setSourceOf(main, 'SET_SHOP ')

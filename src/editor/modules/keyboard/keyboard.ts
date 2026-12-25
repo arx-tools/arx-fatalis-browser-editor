@@ -277,8 +277,8 @@ export function resolveKeyboardMode(target: unknown, isLocked: boolean, hasOpenD
  *
  * @remarks
  * The mode decides whether an action runs, not whether its key reaches the browser: a function key the editor binds is
- * the editor's even while a field has the focus, where the action itself stays put (2026-11-22, the owner:
- * the F3 find of Firefox, the F1 help and the F5 reload have to stay away).
+ * the editor's even while a field has the focus, where the action itself stays put (the F3 find of Firefox stays
+ * away).
  *
  * @param event The event to check.
  * @param actions The action table to search.
@@ -370,9 +370,9 @@ export function handleKeyDown(event: KeyboardDownEvent): KeyboardActionId | unde
   const action = pickKeyboardAction(event, keyboardActions, combos, mode)
 
   if (action === undefined) {
-    // a bound function key stays with the editor in the modes the action does not fire in: the browser's own F1 and F5
-    // would leave the page, and none of them types a character. A **text field** is the exception: the F3 find and the
-    // F1 help are the browser's there, and the editor is the one that writes (2026-12-08, the owner)
+    // a bound function key stays with the editor in the modes the action does not fire in: the browser's own F5 would
+    // leave the page, and none of them types a character. A **text field** is the exception: the F3 find is the
+    // browser's there, and the editor is the one that writes (2026-12-08, the owner)
     if (mode !== 'typing' && FUNCTION_KEY.test(event.code) && isBoundKey(event, keyboardActions, combos)) {
       event.preventDefault?.()
     }

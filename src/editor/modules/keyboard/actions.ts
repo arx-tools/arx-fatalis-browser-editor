@@ -161,8 +161,9 @@ export const keyboardActions: readonly KeyboardAction[] = [
     id: 'toggleHelp',
     label: 'Toggle the keys',
     group: 'view',
-    keys: [{ code: 'KeyH' }],
-    modes: ['editor', 'pointerLocked'],
+    // the layout presets left the function keys, so F1 opens the key help; it answers in a text field too, where the old
+    // H was left to the author's typing
+    keys: [{ code: 'F1' }],
   },
   {
     id: 'clearSelection',

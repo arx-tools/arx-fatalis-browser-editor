@@ -6,8 +6,8 @@ import { onKeyboardAction } from '../keyboard/keyboard.ts'
  *
  * @remarks
  * The key help is a **widget of the dock**, and a layout may not hold it: the popup is the second door to the same list,
- * opened with `H` wherever the author is (TODO 187, the owner: *„a keyboard shortcuts widget-et elő lehessen hozni
- * popup-ként is, ha valaki megnyomja a H gombot"*).
+ * opened with `F1` wherever the author is (TODO 187, the owner: the help was on `H`, then the layout presets left the
+ * function keys and the owner moved it to `F1`).
  *
  * It is the state of the session and not a preference: the popup is not written to the storage, so a reload starts with
  * the keys away. The widget inside it is the one of the dock, and its rows read the switches of the modules, so the two
@@ -36,8 +36,8 @@ export function toggleHelpPopup(): void {
  *
  * @remarks
  * It is an **action** and not a toggle of the keyboard module: the state of the popup is not a value the keys flip (the
- * `H` of the keyboard is a switch of the module), and the opening does more than the flip (the pointer is let go). The
- * `X` of the dialog, the `Escape` and a click on the cover close it, which is the way of every dialog of the editor.
+ * other keys of the keyboard are switches of modules), and the opening does more than the flip (the pointer is let go).
+ * The `X` of the dialog, the `Escape` and a click on the cover close it, which is the way of every dialog of the editor.
  */
 export function startHelpPopup(): void {
   onKeyboardAction('toggleHelp', toggleHelpPopup)

@@ -410,6 +410,19 @@ void describe('handleKeyDown', () => {
     assert.equal(preventDefaultCalls(), 0)
   })
 
+  void it('fires the key help on F1 while a text field has the focus', () => {
+    let calls = 0
+
+    onKeyboardAction('toggleHelp', () => {
+      calls = calls + 1
+    })
+    const { event, preventDefaultCalls } = createEvent('F1', { target: { tagName: 'INPUT' } })
+
+    assert.equal(handleKeyDown(event), 'toggleHelp')
+    assert.equal(calls, 1)
+    assert.equal(preventDefaultCalls(), 1)
+  })
+
   void it('fires the dialog action while a text field has the focus', () => {
     let calls = 0
     onKeyboardAction('closeDialog', () => {
@@ -430,6 +443,7 @@ void describe('keyboardShortcutOf', () => {
       undoShortcut = '⌘Z'
     }
 
+    t.assert.strictEqual(keyboardShortcutOf('toggleHelp'), 'F1')
     t.assert.strictEqual(keyboardShortcutOf('undo'), undoShortcut)
   })
 

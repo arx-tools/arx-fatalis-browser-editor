@@ -501,8 +501,8 @@ test('every layout keeps its own history, and the steps of the menu take it back
  * The presets have no hotkey: the menu is how the layout is chosen.
  *
  * @remarks
- * The factory presets were on the function keys, and the browser owns those keys (F1 help, F3 find, F5 reload). The
- * owner took the keys off the layouts, so neither the menu nor the browser should show a key for a preset.
+ * The factory presets were on the function keys; the owner took the keys off the layouts, so neither the menu nor the
+ * browser shows a key for a preset. F1 is the key help now, F3 the find of the browser, F5 the reload.
  */
 test('the preset menu shows the layouts without hotkeys, and the function keys leave the layout alone', async ({
   page,
@@ -519,7 +519,6 @@ test('the preset menu shows the layouts without hotkeys, and the function keys l
 
   const before = await presetName(page)
 
-  await page.keyboard.press('F1')
   await page.keyboard.press('F3')
 
   await expect

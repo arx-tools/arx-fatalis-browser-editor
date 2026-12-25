@@ -143,7 +143,7 @@ test('the pointer lock walks the camera with the keys', async ({ page, browserNa
  * camera.
  *
  * @remarks
- * The video of TODO 505 shows the jump at the frame the help modal opens: the H releases the lock, and Firefox sends
+ * The video of TODO 505 shows the jump at the frame the help modal opens: F1 releases the lock, and Firefox sends
  * one more mousemove while three's `PointerLockControls` still says it is locked. The movement here is the one the jump
  * of the video adds up to.
  */

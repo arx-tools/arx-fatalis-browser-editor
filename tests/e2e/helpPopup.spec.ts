@@ -5,12 +5,12 @@ import { editorUrl } from './support/editor.ts'
  * The keys as a popup (TODO 187).
  *
  * @remarks
- * The key help is a widget of the dock, and a layout may not hold it (a preset of the author, the `Blank` one): `H` opens
+ * The key help is a widget of the dock, and a layout may not hold it (a preset of the author, the `Blank` one): `F1` opens
  * the same list as a dialog over the editor, wherever the author is, and the `X` of the dialog, `Escape` or a click on
  * the cover put it away. The list of the dialog reads the modules of the editor, so its eyes and its buttons work as the
  * ones of the dock do.
  */
-test('H opens the keys as a popup, and the dialog closes the ways the other dialogs do', async ({ page }) => {
+test('F1 opens the keys as a popup, and the dialog closes the ways the other dialogs do', async ({ page }) => {
   await page.goto(editorUrl())
 
   // the `H` of the test is a key of the running editor: a press before the dock is built is a press nobody heard
@@ -21,7 +21,11 @@ test('H opens the keys as a popup, and the dialog closes the ways the other dial
   await expect(page.getByText('Arx Fatalis Browser Editor')).toBeVisible()
   await expect(dialog).toHaveCount(0)
 
+  // the old `H` no longer opens the help
   await page.keyboard.press('h')
+  await expect(dialog).toHaveCount(0)
+
+  await page.keyboard.press('F1')
 
   await expect(dialog).toBeVisible()
   // the list of the dock is inside the dialog, without a heading of its own: the title of the dialog is the heading
@@ -30,13 +34,13 @@ test('H opens the keys as a popup, and the dialog closes the ways the other dial
   await expect(dialog.locator('section')).not.toHaveCount(0)
   await expect(dialog).toContainText('Transform')
 
-  // `H` again puts it away
-  await page.keyboard.press('h')
+  // `F1` again puts it away
+  await page.keyboard.press('F1')
 
   await expect(dialog).toHaveCount(0)
 
   // the `X` of the dialog
-  await page.keyboard.press('h')
+  await page.keyboard.press('F1')
   await expect(dialog).toBeVisible()
 
   await dialog.getByRole('button', { name: 'Close' }).click()
@@ -44,7 +48,7 @@ test('H opens the keys as a popup, and the dialog closes the ways the other dial
   await expect(dialog).toHaveCount(0)
 
   // `Escape`
-  await page.keyboard.press('h')
+  await page.keyboard.press('F1')
   await expect(dialog).toBeVisible()
 
   await page.keyboard.press('Escape')
@@ -64,7 +68,7 @@ test('the eye of the popup flips the switch of the mode', async ({ page }) => {
   // the keyboard of the editor starts with its dock: a press before that is a press nobody heard
   await expect(page.locator('.lm-DockPanel-widget').first()).toBeVisible()
 
-  await page.keyboard.press('h')
+  await page.keyboard.press('F1')
 
   const dialog = page.locator('.Modal .dialog[aria-label="Keyboard Shortcuts"]')
   const rotateEye = dialog.locator('button[aria-label="Show the rotate gizmo"]')
@@ -82,7 +86,7 @@ test('the textures sit under the mesh, and the T of the help flips them', async 
 
   await expect(page.locator('.lm-DockPanel-widget').first()).toBeVisible()
 
-  await page.keyboard.press('h')
+  await page.keyboard.press('F1')
 
   const dialog = page.locator('.Modal .dialog[aria-label="Keyboard Shortcuts"]')
 

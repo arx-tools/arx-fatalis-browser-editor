@@ -42,7 +42,7 @@ import type { WidgetDefinition } from './modules/layout/widgetDefinition.ts'
  * The widget kinds of the shell.
  *
  * The kind names the widget definition; a widget instance has its own identifier in the layout, so two widgets of the
- * same kind can live on the dock. The picker still adds a kind once for now, until the UI of the instances is designed.
+ * same kind can live on the dock, and the picker adds an instance per drag.
  *
  * The statistics and the controls are placeholders for now: the real numbers and the key table come with
  * the later rounds.

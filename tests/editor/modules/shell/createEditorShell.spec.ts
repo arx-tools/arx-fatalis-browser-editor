@@ -306,9 +306,15 @@ void describe('the layout of the shell', () => {
       '3d-view',
       'edit-settings',
       'fixed-view',
+      'fixed-view',
+      'fixed-view',
       'group-inspector',
       'undo-redo',
     ])
+    assert.deepEqual(
+      [...shell.placedInstances.value],
+      ['fixed-view', 'fixed-view#left', 'fixed-view#front', '3d-view', 'undo-redo', 'edit-settings', 'group-inspector'],
+    )
     shell.dispose()
   })
 

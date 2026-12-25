@@ -121,7 +121,7 @@ function lockOfKind(tree: LayoutNode, kind: string): { width: number; height: nu
 }
 
 void describe('the editor preset', () => {
-  void it('puts the fixed view on the left, the walkable view in the middle and the settings on the right', () => {
+  void it('puts the three fixed views on the left, the walkable view in the middle and the settings on the right', () => {
     const root = editorLayout as Extract<LayoutNode, { type: 'split' }>
 
     assert.equal(root.orientation, 'horizontal')
@@ -134,9 +134,21 @@ void describe('the editor preset', () => {
       'group-inspector',
       'anchor-controls',
     ])
+    assert.deepEqual(collectInstances(root), [
+      'fixed-view',
+      'fixed-view#left',
+      'fixed-view#front',
+      '3d-view',
+      'undo-redo',
+      'edit-settings',
+      'csg-operations',
+      'group-inspector',
+      'anchor-controls',
+    ])
   })
 
   void it('locks the widgets to the sizes the owner measured off the plate', () => {
+    assert.deepEqual(lockOfKind(editorLayout, 'fixed-view'), { width: 350, height: 300 })
     assert.deepEqual(lockOfKind(editorLayout, 'undo-redo'), { width: 350, height: 50 })
     assert.deepEqual(lockOfKind(editorLayout, 'edit-settings'), { width: 350, height: 160 })
     assert.deepEqual(lockOfKind(editorLayout, 'anchor-controls'), { width: 350, height: 200 })

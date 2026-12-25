@@ -257,8 +257,8 @@ void describe('applyLayout', () => {
     apply.applyLayout(row(leaf('3d-view')))
     apply.prepareWidgets()
 
-    // the fixed view of the factory presets is ready
-    assert.deepEqual(created.toSorted(), ['3d-view', 'fixed-view'])
+    // the fixed views of the factory presets are ready
+    assert.deepEqual(created.toSorted(), ['3d-view', 'fixed-view', 'fixed-view', 'fixed-view'])
 
     // the first layout that has the fixed view takes the prepared one, and does not build a second
     const before = created.length
@@ -337,14 +337,14 @@ void describe('applyLayout', () => {
     apply.prepareWidgets()
     apply.disposeReady()
 
-    // the left view was prepared, then thrown away: the next layout builds a new one
+    // the fixed views were prepared, then thrown away: the next layout builds a new one
     apply.applyLayout(row(leaf('3d-view'), leaf('fixed-view')))
 
     assert.equal(
       created.filter((kind) => {
         return kind === 'fixed-view'
       }).length,
-      2,
+      4,
     )
     assert.ok(liveOf(dock, 'fixed-view'))
   })

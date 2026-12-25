@@ -138,27 +138,46 @@ function fixed(px: number): ChildSize {
 }
 
 /**
- * The layout for the level work: the fixed view on the left, the walkable view in the middle and the settings and the
- * groups on the right.
+ * The height of the top view of the `Editor` preset, in pixels.
  *
  * @remarks
- * The owner arranged this one in the editor (2026-11-21, the plate of the layout): the left column is a fixed view,
- * locked to 350 wide; its direction is chosen in the widget. The middle column is
- * the **walkable view alone**: the camera form is not in this layout (the pose of the view is on its HUD), so no
- * widget of the middle is locked and it takes what the two columns leave. The right column is locked to 350 wide:
- * the undo and redo row to 50, the **Translate Snapping Controls** to 160 and the **CSG Operations** to 200; the
- * group inspector takes what the locks leave, and the temporary **Anchor Controls** sits under it, locked to 200
- * (2026-12-20).
+ * The owner's plate (2026-11-21): the plan is 350 by 300, and the two elevations take the rest of the column under it.
+ */
+const EDITOR_TOP_VIEW_HEIGHT = 300
+
+/**
+ * The layout for the level work: the three fixed views on the left, the walkable view in the middle and the settings
+ * and the groups on the right.
+ *
+ * @remarks
+ * The owner arranged this one in the editor (2026-11-21, the plate of the layout): the left column is three instances
+ * of the Fixed View widget, locked to 350 wide; the top view is locked to 300 high, and the left and front views take
+ * the rest of the column under it. The three instances use the same kind, which shows the multiple-widget support of
+ * the layout. The middle column is the **walkable view alone**: the camera form is not in this layout (the pose of
+ * the view is on its HUD), so no widget of the middle is locked and it takes what the two columns leave. The right
+ * column is locked to 350 wide: the undo and redo row to 50, the **Translate Snapping Controls** to 160 and the
+ * **CSG Operations** to 200; the group inspector takes what the locks leave, and the temporary **Anchor Controls**
+ * sits under it, locked to 200 (2026-12-20).
  *
  * The locks are the sizes the owner read off the badge of the plate in the edit mode (2026-11-01, and the plate of
- * 2026-11-21 for this arrangement).
+ * 2026-11-21 for this arrangement). The three fixed views came back on 2026-12-25, as three instances of the one
+ * Fixed View widget.
  */
 export const editorLayout: LayoutNode = {
   type: 'split',
   orientation: 'horizontal',
   sizes: [fixed(350), auto(1), fixed(350)],
   children: [
-    { type: 'widget', kind: WIDGET_KINDS.fixedView },
+    {
+      type: 'split',
+      orientation: 'vertical',
+      sizes: [fixed(EDITOR_TOP_VIEW_HEIGHT), auto(0.5), auto(0.5)],
+      children: [
+        { type: 'widget', kind: WIDGET_KINDS.fixedView },
+        { type: 'widget', kind: WIDGET_KINDS.fixedView, instance: `${WIDGET_KINDS.fixedView}#left` },
+        { type: 'widget', kind: WIDGET_KINDS.fixedView, instance: `${WIDGET_KINDS.fixedView}#front` },
+      ],
+    },
     { type: 'widget', kind: WIDGET_KINDS.view3d },
     {
       type: 'split',

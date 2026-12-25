@@ -57,6 +57,27 @@ async function boxOf(page: Page, kind: string): Promise<Box> {
 }
 
 /**
+ * Reads the box of a widget instance.
+ *
+ * @param page The page to read.
+ * @param instance The instance of the widget.
+ *
+ * @returns The box of its node.
+ */
+async function boxOfInstance(page: Page, instance: string): Promise<Box> {
+  return await page.locator(`.lm-DockPanel-widget[data-widget-instance="${instance}"]`).evaluate((node) => {
+    const box = node.getBoundingClientRect()
+
+    return {
+      left: Math.round(box.left),
+      top: Math.round(box.top),
+      width: Math.round(box.width),
+      height: Math.round(box.height),
+    }
+  })
+}
+
+/**
  * Reads the name of the preset the header shows.
  *
  * @param page The page to read.
@@ -147,7 +168,7 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   await page.locator('header button[aria-label="Presets"]').click()
   await page.locator('.preset-menu .preset-row', { hasText: /^Editor/ }).click()
 
-  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(7)
+  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(9)
   await expect
     .poll(async () => {
       return await presetName(page)
@@ -155,7 +176,9 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
     .toBe('Editor')
   await waitForLayoutSettled(page)
 
-  const fixed = await boxOf(page, 'fixed-view')
+  const plan = await boxOfInstance(page, 'fixed-view')
+  const left = await boxOfInstance(page, 'fixed-view#left')
+  const front = await boxOfInstance(page, 'fixed-view#front')
   const view = await boxOf(page, '3d-view')
   const undo = await boxOf(page, 'undo-redo')
   const settings = await boxOf(page, 'edit-settings')
@@ -163,13 +186,30 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   const groups = await boxOf(page, 'group-inspector')
   const anchors = await boxOf(page, 'anchor-controls')
 
-  // the left column is the fixed view, locked to 350 wide and as tall as the walkable view
-  expect(fixed.width).toBe(350)
-  expect(fixed.top).toBe(view.top)
-  expect(Math.abs(fixed.height - view.height)).toBeLessThanOrEqual(2)
+  // the left column: the plan is locked to 350 x 300, the two elevations share the rest under it
+  expect(plan.width).toBe(350)
+  expect(plan.height).toBe(300)
+  expect(left.width).toBe(350)
+  expect(left.top).toBe(plan.top + plan.height + 4)
+  expect(left.height).toBeGreaterThan(100)
+  expect(front.width).toBe(350)
+  expect(front.top).toBe(left.top + left.height + 4)
+  expect(front.height).toBeGreaterThan(100)
+  expect(Math.abs(left.height - front.height)).toBeLessThanOrEqual(2)
+
+  // the three instances of the one kind start in the three directions of the old preset
+  await expect(page.locator('.lm-DockPanel-widget[data-widget-instance="fixed-view"] .direction select')).toHaveValue(
+    'top',
+  )
+  await expect(
+    page.locator('.lm-DockPanel-widget[data-widget-instance="fixed-view#left"] .direction select'),
+  ).toHaveValue('left')
+  await expect(
+    page.locator('.lm-DockPanel-widget[data-widget-instance="fixed-view#front"] .direction select'),
+  ).toHaveValue('front')
 
   // the middle is the walkable view alone, the whole height of the dock: no camera form and no jump
-  expect(view.top).toBe(fixed.top)
+  expect(view.top).toBe(plan.top)
   expect(view.width).toBeGreaterThan(400)
   expect(view.height).toBeGreaterThan(700)
   await expect(page.locator('[data-widget-kind="camera-controls"]')).toHaveCount(0)
@@ -190,6 +230,9 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   expect(anchors.top).toBe(groups.top + groups.height + 4)
   expect(anchors.width).toBe(350)
   expect(anchors.height).toBe(200)
+  expect(
+    await page.locator('.lm-DockPanel-widget[data-widget-instance="fixed-view"]').getAttribute('data-locked-height'),
+  ).toBe('300')
   expect(await page.locator('[data-widget-kind="undo-redo"]').getAttribute('data-locked-height')).toBe('50')
   expect(await page.locator('[data-widget-kind="edit-settings"]').getAttribute('data-locked-height')).toBe('160')
   await expect(page.locator('[data-widget-kind="normals-controls"]')).toHaveCount(0)
@@ -221,7 +264,9 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   await page.setViewportSize({ width: 1631, height: 1100 })
   await waitForLayoutSettled(page)
 
-  const fixedAfter = await boxOf(page, 'fixed-view')
+  const planAfter = await boxOfInstance(page, 'fixed-view')
+  const leftAfter = await boxOfInstance(page, 'fixed-view#left')
+  const frontAfter = await boxOfInstance(page, 'fixed-view#front')
   const viewAfter = await boxOf(page, '3d-view')
   const undoAfter = await boxOf(page, 'undo-redo')
   const settingsAfter = await boxOf(page, 'edit-settings')
@@ -229,8 +274,9 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   const anchorsAfter = await boxOf(page, 'anchor-controls')
 
   expect(await presetName(page)).toBe('Editor')
-  expect(fixedAfter.height).toBeGreaterThan(fixed.height)
-  expect(Math.abs(fixedAfter.height - viewAfter.height)).toBeLessThanOrEqual(2)
+  expect(planAfter.height).toBe(300)
+  expect(leftAfter.height).toBeGreaterThan(left.height)
+  expect(frontAfter.height).toBeGreaterThan(front.height)
   expect(undoAfter.height).toBe(50)
   expect(settingsAfter.height).toBe(160)
   expect(viewAfter.height).toBeGreaterThan(view.height)
@@ -613,25 +659,32 @@ test('the active preset is not built again', async ({ page }) => {
 })
 
 /**
- * The fixed view of a preset is ready for the next layout that has it.
+ * The fixed views of a preset are ready for the next layout that has them.
  *
  * @remarks
- * One fixed view serves every preset, so the view that leaves the dock when a layout without it comes on waits for the
- * next layout and comes back with the same renderer and canvas. The canvas is the probe: a rebuilt widget brings a new
- * one, and the tag is gone.
+ * The fixed view instances serve every preset, so the views that leave the dock when a layout without them comes on
+ * wait for the next layout and come back with the same renderer and canvas. The canvas is the probe: a rebuilt widget
+ * brings a new one, and the tag is gone.
  */
-test('the fixed view keeps its canvas across the layouts that show it', async ({ page }) => {
+test('the fixed views keep their canvases across the layouts that show them', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 850 })
   await page.goto(editorUrl())
 
+  // the editor preset has the three instances of the fixed view
+  await choosePreset(page, 'Editor')
+
   const fixed = page.locator('[data-widget-kind="fixed-view"] canvas.stage')
+  const instances = ['fixed-view', 'fixed-view#left', 'fixed-view#front']
 
-  await expect(fixed).toBeVisible()
-  await fixed.evaluate((node) => {
-    node.dataset.keep = 'fixed'
-  })
+  await expect(fixed).toHaveCount(3)
 
-  // the painter has no fixed view, so the widget is off the dock; the editor takes the same canvas back
+  for (const instance of instances) {
+    await page.locator(`.lm-DockPanel-widget[data-widget-instance="${instance}"] canvas.stage`).evaluate((node) => {
+      node.dataset.keep = 'fixed'
+    })
+  }
+
+  // the painter has no fixed view, so the widgets are off the dock; the editor takes the same canvases back
   await choosePreset(page, 'Painter')
   await expect
     .poll(async () => {
@@ -647,7 +700,14 @@ test('the fixed view keeps its canvas across the layouts that show it', async ({
     })
     .toBe('Editor')
 
-  await expect(fixed).toHaveAttribute('data-keep', 'fixed')
+  await expect(fixed).toHaveCount(3)
+
+  for (const instance of instances) {
+    await expect(page.locator(`.lm-DockPanel-widget[data-widget-instance="${instance}"] canvas.stage`)).toHaveAttribute(
+      'data-keep',
+      'fixed',
+    )
+  }
 })
 
 /**

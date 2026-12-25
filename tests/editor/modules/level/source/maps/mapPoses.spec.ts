@@ -45,10 +45,14 @@ void describe('poseKeyOf', () => {
     assert.equal(poseKeyOf('arx:8', []), 'arx:8')
   })
 
-  void it('names the zip of a custom map, because the value of the session changes', () => {
-    const customMaps = [{ label: 'lalee-s_minigame.zip', data: new ArrayBuffer(8) }]
+  void it('names the zip of a custom map, and finds it by its id, not by its place', () => {
+    const customMaps = [
+      { id: 'custom:1', label: 'second.zip', data: new ArrayBuffer(4) },
+      { id: 'custom:0', label: 'lalee-s_minigame.zip', data: new ArrayBuffer(8) },
+    ]
 
     assert.equal(poseKeyOf('custom:0', customMaps), 'custom:0:lalee-s_minigame.zip:8')
+    assert.equal(poseKeyOf('custom:1', customMaps), 'custom:1:second.zip:4')
   })
 
   void it('keeps the value of a custom map the session does not have', () => {

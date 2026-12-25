@@ -9,11 +9,17 @@ import {
   isAdditiveRoomsSourceOf,
   isBlankMapOf,
   mapEntryOf,
+  mapGroups,
+  mapLabelOf,
   missingDataDirMapOf,
   pascalCaseOf,
+  rememberCustomMap,
+  removeCustomMap,
+  renameCustomMap,
   roomsSourceOfMap,
   type MapGroupEntry,
 } from '../../../../../src/editor/modules/level/source/maps.ts'
+import { forgetCustomMaps } from '../../../../../src/editor/modules/level/source/maps/customMaps.ts'
 import { FLAT_ROOMS_SOURCE, MINIMAL_PRESET } from '../../../../../src/editor/modules/level/blankLevel.ts'
 
 /**
@@ -182,6 +188,29 @@ void describe('pascalCaseOf', () => {
   void it('gives an empty name for a name without a letter', () => {
     assert.equal(pascalCaseOf('---'), '')
     assert.equal(pascalCaseOf(''), '')
+  })
+})
+
+void describe('custom map list', () => {
+  void it('adds, renames and removes custom maps by their stable id', () => {
+    forgetCustomMaps()
+
+    try {
+      const id = rememberCustomMap('lalees-minigame.zip', new ArrayBuffer(8))
+
+      assert.equal(id, 'custom:0')
+      assert.equal(mapLabelOf(id), 'Lalees Minigame')
+      assert.equal(mapEntryOf(id, mapGroups.value)?.label, 'Lalees Minigame')
+      assert.equal(availableMapIdOf(id, []), id)
+
+      assert.equal(renameCustomMap(id, 'My Map'), true)
+      assert.equal(mapLabelOf(id), 'My Map')
+
+      assert.equal(removeCustomMap(id), true)
+      assert.equal(availableMapIdOf(id, []), undefined)
+    } finally {
+      forgetCustomMaps()
+    }
   })
 })
 

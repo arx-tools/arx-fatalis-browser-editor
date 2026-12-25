@@ -134,6 +134,10 @@ export type StoredPoses = Readonly<Record<string, StoredPose>>
  */
 export type CustomMapIdentity = {
   /**
+   * The stable id of the map, like `custom:0`.
+   */
+  readonly id: string
+  /**
    * The name of the zip, with its extension.
    */
   readonly label: string
@@ -147,12 +151,12 @@ export type CustomMapIdentity = {
  * The key a map's pose is stored under.
  *
  * @remarks
- * A blank map and a level of the game have a value of their own (`blank:flat`, `arx:8`), so the value is the key. A zip
- * is a value of the session (`custom:0`), and the same zip is another value on the next visit, which is why the key of a
- * custom map carries the name of the zip with its size: the pose of a zip survives a reload and a second import.
+ * A blank map and a level of the game have a value of their own (`blank:flat`, `arx:8`), so the value is the key. The
+ * key of a custom map also carries the name of the zip with its size: two imports of the same zip, and a map whose id
+ * changes in a later build, start from the same pose.
  *
  * @param id The value of the map, like `arx:8`.
- * @param customMaps The zips the session has opened, in the order of their values.
+ * @param customMaps The custom maps the session has opened.
  *
  * @returns The key of the map's pose.
  */
@@ -161,7 +165,9 @@ export function poseKeyOf(id: string, customMaps: readonly CustomMapIdentity[]):
     return id
   }
 
-  const entry = customMaps[Number.parseInt(id.slice('custom:'.length), 10)]
+  const entry = customMaps.find((candidate) => {
+    return candidate.id === id
+  })
 
   if (entry === undefined) {
     return id

@@ -31,6 +31,7 @@ import type { LevelManifest } from '../../../../generator/manifest.ts'
 import type { EditorSettings } from './editorSettings.ts'
 import { clearDataDirScan, readDataFile, scanLevelNumbers } from './dataDir.ts'
 import { currentMapId, DEFAULT_MAP_ID, MAP_PARAMETER, mapSlugOf, rememberMapId } from './maps/mapId.ts'
+import { addCustomMap, customMapOf, customMaps } from './maps/customMaps.ts'
 import {
   cameraPoseOf,
   isStoredPose,
@@ -50,6 +51,8 @@ import {
 import { createZipLevelSource, isZipLevelSource } from './zipSource.ts'
 
 export { currentMapId, DEFAULT_MAP_ID } from './maps/mapId.ts'
+export { customMaps, removeCustomMap, renameCustomMap } from './maps/customMaps.ts'
+export type { CustomMap } from './maps/customMaps.ts'
 
 /**
  * The group of a map, in the order the list shows them.
@@ -221,15 +224,6 @@ export function isAdditiveRoomsSourceOf(id: string, settings: EditorSettings | u
  * has none.
  */
 export const arxLevels = ref<number[]>([])
-
-/**
- * The zips that were opened in the session.
- *
- * @remarks
- * The bytes are kept, so the list can go back to a level the editor opened an hour ago without asking for the file
- * again. A reload empties it (the persistence of the level is a later round).
- */
-export const customMaps = shallowRef<Array<{ readonly label: string; readonly data: ArrayBuffer }>>([])
 
 /**
  * How many levels the editor has put on the screen with their stored steps replayed.
@@ -642,10 +636,8 @@ export const mapGroups = computed<MapGroupEntry[]>(() => {
 
     return { id, group: 'arx', label: `Level ${level}`, edited: edited.has(id) }
   })
-  const custom: MapEntry[] = customMaps.value.map((entry, index) => {
-    const id = `custom:${index}`
-
-    return { id, group: 'custom', label: pascalCaseOf(entry.label), edited: edited.has(id) }
+  const custom: MapEntry[] = customMaps.value.map((entry) => {
+    return { id: entry.id, group: 'custom', label: entry.name, edited: edited.has(entry.id) }
   })
 
   const groups: MapGroupEntry[] = [
@@ -812,11 +804,7 @@ export function forgetArxLevels(): void {
  * @returns The value of the map in the list.
  */
 export function rememberCustomMap(label: string, data: ArrayBuffer): string {
-  const index = customMaps.value.length
-
-  customMaps.value = [...customMaps.value, { label, data }]
-
-  return `custom:${index}`
+  return addCustomMap({ label, data, name: pascalCaseOf(label) })
 }
 
 /**
@@ -852,7 +840,7 @@ function sourceOf(id: string): LevelSource | undefined {
   }
 
   if (group === 'custom') {
-    const entry = customMaps.value[Number(value)]
+    const entry = customMapOf(id)
 
     if (entry === undefined) {
       return undefined

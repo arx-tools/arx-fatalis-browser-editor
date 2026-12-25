@@ -720,6 +720,50 @@ type EntityScriptTreeFilter = {
 }
 
 /**
+ * Counts the script rows of a tree whose script path is in the set.
+ *
+ * @remarks
+ * A main row is read by its main path, an instance row by its instance path. A record of a script which no row carries
+ * does not count: the list only draws the rows of the tree.
+ *
+ * @param tree The tree to read.
+ * @param paths The script paths to count.
+ *
+ * @returns The number of rows whose script is in the set.
+ */
+export function countEntityScriptRowsOf(tree: EntityScriptTree, paths: ReadonlySet<string>): number {
+  function countFolder(folder: EntityScriptFolderNode): number {
+    let count = 0
+
+    for (const main of folder.mains) {
+      if (paths.has(main.path)) {
+        count = count + 1
+      }
+    }
+
+    for (const instance of folder.instances) {
+      if (paths.has(instance.instancePath)) {
+        count = count + 1
+      }
+    }
+
+    for (const child of folder.folders) {
+      count = count + countFolder(child)
+    }
+
+    return count
+  }
+
+  let total = 0
+
+  for (const folder of tree.folders) {
+    total = total + countFolder(folder)
+  }
+
+  return total
+}
+
+/**
  * Filters the interactive tree by a search, the level entities and the edited scripts.
  *
  * @remarks

@@ -32,6 +32,7 @@ import IconButton from '../../IconButton.vue'
 import ToggleButton from '../../ToggleButton.vue'
 import { ENTITY_JUMP_DISTANCE, entityRowsOf, type EntityRow } from '../../../modules/level/entities/entityRows.ts'
 import {
+  countEntityScriptRowsOf,
   entityScriptFoldersOf,
   entityScriptTreeOf,
   filterEntityScriptTree,
@@ -298,20 +299,6 @@ const scriptErrorSummary = shallowRef<EntityScriptErrorSummary>({
 })
 
 /**
- * The number of the script files of the level that have an edit.
- */
-const editedScriptCount = computed<number>(() => {
-  return editedScriptPaths.value.size
-})
-
-/**
- * The number of the script files of the level that have an error.
- */
-const errorScriptCount = computed<number>(() => {
-  return scriptErrorSummary.value.errorPaths.size
-})
-
-/**
  * The generation of the script read, so an answer of an older level does not replace the counts of the new one.
  */
 let scriptErrorSummaryToken = 0
@@ -478,6 +465,24 @@ const fullTree = computed(() => {
 })
 
 /**
+ * The number of the script rows of the tree that have an edit.
+ *
+ * @remarks
+ * Only the rows the list can draw count; an edit record of a script that is not in the tree does not make the number
+ * of the filter disagree with the marked rows.
+ */
+const editedScriptCount = computed<number>(() => {
+  return countEntityScriptRowsOf(fullTree.value, editedScriptPaths.value)
+})
+
+/**
+ * The number of the script rows of the tree that have an error.
+ */
+const errorScriptCount = computed<number>(() => {
+  return countEntityScriptRowsOf(fullTree.value, scriptErrorSummary.value.errorPaths)
+})
+
+/**
  * The tree the search and the edited-script filter let through.
  */
 const filteredTree = computed(() => {
@@ -504,11 +509,42 @@ const displayTree = computed(() => {
 
 /**
  * The folder of the player scripts, which the player section carries beside the spawn.
+ *
+ * @remarks
+ * The search and the level filter leave the player section in place; the edited and error filters draw its rows the
+ * same way as the rows of the other folders, so a changed player script is in the filtered results beside them.
  */
 const playerFolder = computed<EntityScriptFolderNode | undefined>(() => {
-  return fullTree.value.folders.find((folder) => {
-    return folder.id === 'player'
+  const folder = fullTree.value.folders.find((candidate) => {
+    return candidate.id === 'player'
   })
+
+  if (folder === undefined || (!onlyEdited.value && !onlyScriptErrors.value)) {
+    return folder
+  }
+
+  return filterEntityScriptTree(
+    { folders: [folder] },
+    {
+      query: '',
+      editedPaths: editedScriptPaths.value,
+      onlyEdited: onlyEdited.value,
+      errorPaths: scriptErrorSummary.value.errorPaths,
+      onlyScriptErrors: onlyScriptErrors.value,
+      onlyLevelEntities: false,
+    },
+  ).folders[0]
+})
+
+/**
+ * Whether the player section is on the screen.
+ */
+const showPlayerSection = computed<boolean>(() => {
+  if (!onlyEdited.value && !onlyScriptErrors.value) {
+    return true
+  }
+
+  return playerFolder.value !== undefined
 })
 
 /**
@@ -568,7 +604,11 @@ const topLevelFolders = computed<readonly EntityScriptFolderNode[]>(() => {
  * Whether the list has a matching row to show.
  */
 const hasTreeMatches = computed<boolean>(() => {
-  return topLevelFolders.value.length > 0
+  if (topLevelFolders.value.length > 0) {
+    return true
+  }
+
+  return (onlyEdited.value || onlyScriptErrors.value) && playerFolder.value !== undefined
 })
 
 /**
@@ -1267,7 +1307,10 @@ onBeforeUnmount(() => {
           >
             <Check v-if="onlyLevelEntities" :size="12" aria-hidden="true" />
             <span v-else class="filter-check-space" />
-            <span>Present on the level</span>
+            <span class="filter-label">
+              <span>Present on the level</span>
+              <span class="filter-total">({{ rows.length }})</span>
+            </span>
           </button>
           <button
             class="filter-option"
@@ -1279,10 +1322,12 @@ onBeforeUnmount(() => {
           >
             <Check v-if="onlyEdited" :size="12" aria-hidden="true" />
             <span v-else class="filter-check-space" />
-            <span>Has its script changed</span>
+            <span class="filter-label">
+              <span>Has its script changed</span>
+              <span class="filter-total">({{ editedScriptCount }})</span>
+            </span>
             <span class="filter-meta" aria-hidden="true">
               <span class="filter-indicator is-edited" />
-              <span class="filter-total">{{ editedScriptCount }}</span>
             </span>
           </button>
           <button
@@ -1295,10 +1340,12 @@ onBeforeUnmount(() => {
           >
             <Check v-if="onlyScriptErrors" :size="12" aria-hidden="true" />
             <span v-else class="filter-check-space" />
-            <span>Has errors in the script</span>
+            <span class="filter-label">
+              <span>Has errors in the script</span>
+              <span class="filter-total">({{ errorScriptCount }})</span>
+            </span>
             <span class="filter-meta" aria-hidden="true">
               <span class="filter-indicator is-error" />
-              <span class="filter-total">{{ errorScriptCount }}</span>
             </span>
           </button>
         </div>
@@ -1306,19 +1353,14 @@ onBeforeUnmount(() => {
     </div>
     <div ref="scroller" class="sections">
       <AccordionRow
-        v-if="!onlyEdited && !onlyScriptErrors"
+        v-if="showPlayerSection"
         label="Player"
-        :open="isPlayerOpen"
+        :open="isPlayerOpen || onlyEdited || onlyScriptErrors"
         @toggle="isPlayerOpen = !isPlayerOpen"
       >
         <template #icon>
           <span class="folder-icon">
-            <component
-              :is="isPlayerOpen ? FolderOpen : Folder"
-              :fill="playerFolder !== undefined && playerFolder.hasLevelInstances ? 'currentColor' : 'none'"
-              :size="14"
-              aria-hidden="true"
-            />
+            <component :is="isPlayerOpen ? FolderOpen : Folder" fill="currentColor" :size="14" aria-hidden="true" />
           </span>
         </template>
         <EntityScriptTreeRows
@@ -1520,14 +1562,20 @@ onBeforeUnmount(() => {
   .filter-meta {
     display: inline-flex;
     flex: none;
-    gap: 4px;
     align-items: center;
     margin-left: auto;
   }
 
+  .filter-label {
+    display: flex;
+    gap: 4px;
+    align-items: baseline;
+    min-width: 0;
+  }
+
   .filter-total {
-    color: $text-muted;
-    font-size: 11px;
+    flex: none;
+    color: $text-subtle;
     font-variant-numeric: tabular-nums;
   }
 

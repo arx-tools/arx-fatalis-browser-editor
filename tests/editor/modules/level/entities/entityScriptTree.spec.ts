@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   addableMainOf,
+  countEntityScriptRowsOf,
   entityScriptFoldersOf,
   entityScriptTreeOf,
   filterEntityScriptTree,
@@ -356,6 +357,18 @@ void describe('the entity script tree', () => {
     assert.deepEqual(topIdsOf(onlyLevel), ['npc'])
     assert.equal(folderAt(npc, 'npc/goblin_base'), undefined)
     assert.deepEqual(instanceNamesOf(human), ['human_base_0118'])
+  })
+
+  void it('counts only the script rows of the tree, not a path without a row', () => {
+    const tree = entityScriptTreeOf(TREE_ENTRIES, [rowOf({ index: 2 })])
+    const mainPath = 'graph/obj3d/interactive/npc/human_base/human_base.asl'
+    const instancePath = 'graph/obj3d/interactive/npc/human_base/human_base_0118/human_base.asl'
+    const orphanPath = 'graph/obj3d/interactive/npc/orphan/orphan.asl'
+
+    assert.equal(countEntityScriptRowsOf(tree, new Set([mainPath])), 1)
+    assert.equal(countEntityScriptRowsOf(tree, new Set([instancePath])), 1)
+    assert.equal(countEntityScriptRowsOf(tree, new Set([mainPath, instancePath, orphanPath])), 2)
+    assert.equal(countEntityScriptRowsOf(tree, new Set([orphanPath])), 0)
   })
 
   void it('filters an edited main and an edited instance separately, and hides the unedited folders', () => {

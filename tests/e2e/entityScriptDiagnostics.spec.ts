@@ -273,19 +273,25 @@ test('the entity list marks, aligns and filters the errors of the main and insta
   const filters = list.getByRole('button', { name: 'Filters' })
   const changedFilter = list.getByRole('menuitemcheckbox', { name: 'Has its script changed' })
   const errorFilter = list.getByRole('menuitemcheckbox', { name: 'Has errors in the script' })
+  const levelFilter = list.getByRole('menuitemcheckbox', { name: 'Present on the level' })
+  const totalText = await list.locator('.total').innerText()
+  const levelCount = totalText.replaceAll(/\D/gu, '')
 
   await filters.click()
   await expect(changedFilter.locator('.filter-indicator.is-edited')).toHaveCount(1)
   await expect(errorFilter.locator('.filter-indicator.is-error')).toHaveCount(1)
-  await expect(changedFilter.locator('.filter-total')).toHaveText('2')
-  await expect(errorFilter.locator('.filter-total')).toHaveText('2')
+  await expect(changedFilter.locator('.filter-total')).toHaveText('(2)')
+  await expect(errorFilter.locator('.filter-total')).toHaveText('(2)')
+  await expect(levelFilter.locator('.filter-total')).toHaveText(`(${levelCount})`)
 
+  const labelBox = await boxOf(errorFilter.locator('.filter-label > span').first())
+  const countBox = await boxOf(errorFilter.locator('.filter-total'))
   const dotBox = await boxOf(errorFilter.locator('.filter-indicator'))
-  const totalBox = await boxOf(errorFilter.locator('.filter-total'))
   const optionBox = await boxOf(errorFilter)
   const metaBox = await boxOf(errorFilter.locator('.filter-meta'))
 
-  expect(dotBox.x).toBeLessThan(totalBox.x)
+  expect(labelBox.x).toBeLessThan(countBox.x)
+  expect(countBox.x + countBox.width).toBeLessThan(dotBox.x)
   expect(Math.abs(optionBox.x + optionBox.width - 8 - (metaBox.x + metaBox.width))).toBeLessThanOrEqual(1)
 
   await errorFilter.click()
@@ -295,6 +301,125 @@ test('the entity list marks, aligns and filters the errors of the main and insta
   await expect(mainRow).toBeVisible()
   await expect(list.locator('.instance-row')).toHaveCount(1)
   await expect(list.locator('.instance-row').filter({ hasText: 'camera_0027' })).toHaveCount(0)
+})
+
+test('the changed filter counts the marked rows, not an edit record without a row', async ({ page }) => {
+  const { dialog, main } = await openTheScripts(page)
+
+  await setSourceOf(main, 'ON INIT {\n  SET #x 1\n}\n')
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(main)
+    })
+    .toBe('ON INIT {\n  SET #x 1\n}\n')
+
+  await dialog.locator('button[aria-label="Close"]').click()
+  await expect(dialog).toHaveCount(0)
+
+  await expect
+    .poll(async () => {
+      return await page.evaluate(() => {
+        return Object.keys(localStorage).some((key) => {
+          return key.startsWith('editedScript:')
+        })
+      })
+    })
+    .toBe(true)
+
+  // an edit record of a script no tree row carries: the list does not draw a row for it
+  await page.evaluate((mainPath) => {
+    const mainKey = Object.keys(localStorage).find((key) => {
+      return key.endsWith(`:${mainPath}`)
+    })
+
+    if (mainKey === undefined) {
+      throw new Error('The main script has no edit record.')
+    }
+
+    const value = localStorage.getItem(mainKey)
+
+    if (value === null) {
+      throw new Error('The main script has no edit record.')
+    }
+
+    const orphanKey = `${mainKey.slice(0, mainKey.length - mainPath.length)}graph/obj3d/interactive/npc/orphan/orphan.asl`
+    const stored = JSON.parse(localStorage.getItem('editedScripts') ?? '[]') as unknown
+
+    if (!Array.isArray(stored)) {
+      throw new TypeError('The edited script list is not an array.')
+    }
+
+    localStorage.setItem(orphanKey, value)
+    stored.push(orphanKey)
+    localStorage.setItem('editedScripts', JSON.stringify(stored))
+  }, NPC_SCRIPT_PATH)
+
+  await page.reload()
+
+  const reloaded = page.locator('[data-widget-kind="entity-list"]')
+
+  await expect(reloaded.locator('.AccordionRow')).toHaveCount(5, { timeout: 90_000 })
+  await reloaded.getByRole('button', { name: 'Filters' }).click()
+
+  const changedFilter = reloaded.getByRole('menuitemcheckbox', { name: 'Has its script changed' })
+
+  await expect(changedFilter.locator('.filter-total')).toHaveText('(1)')
+})
+
+test('the edited filter shows the player script when it has an edit', async ({ page }) => {
+  test.setTimeout(120_000)
+
+  await page.setViewportSize({ width: 1631, height: 850 })
+  await seedLayout(page, SCRIPT_LAYOUT)
+  await page.goto(editorUrlForLevel(8))
+
+  const list = page.locator('[data-widget-kind="entity-list"]')
+
+  await expect(list.locator('.AccordionRow')).toHaveCount(5, { timeout: 90_000 })
+
+  const playerSection = list.locator('.AccordionRow').first()
+
+  await playerSection.locator('.head').click()
+
+  const player = list.locator('.player-row')
+
+  await expect(player).toHaveCount(1)
+  await player.locator('.scripts').click()
+
+  const dialog = page.locator('[role="dialog"]')
+  const main = dialog.locator('[data-script="main"] .cm-content')
+
+  await expect(main).toBeEditable()
+  await setSourceOf(main, 'ON INIT {\n  SET #x 1\n}\n')
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(main)
+    })
+    .toBe('ON INIT {\n  SET #x 1\n}\n')
+
+  await dialog.locator('button[aria-label="Close"]').click()
+  await expect(dialog).toHaveCount(0)
+  await expect(player.locator('.edited')).toHaveCount(1)
+
+  // fold the player section, so the filter has to bring it back open
+  await playerSection.locator('.head').click()
+  await expect(list.locator('.player-row')).toHaveCount(0)
+
+  const filters = list.getByRole('button', { name: 'Filters' })
+  const editedFilter = list.getByRole('menuitemcheckbox', { name: 'Has its script changed' })
+
+  await filters.click()
+  await expect(editedFilter.locator('.filter-total')).toHaveText('(1)')
+  await editedFilter.click()
+  await expect(editedFilter).toHaveAttribute('aria-checked', 'true')
+  await filters.click()
+
+  await expect(list.locator('.AccordionRow').first()).toContainText('Player')
+  await expect(list.locator('.player-row')).toBeVisible()
+  await expect(list.locator('.player-row .edited')).toHaveCount(1)
+  await expect(list).not.toContainText('No entity has an edited script.')
 })
 
 test('the ASL editor marks a missing model as an error when the data directory is loaded', async ({ page }) => {

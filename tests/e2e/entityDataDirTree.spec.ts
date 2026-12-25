@@ -24,6 +24,11 @@ test('the entity tree lists the mains of the data directory and the instances of
     'fill',
     'none',
   )
+  // the player is always on the level: its main script is its instance, so the folder stays solid
+  await expect(list.locator('.AccordionRow', { hasText: 'Player' }).locator('.folder-icon svg')).toHaveAttribute(
+    'fill',
+    'currentColor',
+  )
 
   const filters = list.getByRole('button', { name: 'Filters' })
   const onlyLevelEntities = list.getByRole('menuitemcheckbox', { name: 'Present on the level' })

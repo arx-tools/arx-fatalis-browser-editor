@@ -43,24 +43,20 @@ import { entitiesRevision } from '../../../modules/level/edit/entityEditing.ts'
 import { lightsRevision } from '../../../modules/level/edit/lightEditing.ts'
 import { pickPolygonAt } from '../View3DWidget/polygonSelection.ts'
 import { createViewScene, disposeViewScene, resizeViewScene, type ViewScene } from '../shared/viewScene.ts'
-import type { CameraViewMode } from './cameraAlign.ts'
 import { createFixedViewLevel, type FixedViewLevel } from './fixedViewLevel.ts'
+import { FIXED_VIEW_MODES, fixedViewMode } from './fixedViewMode.ts'
 import { useFixedViewPointer } from './useFixedViewPointer.ts'
 import { drawFixedViewMarks } from './fixedViewMarks.ts'
 import { useFixedViewCamera } from './useFixedViewCamera.ts'
 
 /**
- * The direction the widget shows the level from.
+ * The fixed view of the level: one widget with a dropdown for its direction.
  *
  * @remarks
- * One widget per direction (`top`, `bottom`, `front`, `back`, `left`, `right`), and the dock can hold each
- * of them once. This is the THEO Game Maker layout: the small fixed views around the working view. The
- * view is fixed: no pointer lock, no walkable camera, and the url's `position`/`rotation` never reach it.
+ * The view is fixed: no pointer lock, no walkable camera, and the url's `position`/`rotation` never reach it. The six
+ * directions of the former fixed views are the options of its dropdown; the direction is a preference of the editor,
+ * and switching it frames the new direction.
  */
-const props = defineProps<{
-  readonly mode: CameraViewMode
-}>()
-
 const host = useTemplateRef<HTMLElement>('host')
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 const lightsCanvas = useTemplateRef<HTMLCanvasElement>('lights')
@@ -181,9 +177,15 @@ const { marker, zoom, zoomLabel, frameView, panBy, followCamera } = useFixedView
     return level
   },
   modeOf: () => {
-    return props.mode
+    return fixedViewMode.value
   },
   requestRender,
+})
+
+// choosing another direction frames the view again: a zoomed view starts from its framed state in the new direction
+const stopWatchingMode = watch(fixedViewMode, () => {
+  zoom.value = 1
+  frameView()
 })
 
 /**
@@ -202,7 +204,7 @@ const pointer = useFixedViewPointer({
     return level?.scenePosition()
   },
   mode: () => {
-    return props.mode
+    return fixedViewMode.value
   },
   zoom,
   panBy,
@@ -584,6 +586,7 @@ const stopWatchingGroups = watch(activeFaceGroups, writeSelection)
 onBeforeUnmount(() => {
   const stops = [
     stopWatching,
+    stopWatchingMode,
     stopWatchingCamera,
     stopWatchingWireframe,
     stopWatchingMesh,
@@ -670,7 +673,11 @@ onBeforeUnmount(() => {
     >
       <polygon points="5.5,1 10,15 1,15" />
     </svg>
-    <div class="direction">{{ mode }}</div>
+    <div class="direction">
+      <select v-model="fixedViewMode" aria-label="The direction of the fixed view" @wheel.stop>
+        <option v-for="option in FIXED_VIEW_MODES" :key="option.id" :value="option.id">{{ option.label }}</option>
+      </select>
+    </div>
     <div class="tools">
       <span class="zoom">{{ zoomLabel }}</span>
     </div>
@@ -749,15 +756,27 @@ onBeforeUnmount(() => {
     position: absolute;
     top: 6px;
     left: 6px;
-    padding: 2px 6px;
+    z-index: 4;
     font-family: monospace;
     font-size: 11px;
     line-height: 1.4;
-    text-transform: uppercase;
     color: $text;
     background: rgba($surface-app, 0.72);
     border-radius: 3px;
-    pointer-events: none;
+    overflow: hidden;
+
+    select {
+      display: block;
+      padding: 2px 6px;
+      font: inherit;
+      color: inherit;
+      text-transform: uppercase;
+      background: transparent;
+      border: 0;
+      border-radius: 3px;
+      outline: none;
+      cursor: pointer;
+    }
   }
 }
 </style>

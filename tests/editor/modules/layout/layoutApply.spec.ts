@@ -28,12 +28,12 @@ Object.defineProperty(globalThis, 'requestAnimationFrame', {
  */
 const KINDS = [
   '3d-view',
-  'top-view',
-  'bottom-view',
-  'front-view',
-  'back-view',
-  'left-view',
-  'right-view',
+  'fixed-view',
+  'fixed-view',
+  'fixed-view',
+  'fixed-view',
+  'fixed-view',
+  'fixed-view',
   'camera-controls',
 ]
 
@@ -167,7 +167,7 @@ void describe('applyLayout', () => {
     assert.ok(view)
     assert.ok(camera)
 
-    apply.applyLayout(row(leaf('3d-view'), leaf('top-view')))
+    apply.applyLayout(row(leaf('3d-view'), leaf('fixed-view')))
 
     assert.equal(liveOf(dock, '3d-view'), view)
     assert.equal(view.isDisposed, false)
@@ -179,21 +179,21 @@ void describe('applyLayout', () => {
   void it('keeps a fixed view for the next layout that has it', () => {
     const { apply, dock } = buildHarness()
 
-    apply.applyLayout(row(leaf('3d-view'), leaf('left-view')))
+    apply.applyLayout(row(leaf('3d-view'), leaf('fixed-view')))
 
-    const left = liveOf(dock, 'left-view')
+    const view = liveOf(dock, 'fixed-view')
 
-    assert.ok(left)
+    assert.ok(view)
 
-    apply.applyLayout(row(leaf('3d-view'), leaf('top-view')))
+    apply.applyLayout(row(leaf('3d-view')))
 
     // the layout does not show it, but it waits off the dock with its renderer
-    assert.equal(liveOf(dock, 'left-view'), undefined)
-    assert.equal(left.isDisposed, false)
+    assert.equal(liveOf(dock, 'fixed-view'), undefined)
+    assert.equal(view.isDisposed, false)
 
-    apply.applyLayout(row(leaf('3d-view'), leaf('left-view')))
+    apply.applyLayout(row(leaf('3d-view'), leaf('fixed-view')))
 
-    assert.equal(liveOf(dock, 'left-view'), left)
+    assert.equal(liveOf(dock, 'fixed-view'), view)
   })
 
   void it('creates the widgets the tree has and the dock does not', () => {
@@ -215,22 +215,22 @@ void describe('applyLayout', () => {
     assert.equal(liveOf(dock, '3d-view'), view)
   })
 
-  void it('prepares the fixed views of the factory presets, and not the others', () => {
+  void it('prepares the fixed view of the factory presets', () => {
     const { apply, dock, created } = buildHarness()
 
     apply.applyLayout(row(leaf('3d-view')))
     apply.prepareWidgets()
 
-    // the three fixed views of the factory presets are ready; the bottom, back and right ones are not built
-    assert.deepEqual(created.toSorted(), ['3d-view', 'front-view', 'left-view', 'top-view'])
+    // the fixed view of the factory presets is ready
+    assert.deepEqual(created.toSorted(), ['3d-view', 'fixed-view'])
 
-    // the first layout that has the left view takes the prepared one, and does not build a second
+    // the first layout that has the fixed view takes the prepared one, and does not build a second
     const before = created.length
 
-    apply.applyLayout(row(leaf('3d-view'), leaf('left-view')))
+    apply.applyLayout(row(leaf('3d-view'), leaf('fixed-view')))
 
     assert.equal(created.length, before)
-    assert.ok(liveOf(dock, 'left-view'))
+    assert.ok(liveOf(dock, 'fixed-view'))
   })
 
   void it('clears the lock the new tree does not keep', () => {
@@ -302,15 +302,15 @@ void describe('applyLayout', () => {
     apply.disposeReady()
 
     // the left view was prepared, then thrown away: the next layout builds a new one
-    apply.applyLayout(row(leaf('3d-view'), leaf('left-view')))
+    apply.applyLayout(row(leaf('3d-view'), leaf('fixed-view')))
 
     assert.equal(
       created.filter((kind) => {
-        return kind === 'left-view'
+        return kind === 'fixed-view'
       }).length,
       2,
     )
-    assert.ok(liveOf(dock, 'left-view'))
+    assert.ok(liveOf(dock, 'fixed-view'))
   })
 
   void it('writes the locks of the tree on the widgets', () => {
@@ -332,7 +332,7 @@ void describe('applyLayout', () => {
           ],
           children: [leaf('3d-view'), leaf('camera-controls')],
         },
-        leaf('top-view'),
+        leaf('fixed-view'),
       ],
     }
 

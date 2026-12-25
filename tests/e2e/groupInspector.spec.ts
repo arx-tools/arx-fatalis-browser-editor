@@ -219,7 +219,7 @@ test('the editor preset carries the group inspector under the plan', async ({ pa
   await waitForLevel(page)
   await waitForLayoutSettled(page)
 
-  const plan = await page.locator('[data-widget-kind="top-view"]').evaluate((node) => {
+  const plan = await page.locator('[data-widget-kind="fixed-view"]').evaluate((node) => {
     return node.getBoundingClientRect().top
   })
   const groups = await groupInspector(page).evaluate((node) => {

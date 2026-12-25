@@ -6,27 +6,20 @@ import { editorUrl, seedLayout, waitForLevel } from './support/editor.ts'
 /**
  * The six directions of the fixed views.
  */
-const VIEWS = [
-  WIDGET_KINDS.topView,
-  WIDGET_KINDS.bottomView,
-  WIDGET_KINDS.frontView,
-  WIDGET_KINDS.backView,
-  WIDGET_KINDS.leftView,
-  WIDGET_KINDS.rightView,
-]
+const VIEWS = ['top', 'bottom', 'front', 'back', 'left', 'right'] as const
 
 /**
- * The layout the test starts with: the walkable view (the fixed views move its camera), the statistics (the
- * level is on when it shows the numbers) and the jump, and the six fixed views in a grid of two columns.
+ * The layout the test starts with: the walkable view (the fixed view moves its camera), the statistics (the level is on
+ * when it shows the numbers), the jump and one fixed view.
  *
  * @remarks
- * The dock is proportional, so every fixed view gets the same share of the window: a click lands inside one of
- * them, and an assertion about where the marker sits means the same thing in every view.
+ * The fixed view takes the right half of the window, so a click lands in it, and the assertions about where the marker
+ * sits mean the same thing in every direction the dropdown shows.
  */
 const fixedViewsLayout: LayoutNode = {
   type: 'split',
   orientation: 'horizontal',
-  sizes: flexSizes(0.5, 0.5),
+  sizes: flexSizes(0.55, 0.45),
   children: [
     {
       type: 'split',
@@ -38,40 +31,7 @@ const fixedViewsLayout: LayoutNode = {
         { type: 'widget', kind: WIDGET_KINDS.jumpToLocation },
       ],
     },
-    {
-      type: 'split',
-      orientation: 'vertical',
-      sizes: flexSizes(1 / 3, 1 / 3, 1 / 3),
-      children: [
-        {
-          type: 'split',
-          orientation: 'horizontal',
-          sizes: flexSizes(0.5, 0.5),
-          children: [
-            { type: 'widget', kind: WIDGET_KINDS.topView },
-            { type: 'widget', kind: WIDGET_KINDS.bottomView },
-          ],
-        },
-        {
-          type: 'split',
-          orientation: 'horizontal',
-          sizes: flexSizes(0.5, 0.5),
-          children: [
-            { type: 'widget', kind: WIDGET_KINDS.frontView },
-            { type: 'widget', kind: WIDGET_KINDS.backView },
-          ],
-        },
-        {
-          type: 'split',
-          orientation: 'horizontal',
-          sizes: flexSizes(0.5, 0.5),
-          children: [
-            { type: 'widget', kind: WIDGET_KINDS.leftView },
-            { type: 'widget', kind: WIDGET_KINDS.rightView },
-          ],
-        },
-      ],
-    },
+    { type: 'widget', kind: WIDGET_KINDS.fixedView },
   ],
 }
 
@@ -90,53 +50,49 @@ type Point = {
 }
 
 /**
- * The widget of one fixed view.
+ * The widget of the fixed view.
  *
  * @param page The page to read.
- * @param kind Which direction the view shows.
  *
  * @returns The node of the widget in the dock.
  */
-function viewOf(page: Page, kind: string): Locator {
-  return page.locator(`.lm-DockPanel-widget[data-widget-kind="${kind}"]`)
+function viewOf(page: Page): Locator {
+  return page.locator(`.lm-DockPanel-widget[data-widget-kind="${WIDGET_KINDS.fixedView}"]`)
 }
 
 /**
- * The canvas of one fixed view.
+ * The canvas of the fixed view.
  *
  * @param page The page to read.
- * @param kind Which direction the view shows.
  *
  * @returns The element the pointer goes to.
  */
-function canvasOf(page: Page, kind: string): Locator {
-  return viewOf(page, kind).locator('canvas.stage')
+function canvasOf(page: Page): Locator {
+  return viewOf(page).locator('canvas.stage')
 }
 
 /**
  * The zoom the view writes into its corner.
  *
  * @param page The page to read.
- * @param kind Which direction the view shows.
  *
  * @returns The zoom as a number, read from the label (`2.1×` gives `2.1`).
  */
-async function zoomOf(page: Page, kind: string): Promise<number> {
-  const text = await viewOf(page, kind).locator('.zoom').textContent()
+async function zoomOf(page: Page): Promise<number> {
+  const text = await viewOf(page).locator('.zoom').textContent()
 
   return Number((text ?? '0').replace('×', ''))
 }
 
 /**
- * The center of the camera marker of a view.
+ * The center of the camera marker of the fixed view.
  *
  * @param page The page to read.
- * @param kind Which direction the view shows.
  *
  * @returns The center in the pixels of the page, or `undefined` while the marker is not shown.
  */
-async function markerCenterOf(page: Page, kind: string): Promise<Point | undefined> {
-  const mark = viewOf(page, kind).locator('.camera-mark')
+async function markerCenterOf(page: Page): Promise<Point | undefined> {
+  const mark = viewOf(page).locator('.camera-mark')
 
   // the marker is an `svg` that is not in the document when there is nothing to mark (a pose, a level)
   if ((await mark.count()) === 0) {
@@ -230,14 +186,13 @@ async function centerOf(canvas: Locator): Promise<Point> {
 }
 
 /**
- * Zooms a view with the wheel of the pointer.
+ * Zooms the fixed view with the wheel of the pointer.
  *
  * @param page The page to turn the wheel on.
- * @param kind Which direction the view shows.
  * @param steps How many units the wheel turns: negative turns the zoom up, positive down.
  */
-async function wheel(page: Page, kind: string, steps: number): Promise<void> {
-  const center = await centerOf(canvasOf(page, kind))
+async function wheel(page: Page, steps: number): Promise<void> {
+  const center = await centerOf(canvasOf(page))
 
   await page.mouse.move(center.x, center.y)
   await page.mouse.wheel(0, steps)
@@ -245,7 +200,21 @@ async function wheel(page: Page, kind: string, steps: number): Promise<void> {
 }
 
 /**
- * Opens the page on the layout of the six views, with the level on.
+ * Chooses a direction of the fixed view in its dropdown.
+ *
+ * @param page The page to change.
+ * @param mode The direction to show.
+ */
+async function chooseView(page: Page, mode: string): Promise<void> {
+  const select = viewOf(page).locator('.direction select')
+
+  await select.selectOption(mode)
+  await expect(select).toHaveValue(mode)
+  await page.waitForTimeout(250)
+}
+
+/**
+ * Opens the page on the layout of the fixed view, with the level on.
  *
  * @param page The page to prepare.
  */
@@ -256,52 +225,71 @@ async function openTheViews(page: Page): Promise<void> {
   await page.goto(editorUrl())
   await waitForLevel(page)
 
-  // the fixed views need the level and a pose: the marker of the top view is the sign of both
+  await chooseView(page, 'top')
+
+  // the fixed view needs the level and a pose: its marker is the sign of both
   await expect
     .poll(
       async () => {
-        return await markerCenterOf(page, WIDGET_KINDS.topView)
+        return await markerCenterOf(page)
       },
       { timeout: 10_000 },
     )
     .not.toBeUndefined()
 }
 
-test('the six views zoom with the wheel, and come back to the framed view', async ({ page }) => {
+test('the dropdown switches the fixed view direction, and the choice survives a reload', async ({ page }) => {
   await openTheViews(page)
 
-  for (const kind of VIEWS) {
-    expect(await zoomOf(page, kind)).toBe(1)
+  const select = viewOf(page).locator('.direction select')
 
-    await wheel(page, kind, -500)
+  await expect(select).toHaveValue('top')
+  await expect(select.locator('option')).toHaveText(['Top', 'Bottom', 'Front', 'Back', 'Left', 'Right'])
+  await chooseView(page, 'left')
 
-    const zoomed = await zoomOf(page, kind)
+  await page.reload()
+  await waitForLevel(page)
+
+  await expect(viewOf(page).locator('.direction select')).toHaveValue('left')
+})
+
+test('the fixed view zooms with the wheel in every direction, and comes back to the framed view', async ({ page }) => {
+  await openTheViews(page)
+
+  for (const mode of VIEWS) {
+    await chooseView(page, mode)
+    expect(await zoomOf(page)).toBe(1)
+
+    await wheel(page, -500)
+
+    const zoomed = await zoomOf(page)
 
     expect(zoomed).toBeGreaterThan(1.5)
     expect(zoomed).toBeLessThanOrEqual(20)
 
     // the wheel back is the inverse of the wheel in, and the clamp holds the framed view at 1
-    await wheel(page, kind, 500)
+    await wheel(page, 500)
 
-    expect(await zoomOf(page, kind)).toBe(1)
+    expect(await zoomOf(page)).toBe(1)
 
-    await wheel(page, kind, 5000)
+    await wheel(page, 5000)
 
-    expect(await zoomOf(page, kind)).toBe(1)
+    expect(await zoomOf(page)).toBe(1)
   }
 })
 
 test('a click at the framed view puts the marker under the pointer, and moves the camera', async ({ page }) => {
   await openTheViews(page)
 
-  for (const kind of VIEWS) {
+  for (const mode of VIEWS) {
+    await chooseView(page, mode)
     const before = await positionOf(page)
-    const point = await pointOf(canvasOf(page, kind), 0.4, 0.45)
+    const point = await pointOf(canvasOf(page), 0.4, 0.45)
 
     await page.mouse.click(point.x, point.y)
     await expectPositionChange(page, before)
 
-    const marker = await markerCenterOf(page, kind)
+    const marker = await markerCenterOf(page)
 
     // the pointer is read on the plane of the walkable camera, so the marker lands where the pointer is
     expect(Math.abs((marker?.x ?? 0) - point.x)).toBeLessThanOrEqual(2)
@@ -312,14 +300,15 @@ test('a click at the framed view puts the marker under the pointer, and moves th
 test('a click outside the level moves the camera too', async ({ page }) => {
   await openTheViews(page)
 
-  for (const kind of [WIDGET_KINDS.topView, WIDGET_KINDS.leftView]) {
+  for (const mode of ['top', 'left'] as const) {
+    await chooseView(page, mode)
     const before = await positionOf(page)
-    const point = await pointOf(canvasOf(page, kind), 0.08, 0.08)
+    const point = await pointOf(canvasOf(page), 0.08, 0.08)
 
     await page.mouse.click(point.x, point.y)
     await expectPositionChange(page, before)
 
-    const marker = await markerCenterOf(page, kind)
+    const marker = await markerCenterOf(page)
 
     // the plane of the view has no end: the corner of the canvas is a place as well, and the marker is there
     expect(Math.abs((marker?.x ?? 0) - point.x)).toBeLessThanOrEqual(2)
@@ -330,7 +319,7 @@ test('a click outside the level moves the camera too', async ({ page }) => {
 test('a drag at the framed view follows the pointer, and the mapping is linear', async ({ page }) => {
   await openTheViews(page)
 
-  const canvas = canvasOf(page, WIDGET_KINDS.topView)
+  const canvas = canvasOf(page)
   const start = await pointOf(canvas, 0.3, 0.4)
   const middle = await pointOf(canvas, 0.4, 0.4)
   const end = await pointOf(canvas, 0.5, 0.4)
@@ -345,14 +334,14 @@ test('a drag at the framed view follows the pointer, and the mapping is linear',
   await page.waitForTimeout(300)
 
   const atMiddle = await positionOf(page)
-  const atMiddleMarker = await markerCenterOf(page, WIDGET_KINDS.topView)
+  const atMiddleMarker = await markerCenterOf(page)
 
   await page.mouse.move(end.x, end.y, { steps: 5 })
   await page.mouse.up()
   await page.waitForTimeout(300)
 
   const atEnd = await positionOf(page)
-  const atEndMarker = await markerCenterOf(page, WIDGET_KINDS.topView)
+  const atEndMarker = await markerCenterOf(page)
 
   // the pointer follows the drag: the marker is where the pointer is, without a raycast in the way
   expect(Math.abs((atMiddleMarker?.x ?? 0) - middle.x)).toBeLessThanOrEqual(2)
@@ -379,6 +368,7 @@ test('a drag at the framed view follows the pointer, and the mapping is linear',
 
 test('a click lands under the pointer in a landscape and in a portrait view', async ({ page }) => {
   await openTheViews(page)
+  await chooseView(page, 'left')
 
   // the aspect ratio of a widget changes with the dock, and the framing of a direction depends on it: the
   // mapping from the pixel to the plane of the camera has to hold in both shapes
@@ -390,28 +380,28 @@ test('a click lands under the pointer in a landscape and in a portrait view', as
     await page.waitForTimeout(600)
 
     const before = await positionOf(page)
-    const point = await pointOf(canvasOf(page, WIDGET_KINDS.leftView), 0.35, 0.6)
+    const point = await pointOf(canvasOf(page), 0.35, 0.6)
 
     await page.mouse.click(point.x, point.y)
     await expectPositionChange(page, before)
 
-    const marker = await markerCenterOf(page, WIDGET_KINDS.leftView)
+    const marker = await markerCenterOf(page)
 
     expect(Math.abs((marker?.x ?? 0) - point.x)).toBeLessThanOrEqual(2)
     expect(Math.abs((marker?.y ?? 0) - point.y)).toBeLessThanOrEqual(2)
   }
 })
 
-test('the jump moves the marker in the views', async ({ page }) => {
+test('the jump moves the marker in the fixed view', async ({ page }) => {
   await openTheViews(page)
 
-  const spawnMarker = await markerCenterOf(page, WIDGET_KINDS.topView)
-  const point = await pointOf(canvasOf(page, WIDGET_KINDS.topView), 0.3, 0.6)
+  const spawnMarker = await markerCenterOf(page)
+  const point = await pointOf(canvasOf(page), 0.3, 0.6)
 
   await page.mouse.click(point.x, point.y)
   await page.waitForTimeout(500)
 
-  const clickedMarker = await markerCenterOf(page, WIDGET_KINDS.topView)
+  const clickedMarker = await markerCenterOf(page)
 
   expect(clickedMarker).toBeDefined()
   expect(Math.abs((clickedMarker?.x ?? 0) - point.x)).toBeLessThanOrEqual(2)
@@ -420,7 +410,7 @@ test('the jump moves the marker in the views', async ({ page }) => {
   await page.locator('[data-widget-kind="jump-to-location"] button').click()
   await page.waitForTimeout(700)
 
-  const backMarker = await markerCenterOf(page, WIDGET_KINDS.topView)
+  const backMarker = await markerCenterOf(page)
 
   expect(backMarker).toBeDefined()
   expect(Math.abs((backMarker?.x ?? 0) - (spawnMarker?.x ?? 0))).toBeLessThanOrEqual(2)
@@ -432,11 +422,11 @@ test('a zoomed view is a magnifier: the click moves the camera, and the marker s
 }) => {
   await openTheViews(page)
 
-  await wheel(page, WIDGET_KINDS.topView, -1200)
+  await wheel(page, -1200)
 
-  expect(await zoomOf(page, WIDGET_KINDS.topView)).toBeGreaterThan(3)
+  expect(await zoomOf(page)).toBeGreaterThan(3)
 
-  const canvas = canvasOf(page, WIDGET_KINDS.topView)
+  const canvas = canvasOf(page)
   const center = await centerOf(canvas)
   const before = await positionOf(page)
   const point = await pointOf(canvas, 0.3, 0.35)
@@ -445,7 +435,7 @@ test('a zoomed view is a magnifier: the click moves the camera, and the marker s
   await expectPositionChange(page, before)
 
   // the zoomed view is framed again around the camera: the marker lands in the middle of the canvas
-  const marker = await markerCenterOf(page, WIDGET_KINDS.topView)
+  const marker = await markerCenterOf(page)
 
   expect(Math.abs((marker?.x ?? 0) - center.x)).toBeLessThanOrEqual(2)
   expect(Math.abs((marker?.y ?? 0) - center.y)).toBeLessThanOrEqual(2)
@@ -461,9 +451,9 @@ test('a zoomed view is a magnifier: the click moves the camera, and the marker s
 test('a drag pans a zoomed view, and a jump re-frames it', async ({ page }) => {
   await openTheViews(page)
 
-  const canvas = canvasOf(page, WIDGET_KINDS.topView)
+  const canvas = canvasOf(page)
 
-  await wheel(page, WIDGET_KINDS.topView, -1200)
+  await wheel(page, -1200)
 
   const start = await pointOf(canvas, 0.4, 0.4)
   const center = await centerOf(canvas)
@@ -478,7 +468,7 @@ test('a drag pans a zoomed view, and a jump re-frames it', async ({ page }) => {
   // the drag pans the zoomed picture, and the walkable camera stays where it stood
   expect(await positionOf(page)).toEqual(before)
 
-  const marker = await markerCenterOf(page, WIDGET_KINDS.topView)
+  const marker = await markerCenterOf(page)
 
   expect(Math.abs((marker?.x ?? 0) - center.x)).toBeGreaterThan(20)
   expect(Math.abs((marker?.y ?? 0) - center.y)).toBeGreaterThan(20)
@@ -494,7 +484,7 @@ test('a drag pans a zoomed view, and a jump re-frames it', async ({ page }) => {
 
   expect(pictureAfter.equals(pictureBefore)).toBe(false)
 
-  const movedMarker = await markerCenterOf(page, WIDGET_KINDS.topView)
+  const movedMarker = await markerCenterOf(page)
 
   expect(Math.abs((movedMarker?.x ?? 0) - center.x)).toBeLessThanOrEqual(2)
   expect(Math.abs((movedMarker?.y ?? 0) - center.y)).toBeLessThanOrEqual(2)

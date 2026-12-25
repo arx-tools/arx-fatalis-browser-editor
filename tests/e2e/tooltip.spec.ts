@@ -18,10 +18,10 @@ test('a step of a layout takes the layout back when the tooltip of its button is
 
   // a step of the viewer: the plan comes locked from the preset, so it is unlocked in the edit mode
   await page.locator('header button[aria-label="Unlock the layout"]').click()
-  await page.locator('[data-widget-kind="top-view"] button[aria-label="Unlock the widget"]').click()
+  await page.locator('[data-widget-kind="fixed-view"] button[aria-label="Unlock the widget"]').click()
   await page.waitForTimeout(900)
 
-  const plan = page.locator('[data-widget-kind="top-view"]')
+  const plan = page.locator('[data-widget-kind="fixed-view"]')
 
   await expect(plan).not.toHaveAttribute('data-locked-height', /.+/u)
 

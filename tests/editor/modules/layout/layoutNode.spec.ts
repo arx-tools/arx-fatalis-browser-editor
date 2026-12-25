@@ -112,14 +112,12 @@ function lockOfKind(tree: LayoutNode, kind: string): { width: number; height: nu
 }
 
 void describe('the editor preset', () => {
-  void it('puts the three small views on the left, the walkable view in the middle and the settings on the right', () => {
+  void it('puts the fixed view on the left, the walkable view in the middle and the settings on the right', () => {
     const root = editorLayout as Extract<LayoutNode, { type: 'split' }>
 
     assert.equal(root.orientation, 'horizontal')
     assert.deepEqual(collectKinds(root), [
-      'top-view',
-      'left-view',
-      'front-view',
+      'fixed-view',
       '3d-view',
       'undo-redo',
       'edit-settings',
@@ -130,18 +128,17 @@ void describe('the editor preset', () => {
   })
 
   void it('locks the widgets to the sizes the owner measured off the plate', () => {
-    assert.deepEqual(lockOfKind(editorLayout, 'top-view'), { width: 350, height: 300 })
     assert.deepEqual(lockOfKind(editorLayout, 'undo-redo'), { width: 350, height: 50 })
     assert.deepEqual(lockOfKind(editorLayout, 'edit-settings'), { width: 350, height: 160 })
     assert.deepEqual(lockOfKind(editorLayout, 'anchor-controls'), { width: 350, height: 200 })
   })
 
   void it('leaves the widgets the owner did not size free', () => {
-    const locks = ['left-view', 'front-view', '3d-view', 'group-inspector'].map((kind) => {
+    const locks = ['3d-view', 'group-inspector'].map((kind) => {
       return lockOfKind(editorLayout, kind)
     })
 
-    assert.deepEqual(locks, [undefined, undefined, undefined, undefined])
+    assert.deepEqual(locks, [undefined, undefined])
   })
 })
 
@@ -167,7 +164,7 @@ void describe('the viewer preset', () => {
       'keyboard-shortcuts',
       'clipboard',
       '3d-view',
-      'top-view',
+      'fixed-view',
       'jump-to-location',
       'render-performance',
       'minimap',
@@ -179,8 +176,8 @@ void describe('the viewer preset', () => {
     ])
   })
 
-  void it('locks the plan and the jump to the sizes the owner measured off the plate', () => {
-    assert.deepEqual(lockOfKind(viewerLayout, 'top-view'), { width: 350, height: 403 })
+  void it('locks the fixed view and the jump to the sizes the owner measured off the plate', () => {
+    assert.deepEqual(lockOfKind(viewerLayout, 'fixed-view'), { width: 350, height: 403 })
     assert.deepEqual(lockOfKind(viewerLayout, 'jump-to-location'), { width: 350, height: 70 })
   })
 
@@ -230,10 +227,8 @@ void describe('collectKinds', () => {
       'anchor-controls',
       'csg-operations',
       'edit-settings',
-      'front-view',
+      'fixed-view',
       'group-inspector',
-      'left-view',
-      'top-view',
       'undo-redo',
     ])
   })

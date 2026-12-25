@@ -43,7 +43,7 @@ test('the shell opens with the default layout', async ({ page }) => {
 
   for (const kind of [
     '3d-view',
-    'top-view',
+    'fixed-view',
     'jump-to-location',
     'render-performance',
     'minimap',

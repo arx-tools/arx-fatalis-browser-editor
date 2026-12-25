@@ -204,7 +204,7 @@ void describe('planLayout', () => {
         { kind: 'auto', ratio: 0.5 },
       ],
       children: [
-        { type: 'widget', kind: 'left-view' },
+        { type: 'widget', kind: 'fixed-view' },
         {
           type: 'split',
           orientation: 'vertical',

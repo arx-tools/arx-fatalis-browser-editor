@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test'
-import { editorLayout } from '../../src/editor/modules/layout/layoutPresets.ts'
 import type { LayoutNode } from '../../src/editor/modules/layout/layoutNode.ts'
 import { editorUrl, waitForLayoutSettled } from './support/editor.ts'
 
@@ -36,60 +35,59 @@ async function boxOf(page: Page, kind: string): Promise<{ left: number; top: num
 test('a step back to another ratio of two free widgets keeps the layout and the history', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 850 })
 
-  // the first state is the editor preset with the two elevations of the left column at 0.4 and 0.6, the second is the
-  // factory: the step back has to put the first one on the screen. A ratio next to a locked pixel size used to collapse
-  // to the css minimums of lumino, and the pass wrote the collapsed 50-50 back as a new state — so the step looked like
-  // it did nothing (the owner's bug, 2026-11-09). The lighter preset is not the base any more: its left column holds the
-  // light editor and the inspector, and this test needs two free widgets in one column (TODO 278)
-  const factory = structuredClone(editorLayout) as Extract<LayoutNode, { type: 'split' }>
-  const [leftColumn, ...restOfEditor] = factory.children as Array<Extract<LayoutNode, { type: 'split' }>>
-  const first: Extract<LayoutNode, { type: 'split' }> = {
-    ...factory,
+  // two states of the same column: the first has the fixed view at 0.6, the second at 0.5
+  const factory: LayoutNode = {
+    type: 'split',
+    orientation: 'vertical',
+    sizes: [
+      { kind: 'auto', ratio: 0.5 },
+      { kind: 'auto', ratio: 0.5 },
+    ],
     children: [
-      {
-        ...leftColumn,
-        sizes: [
-          { kind: 'fixed', px: 350 },
-          { kind: 'auto', ratio: 0.4 },
-          { kind: 'auto', ratio: 0.6 },
-        ],
-      },
-      ...restOfEditor,
+      { type: 'widget', kind: '3d-view' },
+      { type: 'widget', kind: 'fixed-view' },
+    ],
+  }
+  const first: LayoutNode = {
+    ...factory,
+    sizes: [
+      { kind: 'auto', ratio: 0.4 },
+      { kind: 'auto', ratio: 0.6 },
     ],
   }
 
   await page.addInitScript(
     (states: string) => {
-      localStorage.setItem('layoutPreset', JSON.stringify('editor'))
+      localStorage.setItem('layoutPreset', JSON.stringify('custom'))
       localStorage.setItem(
         'layoutHistories',
-        JSON.stringify({ editor: { states: JSON.parse(states) as unknown, index: 1 } }),
+        JSON.stringify({ custom: { states: JSON.parse(states) as unknown, index: 1 } }),
       )
     },
-    JSON.stringify([first, editorLayout]),
+    JSON.stringify([first, factory]),
   )
 
   await page.goto(editorUrl())
   await waitForLayoutSettled(page)
 
-  // the factory state first: the two elevations are the same height
-  const leftBefore = await boxOf(page, 'left-view')
-  const frontBefore = await boxOf(page, 'front-view')
+  // the factory state first: the two widgets are the same height
+  const viewBefore = await boxOf(page, '3d-view')
+  const fixedBefore = await boxOf(page, 'fixed-view')
 
-  expect(Math.abs(leftBefore.height - frontBefore.height)).toBeLessThanOrEqual(2)
+  expect(Math.abs(viewBefore.height - fixedBefore.height)).toBeLessThanOrEqual(2)
 
   // the step of the row, and the first state comes back
   await page.locator('header button[aria-label="Presets"]').click()
   await page
-    .locator('.preset-row', { hasText: /^Editor/ })
+    .locator('.preset-row', { hasText: /^Blank/ })
     .locator('button.step')
     .first()
     .click()
   await waitForLayoutSettled(page)
 
-  const left = await boxOf(page, 'left-view')
-  const front = await boxOf(page, 'front-view')
-  const share = left.height / (left.height + front.height)
+  const view = await boxOf(page, '3d-view')
+  const fixed = await boxOf(page, 'fixed-view')
+  const share = view.height / (view.height + fixed.height)
 
   expect(share).toBeGreaterThan(0.37)
   expect(share).toBeLessThan(0.43)
@@ -106,7 +104,7 @@ test('a step back to another ratio of two free widgets keeps the layout and the 
         return undefined
       }
 
-      const entry = (JSON.parse(stored) as { editor: { states: unknown[]; index: number } }).editor
+      const entry = (JSON.parse(stored) as { custom: { states: unknown[]; index: number } }).custom
 
       return { states: entry.states.length, index: entry.index }
     })

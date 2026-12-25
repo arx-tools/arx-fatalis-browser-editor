@@ -26,49 +26,17 @@ import TextureMapperWidget from './components/widgets/TextureMapperWidget/Textur
 import UndoRedoWidget from './components/widgets/UndoRedoWidget/UndoRedoWidget.vue'
 import UvMapperWidget from './components/widgets/UvMapperWidget/UvMapperWidget.vue'
 import View3DWidget from './components/widgets/View3DWidget/View3DWidget.vue'
-import type { CameraViewMode } from './components/widgets/FixedViewWidget/cameraAlign.ts'
 import { WIDGET_KINDS } from './modules/layout/widgetKinds.ts'
 import { VueWidget } from './modules/vueWidget/VueWidget.ts'
-import type { WidgetDefinition, WidgetGroup } from './modules/layout/widgetDefinition.ts'
+import type { WidgetDefinition } from './modules/layout/widgetDefinition.ts'
 
 /**
- * One fixed direction of the level and the widget that shows it.
- */
-type FixedViewDefinition = {
-  /**
-   * The kind of the widget, also its key in the saved layout.
-   */
-  readonly kind: string
-  /**
-   * The name of the widget in the picker and the overlay.
-   */
-  readonly label: string
-  /**
-   * The direction the widget shows the level from.
-   */
-  readonly mode: CameraViewMode
-  /**
-   * The category of the picker the widget goes to.
-   */
-  readonly group: WidgetGroup
-}
-
-/**
- * The six fixed direction views.
+ * One fixed view of the level.
  *
  * @remarks
- * They are the small overviews of a level editor (the THEO Game Maker layout): a widget per direction,
- * always framed on the level, with no pointer lock and no camera fields of its own. The widget is
- * `FixedViewWidget`, the module behind it is `components/widgets/FixedViewWidget/fixedView.ts`.
+ * The widget is `FixedViewWidget`; its direction is chosen in the dropdown of the widget, so one kind covers the six
+ * directions.
  */
-const fixedViews: readonly FixedViewDefinition[] = [
-  { kind: WIDGET_KINDS.topView, label: 'Top View', mode: 'top', group: 'rendering' },
-  { kind: WIDGET_KINDS.bottomView, label: 'Bottom View', mode: 'bottom', group: 'rendering' },
-  { kind: WIDGET_KINDS.frontView, label: 'Front View', mode: 'front', group: 'rendering' },
-  { kind: WIDGET_KINDS.backView, label: 'Back View', mode: 'back', group: 'rendering' },
-  { kind: WIDGET_KINDS.leftView, label: 'Left View', mode: 'left', group: 'rendering' },
-  { kind: WIDGET_KINDS.rightView, label: 'Right View', mode: 'right', group: 'rendering' },
-]
 
 /**
  * The widget kinds of the shell.
@@ -89,16 +57,14 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
       return new VueWidget(View3DWidget)
     },
   },
-  ...fixedViews.map((view) => {
-    return {
-      kind: view.kind,
-      label: view.label,
-      group: view.group,
-      create: (): Widget => {
-        return new VueWidget(FixedViewWidget, { mode: view.mode })
-      },
-    }
-  }),
+  {
+    kind: WIDGET_KINDS.fixedView,
+    label: 'Fixed View',
+    group: 'rendering',
+    create: (): Widget => {
+      return new VueWidget(FixedViewWidget)
+    },
+  },
   {
     kind: WIDGET_KINDS.minimap,
     label: 'Minimap Controls',

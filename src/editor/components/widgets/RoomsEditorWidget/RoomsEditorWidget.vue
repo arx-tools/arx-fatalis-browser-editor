@@ -346,7 +346,7 @@ function prettifySource(): void {
  *
  * @remarks
  * The switch is the eye of the corner of the field: with it on, the faces the lines of the caret made are drawn in a
- * pastel lilac in the walkable view and in the fixed ones, and the light of a `with light` line gets a ring of the same
+ * pastel lilac in the walkable view and in the fixed view, and the light of a `with light` line gets a ring of the same
  * color (2026-12-08, the owner: the mark of the line under the caret, the deleted faces included). The faces are the
  * ones of the source and not of the level, so a box a cut or the union took parts of is whole in the mark.
  */

@@ -59,16 +59,8 @@ const definitions: readonly WidgetDefinition[] = [
     },
   },
   {
-    kind: 'top-view',
-    label: 'Top View',
-    group: 'rendering',
-    create: (): LuminoWidget => {
-      return new Widget()
-    },
-  },
-  {
-    kind: 'left-view',
-    label: 'Left View',
+    kind: 'fixed-view',
+    label: 'Fixed View',
     group: 'rendering',
     create: (): LuminoWidget => {
       return new Widget()
@@ -78,14 +70,6 @@ const definitions: readonly WidgetDefinition[] = [
     kind: 'group-inspector',
     label: 'Group Inspector',
     group: 'info',
-    create: (): LuminoWidget => {
-      return new Widget()
-    },
-  },
-  {
-    kind: 'front-view',
-    label: 'Front View',
-    group: 'rendering',
     create: (): LuminoWidget => {
       return new Widget()
     },
@@ -102,14 +86,6 @@ const definitions: readonly WidgetDefinition[] = [
     kind: 'polygon-inspector',
     label: 'Polygon Inspector',
     group: 'info',
-    create: (): LuminoWidget => {
-      return new Widget()
-    },
-  },
-  {
-    kind: 'right-view',
-    label: 'Right View',
-    group: 'rendering',
     create: (): LuminoWidget => {
       return new Widget()
     },
@@ -183,7 +159,7 @@ void describe('dockWidgets', () => {
           return widget.title.label
         })
         .toSorted(),
-      ['3D View', 'Controls', 'Jump to Location', 'Top View'],
+      ['3D View', 'Controls', 'Fixed View', 'Jump to Location'],
     )
     shell.dispose()
   })
@@ -245,9 +221,9 @@ void describe('the layout of the shell', () => {
     )
     assert.deepEqual([...shell.placedKinds.value].toSorted(), [
       '3d-view',
+      'fixed-view',
       'jump-to-location',
       'keyboard-shortcuts',
-      'top-view',
     ])
     shell.dispose()
   })
@@ -328,10 +304,8 @@ void describe('the layout of the shell', () => {
     assert.deepEqual([...shell.placedKinds.value].toSorted(), [
       '3d-view',
       'edit-settings',
-      'front-view',
+      'fixed-view',
       'group-inspector',
-      'left-view',
-      'top-view',
       'undo-redo',
     ])
     shell.dispose()
@@ -343,7 +317,7 @@ void describe('the layout of the shell', () => {
     shell.addWidget('camera-controls')
     await settled(shell, 'viewer')
     shell.applyPreset('editor')
-    shell.addWidget('right-view')
+    shell.addWidget('map-statistics')
     await settled(shell, 'editor')
 
     assert.deepEqual(
@@ -366,11 +340,11 @@ void describe('the layout of the shell', () => {
     shell.applyPreset('viewer')
 
     assert.equal(shell.placedKinds.value.includes('camera-controls'), true)
-    assert.equal(shell.placedKinds.value.includes('right-view'), false)
+    assert.equal(shell.placedKinds.value.includes('map-statistics'), false)
 
     shell.applyPreset('editor')
 
-    assert.equal(shell.placedKinds.value.includes('right-view'), true)
+    assert.equal(shell.placedKinds.value.includes('map-statistics'), true)
     shell.dispose()
   })
 
@@ -384,9 +358,9 @@ void describe('the layout of the shell', () => {
 
     assert.deepEqual([...shell.placedKinds.value].toSorted(), [
       '3d-view',
+      'fixed-view',
       'jump-to-location',
       'keyboard-shortcuts',
-      'top-view',
     ])
 
     shell.redoPreset('viewer')
@@ -401,7 +375,7 @@ void describe('the layout of the shell', () => {
     shell.addWidget('camera-controls')
     await settled(shell, 'viewer')
     shell.applyPreset('editor')
-    shell.addWidget('right-view')
+    shell.addWidget('map-statistics')
     await settled(shell, 'editor')
 
     // the row of the viewer is not the active one, but the menu shows that it has a step
@@ -474,9 +448,9 @@ void describe('the layout of the shell', () => {
 
     assert.deepEqual([...shell.placedKinds.value].toSorted(), [
       '3d-view',
+      'fixed-view',
       'jump-to-location',
       'keyboard-shortcuts',
-      'top-view',
     ])
     assert.equal(shell.selectedPreset.value, 'viewer')
     shell.dispose()
@@ -501,9 +475,9 @@ void describe('the layout of the shell', () => {
     // the owner's decision: a layout starts from the presets, with its own history — the old key is not read
     assert.deepEqual([...shell.placedKinds.value].toSorted(), [
       '3d-view',
+      'fixed-view',
       'jump-to-location',
       'keyboard-shortcuts',
-      'top-view',
     ])
     shell.dispose()
   })
@@ -599,9 +573,9 @@ void describe('createEditorShell', () => {
 
     assert.deepEqual([...shell.placedKinds.value].toSorted(), [
       '3d-view',
+      'fixed-view',
       'jump-to-location',
       'keyboard-shortcuts',
-      'top-view',
     ])
 
     shell.addWidget('keyboard-shortcuts')

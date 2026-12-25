@@ -113,29 +113,20 @@ export type LayoutApply = {
 }
 
 /**
- * The kinds of the fixed views.
+ * The kind of the fixed view.
  *
  * @remarks
  * A fixed view builds a scene of the level (a renderer, the meshes of the level and their overlays), which is the cost
- * of a preset switch between two layouts with a different set of them (the lighter has the top, the left and the front,
- * the entities only the top). The kinds a factory preset uses are prepared at start, and any fixed view that comes off
- * the dock waits for the next layout that has it instead of being thrown away (TODO 281).
+ * of a preset switch between two layouts that show it. The kind a factory preset uses is prepared at start, and a fixed
+ * view that comes off the dock waits for the next layout that has it instead of being thrown away (TODO 281).
  */
-const FIXED_VIEW_KINDS: ReadonlySet<string> = new Set([
-  WIDGET_KINDS.topView,
-  WIDGET_KINDS.bottomView,
-  WIDGET_KINDS.frontView,
-  WIDGET_KINDS.backView,
-  WIDGET_KINDS.leftView,
-  WIDGET_KINDS.rightView,
-])
+const FIXED_VIEW_KINDS: ReadonlySet<string> = new Set([WIDGET_KINDS.fixedView])
 
 /**
- * The fixed views the factory presets use, in the order they first appear.
+ * The fixed view of the factory presets, in the order it first appears.
  *
  * @remarks
- * The bottom, back and right views are not in a factory preset, so they are not prepared: the author puts them on the
- * dock when they need them, and the first one is built then.
+ * One fixed view kind is used by several presets, so it is prepared once and reused as the layouts change.
  */
 const PREPARED_KINDS: readonly string[] = [
   ...new Set(

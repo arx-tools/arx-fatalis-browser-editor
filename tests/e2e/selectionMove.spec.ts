@@ -305,7 +305,7 @@ test('a move and its undo leave the red fill of a group on the fixed views', asy
   const view = page.locator('[data-widget-kind="3d-view"] canvas').first()
   const undo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]')
   const redo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Redo"]')
-  const top = page.locator('[data-widget-kind="top-view"] canvas.stage')
+  const top = page.locator('[data-widget-kind="fixed-view"] canvas.stage')
 
   await expect(view).toBeVisible()
   await waitForLevel(page)

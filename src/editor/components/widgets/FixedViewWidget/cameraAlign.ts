@@ -4,7 +4,7 @@ import { centerOfBounds, type CameraBounds } from '../shared/cameraBounds.ts'
 import type { CameraPose, GameAngle } from '../camera/cameraPose.ts'
 
 /**
- * The six fixed views of the align row.
+ * The six directions of the fixed view.
  *
  * @remarks
  * The three horizontal ones come in pairs: `front`/`back` look along the Z axis of the game, `left`/`right`

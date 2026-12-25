@@ -46,7 +46,7 @@ export const testLayout: LayoutNode = {
       orientation: 'vertical',
       sizes: [fixed(260), auto(1)],
       children: [
-        { type: 'widget', kind: WIDGET_KINDS.topView },
+        { type: 'widget', kind: WIDGET_KINDS.fixedView },
         { type: 'widget', kind: WIDGET_KINDS.groupInspector },
       ],
     },

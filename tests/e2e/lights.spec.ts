@@ -11,7 +11,7 @@ import { editorUrl, seedLayout, seedLightingProfile, statOf, waitForLevel } from
  * @returns The number of lit pixels on the overlay of the top view.
  */
 async function lightPixels(page: Page): Promise<number> {
-  return await page.locator('[data-widget-kind="top-view"] canvas.lights').evaluate((node) => {
+  return await page.locator('[data-widget-kind="fixed-view"] canvas.lights').evaluate((node) => {
     const canvas = node as HTMLCanvasElement
     const context = canvas.getContext('2d')
 

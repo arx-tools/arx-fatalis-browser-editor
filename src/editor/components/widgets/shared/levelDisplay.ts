@@ -10,7 +10,7 @@ import { persistedRef } from '../../../modules/persistedRef/persistedRef.ts'
  * @remarks
  * It is a **view preference**: a `persistedRef` in the `localStorage`, so the editor comes back the way it
  * was left, and not in the url (a shared link shows the level the way the reader wants it). The widgets read
- * it, so the walkable view and the six fixed views draw the same wireframe at the same time. The default is
+ * it, so the walkable view and the fixed view draw the same wireframe at the same time. The default is
  * off: the wireframe is a debug aid, not the look of the level.
  */
 export const isWireframeVisible = persistedRef<boolean>({

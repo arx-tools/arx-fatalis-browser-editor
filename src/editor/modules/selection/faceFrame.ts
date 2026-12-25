@@ -40,7 +40,7 @@ function plainZeroOf(value: number): number {
  * The game angle that looks along a direction.
  *
  * @remarks
- * The game's angle and a direction are two faces of one thing; the six fixed views of `cameraAlign.ts` are its table:
+ * The game's angle and a direction are two faces of one thing; the six directions of the fixed view in `cameraAlign.ts` are its table:
  * yaw `0` looks along `+Z`, `90` along `-X`, `180` along `-Z` and `270` along `+X`, and pitch `90` looks down (the
  * game's Y points down) while `-90` looks up.
  *

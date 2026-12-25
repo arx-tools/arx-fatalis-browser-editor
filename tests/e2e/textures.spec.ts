@@ -250,7 +250,7 @@ test('the selection inspector lists the textures of the picked faces', async ({ 
   // the rooms show on the plan, and a shift click on the room of the spawn selects its faces: the floor of the level
   await page.keyboard.press('r')
 
-  const marker = page.locator('[data-widget-kind="top-view"] .camera-mark')
+  const marker = page.locator('[data-widget-kind="fixed-view"] .camera-mark')
   const box = await marker.boundingBox()
 
   if (box === null) {

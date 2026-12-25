@@ -86,12 +86,12 @@ void describe('toLayoutNode', () => {
     assert.deepEqual(collectKinds(node).toSorted(), [
       '3d-view',
       'camera-controls',
+      'fixed-view',
       'group-inspector',
       'jump-to-location',
       'map-statistics',
       'polygon-inspector',
       'selection-inspector',
-      'top-view',
       'undo-redo',
     ])
     assert.equal(node.type, 'split')

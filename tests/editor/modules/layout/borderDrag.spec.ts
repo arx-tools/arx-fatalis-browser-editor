@@ -35,9 +35,7 @@ const SPACING = 4
  * statistics, the inspector, the 60 pixel row of the undo and redo, and the selection inspector below them.
  */
 const BOXES: Record<string, DragRect> = {
-  'top-view': { left: 0, top: 31, width: 254, height: 270 },
-  'left-view': { left: 0, top: 305, width: 254, height: 270 },
-  'front-view': { left: 0, top: 580, width: 254, height: 270 },
+  'fixed-view': { left: 0, top: 31, width: 254, height: 270 },
   'camera-controls': { left: 258, top: 31, width: 455, height: 50 },
   'jump-to-location': { left: 718, top: 31, width: 304, height: 50 },
   '3d-view': { left: 258, top: 85, width: 763, height: 765 },
@@ -316,14 +314,14 @@ void describe('nodeBoxes', () => {
 
   void it('leaves out a widget that is not on the dock', () => {
     const boxes = nodeBoxes(testLayout, (kind) => {
-      if (kind === 'top-view') {
+      if (kind === 'fixed-view') {
         return BOXES[kind]
       }
 
       return undefined
     })
 
-    assert.deepEqual(boxes.get(testLayout), BOXES['top-view'])
+    assert.deepEqual(boxes.get(testLayout), BOXES['fixed-view'])
   })
 
   void it('gives no box when nothing is on the dock', () => {
@@ -392,7 +390,7 @@ void describe('dragTargetsOf', () => {
   })
 
   void it('leaves a widget alone when the border is not next to it', () => {
-    const board = makeBoard(['front-view'])
+    const board = makeBoard(['fixed-view'])
 
     assert.equal(dragTargetsOf(board, HANDLES.rowView).size, 0)
   })

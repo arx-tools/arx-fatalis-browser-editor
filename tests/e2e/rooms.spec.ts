@@ -580,7 +580,7 @@ test('a shift click on a fixed view selects a room, and the camera stays', async
   // the Shift gestures belong to the room map: turn it on first
   await roomInspector.getByRole('button', { name: 'Show the rooms' }).click()
 
-  const marker = page.locator('[data-widget-kind="top-view"] .camera-mark')
+  const marker = page.locator('[data-widget-kind="fixed-view"] .camera-mark')
   const box = await marker.boundingBox()
 
   if (box === null) {
@@ -639,7 +639,7 @@ test('shift alone lights the room under the pointer of a fixed view', async ({ p
   // the Shift gestures belong to the room map
   await roomInspector.getByRole('button', { name: 'Show the rooms' }).click()
 
-  const top = page.locator('[data-widget-kind="top-view"] canvas.stage')
+  const top = page.locator('[data-widget-kind="fixed-view"] canvas.stage')
   const box = await top.boundingBox()
 
   if (box === null) {
@@ -1069,7 +1069,7 @@ test('the picked room reads stronger than the room under the pointer', async ({ 
   // the map paints the rooms only while it is on
   await roomInspector.getByRole('button', { name: 'Show the rooms' }).click()
 
-  const view = page.locator('[data-widget-kind="top-view"] canvas.stage').first()
+  const view = page.locator('[data-widget-kind="fixed-view"] canvas.stage').first()
   const rows = roomInspector.locator('li.room').filter({ hasNotText: 'no room' })
 
   // a room is picked: its faces take the active color of the map
@@ -1228,7 +1228,7 @@ test('the room of the inspector tints the fixed views as well', async ({ page })
   await waitForLayoutSettled(page)
 
   const roomInspector = page.locator('[data-widget-kind="room-inspector"]')
-  const plan = page.locator('[data-widget-kind="top-view"] canvas.stage').first()
+  const plan = page.locator('[data-widget-kind="fixed-view"] canvas.stage').first()
   const row = roomInspector.locator('li.room.is-hovered').first()
 
   await expect(row).toBeVisible()

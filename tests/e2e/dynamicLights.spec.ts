@@ -75,7 +75,7 @@ function stageOf(page: Page): Locator {
  * @returns The colors of the solid pixels, as `r,g,b`, in order.
  */
 async function dotColorsOf(page: Page): Promise<string[]> {
-  return await page.locator('[data-widget-kind="top-view"] canvas.lights').evaluate((node) => {
+  return await page.locator('[data-widget-kind="fixed-view"] canvas.lights').evaluate((node) => {
     const canvas = node as HTMLCanvasElement
     const context = canvas.getContext('2d')
 
@@ -106,7 +106,7 @@ async function dotColorsOf(page: Page): Promise<string[]> {
  * @returns The count of the pixels with an alpha.
  */
 async function markerPixelsOf(page: Page): Promise<number> {
-  return await page.locator('[data-widget-kind="top-view"] canvas.lights').evaluate((node) => {
+  return await page.locator('[data-widget-kind="fixed-view"] canvas.lights').evaluate((node) => {
     const canvas = node as HTMLCanvasElement
     const context = canvas.getContext('2d')
 

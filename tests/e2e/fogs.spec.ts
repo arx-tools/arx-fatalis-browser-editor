@@ -14,7 +14,7 @@ import { editorUrlForLevel, seedLayout, waitForLevel } from './support/editor.ts
  * @returns The count of the pixels of the circles.
  */
 async function fogPixelsOf(page: Page): Promise<number> {
-  return await page.locator('[data-widget-kind="top-view"] canvas.lights').evaluate((node) => {
+  return await page.locator('[data-widget-kind="fixed-view"] canvas.lights').evaluate((node) => {
     const canvas = node as HTMLCanvasElement
     const context = canvas.getContext('2d')
 
@@ -90,7 +90,7 @@ test('the top view draws the fog as a blue circle, and F takes it away', async (
   await page.goto(editorUrlForLevel(1))
   await waitForLevel(page)
 
-  const overlay = page.locator('[data-widget-kind="top-view"] canvas.lights')
+  const overlay = page.locator('[data-widget-kind="fixed-view"] canvas.lights')
 
   await expect(overlay).toBeVisible()
   // the circle is on the overlay of the view, not in its 3D scene: the fog is a read of the level, over the dots of the

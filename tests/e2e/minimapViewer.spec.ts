@@ -115,7 +115,7 @@ async function zipOfLevel8WithMaps(gameMap?: ArrayBuffer, levelMap?: ArrayBuffer
  * The layout of the tests with the minimap instead of the top view.
  */
 const minimapLayout = renameKinds(testLayout, {
-  [WIDGET_KINDS.topView]: WIDGET_KINDS.minimap,
+  [WIDGET_KINDS.fixedView]: WIDGET_KINDS.minimap,
 })
 
 /**
@@ -563,7 +563,7 @@ test('the minimap marker turns left with the camera, the way the plan view does'
 
   const minimap = page.locator(`[data-widget-kind="${WIDGET_KINDS.minimap}"] .MinimapWidget`)
   const minimapMarker = minimap.locator('.camera-mark')
-  const topMarker = page.locator('[data-widget-kind="top-view"] .camera-mark')
+  const topMarker = page.locator('[data-widget-kind="fixed-view"] .camera-mark')
 
   await expect(minimapMarker).toBeVisible()
   await expect(topMarker).toBeVisible()

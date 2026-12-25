@@ -83,14 +83,6 @@ const CSG_OPERATIONS_HEIGHT = 200
 const ANCHOR_CONTROLS_HEIGHT = 200
 
 /**
- * The height of the plan view of the `Editor` preset, in pixels.
- *
- * @remarks
- * The owner's plate (2026-11-21): the plan is 350 by 300, and the two elevations take the rest of the column under it.
- */
-const EDITOR_TOP_VIEW_HEIGHT = 300
-
-/**
  * The height of the lighting controls of the `Lighter` preset, in pixels.
  *
  * @remarks
@@ -146,12 +138,12 @@ function fixed(px: number): ChildSize {
 }
 
 /**
- * The layout for the level work: the three small views on the left, the walkable view in the middle and the settings
- * and the groups on the right.
+ * The layout for the level work: the fixed view on the left, the walkable view in the middle and the settings and the
+ * groups on the right.
  *
  * @remarks
- * The owner arranged this one in the editor (2026-11-21, the plate of the layout): the left column is locked to 350
- * wide, and the plan to 300 high, with the left and front elevations sharing the rest under it. The middle column is
+ * The owner arranged this one in the editor (2026-11-21, the plate of the layout): the left column is a fixed view,
+ * locked to 350 wide; its direction is chosen in the widget. The middle column is
  * the **walkable view alone**: the camera form is not in this layout (the pose of the view is on its HUD), so no
  * widget of the middle is locked and it takes what the two columns leave. The right column is locked to 350 wide:
  * the undo and redo row to 50, the **Translate Snapping Controls** to 160 and the **CSG Operations** to 200; the
@@ -166,16 +158,7 @@ export const editorLayout: LayoutNode = {
   orientation: 'horizontal',
   sizes: [fixed(350), auto(1), fixed(350)],
   children: [
-    {
-      type: 'split',
-      orientation: 'vertical',
-      sizes: [fixed(EDITOR_TOP_VIEW_HEIGHT), auto(0.5), auto(0.5)],
-      children: [
-        { type: 'widget', kind: WIDGET_KINDS.topView },
-        { type: 'widget', kind: WIDGET_KINDS.leftView },
-        { type: 'widget', kind: WIDGET_KINDS.frontView },
-      ],
-    },
+    { type: 'widget', kind: WIDGET_KINDS.fixedView },
     { type: 'widget', kind: WIDGET_KINDS.view3d },
     {
       type: 'split',
@@ -265,7 +248,7 @@ export const lighterLayout: LayoutNode = {
       children: [
         { type: 'widget', kind: WIDGET_KINDS.lightingControls },
         { type: 'widget', kind: WIDGET_KINDS.normalsControls },
-        { type: 'widget', kind: WIDGET_KINDS.topView },
+        { type: 'widget', kind: WIDGET_KINDS.fixedView },
         { type: 'widget', kind: WIDGET_KINDS.jumpToLocation },
       ],
     },
@@ -309,7 +292,7 @@ export const viewerLayout: LayoutNode = {
       orientation: 'vertical',
       sizes: [fixed(403), fixed(70), auto(1), fixed(340)],
       children: [
-        { type: 'widget', kind: WIDGET_KINDS.topView },
+        { type: 'widget', kind: WIDGET_KINDS.fixedView },
         { type: 'widget', kind: WIDGET_KINDS.jumpToLocation },
         { type: 'widget', kind: WIDGET_KINDS.renderPerformance },
         { type: 'widget', kind: WIDGET_KINDS.minimap },
@@ -340,7 +323,7 @@ const FACE_FLAG_MAPPER_HEIGHT = 350
  * inspector, which is the list the painter works from. The **Face Flag Mapper** joined the column under the selection
  * inspector on 2026-12-19, locked to 350 high. The **undo and redo** row under the uv mapper is his later request
  * (2026-11-06): a locked 60 px strip, so the two steps of the history are a click away from the texture work.
- * The painters do not need the six fixed views, and the middle column is the **walkable view alone**: the camera form
+ * The painters do not need the fixed view, and the middle column is the **walkable view alone**: the camera form
  * is not in this layout (the pose of the view is on its HUD), so no widget of the middle is locked and it takes what
  * the two columns leave.
  */
@@ -408,7 +391,7 @@ export const roomsLayout: LayoutNode = {
       orientation: 'vertical',
       sizes: [fixed(260), fixed(UNDO_ROW_HEIGHT), auto(1)],
       children: [
-        { type: 'widget', kind: WIDGET_KINDS.topView },
+        { type: 'widget', kind: WIDGET_KINDS.fixedView },
         { type: 'widget', kind: WIDGET_KINDS.undoRedo },
         { type: 'widget', kind: WIDGET_KINDS.roomInspector },
       ],
@@ -454,7 +437,7 @@ export const entitiesLayout: LayoutNode = {
       orientation: 'vertical',
       sizes: [fixed(260), fixed(UNDO_ROW_HEIGHT), auto(1)],
       children: [
-        { type: 'widget', kind: WIDGET_KINDS.topView },
+        { type: 'widget', kind: WIDGET_KINDS.fixedView },
         { type: 'widget', kind: WIDGET_KINDS.undoRedo },
         // the selection inspector takes the place the list had in the copy of the rooms layout, for a while (the
         // owner, 2026-11-22): the pick of an entity is TODO 240, and until then the faces of the selection are the
@@ -515,7 +498,7 @@ export const roomsEditorLayout: LayoutNode = {
  *
  * @remarks
  * It is the **`Viewer`** (2026-10-31, the owner's decision): the editor opens on the walkable view, with the keys on
- * the left and the plan beside it. The `Editor` preset — the three small views, the camera row and the numbers —
+ * the left and the fixed view beside it. The `Editor` preset — the fixed view, the camera row and the numbers —
  * is one click away in the dropdown of the header.
  */
 export const defaultLayout: LayoutNode = viewerLayout

@@ -27,29 +27,9 @@ export const WIDGET_KINDS = {
    */
   anchorControls: 'anchor-controls',
   /**
-   * The fixed view from above.
+   * The fixed view of the level, whose direction the author chooses in its own dropdown.
    */
-  topView: 'top-view',
-  /**
-   * The fixed view from below.
-   */
-  bottomView: 'bottom-view',
-  /**
-   * The fixed view from the front.
-   */
-  frontView: 'front-view',
-  /**
-   * The fixed view from behind.
-   */
-  backView: 'back-view',
-  /**
-   * The fixed view from the left.
-   */
-  leftView: 'left-view',
-  /**
-   * The fixed view from the right.
-   */
-  rightView: 'right-view',
+  fixedView: 'fixed-view',
   /**
    * The controls of the minimap: the bitmap, its source, the marker of the walkable camera and the switch of the
    * export.

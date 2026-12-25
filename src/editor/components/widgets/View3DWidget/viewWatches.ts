@@ -359,7 +359,7 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
     host.refreshEntityModels(change)
   })
 
-  // the portal outline is a switch of every view at once: the same ref is read by the six fixed ones
+  // the portal outline is a switch of every view at once: the same ref is read by the fixed view
 
   const stopPortals = watch(isPortalsVisible, () => {
     updateVisibility(host.overlays)

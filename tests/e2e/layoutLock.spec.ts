@@ -247,14 +247,14 @@ test('a locked widget keeps its size, the others take the rest', async ({ page }
   await expect(page.locator('[data-widget-kind="map-statistics"] button[aria-label="Unlock the widget"]')).toBeVisible()
 
   // the plan comes locked from the preset, the group inspector under it is free
-  const locked = await heightOf(page, 'top-view')
+  const locked = await heightOf(page, 'fixed-view')
   const frontBefore = await heightOf(page, 'group-inspector')
 
   // a taller window: the locked plan keeps its height, the free widget under it grows
   await page.setViewportSize({ width: 1280, height: 1100 })
   await waitForLayoutSettled(page)
 
-  expect(await heightOf(page, 'top-view')).toBe(locked)
+  expect(await heightOf(page, 'fixed-view')).toBe(locked)
   expect(await heightOf(page, 'group-inspector')).toBeGreaterThan(frontBefore)
 })
 
@@ -305,7 +305,7 @@ test('a locked widget shows its size on the plate, and an unlocked one shows non
 
   // the preset locks five widgets, and every one of them carries the size the owner measured
   await expect(page.locator('.WidgetOverlay .size')).toHaveCount(5)
-  expect(await badgeOf(page, 'top-view')).toBe('360 × 260')
+  expect(await badgeOf(page, 'fixed-view')).toBe('360 × 260')
   expect(await badgeOf(page, 'jump-to-location')).toBe('200 × 50')
   expect(await badgeOf(page, 'map-statistics')).toBe('350 × 200')
   expect(await badgeOf(page, 'polygon-inspector')).toBe('350 × 180')
@@ -347,7 +347,7 @@ test('a preset switched in the edit mode comes with the locks on the plates', as
 
   await expect
     .poll(async () => {
-      return await page.locator('[data-widget-kind="top-view"] .WidgetOverlay').count()
+      return await page.locator('[data-widget-kind="fixed-view"] .WidgetOverlay').count()
     })
     .toBe(1)
 
@@ -357,7 +357,7 @@ test('a preset switched in the edit mode comes with the locks on the plates', as
   await expect(page.locator('.WidgetOverlay .size')).toHaveCount(3)
   await expect
     .poll(async () => {
-      return await badgeOf(page, 'top-view')
+      return await badgeOf(page, 'fixed-view')
     })
     .toBe('350 × 260')
   expect(await badgeOf(page, 'map-statistics')).toBe('350 × 200')
@@ -382,7 +382,7 @@ test('a smaller window squeezes the widgets, it does not cut them', async ({ pag
   async function columnHeight(): Promise<number> {
     // the two widgets of the left column, measured on the dock node so no selector can drift
     return await page.locator('.lm-DockPanel').evaluate((node) => {
-      const kinds = new Set(['top-view', 'group-inspector'])
+      const kinds = new Set(['fixed-view', 'group-inspector'])
       let total = 0
 
       for (const widget of node.querySelectorAll('.lm-DockPanel-widget')) {
@@ -395,7 +395,7 @@ test('a smaller window squeezes the widgets, it does not cut them', async ({ pag
     })
   }
 
-  const locked = await heightOf(page, 'top-view')
+  const locked = await heightOf(page, 'fixed-view')
 
   await page.setViewportSize({ width: 1280, height: 600 })
   await page.waitForTimeout(700)
@@ -403,7 +403,7 @@ test('a smaller window squeezes the widgets, it does not cut them', async ({ pag
   // the dock follows the window (lumino writes the sum of the minimums on its node, which the plan has to keep small)
   expect(await dockHeight()).toBeLessThan(620)
   // the lock holds: the two views under the plan are the ones that give up their height
-  expect(await heightOf(page, 'top-view')).toBe(locked)
+  expect(await heightOf(page, 'fixed-view')).toBe(locked)
   expect(await columnHeight()).toBeLessThanOrEqual(await dockHeight())
 
   // and when even the floors of the neighbors do not fit, the lock shrinks too instead of pushing the column out: with
@@ -411,6 +411,6 @@ test('a smaller window squeezes the widgets, it does not cut them', async ({ pag
   await page.setViewportSize({ width: 1280, height: 300 })
   await page.waitForTimeout(700)
 
-  expect(await heightOf(page, 'top-view')).toBeLessThan(locked)
+  expect(await heightOf(page, 'fixed-view')).toBeLessThan(locked)
   expect(await columnHeight()).toBeLessThanOrEqual(await dockHeight())
 })

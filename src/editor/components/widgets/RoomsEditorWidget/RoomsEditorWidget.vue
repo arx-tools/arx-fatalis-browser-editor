@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
-import { Eye, LoaderCircle, UndoDot, WandSparkles } from 'lucide-vue-next'
+import { Eye, EyeOff, LoaderCircle, UndoDot, WandSparkles } from 'lucide-vue-next'
 import CodeMirrorEditor from '../../codeEditor/CodeMirrorEditor.vue'
 import CodeEditorFooter from '../../codeEditor/CodeEditorFooter.vue'
 import ToggleButton from '../../ToggleButton.vue'
@@ -313,6 +313,17 @@ const caretLines = ref<readonly number[]>([])
 function onLines(lines: readonly number[]): void {
   caretLines.value = lines
 }
+
+/**
+ * The tooltip of the script-preview switch: what the next click does.
+ */
+const scriptPreviewTooltip = computed<string>(() => {
+  if (isScriptPreviewOn.value) {
+    return 'Hide the script preview'
+  }
+
+  return 'Show the script preview'
+})
 
 /**
  * Switches the mark of the lines of the caret.
@@ -643,10 +654,11 @@ onBeforeUnmount(() => {
       class="preview-toggle"
       label="Visualize script at cursor"
       :pressed="isScriptPreviewOn"
+      :tooltip="scriptPreviewTooltip"
       :disabled="!isReady"
       @update:pressed="toggleScriptPreview"
     >
-      <Eye :size="15" aria-hidden="true" />
+      <component :is="isScriptPreviewOn ? Eye : EyeOff" :size="15" aria-hidden="true" />
     </ToggleButton>
     <CodeEditorFooter
       :diagnostics="diagnostics"

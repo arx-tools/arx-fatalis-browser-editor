@@ -50,36 +50,12 @@ test('the Lighter preset brings the lighting controls, and the profile stays in 
   await expect(page.locator('[data-widget-kind="lighting-controls"] select')).toHaveValue('Realistic')
 })
 
-test('the L eye above the profile is the same switch as the L key', async ({ page }) => {
-  await page.goto(editorUrl())
-
-  await page.locator('header button[aria-label="Presets"]').click()
-  await page.locator('.preset-menu .preset-row', { hasText: 'Lighter' }).click()
-  await waitForLayoutSettled(page)
-
-  const controls = page.locator('[data-widget-kind="lighting-controls"]')
-  const lights = controls.getByRole('button', { name: 'Light markers', exact: true })
-
-  await expect(controls.locator('.lights-field .caption')).toHaveText('Light markers (hotkey: L)')
-  await expect(lights).toHaveAttribute('aria-pressed', 'false')
-
-  await lights.click()
-  await expect(lights).toHaveAttribute('aria-pressed', 'true')
-
-  // the L hotkey flips the same state, so the eye follows it
-  await page.keyboard.press('l')
-  await expect(lights).toHaveAttribute('aria-pressed', 'false')
-
-  await page.keyboard.press('l')
-  await expect(lights).toHaveAttribute('aria-pressed', 'true')
-})
-
 /**
- * The lighting tree starts under the Lighting Profile; the light markers stand beside it.
+ * The lighting tree starts under the Lighting Profile.
  *
  * @remarks
- * The light markers are a switch of their own above the tree, not its root. The profile is the root, and every other
- * lighting row after it is a child.
+ * The profile is the root, and every other lighting row after it is a child. The light markers moved to the Light
+ * Inspector: the lighting controls no longer carry that eye.
  */
 test('the lighting profile is the root of the lighting tree', async ({ page }) => {
   await seedLightingProfile(page, 'Flat')
@@ -90,14 +66,12 @@ test('the lighting profile is the root of the lighting tree', async ({ page }) =
   await waitForLayoutSettled(page)
 
   const controls = page.locator('[data-widget-kind="lighting-controls"]')
-  const markers = await controls.locator('.lights-field .caption-text').boundingBox()
   const profile = await controls.locator('label[for="lighting-profile"] .caption-text').boundingBox()
   const luminosity = await controls.locator('label[for="flat-luminosity"] .caption-text').boundingBox()
 
-  expect(markers).not.toBeNull()
+  await expect(controls.locator('.lights-field')).toHaveCount(0)
   expect(profile).not.toBeNull()
   expect(luminosity).not.toBeNull()
-  expect(markers?.x).toBeCloseTo(profile?.x ?? 0, 1)
   expect((luminosity?.x ?? 0) - (profile?.x ?? 0)).toBeGreaterThan(10)
 })
 
@@ -168,7 +142,7 @@ test('only the particle branch dims while the dynamic lights are off', async ({ 
  * The settings widgets of the same column start their controls at the same x.
  *
  * @remarks
- * The label and the control split the row in the golden ratio: the labels may be indented by the tree, the control
+ * The label and the control split the row in half: the labels may be indented by the tree, the control
  * column is one line across the widgets. The Editor preset carries the snapping and anchor controls, the Lighter
  * preset the lighting and normals controls.
  */
@@ -188,13 +162,28 @@ test('the settings widgets start their controls at the same x', async ({ page })
   expect(anchorControl).not.toBeNull()
   expect(editControl?.x).toBeCloseTo(anchorControl?.x ?? 0, 1)
 
+  // the longest caption takes half of the row, and the label fits in it without clipping
+  const snapField = edit.locator('.FieldLabel', { hasText: 'Translate snapping (hotkey: Shift)' })
+  const snapCaption = snapField.locator('.caption')
+  const fieldBox = await snapField.boundingBox()
+  const captionBox = await snapCaption.boundingBox()
+
+  expect(fieldBox).not.toBeNull()
+  expect(captionBox).not.toBeNull()
+  expect(captionBox?.width).toBeCloseTo(((fieldBox?.width ?? 0) - 8) / 2, 1)
+  expect(
+    await snapCaption.evaluate((node) => {
+      return node.scrollWidth - node.clientWidth
+    }),
+  ).toBeLessThanOrEqual(0)
+
   await page.locator('header button[aria-label="Presets"]').click()
   await page.locator('.preset-menu .preset-row', { hasText: 'Lighter' }).click()
   await waitForLayoutSettled(page)
 
   const lighting = page.locator('[data-widget-kind="lighting-controls"]')
   const normals = page.locator('[data-widget-kind="normals-controls"]')
-  const lightingControl = await lighting.getByRole('button', { name: 'Light markers', exact: true }).boundingBox()
+  const lightingControl = await lighting.locator('select').boundingBox()
   const normalsControl = await normals.getByRole('button', { name: 'Normals', exact: true }).boundingBox()
 
   expect(lightingControl).not.toBeNull()
@@ -488,6 +477,20 @@ test('the throbber of the bake turns in place', async ({ page }) => {
   for (const offset of offsets) {
     expect(Math.abs(offset)).toBeLessThan(1)
   }
+
+  // the mark stands in the label column, left of the select, so the select can keep the full control column
+  const gapToSelect = await controls.evaluate((widget) => {
+    const spin = widget.querySelector<HTMLElement>('.spin')
+    const select = widget.querySelector<HTMLElement>('select')
+
+    if (spin === null || select === null) {
+      throw new Error('The lighting controls have no throbber.')
+    }
+
+    return spin.getBoundingClientRect().right - select.getBoundingClientRect().left
+  })
+
+  expect(gapToSelect).toBeLessThan(0)
 })
 
 /**

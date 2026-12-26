@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
-import { Eye } from 'lucide-vue-next'
+import { Eye, EyeOff } from 'lucide-vue-next'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { textureKeyOf, textureSelectionStore } from '../../../modules/selection/textureSelectionStore.ts'
@@ -111,7 +111,11 @@ const texturesVisibilityLabel = computed<string>(() => {
  * The tooltip of the header switch: what the next click does, with the key that does the same.
  */
 const texturesVisibilityTooltip = computed<string>(() => {
-  return `${texturesVisibilityLabel.value} (hotkey: T)`
+  if (isTexturesVisible.value) {
+    return 'Hide the textures (hotkey: T)'
+  }
+
+  return 'Show the textures (hotkey: T)'
 })
 
 /**
@@ -475,7 +479,7 @@ async function onDrop(event: DragEvent): Promise<void> {
           :tooltip="texturesVisibilityTooltip"
           @update:pressed="setTextureVisibility"
         >
-          <Eye :size="14" aria-hidden="true" />
+          <component :is="isTexturesVisible ? Eye : EyeOff" :size="14" aria-hidden="true" />
         </ToggleButton>
       </template>
     </WidgetHeading>

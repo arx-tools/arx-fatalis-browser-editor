@@ -31,7 +31,7 @@ test('the edit settings widget writes the snapping, and keeps it across a reload
 
   await expect(widget).toBeVisible()
   await expect(widget.locator('.caption')).toHaveText([
-    'Translate snapping (Shift)',
+    'Translate snapping (hotkey: Shift)',
     'Snap to vertex',
     'Snap to edge',
     'Snap to face',

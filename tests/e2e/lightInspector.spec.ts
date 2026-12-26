@@ -389,3 +389,55 @@ test('a pick from another widget opens the section of the light and scrolls to t
 
   expect(scrollTop).toBeGreaterThan(0)
 })
+
+/**
+ * The light markers eye sits between the total and the trash, and the L key flips the same switch.
+ *
+ * @remarks
+ * The button is icon-only: the label names the switch for the screen reader and the tooltip names the next action,
+ * with the hotkey. The Lighting Controls no longer carries this eye.
+ */
+test('the light markers eye sits between the total and the trash, and the L key flips it', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 850 })
+  await page.goto(editorUrl())
+
+  await page.locator('header button[aria-label="Presets"]').click()
+  await page.locator('.preset-menu .preset-row', { hasText: 'Lighter' }).click()
+  await waitForLayoutSettled(page)
+
+  const inspector = page.locator('[data-widget-kind="light-inspector"]')
+
+  await expect(inspector.locator('.light').first()).toBeVisible({ timeout: 60_000 })
+
+  const total = await inspector.locator('.total').boundingBox()
+  const eye = await inspector.getByRole('button', { name: 'Light markers', exact: true }).boundingBox()
+  const trash = await inspector.locator('.delete').boundingBox()
+
+  expect(total).not.toBeNull()
+  expect(eye).not.toBeNull()
+  expect(trash).not.toBeNull()
+  expect(eye?.x ?? 0).toBeGreaterThan(total?.x ?? 0)
+  expect(trash?.x ?? 0).toBeGreaterThan(eye?.x ?? 0)
+
+  const markers = inspector.getByRole('button', { name: 'Light markers', exact: true })
+
+  await expect(markers).toHaveAttribute('aria-pressed', 'false')
+  await expect(markers.locator('svg')).toHaveClass(/lucide-eye-off/u)
+  await markers.hover()
+  await expect(page.locator('.v-popper--theme-tooltip .v-popper__inner:visible')).toContainText(
+    'Show the light markers (hotkey: L)',
+  )
+  await page.mouse.move(2, 2)
+
+  await markers.click()
+  await expect(markers).toHaveAttribute('aria-pressed', 'true')
+  await expect(markers.locator('svg')).toHaveClass(/lucide-eye/u)
+
+  // the L hotkey flips the same state, so the eye follows it
+  await page.keyboard.press('l')
+  await expect(markers).toHaveAttribute('aria-pressed', 'false')
+  await expect(markers.locator('svg')).toHaveClass(/lucide-eye-off/u)
+
+  await page.keyboard.press('l')
+  await expect(markers).toHaveAttribute('aria-pressed', 'true')
+})

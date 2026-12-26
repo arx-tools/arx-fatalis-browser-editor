@@ -185,10 +185,13 @@ test('the fall sphere switches start off, and the local storage keeps them', asy
   const fallEnd = editor.getByRole('button', { name: 'Fall end sphere', exact: true })
 
   await expect(fallStart).toHaveAttribute('aria-pressed', 'false')
+  await expect(fallStart.locator('svg')).toHaveClass(/lucide-eye-off/u)
   await expect(fallEnd).toHaveAttribute('aria-pressed', 'false')
+  await expect(fallEnd.locator('svg')).toHaveClass(/lucide-eye-off/u)
 
   await fallStart.click()
   await expect(fallStart).toHaveAttribute('aria-pressed', 'true')
+  await expect(fallStart.locator('svg')).toHaveClass(/lucide-eye/u)
   await expect
     .poll(async () => {
       return await page.evaluate(() => {

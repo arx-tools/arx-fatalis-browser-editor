@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { ArrowDownToLine, Check, Eye, Folder, FolderOpen, HatGlasses, ListFilter, Trash2 } from 'lucide-vue-next'
+import {
+  ArrowDownToLine,
+  Check,
+  Eye,
+  EyeOff,
+  Folder,
+  FolderOpen,
+  HatGlasses,
+  ListFilter,
+  Trash2,
+} from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, shallowRef, useTemplateRef, watch } from 'vue'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import EmptyMessage from '../../EmptyMessage.vue'
@@ -191,14 +201,14 @@ const selectedCount = computed(() => {
  */
 const hiddenEntitiesTooltip = computed<string>(() => {
   if (!isEntitiesVisible.value) {
-    return 'the entities are off'
+    return 'The entities are off'
   }
 
   if (showHiddenEntities.value) {
-    return 'Hide hidden entities'
+    return 'Hide the hidden entities'
   }
 
-  return 'Show hidden entities'
+  return 'Show the hidden entities'
 })
 
 /**
@@ -225,7 +235,11 @@ const entitiesVisibilityLabel = computed<string>(() => {
  * The tooltip of the header switch: what the next click does, with the key that does the same.
  */
 const entitiesVisibilityTooltip = computed<string>(() => {
-  return `${entitiesVisibilityLabel.value} (hotkey: E)`
+  if (isEntitiesVisible.value) {
+    return 'Hide the entities (hotkey: E)'
+  }
+
+  return 'Show the entities (hotkey: E)'
 })
 
 /**
@@ -1439,7 +1453,7 @@ onBeforeUnmount(() => {
           :tooltip="entitiesVisibilityTooltip"
           @update:pressed="setEntitiesVisible"
         >
-          <Eye :size="14" aria-hidden="true" />
+          <component :is="isEntitiesVisible ? Eye : EyeOff" :size="14" aria-hidden="true" />
         </ToggleButton>
         <ToggleButton
           class="hidden-entities"

@@ -274,7 +274,7 @@ test('the entity list heading switches the entities with E, and the hidden switc
   // the tooltip names the key that flips the same switch
   await hide.hover()
   await expect(page.locator('.v-popper--theme-tooltip .v-popper__inner:visible')).toContainText(
-    'Hide entities (hotkey: E)',
+    'Hide the entities (hotkey: E)',
   )
   await page.mouse.move(2, 2)
 
@@ -284,10 +284,12 @@ test('the entity list heading switches the entities with E, and the hidden switc
   const show = list.getByRole('button', { name: 'Show entities' })
 
   await expect(show).toHaveAttribute('aria-pressed', 'false')
+  await expect(show.locator('svg')).toHaveClass(/lucide-eye-off/u)
   await expect(hidden).toBeDisabled()
 
   await show.click()
   await expect(hide).toHaveAttribute('aria-pressed', 'true')
+  await expect(hide.locator('svg')).toHaveClass(/lucide-eye/u)
   await expect(hidden).toBeEnabled()
 
   // the hidden switch changes its pressed state, not its icon

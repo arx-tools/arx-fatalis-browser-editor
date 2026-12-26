@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Eye } from 'lucide-vue-next'
+import { Eye, EyeOff } from 'lucide-vue-next'
 import FieldLabel from '../../FieldLabel.vue'
 import TreeBranch from '../../TreeBranch.vue'
 import ToggleButton from '../../ToggleButton.vue'
@@ -16,10 +16,10 @@ import { faceNormalsVisible, vertexNormalsVisible } from '../shared/normalsOverl
  */
 const powerTooltip = computed<string>(() => {
   if (isNormalsVisible.value) {
-    return 'Hide the normals'
+    return 'Hide the normals (hotkey: N)'
   }
 
-  return 'Show the normals'
+  return 'Show the normals (hotkey: N)'
 })
 
 /**
@@ -77,7 +77,7 @@ function setFace(value: boolean): void {
     <!-- the switch of the layer: the `N` flips the same ref, so the key help's eye and this button are one switch -->
     <FieldLabel class="field" inline label="Normals (hotkey: N)">
       <ToggleButton :pressed="isNormalsVisible" label="Normals" :tooltip="powerTooltip" @update:pressed="setVisible">
-        <Eye :size="14" aria-hidden="true" />
+        <component :is="isNormalsVisible ? Eye : EyeOff" :size="14" aria-hidden="true" />
       </ToggleButton>
     </FieldLabel>
 
@@ -95,7 +95,7 @@ function setFace(value: boolean): void {
         :disabled="!isNormalsVisible"
         @update:pressed="setVertex"
       >
-        <Eye :size="14" aria-hidden="true" />
+        <component :is="vertexNormalsVisible ? Eye : EyeOff" :size="14" aria-hidden="true" />
       </ToggleButton>
     </FieldLabel>
 
@@ -110,7 +110,7 @@ function setFace(value: boolean): void {
         :disabled="!isNormalsVisible"
         @update:pressed="setFace"
       >
-        <Eye :size="14" aria-hidden="true" />
+        <component :is="faceNormalsVisible ? Eye : EyeOff" :size="14" aria-hidden="true" />
       </ToggleButton>
     </FieldLabel>
   </div>
@@ -123,7 +123,7 @@ function setFace(value: boolean): void {
 // The normals of the walkable view: the switch of the layer and the choice of its lines, the way the snapping settings
 // show theirs (2026-11-23, the owner): a caption beside every switch, and the two layers as the rows of the snap types.
 // The widget has no heading of its own (the dock says its name), and its rows fill the column, so the labels and the
-// controls take the golden ratio and the controls start at the same x as the lighting settings (2026-12-26, the owner).
+// controls take the 1:1 split and the controls start at the same x as the lighting settings (2026-12-26, the owner).
 .NormalsWidget {
   @include settings-widget;
 

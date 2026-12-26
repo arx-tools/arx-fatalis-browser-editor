@@ -40,7 +40,7 @@ export const Above: Story = {
 }
 
 /**
- * The caption beside the control: one line per setting, the label and the control split in the golden ratio.
+ * The caption beside the control: one line per setting, the label and the control split in half.
  */
 export const Inline: Story = {
   args: {

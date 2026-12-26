@@ -70,7 +70,14 @@ test('a room of the list selects its faces, and a second click clears both', asy
   expect(await selectedOf('Face Indices')).toBe(String(faces))
 
   // the pick does not turn the room map on: the switch of the map stays as the author left it
-  await expect(roomInspector.getByRole('button', { name: 'Show the rooms' })).toBeVisible()
+  const showRooms = roomInspector.getByRole('button', { name: 'Show the rooms' })
+
+  await expect(showRooms).toBeVisible()
+  await showRooms.hover()
+  await expect(page.locator('.v-popper--theme-tooltip .v-popper__inner:visible')).toContainText(
+    'Show the rooms (hotkey: R)',
+  )
+  await page.mouse.move(2, 2)
   await expect(page.locator('[data-widget-kind="3d-view"] .room-readout')).toHaveCount(0)
 
   // a second click clears the pick and the selection with it

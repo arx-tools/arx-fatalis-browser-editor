@@ -305,7 +305,7 @@ test('the Texture Inspector heading switches the textures, and the picker lists 
   // the tooltip names the key that flips the same switch
   await hide.hover()
   await expect(page.locator('.v-popper--theme-tooltip .v-popper__inner:visible')).toContainText(
-    'Hide textures (hotkey: T)',
+    'Hide the textures (hotkey: T)',
   )
   await page.mouse.move(2, 2)
 
@@ -315,6 +315,7 @@ test('the Texture Inspector heading switches the textures, and the picker lists 
   const show = textures.getByRole('button', { name: 'Show textures' })
 
   await expect(show).toHaveAttribute('aria-pressed', 'false')
+  await expect(show.locator('svg')).toHaveClass(/lucide-eye-off/u)
 
   await show.click()
   await expect(textures.getByRole('button', { name: 'Hide textures' })).toHaveAttribute('aria-pressed', 'true')

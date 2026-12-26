@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ArxLight } from 'arx-convert/types'
-import { Eye, Power } from 'lucide-vue-next'
+import { Eye, EyeOff, Power } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, reactive, watch, type ComputedRef } from 'vue'
 import { commandOf } from '../../../modules/history/commands.ts'
 import { createSetLightRecord } from '../../../modules/history/records/lights.ts'
@@ -554,7 +554,7 @@ const fallEndTooltip = computed<string>(() => {
           :tooltip="fallStartTooltip"
           @update:pressed="fallStartSphereVisible = $event"
         >
-          <Eye :size="14" aria-hidden="true" />
+          <component :is="fallStartSphereVisible ? Eye : EyeOff" :size="14" aria-hidden="true" />
         </ToggleButton>
       </div>
       <div class="row with-toggle">
@@ -574,7 +574,7 @@ const fallEndTooltip = computed<string>(() => {
           :tooltip="fallEndTooltip"
           @update:pressed="fallEndSphereVisible = $event"
         >
-          <Eye :size="14" aria-hidden="true" />
+          <component :is="fallEndSphereVisible ? Eye : EyeOff" :size="14" aria-hidden="true" />
         </ToggleButton>
       </div>
       <div class="flags">

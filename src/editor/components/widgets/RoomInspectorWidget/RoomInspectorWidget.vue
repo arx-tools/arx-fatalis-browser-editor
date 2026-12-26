@@ -63,9 +63,9 @@ const showsRooms = computed(() => {
  * What the switch of the title says: the same words the key help uses for the row it stands for, so a reader who
  * learned one of the two reads the other.
  */
-const toggleTooltip = computed(() => {
+const toggleLabel = computed(() => {
   if (!isMeshVisible.value) {
-    return 'the mesh is off'
+    return 'The mesh is off'
   }
 
   if (showsRooms.value) {
@@ -73,6 +73,17 @@ const toggleTooltip = computed(() => {
   }
 
   return 'Show the rooms'
+})
+
+/**
+ * The tooltip of the switch: the next action, with the `R` key that does the same.
+ */
+const toggleTooltip = computed(() => {
+  if (!isMeshVisible.value) {
+    return toggleLabel.value
+  }
+
+  return `${toggleLabel.value} (hotkey: R)`
 })
 
 /**
@@ -494,7 +505,8 @@ function removeRowRoom(room: number): void {
         <ToggleButton
           class="map-toggle"
           :pressed="showsRooms"
-          :label="toggleTooltip"
+          :label="toggleLabel"
+          :tooltip="toggleTooltip"
           :disabled="!isMeshVisible"
           @update:pressed="toggleRoomColors()"
         >

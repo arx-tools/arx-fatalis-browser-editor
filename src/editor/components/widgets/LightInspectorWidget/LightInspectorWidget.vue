@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ScanSearch, Trash2 } from 'lucide-vue-next'
+import { Eye, EyeOff, ScanSearch, Trash2 } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
 import { deleteSelectedLights } from '../../../modules/level/edit/editing.ts'
 import { lightIndexLabelOf, lightsRevision } from '../../../modules/level/edit/lightEditing.ts'
 import { nextFrame } from '../../../modules/nextFrame.ts'
+import { isLightsVisible } from '../shared/levelDisplay.ts'
 import { selectionModeOf, selectionStore } from '../../../modules/selection/selectionStore.ts'
 import type { LightMarkerShape } from '../shared/lightMarkers.ts'
 import { createRevealGate, revealRowIn } from '../shared/revealRow.ts'
@@ -17,6 +18,7 @@ import ColorSwatch from '../../ColorSwatch.vue'
 import InspectorRow from '../../InspectorRow.vue'
 import EmptyMessage from '../../EmptyMessage.vue'
 import SearchField from '../../SearchField.vue'
+import ToggleButton from '../../ToggleButton.vue'
 import WidgetHeading from '../../WidgetHeading.vue'
 import {
   filteredLightRows,
@@ -40,6 +42,32 @@ import {
 const props = defineProps<{
   readonly label: string
 }>()
+
+/**
+ * The light markers of the level, bound to the eye between the total and the trash of the heading.
+ *
+ * @remarks
+ * The same `isLightsVisible` switch as the L hotkey of the keyboard help: the eye and the key flip one state.
+ */
+const lights = computed<boolean>({
+  get: (): boolean => {
+    return isLightsVisible.value
+  },
+  set: (value: boolean): void => {
+    isLightsVisible.value = value
+  },
+})
+
+/**
+ * The text of the tooltip of the light markers: what the next click does, with the key that does the same.
+ */
+const lightsTooltip = computed<string>(() => {
+  if (lights.value) {
+    return 'Hide the light markers (hotkey: L)'
+  }
+
+  return 'Show the light markers (hotkey: L)'
+})
 
 /**
  * What the author typed into the search field.
@@ -564,6 +592,15 @@ function jumpTo(row: LightRow): void {
     <WidgetHeading :label="props.label">
       <template #actions>
         <span class="total">Total: {{ rows.length }}</span>
+        <ToggleButton
+          class="light-markers"
+          :pressed="lights"
+          label="Light markers"
+          :tooltip="lightsTooltip"
+          @update:pressed="lights = $event"
+        >
+          <component :is="lights ? Eye : EyeOff" :size="14" aria-hidden="true" />
+        </ToggleButton>
         <IconButton
           class="delete"
           label="Delete the selected lights"

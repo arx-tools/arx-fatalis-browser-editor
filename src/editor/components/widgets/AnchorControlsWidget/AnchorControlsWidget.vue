@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Eye, LoaderCircle } from 'lucide-vue-next'
+import { Eye, EyeOff, LoaderCircle } from 'lucide-vue-next'
 import FieldLabel from '../../FieldLabel.vue'
 import TreeBranch from '../../TreeBranch.vue'
 import ToggleButton from '../../ToggleButton.vue'
@@ -34,10 +34,10 @@ const mode = computed<AnchorMode>({
  */
 const visibilityTooltip = computed<string>(() => {
   if (isAnchorsVisible.value) {
-    return 'Hide the anchors'
+    return 'Hide the anchors (hotkey: O)'
   }
 
-  return 'Show the anchors'
+  return 'Show the anchors (hotkey: O)'
 })
 
 /**
@@ -81,7 +81,7 @@ function setTicksVisible(value: boolean): void {
           :tooltip="visibilityTooltip"
           @update:pressed="setVisible"
         >
-          <Eye :size="14" aria-hidden="true" />
+          <component :is="isAnchorsVisible ? Eye : EyeOff" :size="14" aria-hidden="true" />
         </ToggleButton>
       </FieldLabel>
 
@@ -103,7 +103,7 @@ function setTicksVisible(value: boolean): void {
           :disabled="!isAnchorsVisible"
           @update:pressed="setTicksVisible"
         >
-          <Eye :size="14" aria-hidden="true" />
+          <component :is="isAnchorTicksVisible ? Eye : EyeOff" :size="14" aria-hidden="true" />
         </ToggleButton>
       </FieldLabel>
     </div>
@@ -135,8 +135,8 @@ function setTicksVisible(value: boolean): void {
 
 // The temporary anchor panel: the eye that shows the graph, the eye that shows the vertical ticks, the mode of the
 // graph, and the line that explains the chosen mode. The owner sized the box to 200 px under the group inspector, so
-// the content stays centered with air above and below it. The rows fill the width and take the golden-ratio label and
-// control split of the other settings widgets (2026-12-26, the owner).
+// the content stays centered with air above and below it. The rows fill the width and take the 1:1 label and control
+// split of the other settings widgets (2026-12-26, the owner).
 .AnchorControlsWidget {
   @include settings-widget;
   gap: 10px;
@@ -159,7 +159,7 @@ function setTicksVisible(value: boolean): void {
     font-size: 13px;
   }
 
-  // The child keeps the parent's golden-ratio caption column, so its eye stays on the same x as the anchor eye.
+  // The child keeps the parent's half caption column, so its eye stays on the same x as the anchor eye.
   .ticks-field :deep(.caption) {
     color: $text;
     font-size: 13px;
@@ -183,6 +183,7 @@ function setTicksVisible(value: boolean): void {
   }
 
   .row {
+    position: relative;
     display: flex;
     flex: 1;
     min-width: 0;
@@ -212,15 +213,19 @@ function setTicksVisible(value: boolean): void {
     }
   }
 
+  // The throbber stands in the label column, left of the select, so the dropdown keeps the full control column while
+  // the anchor graph is generated.
   .spin {
-    flex: none;
+    position: absolute;
+    top: calc(50% - 7px);
+    left: -24px;
     color: $interactive;
     animation: spin 900ms linear infinite;
   }
 
   .hint {
-    // The hint lines up with the dropdown, under the golden-ratio caption column and its 8 px gap.
-    margin: 0 0 0 calc((100% - 8px) / 2.618 + 8px);
+    // The hint lines up with the dropdown, under the half caption column and its 8 px gap.
+    margin: 0 0 0 calc((100% - 8px) / 2 + 8px);
     color: $text-muted;
     font-size: 11px;
     line-height: 1.35;

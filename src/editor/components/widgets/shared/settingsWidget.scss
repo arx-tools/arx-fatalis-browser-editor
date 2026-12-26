@@ -1,6 +1,6 @@
 /**
  * The shell of a settings widget: one line per setting, centered in the box, with the rows filling the width so the
- * golden-ratio label column starts at the same place in every one of them.
+ * half label column starts at the same place in every one of them.
  */
 @mixin settings-widget {
   display: flex;

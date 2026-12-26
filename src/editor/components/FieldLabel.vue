@@ -14,8 +14,8 @@
  *
  * The caption can also sit **beside** the control ({@link inline}), the way the lighting and the snapping settings read:
  * the settings are one line per row, and a caption above the control would need a second line the presets do not give
- * them (2026-11-18, the owner). The label and the control split the row in the golden ratio, 1:1.618, so every settings
- * widget starts its controls at the same x (2026-12-26, the owner).
+ * them (2026-11-18, the owner). The label and the control split the row in half, 1:1, so every settings widget starts its
+ * controls at the same x and the longest label fits (2026-12-26, the owner).
  */
 defineProps<{
   readonly label: string
@@ -47,7 +47,7 @@ defineProps<{
   gap: 2px;
 }
 
-// the row of a setting: the caption and the control split the row in the golden ratio, the caption the shorter side.
+// the row of a setting: the caption and the control split the row in half, 1:1.
 // The caption is the same size as the one above a control, only the direction changes; the 8px gap is the one the two
 // widgets used between the caption and the control. A tree branch may lead the caption and the row keeps the control
 // at the same x whichever widget it belongs to (2026-12-26, the owner).
@@ -62,7 +62,7 @@ defineProps<{
     flex: none;
     align-items: center;
     align-self: stretch;
-    width: calc((100% - 8px) / 2.618);
+    width: calc((100% - 8px) / 2);
     padding-left: 0;
     white-space: nowrap;
   }

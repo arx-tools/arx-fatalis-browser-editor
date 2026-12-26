@@ -62,8 +62,11 @@ test('the normals are a switch of the walkable view, and the widget chooses thei
   await expect(widget).toBeVisible()
   await expect(widget.locator('.caption')).toHaveText(['Normals (hotkey: N)', 'Vertex normals', 'Face normals'])
   await expect(power).toHaveAttribute('aria-pressed', 'false')
+  await expect(power.locator('svg')).toHaveClass(/lucide-eye-off/u)
   await expect(face).toHaveAttribute('aria-pressed', 'true')
+  await expect(face.locator('svg')).toHaveClass(/lucide-eye/u)
   await expect(vertex).toHaveAttribute('aria-pressed', 'false')
+  await expect(vertex.locator('svg')).toHaveClass(/lucide-eye-off/u)
 
   // the layers wait while the normals are off: a switch that is not on the screen has no effect
   await expect(vertex).toBeDisabled()
@@ -101,6 +104,7 @@ test('the normals are a switch of the walkable view, and the widget chooses thei
   await page.keyboard.press('n')
 
   await expect(power).toHaveAttribute('aria-pressed', 'true')
+  await expect(power.locator('svg')).toHaveClass(/lucide-eye/u)
   await expect(normalsEye).toHaveAttribute('aria-label', 'Hide the normals')
   await expect(vertex).toBeEnabled()
   await expect

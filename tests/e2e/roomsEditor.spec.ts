@@ -687,12 +687,19 @@ test('marks the level element of the line of the caret, with the switch of the e
 
   // the switch of the mark is off by default, and nothing is marked while it is
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  await expect(toggle.locator('svg')).toHaveClass(/lucide-eye-off/u)
+  await toggle.hover()
+  await expect(page.locator('.v-popper--theme-tooltip .v-popper__inner:visible')).toContainText(
+    'Show the script preview',
+  )
+  await page.mouse.move(2, 2)
   await field.click()
   await page.keyboard.press('Control+Home')
   await expect(widget).toHaveAttribute('data-preview-faces', '0')
 
   // the eye marks the six sides of the box of the first line
   await toggle.click()
+  await expect(toggle.locator('svg')).toHaveClass(/lucide-eye/u)
   await expect(widget).toHaveAttribute('data-preview-faces', '6')
 
   // the second line is a wider box: four faces of two squares and two of one
@@ -703,6 +710,7 @@ test('marks the level element of the line of the caret, with the switch of the e
 
   // and the switch takes the mark off
   await toggle.click()
+  await expect(toggle.locator('svg')).toHaveClass(/lucide-eye-off/u)
   await expect(widget).toHaveAttribute('data-preview-faces', '0')
 })
 

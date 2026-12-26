@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { Eye, LoaderCircle, Power } from 'lucide-vue-next'
+import { Eye, EyeOff, LoaderCircle, Power } from 'lucide-vue-next'
 import { computed } from 'vue'
 import FieldLabel from '../../FieldLabel.vue'
 import TreeBranch from '../../TreeBranch.vue'
 import ToggleButton from '../../ToggleButton.vue'
 import { isDynamicLightsVisible, isStaticLightsVisible } from '../../../modules/level/edit/dynamicLights.ts'
 import { particlesVisible } from '../../../modules/particles/controller.ts'
-import { isLightsVisible } from '../shared/levelDisplay.ts'
 import {
   flatLuminosity,
   flatNormals,
@@ -18,32 +17,6 @@ import {
   readsPalette,
   type LightingProfile,
 } from '../../../modules/level/edit/lighting.ts'
-
-/**
- * The light markers of the level, bound to the eye above the profile.
- *
- * @remarks
- * The same `isLightsVisible` switch as the L hotkey of the keyboard help: the eye and the key flip one state.
- */
-const lights = computed<boolean>({
-  get: (): boolean => {
-    return isLightsVisible.value
-  },
-  set: (value: boolean): void => {
-    isLightsVisible.value = value
-  },
-})
-
-/**
- * The text of the tooltip of the light markers: what the next click does.
- */
-const lightsTooltip = computed<string>(() => {
-  if (lights.value) {
-    return 'Hide the light markers'
-  }
-
-  return 'Show the light markers'
-})
 
 /**
  * The profile of the lighting, bound to the select of the widget.
@@ -265,12 +238,6 @@ const particlesTooltip = computed<string>(() => {
 
 <template>
   <div class="LightingControlsWidget">
-    <FieldLabel class="field lights-field" inline label="Light markers (hotkey: L)">
-      <ToggleButton :pressed="lights" label="Light markers" :tooltip="lightsTooltip" @update:pressed="lights = $event">
-        <Eye :size="14" aria-hidden="true" />
-      </ToggleButton>
-    </FieldLabel>
-
     <FieldLabel class="field" inline label="Lighting Profile" for="lighting-profile">
       <div class="row">
         <select id="lighting-profile" v-model="profile" aria-label="Lighting profile">
@@ -356,7 +323,7 @@ const particlesTooltip = computed<string>(() => {
           :tooltip="particlesTooltip"
           @update:pressed="particles = $event"
         >
-          <Eye :size="14" aria-hidden="true" />
+          <component :is="particles ? Eye : EyeOff" :size="14" aria-hidden="true" />
         </ToggleButton>
       </div>
     </FieldLabel>
@@ -384,16 +351,11 @@ const particlesTooltip = computed<string>(() => {
 @use '../../../palette' as *;
 @use '../shared/settingsWidget' as *;
 
-// The column of a control: the dropdown and the slider of the light take one width, so a profile change (which shows or
-// takes away the slider) does not move the captions and the controls under the hand of the author (2026-11-22, the
-// owner). The slider takes what the readout of the percentage leaves.
-$control-width: 176px;
-
-// The lighting of the level: the L eye above the profile, the profile of the bake, the slider of the light, and the
-// layers and particles under it. The widget fills its column and keeps one line per setting; the labels and the
-// controls split the row in the golden ratio, so every settings widget starts its controls at the same x (2026-12-26,
-// the owner). The L eye is the root of the tree, the rows under it carry the branch, and the particles nest under the
-// dynamic lights.
+// The lighting of the level: the profile of the bake, the slider of the light, and the layers and particles under it.
+// The widget fills its column and keeps one line per setting; the labels and the controls split the row in half, so
+// every settings widget starts its controls at the same x (2026-12-26, the owner). The profile is the root of the tree,
+// the rows under it carry the branch, and the particles nest under the dynamic lights. The bake throbber stands in the
+// label column, left of the select, so the control column keeps its full width.
 .LightingControlsWidget {
   @include settings-widget;
 
@@ -419,6 +381,8 @@ $control-width: 176px;
   .row {
     position: relative;
     display: flex;
+    flex: 1;
+    min-width: 0;
     align-items: center;
   }
 
@@ -429,7 +393,7 @@ $control-width: 176px;
   .spin {
     position: absolute;
     top: 50%;
-    right: -20px;
+    left: -24px;
     color: $interactive;
     transform: translateY(-50%);
     visibility: hidden;
@@ -448,10 +412,6 @@ $control-width: 176px;
     to {
       transform: translateY(-50%) rotate(1turn);
     }
-  }
-
-  .flat-field .row {
-    width: $control-width;
   }
 
   .slider {
@@ -473,7 +433,7 @@ $control-width: 176px;
   }
 
   select {
-    width: $control-width;
+    width: 100%;
     padding: 3px 5px;
     border: 1px solid $border-dark;
     border-radius: 4px;

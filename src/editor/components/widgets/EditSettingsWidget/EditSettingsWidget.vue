@@ -151,7 +151,7 @@ function onThresholdBlur(): void {
 
 <template>
   <div class="EditSettingsWidget">
-    <FieldLabel class="field" inline label="Translate snapping (Shift)">
+    <FieldLabel class="field" inline label="Translate snapping (hotkey: Shift)">
       <ToggleButton
         :pressed="enabled"
         label="Translate snapping"
@@ -234,7 +234,7 @@ function onThresholdBlur(): void {
 // The settings of the edit: the master switch of the snapping, the snaps it runs and the threshold they use. The widget
 // has no heading of its own: the dock says its name. The caption sits beside the control, the same way the lighting
 // widget does, so a short widget keeps its rows on one line each. The snap types are the power buttons of the lighting
-// widget (2026-11-21, the owner), in three rows under the caption. The rows fill the column and the golden-ratio split
+// widget (2026-11-21, the owner), in three rows under the caption. The rows fill the column and the 1:1 split
 // starts their controls at the same x as the other settings widgets (2026-12-26, the owner).
 .EditSettingsWidget {
   @include settings-widget;

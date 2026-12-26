@@ -7,6 +7,7 @@ import {
   groupOrUngroupTheSelection,
 } from '../../../../src/editor/modules/groups/groupCommands.ts'
 import { refreshPresentMembers } from '../../../../src/editor/modules/groups/groupDerived.ts'
+import { hoveredFaceGroup, renamingFaceGroup } from '../../../../src/editor/modules/groups/groupHighlight.ts'
 import { activeFaceGroups, groupState } from '../../../../src/editor/modules/groups/groupState.ts'
 import { history } from '../../../../src/editor/modules/history/history.ts'
 import { copySelection, pasteSelection } from '../../../../src/editor/modules/selection/clipboard.ts'
@@ -198,6 +199,24 @@ void describe('deleteFaceGroups', () => {
     assert.equal(activeFaceGroups.value.length, 1)
     assert.equal(activeFaceGroups.value[0]?.lights.size, 1)
     assert.equal(activeFaceGroups.value[0]?.entities.size, 1)
+
+    reset()
+  })
+
+  void it('clears the list hover and rename of the group it takes out', () => {
+    levelWithObjects()
+    createGroupOf({ faces: [0] }, 'grouped')
+    const id = activeFaceGroups.value[0]?.id
+
+    assert.notEqual(id, undefined)
+
+    hoveredFaceGroup.value = id
+    renamingFaceGroup.value = id
+
+    deleteFaceGroups('blank:flat', [id])
+
+    assert.equal(hoveredFaceGroup.value, undefined)
+    assert.equal(renamingFaceGroup.value, undefined)
 
     reset()
   })

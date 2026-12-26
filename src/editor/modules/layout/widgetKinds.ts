@@ -44,10 +44,6 @@ export const WIDGET_KINDS = {
    */
   lightingControls: 'lighting-controls',
   /**
-   * The points the camera can jump to.
-   */
-  jumpToLocation: 'jump-to-location',
-  /**
    * The numbers of the loaded level.
    */
   mapStatistics: 'map-statistics',

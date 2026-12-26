@@ -1,22 +1,25 @@
 <script setup lang="ts">
+import { ClipboardPaste, Copy, Trash2 } from 'lucide-vue-next'
 import { computed } from 'vue'
-import Button from '../../Button.vue'
+import KeyHint from '../../KeyHint.vue'
 import SectionTitle from '../../SectionTitle.vue'
 import WidgetHeading from '../../WidgetHeading.vue'
 import TextureGroupList from '../shared/TextureGroupList.vue'
 import { formatCount } from '../../../modules/format.ts'
 import { mapLabelOf } from '../../../modules/level/source/maps.ts'
-import { clearClipboard, clipboardInfo, pasteSelection } from '../../../modules/selection/clipboard.ts'
+import { isMacKeyboard } from '../../../modules/keyboard/keyboard.ts'
+import { clearClipboard, clipboardInfo, copySelection, pasteSelection } from '../../../modules/selection/clipboard.ts'
+import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 
 /**
- * The inspector of the clipboard: what the last copy took, and the two buttons that use it.
+ * The inspector of the clipboard: what the last copy took, and the buttons that use it.
  *
  * @remarks
  * The clipboard of the editor is a state of its own (TODO 303): the Selection Inspector shows the selection, and the
  * paste reads the clipboard, so a `Ctrl+V` before the copy holds nothing, and a copy from another level is not visible
  * anywhere. This widget says what a paste would put in: the level the faces came from, their number with the quads and
  * the triangles, the rooms, the box they take, and the textures they draw with. The paste writes the same step the key
- * writes (one gate, two doors), and the clear empties the clipboard without touching the level.
+ * writes, and the clear empties the clipboard without touching the level.
  */
 const props = defineProps<{
   /**
@@ -29,6 +32,42 @@ const props = defineProps<{
  * The state of the clipboard, as the module counts it.
  */
 const info = clipboardInfo
+
+/**
+ * The name of the primary modifier on this machine, for the labels and the tooltips.
+ *
+ * @remarks
+ * `⌘` on an Apple keyboard, `Ctrl` everywhere else: the same name the help of the keys and the undo buttons write.
+ */
+let primary = 'Ctrl'
+
+if (isMacKeyboard()) {
+  primary = '⌘'
+}
+
+/**
+ * The labels of the copy and the paste buttons: the name of the action and the key of it.
+ */
+const copyLabel = `Copy (${primary}+C)`
+const pasteLabel = `Paste (${primary}+V)`
+
+/**
+ * Whether the selection has something the copy can take: a face, a light or an entity.
+ */
+const canCopy = computed<boolean>(() => {
+  return (
+    selectionStore.faces.value.size > 0 ||
+    selectionStore.lights.value.size > 0 ||
+    selectionStore.entities.value.size > 0
+  )
+})
+
+/**
+ * The tooltip of the paste button: what a paste does, and where it lands on another level.
+ */
+const pasteTooltip = computed<string>(() => {
+  return `Paste the content of the clipboard (${primary}+V); on another level it lands at the spawn`
+})
 
 /**
  * The count of the faces of one kind, with the word of it.
@@ -113,6 +152,13 @@ const textureCountLabel = computed<string>(() => {
 })
 
 /**
+ * Copies the selection into the clipboard: the step of `Ctrl+C`.
+ */
+function copy(): void {
+  copySelection()
+}
+
+/**
  * Pastes the content of the clipboard: the step of `Ctrl+V`.
  */
 function paste(): void {
@@ -132,23 +178,44 @@ function clear(): void {
     <WidgetHeading :label="props.label" />
 
     <div class="actions">
-      <Button
-        label="Paste"
-        data-action="paste-clipboard"
-        :disabled="info.isEmpty"
-        v-tooltip="'Paste the content of the clipboard (Ctrl+V); on another level it lands at the spawn'"
-        @click="paste"
-      />
-      <Button
-        label="Clear"
+      <button
+        class="step clear"
+        type="button"
         data-action="clear-clipboard"
         :disabled="info.isEmpty"
+        aria-label="Clear the clipboard"
         v-tooltip="'Empty the clipboard; the faces, lights and entities the level has stay where they are'"
         @click="clear"
-      />
+      >
+        <Trash2 :size="14" aria-hidden="true" />
+      </button>
+      <button
+        class="step"
+        type="button"
+        data-action="copy-clipboard"
+        :disabled="!canCopy"
+        :aria-label="copyLabel"
+        v-tooltip="copyLabel"
+        @click="copy"
+      >
+        <Copy :size="14" aria-hidden="true" />
+        <span class="label">Copy <KeyHint :text="`${primary}+C`" /></span>
+      </button>
+      <button
+        class="step"
+        type="button"
+        data-action="paste-clipboard"
+        :disabled="info.isEmpty"
+        :aria-label="pasteLabel"
+        v-tooltip="pasteTooltip"
+        @click="paste"
+      >
+        <ClipboardPaste :size="14" aria-hidden="true" />
+        <span class="label">Paste <KeyHint :text="`${primary}+V`" /></span>
+      </button>
     </div>
 
-    <p v-if="info.isEmpty" class="empty">The clipboard is empty. Copy a selection with Ctrl+C.</p>
+    <p v-if="info.isEmpty" class="empty">The clipboard is empty. Copy a selection with {{ primary }}+C.</p>
 
     <template v-else>
       <dl class="info" data-clipboard-info>
@@ -196,10 +263,44 @@ function clear(): void {
   @include info-list;
 }
 
-// the two doors of the same step: the paste next to the clear
+// the three doors of the clipboard: the clear (the trash alone), the copy and the paste; their boxes stay as wide as
+// their content, the way the undo and redo buttons do, and the row leaves the rest of the width empty
 .actions {
   display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
   gap: 6px;
+}
+
+.step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 5px 10px 5px 8px;
+  color: $text-icon;
+  font: inherit;
+  background: $surface-panel;
+  border: 1px solid $border;
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    color: $text-strong;
+    background: $surface-widget;
+    border-color: $border-strong;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .label {
+    white-space: nowrap;
+  }
 }
 
 // the boxes of the faces can not be read in a narrow column: the row takes the two corners and folds the line

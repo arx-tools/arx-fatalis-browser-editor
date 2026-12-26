@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { Magnet, Power } from 'lucide-vue-next'
 import FieldLabel from '../../FieldLabel.vue'
+import TreeBranch from '../../TreeBranch.vue'
 import NumberField from '../../NumberField.vue'
 import ToggleButton from '../../ToggleButton.vue'
 import {
@@ -150,53 +151,60 @@ function onThresholdBlur(): void {
 
 <template>
   <div class="EditSettingsWidget">
-    <FieldLabel class="field" inline label="Snapping">
-      <div class="row">
-        <ToggleButton :pressed="enabled" label="Snapping" :tooltip="snappingTooltip" @update:pressed="enabled = $event">
-          <Magnet :size="14" aria-hidden="true" />
-        </ToggleButton>
-      </div>
+    <FieldLabel class="field" inline label="Translate snapping (Shift)">
+      <ToggleButton
+        :pressed="enabled"
+        label="Translate snapping"
+        :tooltip="snappingTooltip"
+        @update:pressed="enabled = $event"
+      >
+        <Magnet :size="14" aria-hidden="true" />
+      </ToggleButton>
     </FieldLabel>
 
-    <FieldLabel class="field types-field" inline label="Snap to" :class="{ 'is-disabled': !enabled }">
-      <div class="types">
-        <div class="type-row">
-          <span class="type-label">Vertex</span>
-          <ToggleButton
-            :pressed="vertex"
-            label="Snap to vertex"
-            tooltip="Snap a corner to a vertex of the level"
-            :disabled="!enabled"
-            @update:pressed="vertex = $event"
-          >
-            <Power :size="14" aria-hidden="true" />
-          </ToggleButton>
-        </div>
-        <div class="type-row">
-          <span class="type-label">Edge</span>
-          <ToggleButton
-            :pressed="edge"
-            label="Snap to edge"
-            tooltip="Rail the edge of the selection on an edge of the level"
-            :disabled="!enabled"
-            @update:pressed="edge = $event"
-          >
-            <Power :size="14" aria-hidden="true" />
-          </ToggleButton>
-        </div>
-        <div class="type-row">
-          <span class="type-label">Face</span>
-          <ToggleButton
-            :pressed="plane"
-            label="Snap to face"
-            tooltip="Land a corner on the plane of a face of the level"
-            :disabled="!enabled"
-            @update:pressed="plane = $event"
-          >
-            <Power :size="14" aria-hidden="true" />
-          </ToggleButton>
-        </div>
-      </div>
+    <FieldLabel class="field" inline label="Snap to vertex" :class="{ 'is-disabled': !enabled }">
+      <template #leading>
+        <TreeBranch arm-side="right" />
+      </template>
+      <ToggleButton
+        :pressed="vertex"
+        label="Snap to vertex"
+        tooltip="Snap a corner to a vertex of the level"
+        :disabled="!enabled"
+        @update:pressed="vertex = $event"
+      >
+        <Power :size="14" aria-hidden="true" />
+      </ToggleButton>
+    </FieldLabel>
+
+    <FieldLabel class="field" inline label="Snap to edge" :class="{ 'is-disabled': !enabled }">
+      <template #leading>
+        <TreeBranch arm-side="right" />
+      </template>
+      <ToggleButton
+        :pressed="edge"
+        label="Snap to edge"
+        tooltip="Rail the edge of the selection on an edge of the level"
+        :disabled="!enabled"
+        @update:pressed="edge = $event"
+      >
+        <Power :size="14" aria-hidden="true" />
+      </ToggleButton>
+    </FieldLabel>
+
+    <FieldLabel class="field" inline label="Snap to face" :class="{ 'is-disabled': !enabled }">
+      <template #leading>
+        <TreeBranch last arm-side="right" />
+      </template>
+      <ToggleButton
+        :pressed="plane"
+        label="Snap to face"
+        tooltip="Land a corner on the plane of a face of the level"
+        :disabled="!enabled"
+        @update:pressed="plane = $event"
+      >
+        <Power :size="14" aria-hidden="true" />
+      </ToggleButton>
     </FieldLabel>
 
     <FieldLabel class="field" inline label="Threshold" for="snap-threshold">
@@ -237,28 +245,16 @@ function onThresholdBlur(): void {
     gap: 10px;
   }
 
-  // the three snap types: a column of label and power button rows, the labels on one width so the buttons line up
-  .types {
-    display: grid;
-    gap: 2px;
-  }
-
-  .type-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .type-label {
-    flex: none;
-    width: 40px;
-    color: $text;
-    line-height: 1;
-    white-space: nowrap;
-  }
-
-  .types-field.is-disabled .type-label {
+  // the children wait while the translate snapping is off: their label and their own branches dim with the buttons
+  .field.is-disabled :deep(.caption-text),
+  .field.is-disabled .TreeBranch {
     opacity: 0.45;
+  }
+
+  // two dim branches would overlap in the gap and read lighter there: the stem of a disabled row stops at its own
+  // bottom, the next row's top brings the line through the gap
+  .field.is-disabled .TreeBranch:not(.is-last-child)::before {
+    bottom: 0;
   }
 
   .threshold {

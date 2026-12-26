@@ -186,7 +186,6 @@ void describe('the viewer preset', () => {
       'clipboard',
       '3d-view',
       'fixed-view',
-      'jump-to-location',
       'render-performance',
       'minimap',
     ])
@@ -197,9 +196,8 @@ void describe('the viewer preset', () => {
     ])
   })
 
-  void it('locks the fixed view and the jump to the sizes the owner measured off the plate', () => {
+  void it('locks the fixed view to the size the owner measured off the plate', () => {
     assert.deepEqual(lockOfKind(viewerLayout, 'fixed-view'), { width: 350, height: 403 })
-    assert.deepEqual(lockOfKind(viewerLayout, 'jump-to-location'), { width: 350, height: 70 })
   })
 
   void it('puts the minimap at the bottom of the right column, locked to 340 high', () => {

@@ -102,13 +102,13 @@ test('the lighting profile is the root of the lighting tree', async ({ page }) =
 })
 
 /**
- * The particles stay indented under the dynamic lights when the flat normals switch is not there.
+ * The particles stay indented under the dynamic lights when the flat shading switch is not there.
  *
  * @remarks
- * A profile that reads the lights shows the flat normals switch, while the Flat and Texture Rainbow profiles hide it.
+ * A profile that reads the lights shows the flat shading switch, while the Flat and Texture Rainbow profiles hide it.
  * The particle row keeps its second indent either way; the tree branch may not have the top-level stem to draw.
  */
-test('the particles stay under the dynamic lights without the flat normals switch', async ({ page }) => {
+test('the particles stay under the dynamic lights without the flat shading switch', async ({ page }) => {
   await seedLightingProfile(page, 'Flat')
   await page.goto(editorUrl())
 
@@ -181,7 +181,7 @@ test('the settings widgets start their controls at the same x', async ({ page })
 
   const edit = page.locator('[data-widget-kind="edit-settings"]')
   const anchor = page.locator('[data-widget-kind="anchor-controls"]')
-  const editControl = await edit.getByRole('button', { name: 'Snapping' }).boundingBox()
+  const editControl = await edit.getByRole('button', { name: 'Translate snapping' }).boundingBox()
   const anchorControl = await anchor.getByRole('button', { name: 'Anchors' }).boundingBox()
 
   expect(editControl).not.toBeNull()
@@ -202,7 +202,7 @@ test('the settings widgets start their controls at the same x', async ({ page })
   expect(lightingControl?.x).toBeCloseTo(normalsControl?.x ?? 0, 1)
 })
 
-test('the flat normals switch stays with the browser', async ({ page }) => {
+test('the flat shading switch stays with the browser', async ({ page }) => {
   await seedLightingProfile(page, 'Arx')
   await page.goto(editorUrl())
 
@@ -211,8 +211,9 @@ test('the flat normals switch stays with the browser', async ({ page }) => {
   await waitForLayoutSettled(page)
 
   const controls = page.locator('[data-widget-kind="lighting-controls"]')
-  const toggle = controls.getByRole('button', { name: 'Flat normals' })
+  const toggle = controls.getByRole('button', { name: 'Flat shading' })
 
+  await expect(controls.locator('label[for="flat-normals"]')).toHaveText('Flat shading')
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')
@@ -228,21 +229,21 @@ test('the flat normals switch stays with the browser', async ({ page }) => {
   await waitForLayoutSettled(page)
 
   await expect(
-    page.locator('[data-widget-kind="lighting-controls"]').getByRole('button', { name: 'Flat normals' }),
+    page.locator('[data-widget-kind="lighting-controls"]').getByRole('button', { name: 'Flat shading' }),
   ).toHaveAttribute('aria-pressed', 'true')
 })
 
 /**
- * The flat normals power switch says that it affects the export.
+ * The flat shading power switch says that it affects the export.
  */
-test('the flat normals switch names the export in its tooltip', async ({ page }) => {
+test('the flat shading switch names the export in its tooltip', async ({ page }) => {
   await page.goto(editorUrl())
 
   await page.locator('header button[aria-label="Presets"]').click()
   await page.locator('.preset-menu .preset-row', { hasText: 'Lighter' }).click()
   await waitForLayoutSettled(page)
 
-  const flat = page.locator('[data-widget-kind="lighting-controls"]').getByRole('button', { name: 'Flat normals' })
+  const flat = page.locator('[data-widget-kind="lighting-controls"]').getByRole('button', { name: 'Flat shading' })
 
   await flat.hover()
   await expect(page.locator('.v-popper--theme-tooltip .v-popper__inner:visible')).toContainText('Affects the export.')

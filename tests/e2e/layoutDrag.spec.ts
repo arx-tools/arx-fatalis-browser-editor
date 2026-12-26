@@ -74,17 +74,17 @@ async function lockOf(page: Page, kind: string): Promise<{ width: number; height
 }
 
 /**
- * Opens the editor on the `Editor` preset and unlocks the layout.
+ * Opens the editor on the test layout and unlocks it.
  *
  * @remarks
- * The jump comes **locked from the preset** (200 x 50, the size the owner measured on the plate), so there is no lock
+ * The readout comes **locked from the preset** (200 x 50, the size the owner measured on the plate), so there is no lock
  * button to press: the drags below are measured against a widget the preset pinned.
  *
  * @param page The page to prepare.
  *
- * @returns The box of the jump, which is what a drag is measured against.
+ * @returns The box of the readout, which is what a drag is measured against.
  */
-async function openWithALockedJump(page: Page): Promise<Box> {
+async function openWithALockedReadout(page: Page): Promise<Box> {
   await seedLayout(page, testLayout)
   await page.goto(editorUrl())
   await waitForLevel(page)
@@ -92,13 +92,13 @@ async function openWithALockedJump(page: Page): Promise<Box> {
   await page.locator('header button[aria-label="Unlock the layout"]').click()
   await waitForLayoutSettled(page)
 
-  const locked = await lockOf(page, 'jump-to-location')
+  const locked = await lockOf(page, 'render-performance')
 
   if (locked === undefined) {
-    throw new Error('the jump of the Editor preset is not locked')
+    throw new Error('the readout of the test layout is not locked')
   }
 
-  return await boxOf(page, 'jump-to-location')
+  return await boxOf(page, 'render-performance')
 }
 
 /**
@@ -149,8 +149,8 @@ async function dragBorder(page: Page, pull: Pull): Promise<void> {
   await page.waitForTimeout(600)
 }
 
-test('a container border leaves the lock of the jump alone, the camera takes the difference', async ({ page }) => {
-  const locked = await openWithALockedJump(page)
+test('a container border leaves the lock of the readout alone, the camera takes the difference', async ({ page }) => {
+  const locked = await openWithALockedReadout(page)
   const camera = await boxOf(page, 'camera-controls')
   const view = await boxOf(page, '3d-view')
 
@@ -163,41 +163,41 @@ test('a container border leaves the lock of the jump alone, the camera takes the
     dx: 60,
     dy: 0,
     during: async () => {
-      held = await boxOf(page, 'jump-to-location')
+      held = await boxOf(page, 'render-performance')
     },
   })
 
   // the locked widget keeps its size even while the border moves: the camera gives the room
   const cameraAfter = await boxOf(page, 'camera-controls')
-  const after = await boxOf(page, 'jump-to-location')
+  const after = await boxOf(page, 'render-performance')
 
   expect(held.left).toBe(locked.left)
   expect(held.width).toBe(locked.width)
   expect(cameraAfter.width).toBe(camera.width - 60)
 
   // and the lock is the size it had: a container drag is not a new size of the widget
-  expect(await lockOf(page, 'jump-to-location')).toEqual({ width: locked.width, height: locked.height })
+  expect(await lockOf(page, 'render-performance')).toEqual({ width: locked.width, height: locked.height })
   expect(after.width).toBe(locked.width)
 })
 
-test('the own border of the jump writes the new width as its lock', async ({ page }) => {
-  const locked = await openWithALockedJump(page)
+test('the own border of the readout writes the new width as its lock', async ({ page }) => {
+  const locked = await openWithALockedReadout(page)
   let badge = ''
-  let during = await boxOf(page, 'jump-to-location')
+  let during = await boxOf(page, 'render-performance')
 
-  // the border between the camera form and the jump
+  // the border between the camera form and the readout
   await dragBorder(page, {
     x: locked.left - 2,
     y: locked.top + Math.round(locked.height / 2),
     dx: 80,
     dy: 0,
     during: async () => {
-      during = await boxOf(page, 'jump-to-location')
-      badge = (await page.locator('[data-widget-kind="jump-to-location"] .WidgetOverlay .size').textContent()) ?? ''
+      during = await boxOf(page, 'render-performance')
+      badge = (await page.locator('[data-widget-kind="render-performance"] .WidgetOverlay .size').textContent()) ?? ''
     },
   })
 
-  const after = await boxOf(page, 'jump-to-location')
+  const after = await boxOf(page, 'render-performance')
 
   // the badge of the plate follows the border: while the button is down it already shows the new width
   expect(during.width).toBe(locked.width - 80)
@@ -205,21 +205,21 @@ test('the own border of the jump writes the new width as its lock', async ({ pag
 
   expect(after.width).toBe(locked.width - 80)
   expect(after.left).toBe(locked.left + 80)
-  expect(await lockOf(page, 'jump-to-location')).toEqual({ width: after.width, height: locked.height })
+  expect(await lockOf(page, 'render-performance')).toEqual({ width: after.width, height: locked.height })
 })
 
-test('the border above the row writes the new height as the lock of the jump', async ({ page }) => {
-  const locked = await openWithALockedJump(page)
+test('the border above the row writes the new height as the lock of the readout', async ({ page }) => {
+  const locked = await openWithALockedReadout(page)
   const view = await boxOf(page, '3d-view')
 
   // the border between the thin row of the camera and the walkable view: it sets the height of the row
   await dragBorder(page, { x: locked.left + Math.round(locked.width / 2), y: view.top - 2, dx: 0, dy: 40 })
 
-  const after = await boxOf(page, 'jump-to-location')
+  const after = await boxOf(page, 'render-performance')
   const viewAfter = await boxOf(page, '3d-view')
 
   expect(after.height).toBe(locked.height + 40)
   expect(after.width).toBe(locked.width)
-  expect(await lockOf(page, 'jump-to-location')).toEqual({ width: locked.width, height: after.height })
+  expect(await lockOf(page, 'render-performance')).toEqual({ width: locked.width, height: after.height })
   expect(viewAfter.top).toBe(view.top + 40)
 })

@@ -8,7 +8,6 @@ import GroupInspectorWidget from './components/widgets/GroupInspectorWidget/Grou
 import CameraControlsWidget from './components/widgets/CameraControlsWidget/CameraControlsWidget.vue'
 import FixedViewWidget from './components/widgets/FixedViewWidget/FixedViewWidget.vue'
 import KeyboardShortcutsWidget from './components/widgets/KeyboardShortcutsWidget/KeyboardShortcutsWidget.vue'
-import JumpToLocationWidget from './components/widgets/JumpToLocationWidget/JumpToLocationWidget.vue'
 import MinimapWidget from './components/widgets/MinimapWidget/MinimapWidget.vue'
 import NormalsControlsWidget from './components/widgets/NormalsControlsWidget/NormalsControlsWidget.vue'
 import LightingControlsWidget from './components/widgets/LightingControlsWidget/LightingControlsWidget.vue'
@@ -78,15 +77,6 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
     group: 'controls',
     create: (): Widget => {
       return new VueWidget(CameraControlsWidget)
-    },
-  },
-  {
-    kind: WIDGET_KINDS.jumpToLocation,
-    label: 'Jump to Location',
-    contentSized: true,
-    group: 'controls',
-    create: (): Widget => {
-      return new VueWidget(JumpToLocationWidget)
     },
   },
   {
@@ -198,8 +188,8 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.textures,
-    label: 'Texture Mapper',
-    group: 'controls',
+    label: 'Texture Inspector',
+    group: 'info',
     create: (label): Widget => {
       return new VueWidget(TextureMapperWidget, { label })
     },

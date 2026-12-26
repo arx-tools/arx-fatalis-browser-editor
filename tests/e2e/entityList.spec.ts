@@ -243,3 +243,79 @@ test('the list opens the folder of the entity it arrives with, and scrolls to th
     })
     .toBeGreaterThan(0)
 })
+
+/**
+ * The heading of the list switches the entities with `E`, and the hidden switch keeps the hat glasses in both states.
+ *
+ * @remarks
+ * The eye is the same switch as the `E` key of the view context. The hidden entities keep their own switch under it,
+ * and its icon does not change with the state, only the pressed mark does.
+ */
+test('the entity list heading switches the entities with E, and the hidden switch keeps the hat glasses', async ({
+  page,
+}) => {
+  test.setTimeout(120_000)
+
+  await page.goto(editorUrl())
+  await page.locator('header button[aria-label="Presets"]').click()
+  await page.locator('.preset-menu .preset-row', { hasText: 'Entities' }).click()
+
+  await expect(page.locator('.LoadingOverlay')).toHaveCount(0, { timeout: 60_000 })
+
+  const list = page.locator('[data-widget-kind="entity-list"]')
+  const hide = list.getByRole('button', { name: 'Hide entities' })
+  const hidden = list.getByRole('button', { name: 'Show hidden entities' })
+
+  await expect(hide).toHaveAttribute('aria-pressed', 'true')
+  await expect(hide.locator('svg')).toHaveClass(/lucide-eye/u)
+  await expect(hidden).toHaveAttribute('aria-pressed', 'false')
+  await expect(hidden.locator('svg')).toHaveClass(/lucide-hat-glasses/u)
+
+  // the tooltip names the key that flips the same switch
+  await hide.hover()
+  await expect(page.locator('.v-popper--theme-tooltip .v-popper__inner:visible')).toContainText(
+    'Hide entities (hotkey: E)',
+  )
+  await page.mouse.move(2, 2)
+
+  // `E` flips the same ref, the button follows it, and the hidden switch waits while the entities are off
+  await page.keyboard.press('e')
+
+  const show = list.getByRole('button', { name: 'Show entities' })
+
+  await expect(show).toHaveAttribute('aria-pressed', 'false')
+  await expect(hidden).toBeDisabled()
+
+  await show.click()
+  await expect(hide).toHaveAttribute('aria-pressed', 'true')
+  await expect(hidden).toBeEnabled()
+
+  // the hidden switch changes its pressed state, not its icon
+  await hidden.click()
+  await expect(hidden).toHaveAttribute('aria-pressed', 'true')
+  await expect(hidden.locator('svg')).toHaveClass(/lucide-hat-glasses/u)
+})
+
+/**
+ * A level without a placed entity still has its player: the heading counts it, and no empty message appears.
+ */
+test('a level without placed entities counts the player, and the empty message is gone', async ({ page }) => {
+  test.setTimeout(120_000)
+
+  await page.goto('/?map=blank-flat')
+  await expect(page.locator('.lm-DockPanel-widget').first()).toBeVisible()
+  await page.locator('header button[aria-label="Presets"]').click()
+  await page.locator('.preset-menu .preset-row', { hasText: 'Entities' }).click()
+
+  const list = page.locator('[data-widget-kind="entity-list"]')
+
+  await expect(list).toBeVisible()
+  await expect(page.locator('.LoadingOverlay')).toHaveCount(0, { timeout: 60_000 })
+  await expect(list.locator('.total')).toHaveText('Total: 1')
+  await expect(list.locator('.AccordionRow', { hasText: 'Player' })).toHaveCount(1, { timeout: 60_000 })
+
+  await list.locator('.AccordionRow', { hasText: 'Player' }).locator('.head').click()
+
+  await expect(list.locator('.player-row')).toHaveCount(1)
+  await expect(list).not.toContainText('This level has no entities')
+})

@@ -76,14 +76,6 @@ const definitions: readonly WidgetDefinition[] = [
     },
   },
   {
-    kind: 'jump-to-location',
-    label: 'Jump to Location',
-    group: 'controls',
-    create: (): LuminoWidget => {
-      return new Widget()
-    },
-  },
-  {
     kind: 'polygon-inspector',
     label: 'Polygon Inspector',
     group: 'info',
@@ -153,14 +145,14 @@ void describe('dockWidgets', () => {
     const { shell } = buildShell()
     const widgets = dockWidgets(shell.dock)
 
-    assert.equal(widgets.length, 4)
+    assert.equal(widgets.length, 3)
     assert.deepEqual(
       widgets
         .map((widget) => {
           return widget.title.label
         })
         .toSorted(),
-      ['3D View', 'Controls', 'Fixed View', 'Jump to Location'],
+      ['3D View', 'Controls', 'Fixed View'],
     )
     shell.dispose()
   })
@@ -220,12 +212,7 @@ void describe('the layout of the shell', () => {
         [false, false],
       ],
     )
-    assert.deepEqual([...shell.placedKinds.value].toSorted(), [
-      '3d-view',
-      'fixed-view',
-      'jump-to-location',
-      'keyboard-shortcuts',
-    ])
+    assert.deepEqual([...shell.placedKinds.value].toSorted(), ['3d-view', 'fixed-view', 'keyboard-shortcuts'])
     shell.dispose()
   })
 
@@ -363,12 +350,7 @@ void describe('the layout of the shell', () => {
 
     shell.undoPreset('viewer')
 
-    assert.deepEqual([...shell.placedKinds.value].toSorted(), [
-      '3d-view',
-      'fixed-view',
-      'jump-to-location',
-      'keyboard-shortcuts',
-    ])
+    assert.deepEqual([...shell.placedKinds.value].toSorted(), ['3d-view', 'fixed-view', 'keyboard-shortcuts'])
 
     shell.redoPreset('viewer')
 
@@ -453,12 +435,7 @@ void describe('the layout of the shell', () => {
 
     const { shell } = buildShell()
 
-    assert.deepEqual([...shell.placedKinds.value].toSorted(), [
-      '3d-view',
-      'fixed-view',
-      'jump-to-location',
-      'keyboard-shortcuts',
-    ])
+    assert.deepEqual([...shell.placedKinds.value].toSorted(), ['3d-view', 'fixed-view', 'keyboard-shortcuts'])
     assert.equal(shell.selectedPreset.value, 'viewer')
     shell.dispose()
   })
@@ -480,12 +457,7 @@ void describe('the layout of the shell', () => {
     const { shell } = buildShell()
 
     // the owner's decision: a layout starts from the presets, with its own history — the old key is not read
-    assert.deepEqual([...shell.placedKinds.value].toSorted(), [
-      '3d-view',
-      'fixed-view',
-      'jump-to-location',
-      'keyboard-shortcuts',
-    ])
+    assert.deepEqual([...shell.placedKinds.value].toSorted(), ['3d-view', 'fixed-view', 'keyboard-shortcuts'])
     shell.dispose()
   })
 })
@@ -506,7 +478,7 @@ void describe('the edit mode of the shell', () => {
 
     assert.equal(shell.isEditing.value, true)
     assert.equal(shell.editor.isUnlocked, true)
-    assert.equal(host.querySelectorAll('.WidgetOverlay-host').length, 4)
+    assert.equal(host.querySelectorAll('.WidgetOverlay-host').length, 3)
     shell.dispose()
   })
 
@@ -553,7 +525,7 @@ void describe('the edit mode of the shell', () => {
     shell.setEditing(true)
     shell.addWidget('keyboard-shortcuts')
 
-    assert.equal(host.querySelectorAll('.WidgetOverlay-host').length, 5)
+    assert.equal(host.querySelectorAll('.WidgetOverlay-host').length, 4)
     shell.dispose()
   })
 })
@@ -578,16 +550,11 @@ void describe('createEditorShell', () => {
   void it('lists the kinds that are on the dock', () => {
     const { shell } = buildShell()
 
-    assert.deepEqual([...shell.placedKinds.value].toSorted(), [
-      '3d-view',
-      'fixed-view',
-      'jump-to-location',
-      'keyboard-shortcuts',
-    ])
+    assert.deepEqual([...shell.placedKinds.value].toSorted(), ['3d-view', 'fixed-view', 'keyboard-shortcuts'])
 
     shell.addWidget('keyboard-shortcuts')
 
-    assert.equal(shell.placedKinds.value.length, 5)
+    assert.equal(shell.placedKinds.value.length, 4)
     shell.dispose()
   })
 
@@ -596,16 +563,16 @@ void describe('createEditorShell', () => {
 
     shell.addWidget('keyboard-shortcuts')
 
-    assert.equal(dockWidgets(shell.dock).length, 5)
+    assert.equal(dockWidgets(shell.dock).length, 4)
 
     shell.removeWidgetByKind('keyboard-shortcuts')
 
-    assert.equal(dockWidgets(shell.dock).length, 3)
+    assert.equal(dockWidgets(shell.dock).length, 2)
     assert.equal(shell.placedKinds.value.includes('keyboard-shortcuts'), false)
 
     shell.removeWidgetByKind('nope')
 
-    assert.equal(dockWidgets(shell.dock).length, 3)
+    assert.equal(dockWidgets(shell.dock).length, 2)
     shell.dispose()
   })
 
@@ -649,7 +616,7 @@ void describe('createEditorShell', () => {
     const { shell } = buildShell()
     const widget = shell.addWidget('keyboard-shortcuts')
 
-    assert.equal(dockWidgets(shell.dock).length, 5)
+    assert.equal(dockWidgets(shell.dock).length, 4)
     assert.equal(widget.title.label, 'Controls')
     shell.dispose()
   })

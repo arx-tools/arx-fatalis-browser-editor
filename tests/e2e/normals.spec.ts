@@ -60,6 +60,7 @@ test('the normals are a switch of the walkable view, and the widget chooses thei
 
   // the widget is on the dock, off from the start, with the face layer on
   await expect(widget).toBeVisible()
+  await expect(widget.locator('.caption')).toHaveText(['Normals (hotkey: N)', 'Vertex normals', 'Face normals'])
   await expect(power).toHaveAttribute('aria-pressed', 'false')
   await expect(face).toHaveAttribute('aria-pressed', 'true')
   await expect(vertex).toHaveAttribute('aria-pressed', 'false')

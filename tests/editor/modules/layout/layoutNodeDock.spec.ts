@@ -97,9 +97,9 @@ void describe('toLayoutNode', () => {
       'camera-controls',
       'fixed-view',
       'group-inspector',
-      'jump-to-location',
       'map-statistics',
       'polygon-inspector',
+      'render-performance',
       'selection-inspector',
       'undo-redo',
     ])

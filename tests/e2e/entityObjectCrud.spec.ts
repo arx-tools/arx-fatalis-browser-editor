@@ -135,6 +135,32 @@ async function waitForTotalOf(widget: Locator): Promise<number> {
 }
 
 /**
+ * Waits until the entity list has its entities of the level, and gives its total.
+ *
+ * @remarks
+ * The heading already shows the player (Total: 1) while the level is on its way, so a total above one is the sign that
+ * the level's entities arrived: the rows themselves sit under the closed folders until the search opens them.
+ *
+ * @param list The entity list widget.
+ *
+ * @returns The number of the heading.
+ */
+async function waitForEntityList(list: Locator): Promise<number> {
+  await expect
+    .poll(
+      async () => {
+        return await totalOf(list).catch(() => {
+          return 0
+        })
+      },
+      { timeout: 90_000 },
+    )
+    .toBeGreaterThan(1)
+
+  return await totalOf(list)
+}
+
+/**
  * Waits until the light inspector draws a row.
  *
  * @param widget The light inspector.
@@ -154,7 +180,7 @@ test('the delete of the picked entities is one step, and the undo puts them back
 
   await expect(list).toBeVisible()
 
-  const total = await waitForTotalOf(list)
+  const total = await waitForEntityList(list)
 
   // the search opens the folders and leaves the rows of the npcs: a click picks one of them. The field gives the focus
   // back, or the clipboard keys would reach its text instead of the level
@@ -230,7 +256,7 @@ test('the copied entity pastes at the end of the list, and the copy is the selec
 
   await expect(list).toBeVisible()
 
-  const total = await waitForTotalOf(list)
+  const total = await waitForEntityList(list)
 
   await list.locator('input[aria-label="Search entities"]').fill('human_base')
   await list.locator('input[aria-label="Search entities"]').blur()
@@ -255,7 +281,7 @@ test('the copied entity pastes at the end of the list, and the copy is the selec
       return await totalOf(list)
     })
     .toBe(total + 1)
-  await expect(list.locator(`[data-entity-index="${String(total)}"]`)).toHaveAttribute('data-selected', 'true')
+  await expect(list.locator(`[data-entity-index="${String(total - 1)}"]`)).toHaveAttribute('data-selected', 'true')
   await expect(list.locator('[data-entity-index][data-selected="true"]')).toHaveCount(1)
 
   // the paste is one step: the undo takes the copy out
@@ -266,7 +292,7 @@ test('the copied entity pastes at the end of the list, and the copy is the selec
       return await totalOf(list)
     })
     .toBe(total)
-  await expect(list.locator(`[data-entity-index="${String(total)}"]`)).toHaveCount(0)
+  await expect(list.locator(`[data-entity-index="${String(total - 1)}"]`)).toHaveCount(0)
 })
 
 test('the undo of a deleted entity brings its model back in the same frame', async ({ page }) => {
@@ -317,7 +343,7 @@ test('the undo of a deleted entity brings its model back in the same frame', asy
 
   await expect(list).toBeVisible()
 
-  const total = await waitForTotalOf(list)
+  const total = await waitForEntityList(list)
 
   await expect
     .poll(
@@ -466,7 +492,7 @@ test('the selection inspector lists every picked entity, not only the focus', as
   await expect(list).toBeVisible()
   await expect(inspector).toBeVisible()
 
-  await waitForTotalOf(list)
+  await waitForEntityList(list)
 
   await list.locator('input[aria-label="Search entities"]').fill('human_base')
   await list.locator('input[aria-label="Search entities"]').blur()

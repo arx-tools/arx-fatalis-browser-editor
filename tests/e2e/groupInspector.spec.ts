@@ -797,10 +797,12 @@ test('the eye of a group takes its faces out of the mesh, and the delete puts th
  *
  * @remarks
  * The selection of the level is the group (the room row picked its faces), so `Ctrl+G` takes the group apart instead of
- * grouping it again, and the `+` of the heading does nothing while a locked face is selected: a face is in one group at
- * most (2026-11-18, the owner).
+ * grouping it again, and the `+` of the heading disables while a locked selection stands: a face is in one group at
+ * most (2026-11-18, the owner). The trash of the row says that the same key ungroups.
  */
-test('Ctrl+G takes a group apart, and the add button refuses a locked selection', async ({ page }) => {
+test('Ctrl+G takes a group apart, the add button disables for a locked selection, and the trash names the key', async ({
+  page,
+}) => {
   await seedLayout(page, groupsLayout())
   await page.goto('/?map=blank-flat')
   const faces = await waitForLevel(page)
@@ -810,13 +812,25 @@ test('Ctrl+G takes a group apart, and the add button refuses a locked selection'
   await groupTheSelection(page)
 
   const groups = groupInspector(page).locator('li.group')
+  const tooltip = page.locator('.v-popper--theme-tooltip .v-popper__inner:visible')
 
   await expect(groups).toHaveCount(1)
 
-  // the selection is the whole group: the add button makes no second group of it
-  await page.locator('button[aria-label="Group the selected items"]').click()
-  await expect(groups).toHaveCount(1)
-  await expect(groups.first()).toContainText(`${String(faces)} elements`)
+  // the selection is the whole group: the add button is off, and says why
+  const add = page.locator('button[aria-label="Group the selected items"]')
+
+  await expect(add).toBeDisabled()
+  await add.hover()
+  await expect(tooltip).toContainText("The selection holds a group, can't create another group.")
+  await page.mouse.move(2, 2)
+
+  // the trash of the row names Ctrl+G as the other way to take the group apart
+  const row = groups.first()
+
+  await row.locator('button[aria-label^="Delete "]').hover()
+  await expect(tooltip).toContainText('You can also ungroup elements of a group by selecting it and pressing Ctrl+G.')
+  await page.mouse.move(2, 2)
+  await expect(row).toContainText(`${String(faces)} elements`)
 
   // the same key takes the group apart, and the faces stay in the level
   await groupTheSelection(page)

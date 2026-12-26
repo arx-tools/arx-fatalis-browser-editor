@@ -23,13 +23,20 @@ test('the edit settings widget writes the snapping, and keeps it across a reload
 
   const widget = page.locator(`[data-widget-kind="${WIDGET_KINDS.editSettings}"]`)
   const magnet = page.locator('[data-widget-kind="3d-view"] .snap-toggle')
-  const snapping = widget.getByLabel('Snapping')
+  const snapping = widget.getByLabel('Translate snapping')
   const vertex = widget.getByLabel('Snap to vertex')
   const edge = widget.getByLabel('Snap to edge')
   const face = widget.getByLabel('Snap to face')
   const threshold = widget.getByLabel('Snap threshold in pixels')
 
   await expect(widget).toBeVisible()
+  await expect(widget.locator('.caption')).toHaveText([
+    'Translate snapping (Shift)',
+    'Snap to vertex',
+    'Snap to edge',
+    'Snap to face',
+    'Threshold',
+  ])
 
   // the master switch is the magnet of the 3D view; the kinds of the snap are tool switches with the power icon
   await expect(snapping.locator('svg.lucide-magnet')).toHaveCount(1)
@@ -104,7 +111,7 @@ test('the edit settings widget writes the snapping, and keeps it across a reload
 
   const again = page.locator(`[data-widget-kind="${WIDGET_KINDS.editSettings}"]`)
 
-  await expect(again.getByLabel('Snapping')).toHaveAttribute('aria-pressed', 'true')
+  await expect(again.getByLabel('Translate snapping')).toHaveAttribute('aria-pressed', 'true')
   await expect(again.getByLabel('Snap to vertex')).toHaveAttribute('aria-pressed', 'true')
   await expect(again.getByLabel('Snap to edge')).toHaveAttribute('aria-pressed', 'false')
   await expect(again.getByLabel('Snap to face')).toHaveAttribute('aria-pressed', 'true')

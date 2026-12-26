@@ -49,15 +49,49 @@ const selected = computed<number>(() => {
 })
 
 /**
+ * Whether the selection holds a face, a light or an entity, the kinds a group can hold.
+ */
+const hasGroupableItem = computed<boolean>(() => {
+  return (
+    selectionStore.faces.value.size > 0 ||
+    selectionStore.lights.value.size > 0 ||
+    selectionStore.entities.value.size > 0
+  )
+})
+
+/**
+ * Whether the selection holds a member of a group: a group is a lock, so the add button can not make a new one of it.
+ */
+const hasLockedSelection = computed<boolean>(() => {
+  return selectedGroups.value.size > 0
+})
+
+/**
+ * Whether the add button can make a group of the selection.
+ */
+const canCreateGroup = computed<boolean>(() => {
+  return hasGroupableItem.value && !hasLockedSelection.value
+})
+
+/**
  * The tooltip of the add button: what the next click does, and why it can do nothing.
  *
  * @remarks
  * A button with no selection has no group to make, so its tooltip says why it is off; a selection names the key that
- * makes the group without the pointer (2026-12-17, the owner).
+ * makes the group without the pointer (2026-12-17, the owner). A selection that holds a group is locked, and the spawn
+ * is not a member of a group.
  */
 const groupAddTooltip = computed<string>(() => {
   if (selected.value === 0) {
     return "Nothing is selected, can't create a group."
+  }
+
+  if (hasLockedSelection.value) {
+    return "The selection holds a group, can't create another group."
+  }
+
+  if (!hasGroupableItem.value) {
+    return 'The player spawn is not part of a group, select faces, lights or entities.'
   }
 
   return 'Group the selected items. (Ctrl+G)'
@@ -273,6 +307,17 @@ function visibilityTooltip(row: FaceGroupRow): string {
 function removeGroup(row: FaceGroupRow): void {
   deleteFaceGroups(currentMapId.value, [row.id])
 }
+
+/**
+ * The tooltip of the trash of a row: the delete, and the key that ungroups the same group.
+ *
+ * @param row The group of the row.
+ *
+ * @returns What the next click does, and the other way to take the group apart.
+ */
+function deleteTooltipOf(row: FaceGroupRow): string {
+  return `Delete ${row.label}. You can also ungroup elements of a group by selecting it and pressing Ctrl+G.`
+}
 </script>
 
 <template>
@@ -284,7 +329,7 @@ function removeGroup(row: FaceGroupRow): void {
           class="group-add"
           label="Group the selected items"
           :tooltip="groupAddTooltip"
-          :disabled="selected === 0"
+          :disabled="!canCreateGroup"
           @click="createGroup"
         >
           <Plus :size="14" />
@@ -339,7 +384,13 @@ function removeGroup(row: FaceGroupRow): void {
           <RowActionButton :label="`Rename ${row.label}`" muted @click.stop="startRename(row.id)" @dblclick.stop>
             <Pencil :size="14" />
           </RowActionButton>
-          <RowActionButton :label="`Delete ${row.label}`" muted danger @click.stop="removeGroup(row)">
+          <RowActionButton
+            :label="`Delete ${row.label}`"
+            :tooltip="deleteTooltipOf(row)"
+            muted
+            danger
+            @click.stop="removeGroup(row)"
+          >
             <Trash2 :size="14" />
           </RowActionButton>
         </div>

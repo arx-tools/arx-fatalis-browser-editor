@@ -41,8 +41,31 @@ test('the copied face pastes at its place, is selected, and the undo takes it ba
   const clipboard = page.locator('[data-widget-kind="clipboard"]')
 
   await expect(clipboard).toContainText('The clipboard is empty')
-  await expect(clipboard.locator('[data-action="paste-clipboard"]')).toBeDisabled()
-  await expect(clipboard.locator('[data-action="clear-clipboard"]')).toBeDisabled()
+
+  const copy = clipboard.locator('[data-action="copy-clipboard"]')
+  const paste = clipboard.locator('[data-action="paste-clipboard"]')
+  const clear = clipboard.locator('[data-action="clear-clipboard"]')
+
+  await expect(copy).toBeDisabled()
+  await expect(paste).toBeDisabled()
+  await expect(clear).toBeDisabled()
+  await expect(copy).toHaveAccessibleName(/^Copy \((?:Ctrl|⌘)\+C\)$/u)
+  await expect(paste).toHaveAccessibleName(/^Paste \((?:Ctrl|⌘)\+V\)$/u)
+
+  // the buttons keep their own width: the row has space left, it is not split into three full-width plates
+  const actionWidths = await clipboard.locator('.actions').evaluate((actions) => {
+    const row = actions.getBoundingClientRect()
+    const buttons = [...actions.querySelectorAll<HTMLElement>('.step')]
+
+    return {
+      row: row.width,
+      buttons: buttons.reduce((sum, button) => {
+        return sum + button.getBoundingClientRect().width
+      }, 0),
+    }
+  })
+
+  expect(actionWidths.buttons).toBeLessThan(actionWidths.row)
 
   const spawn = await readPose(page)
 
@@ -102,6 +125,13 @@ test('the copied face pastes at its place, is selected, and the undo takes it ba
     globalThis.document.exitPointerLock()
   })
 
+  // the clear empties the clipboard; the copy takes the selection again, so the second paste has what to put in
+  await clear.click()
+  await expect(clipboard).toContainText('The clipboard is empty')
+  await expect(copy).toBeEnabled()
+  await copy.click()
+  await expect(clipboard.locator('[data-clipboard-faces]')).toHaveText('1 face, 1 quad and 0 triangles')
+
   // a second paste comes from the clipboard, not from the selection: the button of the inspector is the other door
   await clipboard.locator('[data-action="paste-clipboard"]').click()
 
@@ -128,10 +158,10 @@ test('the copied face pastes at its place, is selected, and the undo takes it ba
     .toBe(faces + 2)
 
   // the clear empties the clipboard, and a paste has nothing to put in
-  await clipboard.locator('[data-action="clear-clipboard"]').click()
+  await clear.click()
 
   await expect(clipboard).toContainText('The clipboard is empty')
-  await expect(clipboard.locator('[data-action="paste-clipboard"]')).toBeDisabled()
+  await expect(paste).toBeDisabled()
 
   await page.keyboard.press('Control+v')
 

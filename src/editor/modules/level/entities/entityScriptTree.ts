@@ -614,11 +614,34 @@ export function entityScriptTreeOf(
     }
   }
 
-  return {
-    folders: [...topLevelFolders].toSorted().map((folder) => {
-      return buildFolder(folder)
-    }),
+  const roots = [...topLevelFolders].toSorted().map((folder) => {
+    return buildFolder(folder)
+  })
+  const player = roots.find((folder) => {
+    return folder.id === 'player'
+  })
+
+  // the Player section is the spawn and its one script: the data directory may keep another main in the player folder
+  // (the `g` of the game), which is not an entity of the level and only confuses the author
+  if (player !== undefined) {
+    const playerMain = player.mains.find((main) => {
+      return main.isPlayer
+    })
+    const index = roots.indexOf(player)
+    const mains = [playerMain].filter((main): main is EntityScriptMainNode => {
+      return main !== undefined
+    })
+
+    roots[index] = {
+      ...player,
+      folders: [],
+      hasLevelInstances: false,
+      instances: [],
+      mains,
+    }
   }
+
+  return { folders: roots }
 }
 
 /**

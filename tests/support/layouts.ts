@@ -28,8 +28,8 @@ function fixed(px: number): ChildSize {
  *
  * @remarks
  * It is the **old `Editor` preset** (the one before 2026-11-21): the plan and the group inspector on the left, the
- * camera row and the walkable view in the middle, and the numbers, the polygon inspector, the history and the selection
- * inspector on the right. The factory `Editor` preset changed to the owner's plate (the three small views, the walkable
+ * camera row with the render readout and the walkable view in the middle, and the numbers, the polygon inspector, the
+ * history and the selection inspector on the right. The factory `Editor` preset changed to the owner's plate (the three small views, the walkable
  * view alone, the settings and the groups), and most tests read the numbers and the selection from the dock: they seed
  * this tree instead, so they do not depend on the arrangement the owner arranges for himself.
  *
@@ -61,7 +61,7 @@ export const testLayout: LayoutNode = {
           sizes: [auto(1), fixed(200)],
           children: [
             { type: 'widget', kind: WIDGET_KINDS.cameraControls },
-            { type: 'widget', kind: WIDGET_KINDS.jumpToLocation },
+            { type: 'widget', kind: WIDGET_KINDS.renderPerformance },
           ],
         },
         { type: 'widget', kind: WIDGET_KINDS.view3d },

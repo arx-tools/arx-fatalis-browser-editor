@@ -10,6 +10,7 @@ import type { FaceGroupReference, HistoryRecord } from '../history/records/types
 import { levelStore } from '../level/edit/levelStore.ts'
 import { selectionStore, SPAWN_ITEM } from '../selection/selectionStore.ts'
 import { applyGroupVisibility, presentMembersOf, withoutOverlapsOf } from './groupDerived.ts'
+import { hoveredFaceGroup, renamingFaceGroup } from './groupHighlight.ts'
 import { saveOpenLevel, soleVersionOf, writeGroupsOf } from './groupPersistence.ts'
 import {
   faceGroupOfEntity,
@@ -529,6 +530,18 @@ export function deleteFaceGroups(mapId: string, groupIds: readonly number[]): vo
 
     if (command !== undefined) {
       runMetadataStep(command)
+
+      // a row that goes under the pointer never gets its mouseleave: the hover and the rename of the removed group go
+      // with it, so the view does not keep the deleted id as the list's preview
+      for (const group of removed) {
+        if (hoveredFaceGroup.value === group.id) {
+          hoveredFaceGroup.value = undefined
+        }
+
+        if (renamingFaceGroup.value === group.id) {
+          renamingFaceGroup.value = undefined
+        }
+      }
     }
 
     return

@@ -361,7 +361,7 @@ const particlesTooltip = computed<string>(() => {
       </div>
     </FieldLabel>
 
-    <FieldLabel v-if="showsStaticSwitch" class="field" inline label="Flat normals" for="flat-normals">
+    <FieldLabel v-if="showsStaticSwitch" class="field" inline label="Flat shading" for="flat-normals">
       <template #leading>
         <TreeBranch last arm-side="right" />
       </template>
@@ -369,7 +369,7 @@ const particlesTooltip = computed<string>(() => {
         <ToggleButton
           id="flat-normals"
           :pressed="flatNormalShading"
-          label="Flat normals"
+          label="Flat shading"
           :tooltip="flatNormalsTooltip"
           @update:pressed="flatNormalShading = $event"
         >

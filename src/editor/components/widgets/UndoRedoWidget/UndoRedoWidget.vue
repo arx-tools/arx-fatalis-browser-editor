@@ -111,6 +111,8 @@ const resetTooltip = 'Take every step back'
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    height: 28px;
+    box-sizing: border-box;
     padding: 5px 10px 5px 8px;
     color: $text-icon;
     font: inherit;

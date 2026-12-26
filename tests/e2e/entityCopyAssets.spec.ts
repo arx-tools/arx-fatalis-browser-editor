@@ -228,11 +228,11 @@ test('a copied item brings its model and the fallback inventory icon', async ({ 
   const list = page.locator('[data-widget-kind="entity-list"]')
 
   await expect(list).toBeVisible()
-  await waitForTotalOf(list, 0)
+  await waitForTotalOf(list, 1)
 
   await openZip(page, 'copied-item-level.zip', await zipOfLevelWithItem())
   await expect(page.locator('.LoadingOverlay')).toHaveCount(0, { timeout: 120_000 })
-  await waitForTotalOf(list, 13)
+  await waitForTotalOf(list, 14)
 
   await pickEntityOf(list, 'koltk_sample')
   await expect(list.locator('[data-entity-index][data-selected="true"]')).toContainText('koltk_sample_0003')
@@ -244,10 +244,10 @@ test('a copied item brings its model and the fallback inventory icon', async ({ 
 
   await mapSelect(page).selectOption('blank:flat')
   await expect(page.locator('.LoadingOverlay')).toHaveCount(0, { timeout: 120_000 })
-  await waitForTotalOf(list, 0)
+  await waitForTotalOf(list, 1)
   await clipboard.locator('[data-action="paste-clipboard"]').click()
 
-  await waitForTotalOf(list, 1)
+  await waitForTotalOf(list, 2)
   await waitForModelsOf(page, 1)
 
   await page.locator('header button[aria-label="Export the level as a zip"]').click()
@@ -285,11 +285,11 @@ test('a copied entity brings its models, tweaks, scripts, textures and icon', as
   const list = page.locator('[data-widget-kind="entity-list"]')
 
   await expect(list).toBeVisible()
-  await waitForTotalOf(list, 0)
+  await waitForTotalOf(list, 1)
 
   await openZip(page, 'copied-entity-level.zip', await zipOfLevelWithCopiedAssets())
   await expect(page.locator('.LoadingOverlay')).toHaveCount(0, { timeout: 120_000 })
-  await waitForTotalOf(list, 13)
+  await waitForTotalOf(list, 14)
 
   await pickEntityOf(list, 'human_base')
 
@@ -302,10 +302,10 @@ test('a copied entity brings its models, tweaks, scripts, textures and icon', as
   // the copy takes the zip of the source level, and the paste brings its files into the flat level
   await mapSelect(page).selectOption('blank:flat')
   await expect(page.locator('.LoadingOverlay')).toHaveCount(0, { timeout: 120_000 })
-  await waitForTotalOf(list, 0)
+  await waitForTotalOf(list, 1)
   await clipboard.locator('[data-action="paste-clipboard"]').click()
 
-  await waitForTotalOf(list, 1)
+  await waitForTotalOf(list, 2)
   await waitForModelsOf(page, 1)
 
   // the identifier of the source is kept: the id is free in the target
@@ -360,7 +360,7 @@ test('a copied entity brings its models, tweaks, scripts, textures and icon', as
   const listAfterReload = page.locator('[data-widget-kind="entity-list"]')
 
   await expect(listAfterReload).toBeVisible()
-  await waitForTotalOf(listAfterReload, 1)
+  await waitForTotalOf(listAfterReload, 2)
   await waitForModelsOf(page, 1)
 
   // the archive carries the files the copy brought

@@ -230,7 +230,7 @@ test('a new page starts at the top of the list, and the name of a tile is a capt
  * @remarks
  * The selection inspector reads the textures the picked faces draw with, in the groups of the list. The rows are a read
  * of the selection, not a control (2026-11-26, the owner): they have no hover, no pick and no highlight of their own —
- * the Texture Mapper keeps its own tile selection. The level is the blank one: its floor is painted with the placeholder
+ * the Texture Inspector keeps its own tile selection. The level is the blank one: its floor is painted with the placeholder
  * texture of the generator, which is the one the browser carries. The faces come from a shift click on the room map of
  * the top view, so the test needs no pointer lock.
  */
@@ -278,4 +278,53 @@ test('the selection inspector lists the textures of the picked faces', async ({ 
   // the row is a read of the selection: it has no pick of its own (the tile is the yellow of the level's own texture,
   // which is a mark of the mapper, not a pick of the row)
   await expect(row).not.toHaveClass(/is-selected/)
+})
+
+/**
+ * The heading of the list switches the textures with `T`, and the picker names the list a Texture Inspector under Info.
+ *
+ * @remarks
+ * The eye is the same switch as the `T` key of the view context: one ref, two doors. The label says the next action,
+ * the way the light markers and the normals do.
+ */
+test('the Texture Inspector heading switches the textures, and the picker lists it under Info', async ({ page }) => {
+  test.setTimeout(120_000)
+
+  await seedLayout(page, painterLayout())
+  await page.goto('/?map=blank-flat')
+  await waitForLevel(page)
+
+  const textures = page.locator('[data-widget-kind="textures"]')
+
+  await expect(textures.locator('.WidgetHeading .title')).toHaveText('Texture Inspector')
+
+  const hide = textures.getByRole('button', { name: 'Hide textures' })
+
+  await expect(hide).toHaveAttribute('aria-pressed', 'true')
+
+  // the tooltip names the key that flips the same switch
+  await hide.hover()
+  await expect(page.locator('.v-popper--theme-tooltip .v-popper__inner:visible')).toContainText(
+    'Hide textures (hotkey: T)',
+  )
+  await page.mouse.move(2, 2)
+
+  // the T key flips the same ref, and the button follows it
+  await page.keyboard.press('t')
+
+  const show = textures.getByRole('button', { name: 'Show textures' })
+
+  await expect(show).toHaveAttribute('aria-pressed', 'false')
+
+  await show.click()
+  await expect(textures.getByRole('button', { name: 'Hide textures' })).toHaveAttribute('aria-pressed', 'true')
+
+  // the picker lists the widget under the Info category, with the new name
+  await page.locator('button[aria-label="Add a widget"]').click()
+
+  const row = page.locator('.WidgetPicker [data-picker-kind="textures"]')
+  const group = page.locator('.WidgetPicker .group').filter({ has: page.locator('[data-picker-kind="textures"]') })
+
+  await expect(row.locator('.name')).toHaveText('Texture Inspector')
+  await expect(group.locator('.heading')).toHaveText('Info')
 })

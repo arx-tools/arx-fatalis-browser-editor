@@ -37,19 +37,11 @@ test('the shell opens with the default layout', async ({ page }) => {
   // the header is the sign that the shell mounted at all
   await expect(page.getByText('Arx Fatalis Browser Editor')).toBeVisible()
 
-  // the default layout is the viewer: the walkable view, the plan and the jump beside it, the numbers of the renderer,
-  // the minimap under them and the keys on the left
-  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(7)
+  // the default layout is the viewer: the walkable view, the plan and the numbers of the renderer beside it, the
+  // minimap under them and the keys on the left
+  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(6)
 
-  for (const kind of [
-    '3d-view',
-    'fixed-view',
-    'jump-to-location',
-    'render-performance',
-    'minimap',
-    'keyboard-shortcuts',
-    'clipboard',
-  ]) {
+  for (const kind of ['3d-view', 'fixed-view', 'render-performance', 'minimap', 'keyboard-shortcuts', 'clipboard']) {
     await expect(page.locator(`.lm-DockPanel-widget[data-widget-kind="${kind}"]`)).toBeVisible()
   }
 

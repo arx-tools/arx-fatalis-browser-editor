@@ -10,7 +10,7 @@ const VIEWS = ['top', 'bottom', 'front', 'back', 'left', 'right'] as const
 
 /**
  * The layout the test starts with: the walkable view (the fixed view moves its camera), the statistics (the level is on
- * when it shows the numbers), the jump and one fixed view.
+ * when it shows the numbers), the entity list (its player row jumps the camera to the spawn) and one fixed view.
  *
  * @remarks
  * The fixed view takes the right half of the window, so a click lands in it, and the assertions about where the marker
@@ -24,11 +24,11 @@ const fixedViewsLayout: LayoutNode = {
     {
       type: 'split',
       orientation: 'vertical',
-      sizes: flexSizes(0.6, 0.2, 0.2),
+      sizes: flexSizes(0.55, 0.15, 0.3),
       children: [
         { type: 'widget', kind: WIDGET_KINDS.view3d },
         { type: 'widget', kind: WIDGET_KINDS.mapStatistics },
-        { type: 'widget', kind: WIDGET_KINDS.jumpToLocation },
+        { type: 'widget', kind: WIDGET_KINDS.entityList },
       ],
     },
     { type: 'widget', kind: WIDGET_KINDS.fixedView },
@@ -251,6 +251,22 @@ async function openTheViews(page: Page): Promise<void> {
     .not.toBeUndefined()
 }
 
+/**
+ * Puts the camera back on the spawn through the jump button of the player row.
+ *
+ * @param page The page to drive.
+ */
+async function jumpToPlayer(page: Page): Promise<void> {
+  const list = page.locator('[data-widget-kind="entity-list"]')
+  const playerRow = list.locator('.player-row')
+
+  if ((await playerRow.count()) === 0) {
+    await list.locator('.AccordionRow', { hasText: 'Player' }).locator('.head').first().click()
+  }
+
+  await playerRow.locator('.jump').click()
+}
+
 test('the dropdown switches the fixed view direction, and the choice survives a reload', async ({ page }) => {
   await openTheViews(page)
 
@@ -437,8 +453,12 @@ test('a click lands under the pointer in a landscape and in a portrait view', as
   }
 })
 
-test('the jump moves the marker in the fixed view', async ({ page }) => {
+test('the player jump moves the marker in the fixed view', async ({ page }) => {
   await openTheViews(page)
+
+  // the player jump first puts the camera on the spawn, so the comparison has a known pose
+  await jumpToPlayer(page)
+  await page.waitForTimeout(700)
 
   const spawnMarker = await markerCenterOf(page)
   const point = await pointOf(canvasOf(page), 0.3, 0.6)
@@ -451,8 +471,8 @@ test('the jump moves the marker in the fixed view', async ({ page }) => {
   expect(clickedMarker).toBeDefined()
   expect(Math.abs((clickedMarker?.x ?? 0) - point.x)).toBeLessThanOrEqual(2)
 
-  // the jump puts the camera back on the spawn: the marker follows the pose into every view
-  await page.locator('[data-widget-kind="jump-to-location"] button').click()
+  // the player jump puts the camera back on the spawn: the marker follows the pose into every view
+  await jumpToPlayer(page)
   await page.waitForTimeout(700)
 
   const backMarker = await markerCenterOf(page)
@@ -496,7 +516,18 @@ test('a zoomed view is a magnifier: the click moves the camera, and the marker s
 test('a drag pans a zoomed view, and a jump re-frames it', async ({ page }) => {
   await openTheViews(page)
 
+  // the player jump sets the spawn, then a click of the fixed view moves the camera away, so the jump at the end has
+  // a camera to move
+  await jumpToPlayer(page)
+  await page.waitForTimeout(500)
+
   const canvas = canvasOf(page)
+  const away = await pointOf(canvas, 0.3, 0.35)
+  const beforeAway = await positionOf(page)
+
+  await page.mouse.click(away.x, away.y)
+  await expectPositionChange(page, beforeAway)
+  await page.waitForTimeout(500)
 
   await wheel(page, -1200)
 
@@ -522,7 +553,7 @@ test('a drag pans a zoomed view, and a jump re-frames it', async ({ page }) => {
   // stays in the middle (this is what makes a zoomed view a magnifier of the camera, not of the level)
   const pictureBefore = await canvas.screenshot()
 
-  await page.locator('[data-widget-kind="jump-to-location"] button').click()
+  await jumpToPlayer(page)
   await page.waitForTimeout(800)
 
   const pictureAfter = await canvas.screenshot()

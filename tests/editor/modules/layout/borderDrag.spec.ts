@@ -37,7 +37,7 @@ const SPACING = 4
 const BOXES: Record<string, DragRect> = {
   'fixed-view': { left: 0, top: 31, width: 254, height: 270 },
   'camera-controls': { left: 258, top: 31, width: 455, height: 50 },
-  'jump-to-location': { left: 718, top: 31, width: 304, height: 50 },
+  'render-performance': { left: 718, top: 31, width: 304, height: 50 },
   '3d-view': { left: 258, top: 85, width: 763, height: 765 },
   'map-statistics': { left: 1026, top: 31, width: 254, height: 212 },
   'polygon-inspector': { left: 1026, top: 247, width: 254, height: 201 },
@@ -54,14 +54,14 @@ const DOCK: DragRect = { left: 0, top: 31, width: 1280, height: 819 }
  * The borders of the `Editor` preset, as the handles of the dock stand on them.
  *
  * @remarks
- * The four the owner walked through with a locked jump, and a border of the two side columns to show that they are not
+ * The four the owner walked through with a locked readout, and a border of the two side columns to show that they are not
  * taken for the border of the row.
  */
 const HANDLES = {
   leftColumnTop: { left: 0, top: 301, width: 254, height: 4 },
   leftColumnMiddle: { left: 0, top: 576, width: 254, height: 4 },
   leftMiddle: { left: 254, top: 31, width: 4, height: 819 },
-  cameraJump: { left: 714, top: 31, width: 4, height: 50 },
+  cameraReadout: { left: 714, top: 31, width: 4, height: 50 },
   rowView: { left: 258, top: 81, width: 763, height: 4 },
   middleRight: { left: 1022, top: 31, width: 4, height: 819 },
   rightColumnTop: { left: 1026, top: 243, width: 254, height: 4 },
@@ -235,7 +235,7 @@ function makeBoard(locked: readonly string[] = []): DragBoard {
 }
 
 /**
- * One border of the layout and what it does to the locked jump.
+ * One border of the layout and what it does to the locked readout.
  */
 type BorderCase = {
   /**
@@ -247,7 +247,7 @@ type BorderCase = {
    */
   readonly handle: DragRect
   /**
-   * The axis of the jump the border resizes, or `undefined` when it resizes nothing.
+   * The axis of the readout the border resizes, or `undefined` when it resizes nothing.
    */
   readonly expected: BorderDragTarget | undefined
 }
@@ -306,7 +306,7 @@ void describe('nodeBoxes', () => {
     })
     const middle = childAt(testLayout, 1)
 
-    // the camera is 455 wide in whole pixels and the jump starts at 718, so the union is a pixel wider than the
+    // the camera is 455 wide in whole pixels and the readout starts at 718, so the union is a pixel wider than the
     // planned 763: the boxes of the browser are the ones the drag reads
     assert.deepEqual(boxes.get(middle), { left: 258, top: 31, width: 764, height: 819 })
     assert.deepEqual(boxes.get(testLayout), DOCK)
@@ -345,7 +345,11 @@ void describe('dragTargetsOf', () => {
       handle: HANDLES.rowView,
       expected: { edge: 'cross', axis: 'height' },
     },
-    { line: '4 (the camera | jump border)', handle: HANDLES.cameraJump, expected: { edge: 'own', axis: 'width' } },
+    {
+      line: '4 (the camera | readout border)',
+      handle: HANDLES.cameraReadout,
+      expected: { edge: 'own', axis: 'width' },
+    },
     {
       line: '6 and 7 (the right column widens, the camera takes it)',
       handle: HANDLES.middleRight,
@@ -361,17 +365,17 @@ void describe('dragTargetsOf', () => {
   ]
 
   for (const border of borders) {
-    void it(`classifies line ${border.line} with a locked jump`, () => {
-      const board = makeBoard(['jump-to-location'])
+    void it(`classifies line ${border.line} with a locked readout`, () => {
+      const board = makeBoard(['render-performance'])
 
-      assert.deepEqual(dragTargetsOf(board, border.handle).get('jump-to-location'), border.expected)
+      assert.deepEqual(dragTargetsOf(board, border.handle).get('render-performance'), border.expected)
     })
   }
 
   void it('gives nothing when no widget is locked', () => {
     const board = makeBoard()
 
-    assert.equal(dragTargetsOf(board, HANDLES.cameraJump).size, 0)
+    assert.equal(dragTargetsOf(board, HANDLES.cameraReadout).size, 0)
   })
 
   void it('writes the cross axis of a locked column widget on a column border', () => {
@@ -398,7 +402,7 @@ void describe('dragTargetsOf', () => {
 
 void describe('heldSplitsOf', () => {
   void it('reads the split of the locked widget', () => {
-    const holds = heldSplitsOf(makeBoard(['jump-to-location']))
+    const holds = heldSplitsOf(makeBoard(['render-performance']))
 
     assert.equal(holds.length, 1)
     assert.equal(holds[0]?.axis, 'width')
@@ -450,7 +454,7 @@ void describe('holdSplit', () => {
   void it('keeps the locked child at its size and gives the rest to the free one', () => {
     const widgets = makeWidgets()
     const camera = mustWidget(widgets, 'camera-controls')
-    const jump = mustWidget(widgets, 'jump-to-location')
+    const readout = mustWidget(widgets, 'render-performance')
 
     const handle = document.createElement('div')
 
@@ -459,22 +463,22 @@ void describe('holdSplit', () => {
       box: { left: 258, top: 31, width: 763, height: 50 },
       children: [
         { widget: camera, size: 455, locked: false },
-        { widget: jump, size: 304, locked: true },
+        { widget: readout, size: 304, locked: true },
       ],
       handles: [handle],
     }
 
-    // lumino laid the row out 60 wider: the jump kept its slot, the camera grew with the row
+    // lumino laid the row out 60 wider: the readout kept its slot, the camera grew with the row
     stubBox(camera.node, { left: 258, top: 31, width: 515, height: 50 })
-    stubBox(jump.node, { left: 777, top: 31, width: 304, height: 50 })
+    stubBox(readout.node, { left: 777, top: 31, width: 304, height: 50 })
 
     holdSplit(hold, SPACING, DOCK)
 
     assert.equal(camera.node.style.left, '258px')
     assert.equal(camera.node.style.width, '515px')
     assert.equal(camera.node.style.height, '50px')
-    assert.equal(jump.node.style.left, '777px')
-    assert.equal(jump.node.style.width, '304px')
+    assert.equal(readout.node.style.left, '777px')
+    assert.equal(readout.node.style.width, '304px')
     assert.equal(handle.style.left, '773px')
     assert.equal(handle.style.width, '4px')
   })
@@ -482,25 +486,25 @@ void describe('holdSplit', () => {
   void it('does nothing when the box of the split did not change', () => {
     const widgets = makeWidgets()
     const camera = mustWidget(widgets, 'camera-controls')
-    const jump = mustWidget(widgets, 'jump-to-location')
+    const readout = mustWidget(widgets, 'render-performance')
 
     const hold: HeldSplit = {
       axis: 'width',
       box: { left: 258, top: 31, width: 763, height: 50 },
       children: [
         { widget: camera, size: 455, locked: false },
-        { widget: jump, size: 304, locked: true },
+        { widget: readout, size: 304, locked: true },
       ],
       handles: [document.createElement('div')],
     }
 
     stubBox(camera.node, { left: 258, top: 31, width: 455, height: 50 })
-    stubBox(jump.node, { left: 718, top: 31, width: 304, height: 50 })
+    stubBox(readout.node, { left: 718, top: 31, width: 304, height: 50 })
 
     holdSplit(hold, SPACING, DOCK)
 
     assert.equal(camera.node.style.width, '')
-    assert.equal(jump.node.style.width, '')
+    assert.equal(readout.node.style.width, '')
   })
 
   void it('lays a held split out along the height too', () => {
@@ -563,29 +567,29 @@ void describe('applyDragEdges', () => {
   }
 
   void it('writes the new width of an own border', () => {
-    const widget = lockedWidget('jump-to-location', 304, 50)
+    const widget = lockedWidget('render-performance', 304, 50)
 
     stubBox(widget.node, { left: 798, top: 31, width: 224, height: 50 })
 
-    const targets = new Map<string, BorderDragTarget>([['jump-to-location', { edge: 'own', axis: 'width' }]])
+    const targets = new Map<string, BorderDragTarget>([['render-performance', { edge: 'own', axis: 'width' }]])
 
     assert.equal(applyDragEdges(targets, readerOf(widget)), true)
     assert.deepEqual(lockedBoxOf(widget), { width: 224, height: 50 })
   })
 
   void it('writes the new height of a cross border and keeps the width', () => {
-    const widget = lockedWidget('jump-to-location', 304, 50)
+    const widget = lockedWidget('render-performance', 304, 50)
 
     stubBox(widget.node, { left: 718, top: 31, width: 304, height: 90 })
 
-    const targets = new Map<string, BorderDragTarget>([['jump-to-location', { edge: 'cross', axis: 'height' }]])
+    const targets = new Map<string, BorderDragTarget>([['render-performance', { edge: 'cross', axis: 'height' }]])
 
     assert.equal(applyDragEdges(targets, readerOf(widget)), true)
     assert.deepEqual(lockedBoxOf(widget), { width: 304, height: 90 })
   })
 
   void it('writes nothing on a container drag', () => {
-    const widget = lockedWidget('jump-to-location', 304, 50)
+    const widget = lockedWidget('render-performance', 304, 50)
 
     stubBox(widget.node, { left: 718, top: 31, width: 364, height: 50 })
 
@@ -594,17 +598,17 @@ void describe('applyDragEdges', () => {
   })
 
   void it('writes nothing when the size did not change', () => {
-    const widget = lockedWidget('jump-to-location', 304, 50)
+    const widget = lockedWidget('render-performance', 304, 50)
 
     stubBox(widget.node, { left: 718, top: 31, width: 304, height: 50 })
 
-    const targets = new Map<string, BorderDragTarget>([['jump-to-location', { edge: 'own', axis: 'width' }]])
+    const targets = new Map<string, BorderDragTarget>([['render-performance', { edge: 'own', axis: 'width' }]])
 
     assert.equal(applyDragEdges(targets, readerOf(widget)), false)
   })
 
   void it('writes nothing for a widget that is not on the dock', () => {
-    const targets = new Map<string, BorderDragTarget>([['jump-to-location', { edge: 'own', axis: 'width' }]])
+    const targets = new Map<string, BorderDragTarget>([['render-performance', { edge: 'own', axis: 'width' }]])
 
     assert.equal(
       applyDragEdges(targets, () => {
@@ -615,11 +619,11 @@ void describe('applyDragEdges', () => {
   })
 
   void it('writes nothing when the widget lost its lock', () => {
-    const widget = createWidget(widgetDefinitionOf('jump-to-location'))
+    const widget = createWidget(widgetDefinitionOf('render-performance'))
 
     stubBox(widget.node, { left: 718, top: 31, width: 224, height: 50 })
 
-    const targets = new Map<string, BorderDragTarget>([['jump-to-location', { edge: 'own', axis: 'width' }]])
+    const targets = new Map<string, BorderDragTarget>([['render-performance', { edge: 'own', axis: 'width' }]])
 
     assert.equal(applyDragEdges(targets, readerOf(widget)), false)
   })
@@ -729,10 +733,10 @@ void describe('watchBorderDrag', () => {
 
   void it('holds the locked widget while a container border is dragged, and leaves its lock alone', async () => {
     const dock = buildDock()
-    const jump = mustWidget(dock.widgets, 'jump-to-location')
+    const readout = mustWidget(dock.widgets, 'render-performance')
     const camera = mustWidget(dock.widgets, 'camera-controls')
 
-    lockWidgetTo(jump, { width: 304, height: 50 })
+    lockWidgetTo(readout, { width: 304, height: 50 })
 
     const watcher = watch(dock)
     const handle = mustHandle(dock.handles, 'leftMiddle')
@@ -741,94 +745,94 @@ void describe('watchBorderDrag', () => {
     send('pointerdown', handle, 256, 400)
     send('pointermove', document, 316, 400)
 
-    // lumino laid the row out 60 wider before the correction runs; the jump would stretch with it
+    // lumino laid the row out 60 wider before the correction runs; the readout would stretch with it
     stubBox(camera.node, { left: 258, top: 31, width: 515, height: 50 })
-    stubBox(jump.node, { left: 777, top: 31, width: 304, height: 50 })
+    stubBox(readout.node, { left: 777, top: 31, width: 304, height: 50 })
 
     await nextFrame()
 
     assert.equal(camera.node.style.width, '515px')
-    assert.equal(jump.node.style.left, '777px')
+    assert.equal(readout.node.style.left, '777px')
 
     send('pointerup', document, 316, 400)
 
     assert.equal(dock.ended.length, 1)
-    assert.deepEqual(lockedBoxOf(jump), { width: 304, height: 50 })
+    assert.deepEqual(lockedBoxOf(readout), { width: 304, height: 50 })
 
     watcher.dispose()
   })
 
   void it('writes the new lock of the own border of the widget', async () => {
     const dock = buildDock()
-    const jump = mustWidget(dock.widgets, 'jump-to-location')
+    const readout = mustWidget(dock.widgets, 'render-performance')
 
-    lockWidgetTo(jump, { width: 304, height: 50 })
+    lockWidgetTo(readout, { width: 304, height: 50 })
 
     const watcher = watch(dock)
-    const handle = mustHandle(dock.handles, 'cameraJump')
+    const handle = mustHandle(dock.handles, 'cameraReadout')
 
     send('pointerdown', handle, 716, 56)
     send('pointermove', document, 796, 56)
 
-    stubBox(jump.node, { left: 798, top: 31, width: 224, height: 50 })
+    stubBox(readout.node, { left: 798, top: 31, width: 224, height: 50 })
 
     await nextFrame()
     send('pointerup', document, 796, 56)
 
     assert.equal(dock.ended.length, 1)
-    assert.deepEqual(lockedBoxOf(jump), { width: 224, height: 50 })
+    assert.deepEqual(lockedBoxOf(readout), { width: 224, height: 50 })
 
     watcher.dispose()
   })
 
   void it('writes nothing when the pointer did not move', () => {
     const dock = buildDock()
-    const jump = mustWidget(dock.widgets, 'jump-to-location')
+    const readout = mustWidget(dock.widgets, 'render-performance')
 
-    lockWidgetTo(jump, { width: 304, height: 50 })
+    lockWidgetTo(readout, { width: 304, height: 50 })
 
     const watcher = watch(dock)
-    const handle = mustHandle(dock.handles, 'cameraJump')
+    const handle = mustHandle(dock.handles, 'cameraReadout')
 
     send('pointerdown', handle, 716, 56)
     send('pointerup', document, 716, 56)
 
     assert.equal(dock.ended.length, 0)
-    assert.deepEqual(lockedBoxOf(jump), { width: 304, height: 50 })
+    assert.deepEqual(lockedBoxOf(readout), { width: 304, height: 50 })
 
     watcher.dispose()
   })
 
   void it('goes back to the managed sizes when the escape key cancels the drag', () => {
     const dock = buildDock()
-    const jump = mustWidget(dock.widgets, 'jump-to-location')
+    const readout = mustWidget(dock.widgets, 'render-performance')
 
-    lockWidgetTo(jump, { width: 304, height: 50 })
+    lockWidgetTo(readout, { width: 304, height: 50 })
 
     const watcher = watch(dock)
-    const handle = mustHandle(dock.handles, 'cameraJump')
+    const handle = mustHandle(dock.handles, 'cameraReadout')
 
     send('pointerdown', handle, 716, 56)
     send('pointermove', document, 796, 56)
 
-    stubBox(jump.node, { left: 798, top: 31, width: 224, height: 50 })
+    stubBox(readout.node, { left: 798, top: 31, width: 224, height: 50 })
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
 
     assert.equal(dock.ended.length, 1)
     assert.equal(watcher.isActive(), false)
-    assert.deepEqual(lockedBoxOf(jump), { width: 304, height: 50 })
+    assert.deepEqual(lockedBoxOf(readout), { width: 304, height: 50 })
 
     watcher.dispose()
   })
 
   void it('ignores a press that is not on a handle', () => {
     const dock = buildDock()
-    const jump = mustWidget(dock.widgets, 'jump-to-location')
+    const readout = mustWidget(dock.widgets, 'render-performance')
 
     const watcher = watch(dock)
 
-    send('pointerdown', jump.node, 700, 56)
+    send('pointerdown', readout.node, 700, 56)
 
     assert.equal(watcher.isActive(), false)
 
@@ -837,7 +841,7 @@ void describe('watchBorderDrag', () => {
 
   void it('ignores a press on a hidden handle', () => {
     const dock = buildDock()
-    const handle = mustHandle(dock.handles, 'cameraJump')
+    const handle = mustHandle(dock.handles, 'cameraReadout')
 
     handle.classList.add('lm-mod-hidden')
 

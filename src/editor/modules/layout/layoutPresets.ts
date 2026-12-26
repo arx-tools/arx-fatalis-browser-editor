@@ -213,15 +213,6 @@ const LIGHTER_EDITOR_HEIGHT = 580
 const LIGHTER_UNDO_ROW_HEIGHT = 50
 
 /**
- * The height of the jump row of the `Lighter` preset, in pixels.
- *
- * @remarks
- * The owner's plate (2026-11-23): the jump moved from the camera row to the bottom of the right column (350 by 60),
- * under the top view.
- */
-const LIGHTER_JUMP_HEIGHT = 60
-
-/**
  * The layout of the light work: the light editor and its list on the left, the view in the middle, the controls on the
  * right.
  *
@@ -231,9 +222,9 @@ const LIGHTER_JUMP_HEIGHT = 60
  * taking the rest. The middle is the **walkable view** alone (2026-11-23, the owner: the camera form is not needed in
  * this layout; the light work reads the lights on the view, and the camera is moved by the pointer lock and the
  * inspector). The **right** column, top down: the **Global Lighting Controls** (350 by 180), the **Normals Controls**
- * (350 by 120, locked), the **top view** taking the rest (the plan of the level), and the **jump row** (350 by 60) at
- * the bottom. The left and the front views left the preset with this plate: the light work reads the lights and the
- * walkable view, and the top view is the plan it needs. The normals joined the column on 2026-12-19.
+ * (350 by 120, locked), and the **top view** taking the rest (the plan of the level). The left and the front views
+ * left the preset with this plate: the light work reads the lights and the walkable view, and the top view is the
+ * plan it needs. The normals joined the column on 2026-12-19. The jump row left the preset with the widget (2026-12-26).
  */
 export const lighterLayout: LayoutNode = {
   type: 'split',
@@ -254,20 +245,19 @@ export const lighterLayout: LayoutNode = {
     {
       type: 'split',
       orientation: 'vertical',
-      sizes: [fixed(LIGHTING_CONTROLS_HEIGHT), fixed(LIGHTER_NORMALS_HEIGHT), auto(1), fixed(LIGHTER_JUMP_HEIGHT)],
+      sizes: [fixed(LIGHTING_CONTROLS_HEIGHT), fixed(LIGHTER_NORMALS_HEIGHT), auto(1)],
       children: [
         { type: 'widget', kind: WIDGET_KINDS.lightingControls },
         { type: 'widget', kind: WIDGET_KINDS.normalsControls },
         { type: 'widget', kind: WIDGET_KINDS.fixedView },
-        { type: 'widget', kind: WIDGET_KINDS.jumpToLocation },
       ],
     },
   ],
 }
 
 /**
- * The layout for looking at a level: the keys on the left, the walkable view in the middle and the plan, the jump, the
- * numbers of the renderer and the minimap in the right column.
+ * The layout for looking at a level: the keys on the left, the walkable view in the middle and the plan, the numbers
+ * of the renderer and the minimap in the right column.
  *
  * @remarks
  * - the keys take the **left** column, locked to 350 wide (2026-11-15, the owner): they are the reference of the reader,
@@ -276,9 +266,9 @@ export const lighterLayout: LayoutNode = {
  * are a step away from the keys, and the keys keep the rest of the column, free along the height
  * - the middle column is the walkable view, the whole height of the dock: this layout is not for editing, it is for
  * walking around and reading the number under the crosshair
- * - the right column is locked to 350 wide, the same as the left one (2026-11-22, the owner): the plan to 403 high, the
- * jump to 70, and the numbers of the renderer take what the two locks leave; the minimap sits at the bottom right,
- * under the numbers, locked to 340 high (2026-12-23, the owner)
+ * - the right column is locked to 350 wide, the same as the left one (2026-11-22, the owner): the plan to 403 high, and
+ * the numbers of the renderer take what the lock leaves; the minimap sits at the bottom right, under the numbers,
+ * locked to 340 high (2026-12-23, the owner). The jump row left the widget on 2026-12-26.
  *
  * The locks are the sizes the owner read off the badge of the plate (2026-11-01).
  */
@@ -300,10 +290,9 @@ export const viewerLayout: LayoutNode = {
     {
       type: 'split',
       orientation: 'vertical',
-      sizes: [fixed(403), fixed(70), auto(1), fixed(340)],
+      sizes: [fixed(403), auto(1), fixed(340)],
       children: [
         { type: 'widget', kind: WIDGET_KINDS.fixedView },
-        { type: 'widget', kind: WIDGET_KINDS.jumpToLocation },
         { type: 'widget', kind: WIDGET_KINDS.renderPerformance },
         { type: 'widget', kind: WIDGET_KINDS.minimap },
       ],

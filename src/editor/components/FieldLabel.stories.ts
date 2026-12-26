@@ -95,9 +95,9 @@ export const SettingsColumn: Story = {
               <Power :size="14" aria-hidden="true" />
             </ToggleButton>
           </FieldLabel>
-          <FieldLabel label="Flat normals" inline>
+          <FieldLabel label="Flat shading" inline>
             <template #leading><TreeBranch last arm-side="right" /></template>
-            <ToggleButton :pressed="flat" label="Flat normals" @update:pressed="flat = $event">
+            <ToggleButton :pressed="flat" label="Flat shading" @update:pressed="flat = $event">
               <Power :size="14" aria-hidden="true" />
             </ToggleButton>
           </FieldLabel>

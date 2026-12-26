@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { Eye } from 'lucide-vue-next'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { textureKeyOf, textureSelectionStore } from '../../../modules/selection/textureSelectionStore.ts'
@@ -25,10 +26,12 @@ import {
 } from '../../../modules/textures/textureCatalog.ts'
 import type { TextureEntry } from '../../../modules/textures/textureEntry.ts'
 import { nextFrame } from '../../../modules/nextFrame.ts'
+import { isTexturesVisible, setTexturesVisible } from '../../../modules/level/edit/levelTextures.ts'
 import EmptyMessage from '../../EmptyMessage.vue'
 import Pager from '../../Pager.vue'
 import TextureThumb from '../../TextureThumb.vue'
 import SearchField from '../../SearchField.vue'
+import ToggleButton from '../../ToggleButton.vue'
 import WidgetHeading from '../../WidgetHeading.vue'
 import { createRevealGate, revealRowIn } from '../shared/revealRow.ts'
 import { TEXTURES_PER_PAGE, texturePageOf } from './textureMapper.ts'
@@ -94,11 +97,38 @@ const selected = computed(() => {
 })
 
 /**
+ * The name of the header switch, as the next action of the textures.
+ */
+const texturesVisibilityLabel = computed<string>(() => {
+  if (isTexturesVisible.value) {
+    return 'Hide textures'
+  }
+
+  return 'Show textures'
+})
+
+/**
+ * The tooltip of the header switch: what the next click does, with the key that does the same.
+ */
+const texturesVisibilityTooltip = computed<string>(() => {
+  return `${texturesVisibilityLabel.value} (hotkey: T)`
+})
+
+/**
+ * Writes the visibility of the textures from the header switch.
+ *
+ * @param visible Whether the faces should draw their textures.
+ */
+function setTextureVisibility(visible: boolean): void {
+  setTexturesVisible(visible)
+}
+
+/**
  * The keys of the textures the selected faces draw with.
  *
  * @remarks
  * The list shows the texture a paint would touch: the faces of the selection name their textures, and the tiles of them
- * are marked the way the 3D views mark a pick (2026-11-25, the owner: the Texture Mapper should read the selection the
+ * are marked the way the 3D views mark a pick (2026-11-25, the owner: the Texture Inspector should read the selection the
  * way the UV Mapper does).
  */
 const usedKeys = computed<ReadonlySet<string>>(() => {
@@ -438,6 +468,15 @@ async function onDrop(event: DragEvent): Promise<void> {
     <WidgetHeading :label="props.label">
       <template #actions>
         <span class="total">Total: {{ textureCatalog.entries.value.length }}</span>
+        <ToggleButton
+          class="textures-visibility"
+          :pressed="isTexturesVisible"
+          :label="texturesVisibilityLabel"
+          :tooltip="texturesVisibilityTooltip"
+          @update:pressed="setTextureVisibility"
+        >
+          <Eye :size="14" aria-hidden="true" />
+        </ToggleButton>
       </template>
     </WidgetHeading>
 

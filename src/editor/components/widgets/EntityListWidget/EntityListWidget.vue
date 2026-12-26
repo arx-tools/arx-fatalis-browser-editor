@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDownToLine, Check, Eye, EyeOff, Folder, FolderOpen, ListFilter, Trash2 } from 'lucide-vue-next'
+import { ArrowDownToLine, Check, Eye, Folder, FolderOpen, HatGlasses, ListFilter, Trash2 } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, shallowRef, useTemplateRef, watch } from 'vue'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import EmptyMessage from '../../EmptyMessage.vue'
@@ -81,6 +81,13 @@ const props = defineProps<{
  * The entities of the level, in the order the list shows them.
  */
 const rows = shallowRef<readonly EntityRow[]>([])
+
+/**
+ * The total of the heading: the entities of the level plus the player, which every level has.
+ */
+const totalEntities = computed<number>(() => {
+  return rows.value.length + 1
+})
 
 /**
  * The gate of the reveal: a click in this list does not move it.
@@ -201,6 +208,33 @@ const hiddenEntitiesTooltip = computed<string>(() => {
  */
 function setShowHiddenEntities(value: boolean): void {
   showHiddenEntities.value = value
+}
+
+/**
+ * The name of the header switch, as the next action of the entities.
+ */
+const entitiesVisibilityLabel = computed<string>(() => {
+  if (isEntitiesVisible.value) {
+    return 'Hide entities'
+  }
+
+  return 'Show entities'
+})
+
+/**
+ * The tooltip of the header switch: what the next click does, with the key that does the same.
+ */
+const entitiesVisibilityTooltip = computed<string>(() => {
+  return `${entitiesVisibilityLabel.value} (hotkey: E)`
+})
+
+/**
+ * Writes the visibility of the entities from the header switch.
+ *
+ * @param value Whether the entities should be drawn.
+ */
+function setEntitiesVisible(value: boolean): void {
+  isEntitiesVisible.value = value
 }
 
 /**
@@ -1397,7 +1431,16 @@ onBeforeUnmount(() => {
   <div class="EntityListWidget">
     <WidgetHeading :label="props.label">
       <template #actions>
-        <span class="total">Total: {{ rows.length }}</span>
+        <span class="total">Total: {{ totalEntities }}</span>
+        <ToggleButton
+          class="entities-visibility"
+          :pressed="isEntitiesVisible"
+          :label="entitiesVisibilityLabel"
+          :tooltip="entitiesVisibilityTooltip"
+          @update:pressed="setEntitiesVisible"
+        >
+          <Eye :size="14" aria-hidden="true" />
+        </ToggleButton>
         <ToggleButton
           class="hidden-entities"
           :pressed="showHiddenEntities"
@@ -1406,7 +1449,7 @@ onBeforeUnmount(() => {
           :disabled="!isEntitiesVisible"
           @update:pressed="setShowHiddenEntities"
         >
-          <component :is="showHiddenEntities ? Eye : EyeOff" :size="14" aria-hidden="true" />
+          <HatGlasses :size="14" aria-hidden="true" />
         </ToggleButton>
         <IconButton class="drop" :label="dropToFloorLabel" :disabled="!canDropToFloor" @click="dropSelectionToFloor">
           <ArrowDownToLine :size="14" />
@@ -1453,7 +1496,7 @@ onBeforeUnmount(() => {
             <span v-else class="filter-check-space" />
             <span class="filter-label">
               <span>Present on the level</span>
-              <span class="filter-total">({{ rows.length }})</span>
+              <span class="filter-total">({{ totalEntities }})</span>
             </span>
           </button>
           <button
@@ -1564,20 +1607,21 @@ onBeforeUnmount(() => {
         </AccordionRow>
       </template>
     </div>
-    <EmptyMessage v-if="!hasTreeContent">This level has no entities.</EmptyMessage>
-    <EmptyMessage v-else-if="!hasTreeMatches && onlyEdited && appliedQuery.trim() !== ''">
-      No edited entity matches the search.
-    </EmptyMessage>
-    <EmptyMessage v-else-if="!hasTreeMatches && onlyEdited">No entity has an edited script.</EmptyMessage>
-    <EmptyMessage v-else-if="!hasTreeMatches && onlyScriptErrors && appliedQuery.trim() !== ''">
-      No entity with script errors matches the search.
-    </EmptyMessage>
-    <EmptyMessage v-else-if="!hasTreeMatches && onlyScriptErrors">No entity has script errors.</EmptyMessage>
-    <EmptyMessage v-else-if="!hasTreeMatches && onlyLevelEntities && appliedQuery.trim() !== ''">
-      No level entity matches the search.
-    </EmptyMessage>
-    <EmptyMessage v-else-if="!hasTreeMatches && onlyLevelEntities">No level entity is in the tree.</EmptyMessage>
-    <EmptyMessage v-else-if="!hasTreeMatches">No entity matches the search.</EmptyMessage>
+    <template v-if="hasTreeContent">
+      <EmptyMessage v-if="!hasTreeMatches && onlyEdited && appliedQuery.trim() !== ''">
+        No edited entity matches the search.
+      </EmptyMessage>
+      <EmptyMessage v-else-if="!hasTreeMatches && onlyEdited">No entity has an edited script.</EmptyMessage>
+      <EmptyMessage v-else-if="!hasTreeMatches && onlyScriptErrors && appliedQuery.trim() !== ''">
+        No entity with script errors matches the search.
+      </EmptyMessage>
+      <EmptyMessage v-else-if="!hasTreeMatches && onlyScriptErrors">No entity has script errors.</EmptyMessage>
+      <EmptyMessage v-else-if="!hasTreeMatches && onlyLevelEntities && appliedQuery.trim() !== ''">
+        No level entity matches the search.
+      </EmptyMessage>
+      <EmptyMessage v-else-if="!hasTreeMatches && onlyLevelEntities">No level entity is in the tree.</EmptyMessage>
+      <EmptyMessage v-else-if="!hasTreeMatches">No entity matches the search.</EmptyMessage>
+    </template>
   </div>
 </template>
 

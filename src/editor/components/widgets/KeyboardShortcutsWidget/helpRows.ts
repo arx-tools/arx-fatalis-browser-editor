@@ -189,26 +189,19 @@ export const helpSections: readonly HelpSection[] = [
       { actionId: 'toggleScale', action: 'Scale', toggle: 'scale' },
       // the temporary switch of the snapping: Shift turns it on for the length of a drag, the magnet is the same
       // switch (2026-11-21, the owner)
-      { keys: [{ kind: 'text', text: 'Shift' }], action: 'Snapping' },
+      { keys: [{ kind: 'text', text: 'Shift' }], action: 'Translate snapping / Rotation snapping' },
     ],
   },
   {
-    title: 'Movement',
-    // the walk of the scene: the same keys the game has, held down while the pointer is locked
+    title: '3D view',
+    // the walk of the scene (the same keys the game has, held down while the pointer is locked), and the way out
     rows: [
       { actionId: 'moveForward', action: 'Move forward' },
       { actionId: 'moveBackward', action: 'Move backward' },
       { actionId: 'moveLeft', action: 'Move left' },
       { actionId: 'moveRight', action: 'Move right' },
       { actionId: 'moveSlower', action: 'Move slower' },
-    ],
-  },
-  {
-    title: 'Camera',
-    // the two ways out: the pointer lock (the scene) and a dialog
-    rows: [
       { actionId: 'unlockPointer', action: 'Leave the scene' },
-      { actionId: 'closeDialog', action: 'Close the dialog' },
     ],
   },
   {
@@ -222,21 +215,22 @@ export const helpSections: readonly HelpSection[] = [
   {
     title: 'Selection',
     rows: [
-      { keys: [leftButton], action: 'Select face(s)' },
-      { keys: [leftButton], suffix: '× 2', action: 'Fill select by view context' },
+      { keys: [leftButton], action: 'Select faces, lights, entities, etc.' },
+      { keys: [leftButton], suffix: '× 2', action: 'Fill selection by view context' },
       { keys: [{ kind: 'text', text: 'Shift' }, leftButton], action: 'Add to selection' },
       { keys: [deselectKey, leftButton], action: 'Remove from selection' },
-      { actionId: 'clearSelection', action: 'Clear selection' },
+      { actionId: 'clearSelection', action: 'Clear the selection' },
       // the copy and the paste of the selection: `primary` is Ctrl everywhere and the Cmd of the mac (the row above the
       // delete, the order of the keyboard section of the ticket). The clipboard is one for the whole editor, so a copy
       // takes the faces, the lights and the entities of the selection (TODO 372)
       { actionId: 'copySelection', action: 'Copy the selection' },
-      { actionId: 'pasteSelection', action: 'Paste the clipboard' },
+      { actionId: 'pasteSelection', action: 'Paste from clipboard' },
       { actionId: 'deleteSelectedPolygons', action: 'Delete the selection' },
       // the two steps of the selection: the camera goes to a face of it, so a face no view shows can be found
       // (2026-11-22, the owner)
-      { actionId: 'stepPreviousFace', action: 'Previous face of the selection' },
-      { actionId: 'stepNextFace', action: 'Next face of the selection' },
+      { actionId: 'stepPreviousFace', action: 'Jump to previous face of the selection' },
+      { actionId: 'stepNextFace', action: 'Jump to next face of the selection' },
+      { actionId: 'createFaceGroup', action: 'Group or ungroup the selection' },
     ],
   },
   {
@@ -244,8 +238,8 @@ export const helpSections: readonly HelpSection[] = [
     // so a layout without the widget still shows the list, and the dialog says how it opens
     title: 'Miscellaneous',
     rows: [
-      { actionId: 'toggleHelp', action: 'Show keyboard shortcuts popup' },
-      { actionId: 'createFaceGroup', action: 'Group or ungroup the selection' },
+      { actionId: 'toggleHelp', action: 'Show the keyboard shortcuts popup' },
+      { actionId: 'closeDialog', action: 'Close open dialog' },
     ],
   },
 ]

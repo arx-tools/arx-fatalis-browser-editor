@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { Eye } from 'lucide-vue-next'
 import FieldLabel from '../../FieldLabel.vue'
+import TreeBranch from '../../TreeBranch.vue'
 import ToggleButton from '../../ToggleButton.vue'
 import { isNormalsVisible } from '../shared/levelDisplay.ts'
 import { faceNormalsVisible, vertexNormalsVisible } from '../shared/normalsOverlay.ts'
@@ -74,7 +75,7 @@ function setFace(value: boolean): void {
 <template>
   <div class="NormalsWidget">
     <!-- the switch of the layer: the `N` flips the same ref, so the key help's eye and this button are one switch -->
-    <FieldLabel class="field" inline label="Normals">
+    <FieldLabel class="field" inline label="Normals (hotkey: N)">
       <ToggleButton :pressed="isNormalsVisible" label="Normals" :tooltip="powerTooltip" @update:pressed="setVisible">
         <Eye :size="14" aria-hidden="true" />
       </ToggleButton>
@@ -83,33 +84,34 @@ function setFace(value: boolean): void {
     <!-- the two layers: independent switches, the way the snap types are, so the author can show either or both. Both
     off is a state of its own: the switch of the normals is on, and nothing is drawn. The buttons wait while the
     normals are off -->
-    <FieldLabel class="field types-field" inline label="Mode" :class="{ 'is-disabled': !isNormalsVisible }">
-      <div class="types" role="group" aria-label="Normals to show">
-        <div class="type-row">
-          <span class="type-label">Vertex</span>
-          <ToggleButton
-            :pressed="vertexNormalsVisible"
-            label="Vertex normals"
-            :tooltip="vertexTooltip"
-            :disabled="!isNormalsVisible"
-            @update:pressed="setVertex"
-          >
-            <Eye :size="14" aria-hidden="true" />
-          </ToggleButton>
-        </div>
-        <div class="type-row">
-          <span class="type-label">Face</span>
-          <ToggleButton
-            :pressed="faceNormalsVisible"
-            label="Face normals"
-            :tooltip="faceTooltip"
-            :disabled="!isNormalsVisible"
-            @update:pressed="setFace"
-          >
-            <Eye :size="14" aria-hidden="true" />
-          </ToggleButton>
-        </div>
-      </div>
+    <FieldLabel class="field" inline label="Vertex normals" :class="{ 'is-disabled': !isNormalsVisible }">
+      <template #leading>
+        <TreeBranch arm-side="right" />
+      </template>
+      <ToggleButton
+        :pressed="vertexNormalsVisible"
+        label="Vertex normals"
+        :tooltip="vertexTooltip"
+        :disabled="!isNormalsVisible"
+        @update:pressed="setVertex"
+      >
+        <Eye :size="14" aria-hidden="true" />
+      </ToggleButton>
+    </FieldLabel>
+
+    <FieldLabel class="field" inline label="Face normals" :class="{ 'is-disabled': !isNormalsVisible }">
+      <template #leading>
+        <TreeBranch last arm-side="right" />
+      </template>
+      <ToggleButton
+        :pressed="faceNormalsVisible"
+        label="Face normals"
+        :tooltip="faceTooltip"
+        :disabled="!isNormalsVisible"
+        @update:pressed="setFace"
+      >
+        <Eye :size="14" aria-hidden="true" />
+      </ToggleButton>
     </FieldLabel>
   </div>
 </template>
@@ -125,28 +127,16 @@ function setFace(value: boolean): void {
 .NormalsWidget {
   @include settings-widget;
 
-  // the two layers: a column of label and power button rows, the labels on one width so the buttons line up
-  .types {
-    display: grid;
-    gap: 2px;
-  }
-
-  .type-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .type-label {
-    flex: none;
-    width: 40px;
-    color: $text;
-    line-height: 1;
-    white-space: nowrap;
-  }
-
-  .types-field.is-disabled .type-label {
+  // the children wait while the normals are off: their label and their own branches dim with the buttons
+  .field.is-disabled :deep(.caption-text),
+  .field.is-disabled .TreeBranch {
     opacity: 0.45;
+  }
+
+  // two dim branches would overlap in the gap and read lighter there: the stem of a disabled row stops at its own
+  // bottom, the next row's top brings the line through the gap
+  .field.is-disabled .TreeBranch:not(.is-last-child)::before {
+    bottom: 0;
   }
 }
 </style>

@@ -206,6 +206,28 @@ void describe('the entity script tree', () => {
     assert.equal(requiredTopFolder(tree, 'player').mains[0]?.isPlayer, true)
   })
 
+  void it('keeps only the player main in the player folder, even when the data directory lists another script', () => {
+    const tree = entityScriptTreeOf(
+      {
+        folders: ['player'],
+        scripts: ['player/player.asl', 'player/g.asl'],
+        models: [],
+      },
+      [],
+    )
+    const player = requiredTopFolder(tree, 'player')
+
+    assert.deepEqual(
+      player.mains.map((main) => {
+        return main.name
+      }),
+      ['player'],
+    )
+    assert.equal(player.mains[0]?.isPlayer, true)
+    assert.deepEqual(player.folders, [])
+    assert.deepEqual(player.instances, [])
+  })
+
   void it('keeps every folder, including a folder with no script, and hides the instance folders the level does not have', () => {
     const tree = entityScriptTreeOf(TREE_ENTRIES, [])
     const npc = requiredTopFolder(tree, 'npc')

@@ -123,7 +123,7 @@ test('a widget dropped beside a locked one keeps the split the drop made', async
   // texture list and the row of the history go, or the column keeps a split under the mapper and the drop below would
   // halve that split, not the column
   await page.locator('header button[aria-label="Unlock the layout"]').click()
-  await page.locator('[data-widget-kind="textures"] button[aria-label="Remove the Texture Mapper widget"]').click()
+  await page.locator('[data-widget-kind="textures"] button[aria-label="Remove the Texture Inspector widget"]').click()
   await page.locator('[data-widget-kind="undo-redo"] button[aria-label="Remove the Undo and Redo widget"]').click()
   await waitForLayoutSettled(page)
 
@@ -156,7 +156,7 @@ test('the keys of the viewer are free above the clipboard, and the clipboard kee
 }) => {
   await page.setViewportSize({ width: 1631, height: 850 })
   await page.goto(editorUrl())
-  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(7)
+  await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(6)
   await waitForLayoutSettled(page)
 
   const keys = page.locator('[data-widget-kind="keyboard-shortcuts"]')
@@ -211,7 +211,7 @@ test('a lock keeps the width of a widget alone in its column, and the height fol
   // the column of the uv mapper collapses when the texture list and the row of the history go: its height has no split
   // to live in any more, and the lock goes back to the width alone
   await page.locator('header button[aria-label="Unlock the layout"]').click()
-  await page.locator('[data-widget-kind="textures"] button[aria-label="Remove the Texture Mapper widget"]').click()
+  await page.locator('[data-widget-kind="textures"] button[aria-label="Remove the Texture Inspector widget"]').click()
   await page.locator('[data-widget-kind="undo-redo"] button[aria-label="Remove the Undo and Redo widget"]').click()
   await page.waitForTimeout(900)
 
@@ -306,7 +306,7 @@ test('a locked widget shows its size on the plate, and an unlocked one shows non
   // the preset locks five widgets, and every one of them carries the size the owner measured
   await expect(page.locator('.WidgetOverlay .size')).toHaveCount(5)
   expect(await badgeOf(page, 'fixed-view')).toBe('360 × 260')
-  expect(await badgeOf(page, 'jump-to-location')).toBe('200 × 50')
+  expect(await badgeOf(page, 'render-performance')).toBe('200 × 50')
   expect(await badgeOf(page, 'map-statistics')).toBe('350 × 200')
   expect(await badgeOf(page, 'polygon-inspector')).toBe('350 × 180')
   expect(await badgeOf(page, 'undo-redo')).toBe('350 × 60')

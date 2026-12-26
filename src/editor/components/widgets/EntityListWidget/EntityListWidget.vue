@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { Check, Eye, EyeOff, Folder, FolderOpen, ListFilter, Trash2 } from 'lucide-vue-next'
+import { ArrowDownToLine, Check, Eye, EyeOff, Folder, FolderOpen, ListFilter, Trash2 } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, shallowRef, useTemplateRef, watch } from 'vue'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import EmptyMessage from '../../EmptyMessage.vue'
 import SearchField from '../../SearchField.vue'
 import WidgetHeading from '../../WidgetHeading.vue'
+import Notice from '../../Notice.vue'
 import AccordionRow from '../../AccordionRow.vue'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { levelZipData } from '../../../modules/level/source/levelZip.ts'
@@ -15,13 +16,16 @@ import {
   scriptErrorSummaryOf,
   type EntityScriptErrorSummary,
 } from '../../../modules/level/entities/entityScriptErrors.ts'
-import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
+import { arxVector3toVector3, floorBelow } from '../../../../generator/meshes.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
 import { worldPositionToGame } from '../camera/cameraPose.ts'
 import { jumpPoseOf } from '../camera/jumpPose.ts'
 import { selectionModeOf, SPAWN_ITEM, selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { playerEyeOf, playerSpawnOf, spawnFromCameraOf } from '../../../modules/level/entities/playerSpawn.ts'
 import { createSetSpawnRecord } from '../../../modules/history/records/spawn.ts'
+import { createSetEntityPositionRecord } from '../../../modules/history/records/entities.ts'
+import { createCompositeRecord } from '../../../modules/history/records/composite.ts'
+import type { EntityPositionEdit, HistoryRecord } from '../../../modules/history/records/types.ts'
 import { commandOf } from '../../../modules/history/commands.ts'
 import { deleteSelectedEntities, runStep } from '../../../modules/level/edit/editing.ts'
 import { entitiesRevision } from '../../../modules/level/edit/entityEditing.ts'
@@ -42,7 +46,7 @@ import {
   type EntityScriptMainNode,
   type EntityScriptTreeRow,
 } from '../../../modules/level/entities/entityScriptTree.ts'
-import { ENTITY_CATEGORY_IDS } from '../../../../generator/arxMap/entityNames.ts'
+import { ENTITY_CATEGORY_IDS, entityNameOf } from '../../../../generator/arxMap/entityNames.ts'
 import { addEntityAtSpawnOf } from '../../../modules/level/entities/entityAdd.ts'
 import {
   openEntityScriptsOf,
@@ -204,6 +208,38 @@ function setShowHiddenEntities(value: boolean): void {
  */
 const playerSelected = computed<boolean>(() => {
   return selectionStore.spawn.value
+})
+
+/**
+ * Whether the drop to floor has something to move: the selected entities or the spawn of the player.
+ */
+const canDropToFloor = computed<boolean>(() => {
+  return selectedCount.value > 0 || playerSelected.value
+})
+
+/**
+ * The name of the drop action: the entities, the spawn, or both.
+ */
+const dropToFloorLabel = computed<string>(() => {
+  if (selectedCount.value > 0 && playerSelected.value) {
+    return 'Drop the selected entities and the player spawn to the floor'
+  }
+
+  if (playerSelected.value) {
+    return 'Drop the player spawn to the floor'
+  }
+
+  return 'Drop the selected entities to the floor'
+})
+
+/**
+ * What the last drop said, when it found no floor under a selected thing.
+ */
+const dropMessage = shallowRef('')
+
+// the message belongs to the selection it was made for: another pick starts without one
+watch([selectionStore.entities, playerSelected, levelStore.map], () => {
+  dropMessage.value = ''
 })
 
 /**
@@ -974,6 +1010,110 @@ function setSpawnToCamera(): void {
 }
 
 /**
+ * The sentence of a drop that had no floor under one or more of its pieces.
+ *
+ * @param missing The names of the picks without a floor.
+ *
+ * @returns The notice of the drop, or an empty string when everything found a floor.
+ */
+function missingFloorMessageOf(missing: readonly string[]): string {
+  if (missing.length === 0) {
+    return ''
+  }
+
+  return `No floor below ${missing.join(', ')}`
+}
+
+/**
+ * The record of a drop: one record for one kind, a composite when the entities and the spawn move together.
+ *
+ * @param records The records of the pieces the drop moves.
+ *
+ * @returns The record of the step.
+ */
+function floorDropRecordOf(records: readonly HistoryRecord[]): HistoryRecord {
+  const [first] = records
+
+  if (first !== undefined && records.length === 1) {
+    return first
+  }
+
+  return createCompositeRecord(records)
+}
+
+/**
+ * Puts every selected entity, and the spawn when it is selected, on the highest floor under it.
+ *
+ * @remarks
+ * The place of an entity is its feet, and the spawn is read as its feet too, so the y of the ray's hit is the y the
+ * pick takes. The step keeps the before and after places, so the undo moves all of them back together. A pick with no
+ * floor under it stays where it is and says why; the others still move.
+ */
+function dropSelectionToFloor(): void {
+  const map = levelStore.map.value
+  const mesh = map?.solidMeshes[0]
+
+  if (map === undefined || mesh === undefined) {
+    return
+  }
+
+  const edits: EntityPositionEdit[] = []
+  const missing: string[] = []
+  const indices = [...selectionStore.entities.value].toSorted((one, other) => {
+    return one - other
+  })
+
+  for (const index of indices) {
+    const entity = map.entities[index]
+
+    if (entity === undefined) {
+      continue
+    }
+
+    const floor = floorBelow(mesh, entity.position)
+
+    if (floor === undefined) {
+      missing.push(entityNameOf(entity))
+      continue
+    }
+
+    edits.push({ index, before: { ...entity.position }, after: { ...entity.position, y: floor } })
+  }
+
+  let records: HistoryRecord[] = []
+
+  if (edits.length > 0) {
+    records = [createSetEntityPositionRecord(edits)]
+  }
+
+  if (playerSelected.value) {
+    const spawn = playerSpawnOf(map)
+    const floor = floorBelow(mesh, spawn.position)
+
+    if (floor === undefined) {
+      missing.push('the player spawn')
+    } else {
+      records = [...records, createSetSpawnRecord(spawn, { position: { ...spawn.position, y: floor }, yaw: spawn.yaw })]
+    }
+  }
+
+  if (records.length === 0) {
+    dropMessage.value = missingFloorMessageOf(missing)
+
+    return
+  }
+
+  const command = commandOf(floorDropRecordOf(records), map)
+
+  if (command === undefined) {
+    return
+  }
+
+  runStep(command)
+  dropMessage.value = missingFloorMessageOf(missing)
+}
+
+/**
  * Picks the player of the level, or lets it go.
  *
  * @remarks
@@ -1268,6 +1408,9 @@ onBeforeUnmount(() => {
         >
           <component :is="showHiddenEntities ? Eye : EyeOff" :size="14" aria-hidden="true" />
         </ToggleButton>
+        <IconButton class="drop" :label="dropToFloorLabel" :disabled="!canDropToFloor" @click="dropSelectionToFloor">
+          <ArrowDownToLine :size="14" />
+        </IconButton>
         <IconButton
           class="delete"
           label="Delete the selected entities"
@@ -1278,6 +1421,7 @@ onBeforeUnmount(() => {
         </IconButton>
       </template>
     </WidgetHeading>
+    <Notice v-if="dropMessage !== ''" class="drop-notice">{{ dropMessage }}</Notice>
     <div v-if="hasTreeContent" class="filters">
       <SearchField v-model="query" placeholder="Search entities" label="Search entities" />
       <div ref="filterControl" class="filter-control">
@@ -1452,6 +1596,11 @@ onBeforeUnmount(() => {
   .total {
     color: $text-muted;
     font-size: 11px;
+  }
+
+  .drop-notice {
+    flex: none;
+    margin: 0 0 6px;
   }
 
   .folder-icon {

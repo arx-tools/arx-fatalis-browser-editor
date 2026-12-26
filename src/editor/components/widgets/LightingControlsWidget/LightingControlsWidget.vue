@@ -2,9 +2,11 @@
 import { Eye, LoaderCircle, Power } from 'lucide-vue-next'
 import { computed } from 'vue'
 import FieldLabel from '../../FieldLabel.vue'
+import TreeBranch from '../../TreeBranch.vue'
 import ToggleButton from '../../ToggleButton.vue'
 import { isDynamicLightsVisible, isStaticLightsVisible } from '../../../modules/level/edit/dynamicLights.ts'
 import { particlesVisible } from '../../../modules/particles/controller.ts'
+import { isLightsVisible } from '../shared/levelDisplay.ts'
 import {
   flatLuminosity,
   flatNormals,
@@ -16,6 +18,32 @@ import {
   readsPalette,
   type LightingProfile,
 } from '../../../modules/level/edit/lighting.ts'
+
+/**
+ * The light markers of the level, bound to the eye above the profile.
+ *
+ * @remarks
+ * The same `isLightsVisible` switch as the L hotkey of the keyboard help: the eye and the key flip one state.
+ */
+const lights = computed<boolean>({
+  get: (): boolean => {
+    return isLightsVisible.value
+  },
+  set: (value: boolean): void => {
+    isLightsVisible.value = value
+  },
+})
+
+/**
+ * The text of the tooltip of the light markers: what the next click does.
+ */
+const lightsTooltip = computed<string>(() => {
+  if (lights.value) {
+    return 'Hide the light markers'
+  }
+
+  return 'Show the light markers'
+})
 
 /**
  * The profile of the lighting, bound to the select of the widget.
@@ -151,10 +179,10 @@ const flatNormalShading = computed<boolean>({
  */
 const flatNormalsTooltip = computed<string>(() => {
   if (flatNormalShading.value) {
-    return 'Bake the light with the smooth corner normals'
+    return 'Bake the light with the smooth corner normals. Affects the export.'
   }
 
-  return 'Bake the light with the flat face normals'
+  return 'Bake the light with the flat face normals. Affects the export.'
 })
 
 /**
@@ -237,6 +265,12 @@ const particlesTooltip = computed<string>(() => {
 
 <template>
   <div class="LightingControlsWidget">
+    <FieldLabel class="field lights-field" inline label="Light markers (hotkey: L)">
+      <ToggleButton :pressed="lights" label="Light markers" :tooltip="lightsTooltip" @update:pressed="lights = $event">
+        <Eye :size="14" aria-hidden="true" />
+      </ToggleButton>
+    </FieldLabel>
+
     <FieldLabel class="field" inline label="Lighting Profile" for="lighting-profile">
       <div class="row">
         <select id="lighting-profile" v-model="profile" aria-label="Lighting profile">
@@ -255,6 +289,9 @@ const particlesTooltip = computed<string>(() => {
     </FieldLabel>
 
     <FieldLabel v-if="showsLuminosity" class="field flat-field" inline label="Luminosity" :for="luminosityFieldId">
+      <template #leading>
+        <TreeBranch arm-side="right" />
+      </template>
       <div class="row">
         <input
           :id="luminosityFieldId"
@@ -271,6 +308,9 @@ const particlesTooltip = computed<string>(() => {
     </FieldLabel>
 
     <FieldLabel v-if="showsStaticSwitch" class="field" inline label="Static lights" for="static-lights">
+      <template #leading>
+        <TreeBranch arm-side="right" />
+      </template>
       <div class="row">
         <ToggleButton
           id="static-lights"
@@ -285,6 +325,9 @@ const particlesTooltip = computed<string>(() => {
     </FieldLabel>
 
     <FieldLabel class="field" inline label="Dynamic lights" for="dynamic-lights">
+      <template #leading>
+        <TreeBranch :last="!showsStaticSwitch" arm-side="right" />
+      </template>
       <div class="row">
         <ToggleButton
           id="dynamic-lights"
@@ -298,7 +341,12 @@ const particlesTooltip = computed<string>(() => {
       </div>
     </FieldLabel>
 
-    <FieldLabel class="field" inline label="Particles" for="particles">
+    <FieldLabel class="field" inline label="Particles" for="particles" :class="{ 'is-disabled': !dynamicLights }">
+      <template #leading>
+        <TreeBranch v-if="showsStaticSwitch" :arm="false" arm-side="right" />
+        <span v-else class="nested-indent" aria-hidden="true"></span>
+        <TreeBranch class="particles-branch" last arm-side="right" />
+      </template>
       <div class="row">
         <ToggleButton
           id="particles"
@@ -314,6 +362,9 @@ const particlesTooltip = computed<string>(() => {
     </FieldLabel>
 
     <FieldLabel v-if="showsStaticSwitch" class="field" inline label="Flat normals" for="flat-normals">
+      <template #leading>
+        <TreeBranch last arm-side="right" />
+      </template>
       <div class="row">
         <ToggleButton
           id="flat-normals"
@@ -331,28 +382,39 @@ const particlesTooltip = computed<string>(() => {
 
 <style scoped lang="scss">
 @use '../../../palette' as *;
+@use '../shared/settingsWidget' as *;
 
 // The column of a control: the dropdown and the slider of the light take one width, so a profile change (which shows or
 // takes away the slider) does not move the captions and the controls under the hand of the author (2026-11-22, the
 // owner). The slider takes what the readout of the percentage leaves.
 $control-width: 176px;
 
-// The lighting of the level: the profile of the bake, and the slider of the light. The widget is content-sized: it
-// wants the height of its rows, and the dock gives it that much when there is room. The widget has no heading of its
-// own: the dock says its name. The caption sits **beside** the control (2026-11-18): the Lighter preset gives the
-// widget 350 by 60, and the caption above the control took the top of the widget away, so the two rows are one line
-// each, the captions on a fixed column, and the controls start at the same place. The two fields are one column of a
-// grid, so both take the width of the widest row.
+// The lighting of the level: the L eye above the profile, the profile of the bake, the slider of the light, and the
+// layers and particles under it. The widget fills its column and keeps one line per setting; the labels and the
+// controls split the row in the golden ratio, so every settings widget starts its controls at the same x (2026-12-26,
+// the owner). The L eye is the root of the tree, the rows under it carry the branch, and the particles nest under the
+// dynamic lights.
 .LightingControlsWidget {
-  display: grid;
-  grid-template-columns: max-content;
-  justify-content: center;
-  align-content: center;
-  gap: 4px;
-  height: 100%;
-  padding: 2px 4px;
-  overflow: auto;
-  font-size: 13px;
+  @include settings-widget;
+
+  // the labels of the lighting follow the anchor panel: the active rows are bright, the particle label waits dimmed
+  // while the dynamic lights are off
+  .field :deep(.caption) {
+    color: $text;
+  }
+
+  .field.is-disabled :deep(.caption-text),
+  .field.is-disabled .particles-branch {
+    opacity: 0.45;
+  }
+
+  // the particles keep the second indent when the flat normals switch is not there, so the nested branch stays under
+  // the dynamic lights row
+  .nested-indent {
+    flex: none;
+    width: 14px;
+    margin-right: 4px;
+  }
 
   .row {
     position: relative;

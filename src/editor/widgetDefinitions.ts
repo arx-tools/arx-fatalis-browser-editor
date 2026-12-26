@@ -3,7 +3,6 @@ import AnchorControlsWidget from './components/widgets/AnchorControlsWidget/Anch
 import ClipboardWidget from './components/widgets/ClipboardWidget/ClipboardWidget.vue'
 import RoomInspectorWidget from './components/widgets/RoomInspectorWidget/RoomInspectorWidget.vue'
 import EntityListWidget from './components/widgets/EntityListWidget/EntityListWidget.vue'
-import EntityEditorWidget from './components/widgets/EntityEditorWidget/EntityEditorWidget.vue'
 import FaceFlagMapperWidget from './components/widgets/FaceFlagMapperWidget/FaceFlagMapperWidget.vue'
 import GroupInspectorWidget from './components/widgets/GroupInspectorWidget/GroupInspectorWidget.vue'
 import CameraControlsWidget from './components/widgets/CameraControlsWidget/CameraControlsWidget.vue'
@@ -159,14 +158,6 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
     group: 'info',
     create: (label): Widget => {
       return new VueWidget(EntityListWidget, { label })
-    },
-  },
-  {
-    kind: WIDGET_KINDS.entityEditor,
-    label: 'Entity Editor',
-    group: 'controls',
-    create: (label): Widget => {
-      return new VueWidget(EntityEditorWidget, { label })
     },
   },
   {

@@ -63,7 +63,7 @@ test('the portals are a view of the level, under the mesh', async ({ page }) => 
     'Portals',
     'Rooms',
     'Textures',
-    'Lights',
+    'Light markers',
     'Entities',
     'Zones',
     'Fogs',

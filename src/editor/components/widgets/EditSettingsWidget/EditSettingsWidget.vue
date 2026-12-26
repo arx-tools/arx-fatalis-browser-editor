@@ -221,21 +221,15 @@ function onThresholdBlur(): void {
 
 <style scoped lang="scss">
 @use '../../../palette' as *;
+@use '../shared/settingsWidget' as *;
 
 // The settings of the edit: the master switch of the snapping, the snaps it runs and the threshold they use. The widget
-// is content-sized and has no heading of its own: the dock says its name. The caption sits beside the control, the same
-// way the lighting widget does, so a short widget keeps its rows on one line each. The snap types are the power buttons
-// of the lighting widget (2026-11-21, the owner), in three rows under the caption.
+// has no heading of its own: the dock says its name. The caption sits beside the control, the same way the lighting
+// widget does, so a short widget keeps its rows on one line each. The snap types are the power buttons of the lighting
+// widget (2026-11-21, the owner), in three rows under the caption. The rows fill the column and the golden-ratio split
+// starts their controls at the same x as the other settings widgets (2026-12-26, the owner).
 .EditSettingsWidget {
-  display: grid;
-  grid-template-columns: max-content;
-  justify-content: center;
-  align-content: center;
-  gap: 4px;
-  height: 100%;
-  padding: 2px 4px;
-  overflow: auto;
-  font-size: 13px;
+  @include settings-widget;
 
   .row {
     display: flex;

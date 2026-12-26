@@ -242,8 +242,8 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   await expect(page.locator('[data-widget-kind="anchor-controls"] select')).toHaveValue('original')
   await expect(page.locator('[data-widget-kind="anchor-controls"] select option')).toHaveCount(2)
   await expect(page.locator('[data-widget-kind="anchor-controls"] select option')).toHaveText([
-    'Original anchors',
-    'Generated: keep all',
+    'Keep original anchors',
+    'Generate anchors',
   ])
   const anchorsButton = page.locator('[data-widget-kind="anchor-controls"] button[aria-label="Anchors"]')
   const ticksButton = page.locator('[data-widget-kind="anchor-controls"] button[aria-label="Ticks"]')
@@ -251,7 +251,14 @@ test('the editor preset comes with the sizes the owner measured', async ({ page 
   await expect(anchorsButton).toHaveAttribute('aria-pressed', 'false')
   await expect(ticksButton).toHaveAttribute('aria-pressed', 'true')
   await expect(ticksButton).toBeDisabled()
-  await expect(page.locator('[data-widget-kind="anchor-controls"] label')).toHaveText(['Anchors', 'Ticks', 'Mode'])
+  await expect(page.locator('[data-widget-kind="anchor-controls"] label')).toHaveText([
+    'Anchors (hotkey: O)',
+    'Ticks',
+    'Mode',
+  ])
+
+  // the mode labels are self-explanatory: there is no help line under the dropdown
+  await expect(page.locator('[data-widget-kind="anchor-controls"] .hint')).toHaveCount(0)
 
   await page.keyboard.press('o')
   await expect(anchorsButton).toHaveAttribute('aria-pressed', 'true')
@@ -711,19 +718,15 @@ test('the fixed views keep their canvases across the layouts that show them', as
 })
 
 /**
- * The Entities preset: the editor and the list are the left column, the right one keeps the plan, the history and the
- * selection.
+ * The Entities preset: the list is the left column, the right one keeps the plan, the history and the selection.
  *
  * @remarks
  * The owner rearranged the copy of the rooms layout for the entity work (2026-11-22): the left column is the entities (in
  * place of the statistics and the selection inspector), and the right column keeps the plan and the history, with the
- * selection inspector in the place the list had. The entity editor came over the list (2026-11-26): the column of 350 is
- * split in two, the editor takes a locked 200 at the top and the list the rest, so the editor keeps its size and the list
- * does not have to be locked.
+ * selection inspector in the place the list had. The entity editor left the preset on 2026-12-25: the list fills the
+ * left column and keeps the drop to the floor in its header.
  */
-test('the entities preset puts the editor and the list on the left, and the selection inspector on the right', async ({
-  page,
-}) => {
+test('the entities preset puts the list on the left, and the selection inspector on the right', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 850 })
   await page.goto(editorUrl())
 
@@ -734,21 +737,16 @@ test('the entities preset puts the editor and the list on the left, and the sele
   await waitForLayoutSettled(page)
 
   const list = await boxOf(page, 'entity-list')
-  const editor = await boxOf(page, 'entity-editor')
   const view = await boxOf(page, '3d-view')
   const plan = await boxOf(page, 'fixed-view')
   const undo = await boxOf(page, 'undo-redo')
   const selection = await boxOf(page, 'selection-inspector')
 
-  // the left column: the editor of the entities over the list of them, and the numbers of the level are not on this
-  // layout
-  expect(editor.left).toBe(0)
-  expect(editor.width).toBe(350)
-  expect(editor.height).toBe(200)
-  expect(editor.top).toBe(view.top)
+  // the left column: the list of the entities fills it, and the numbers of the level are not on this layout
+  expect(await page.locator('[data-widget-kind="entity-editor"]').count()).toBe(0)
   expect(list.left).toBe(0)
   expect(list.width).toBe(350)
-  expect(list.top).toBe(editor.top + editor.height + 4)
+  expect(list.top).toBe(view.top)
   expect(list.height).toBeGreaterThan(400)
   expect(await page.locator('[data-widget-kind="map-statistics"]').count()).toBe(0)
 

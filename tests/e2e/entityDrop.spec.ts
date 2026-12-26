@@ -7,7 +7,7 @@ import { ArxMap } from '../../src/generator/ArxMap.ts'
 import { editorUrl, waitForLayoutSettled } from './support/editor.ts'
 
 /**
- * The entity editor: the drop to the floor of the picked entity, and of the spawn of the player (TODO 320).
+ * The drop to the floor in the header of the Entity Inspector, for the selected entities and the spawn of the player.
  *
  * @remarks
  * The widget writes the level, so the tests read it back from the **export** of the level: the file is what the author
@@ -141,21 +141,18 @@ async function exportedLevelOf(page: Page): Promise<ArxMap> {
   )
 }
 
-test('the entity editor drops the picked entity to the floor, and the undo takes it back', async ({ page }) => {
+test('the entity inspector drops the picked entity to the floor, and the undo takes it back', async ({ page }) => {
   // the pitch of the camera is 0, so the y of the url after a jump of a row is the y of the entity in the game
   await openEntities(page, `${editorUrl()}&position=0,0,0&rotation=0,90,0`)
 
   const list = page.locator('[data-widget-kind="entity-list"]')
-  const editor = page.locator('[data-widget-kind="entity-editor"]')
-  const drop = editor.locator('[data-action="drop-to-floor"]')
+  const drop = list.locator('.drop')
   const undo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]')
 
   await expect(list.locator('.AccordionRow').first()).toContainText('Player')
 
-  // nothing is picked: the heading says nothing, and the button is not on the screen (2026-12-01, the owner)
-  await expect(editor.locator('.EntityEditorWidget')).toHaveAttribute('data-picked', 'none')
-  await expect(editor.locator('.WidgetHeading .selection')).toHaveCount(0)
-  await expect(drop).toBeHidden()
+  // nothing is picked: the button is in the header, disabled
+  await expect(drop).toBeDisabled()
 
   // the camera of the level is entity 0 of the DLF: it floats 160 units over the floor of the level
   await list.locator('.AccordionRow', { hasText: 'system' }).locator('.head').click()
@@ -166,9 +163,7 @@ test('the entity editor drops the picked entity to the floor, and the undo takes
   await expect(row).toHaveCount(1)
   await row.locator('.name').click()
 
-  // the pick of the row is the one of the widget: the name of the game, in the heading
-  await expect(editor.locator('.EntityEditorWidget')).toHaveAttribute('data-picked', 'entity')
-  await expect(editor.locator('.WidgetHeading .selection')).toHaveText('camera_0027')
+  // the row is the pick of the inspector: the drop has something to move
   await expect(drop).toBeEnabled()
 
   // the place before the drop: the jump of the row stands 300 units behind the entity, at its height
@@ -224,21 +219,65 @@ test('the entity editor drops the picked entity to the floor, and the undo takes
   await expect(undo).toBeDisabled()
 
   await snake.locator('.name').click()
-  await expect(editor.locator('.WidgetHeading .selection')).toHaveText('snake_woman_base_0010')
 
   await drop.click()
 
-  await expect(editor.locator('.message')).toHaveText('No floor below snake_woman_base_0010')
+  await expect(list.locator('.drop-notice')).toHaveText('No floor below snake_woman_base_0010')
   await expect(undo).toBeDisabled()
 })
 
-test('the entity editor drops the spawn of the player to the floor', async ({ page }) => {
+test('the entity inspector drops every selected entity in one step', async ({ page }) => {
+  await openEntities(page, `${editorUrl()}&position=0,0,0&rotation=0,90,0`)
+
+  const list = page.locator('[data-widget-kind="entity-list"]')
+  const drop = list.locator('.drop')
+  const undo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]')
+
+  // the camera of the system folder and the human of the npc folder both have a floor under them
+  await list.locator('.AccordionRow', { hasText: 'system' }).locator('.head').click()
+  await list.locator('.tree-folder', { hasText: 'camera' }).first().click()
+  await list.locator('.AccordionRow', { hasText: 'npc' }).locator('.head').click()
+  await list.locator('.tree-folder', { hasText: 'human_base' }).first().click()
+
+  const camera = list.locator('[data-entity-index="0"]')
+  const human = list.locator('[data-entity-index="1"]')
+
+  await expect(camera).toHaveCount(1)
+  await expect(human).toHaveCount(1)
+
+  await camera.locator('.name').click()
+  await human.locator('.name').click({ modifiers: ['Shift'] })
+  await expect(drop).toBeEnabled()
+
+  const beforeCamera = await jumpAndRead(page, camera, placeTextOf(page))
+  const beforeHuman = await jumpAndRead(page, human, placeTextOf(page))
+
+  await drop.click()
+  await expect(undo).toBeEnabled()
+
+  const afterCamera = await jumpAndRead(page, camera, placeTextOf(page))
+  const afterHuman = await jumpAndRead(page, human, placeTextOf(page))
+
+  expect(afterCamera.y).toBeGreaterThan(beforeCamera.y)
+  expect(afterHuman.y).toBeGreaterThan(beforeHuman.y)
+  expect(afterCamera.x).toBe(beforeCamera.x)
+  expect(afterCamera.z).toBe(beforeCamera.z)
+  expect(afterHuman.x).toBe(beforeHuman.x)
+  expect(afterHuman.z).toBe(beforeHuman.z)
+
+  // the drop is one step of the history: a single undo puts both back
+  await undo.click()
+
+  expect(await jumpAndRead(page, camera, placeTextOf(page))).toEqual(beforeCamera)
+  expect(await jumpAndRead(page, human, placeTextOf(page))).toEqual(beforeHuman)
+})
+
+test('the entity inspector drops the selected spawn of the player to the floor', async ({ page }) => {
   // the camera of the blank level stands 400 units over its floor, and it looks along the x of the level
   await openEntities(page, '/?map=blank-flat&position=6000,-570,6150&rotation=0,180,0')
 
   const list = page.locator('[data-widget-kind="entity-list"]')
-  const editor = page.locator('[data-widget-kind="entity-editor"]')
-  const drop = editor.locator('[data-action="drop-to-floor"]')
+  const drop = list.locator('.drop')
   const undo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]')
 
   await expect(list.locator('.AccordionRow').first()).toContainText('Player')
@@ -248,15 +287,13 @@ test('the entity editor drops the spawn of the player to the floor', async ({ pa
   const player = list.locator('.player-row')
 
   await expect(player).toHaveCount(1)
-  await expect(drop).toBeHidden()
+  await expect(drop).toBeDisabled()
 
   // the spawn goes where the camera stands: its feet are 400 units over the floor of the level
   await player.locator('.from-camera').click()
   await player.locator('.name').click()
 
-  // the row of the player is the pick of the spawn in the widget
-  await expect(editor.locator('.EntityEditorWidget')).toHaveAttribute('data-picked', 'player')
-  await expect(editor.locator('.WidgetHeading .selection')).toHaveText('Player spawn')
+  // the row of the player is the pick of the spawn in the inspector
   await expect(drop).toBeEnabled()
 
   await drop.click()

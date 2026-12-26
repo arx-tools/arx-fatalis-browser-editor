@@ -116,20 +116,14 @@ function setFace(value: boolean): void {
 
 <style scoped lang="scss">
 @use '../../../palette' as *;
+@use '../shared/settingsWidget' as *;
 
 // The normals of the walkable view: the switch of the layer and the choice of its lines, the way the snapping settings
 // show theirs (2026-11-23, the owner): a caption beside every switch, and the two layers as the rows of the snap types.
-// The widget is content-sized and has no heading of its own (the dock says its name), so the rows keep it thin.
+// The widget has no heading of its own (the dock says its name), and its rows fill the column, so the labels and the
+// controls take the golden ratio and the controls start at the same x as the lighting settings (2026-12-26, the owner).
 .NormalsWidget {
-  display: grid;
-  grid-template-columns: max-content;
-  justify-content: center;
-  align-content: center;
-  gap: 4px;
-  height: 100%;
-  padding: 2px 4px;
-  overflow: auto;
-  font-size: 13px;
+  @include settings-widget;
 
   // the two layers: a column of label and power button rows, the labels on one width so the buttons line up
   .types {

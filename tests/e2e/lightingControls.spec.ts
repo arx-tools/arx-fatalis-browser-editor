@@ -30,6 +30,7 @@ test('the Lighter preset brings the lighting controls, and the profile stays in 
   const select = controls.locator('select')
 
   await expect(select).toHaveValue('Arx')
+  await expect(select.locator('option')).toHaveText(['Arx', 'Realistic', 'Flat', 'Texture Rainbow'])
 
   await select.selectOption('Realistic')
 
@@ -47,6 +48,158 @@ test('the Lighter preset brings the lighting controls, and the profile stays in 
 
   await expect(page.locator('[data-widget-kind="lighting-controls"]')).toBeVisible()
   await expect(page.locator('[data-widget-kind="lighting-controls"] select')).toHaveValue('Realistic')
+})
+
+test('the L eye above the profile is the same switch as the L key', async ({ page }) => {
+  await page.goto(editorUrl())
+
+  await page.locator('header button[aria-label="Presets"]').click()
+  await page.locator('.preset-menu .preset-row', { hasText: 'Lighter' }).click()
+  await waitForLayoutSettled(page)
+
+  const controls = page.locator('[data-widget-kind="lighting-controls"]')
+  const lights = controls.getByRole('button', { name: 'Light markers', exact: true })
+
+  await expect(controls.locator('.lights-field .caption')).toHaveText('Light markers (hotkey: L)')
+  await expect(lights).toHaveAttribute('aria-pressed', 'false')
+
+  await lights.click()
+  await expect(lights).toHaveAttribute('aria-pressed', 'true')
+
+  // the L hotkey flips the same state, so the eye follows it
+  await page.keyboard.press('l')
+  await expect(lights).toHaveAttribute('aria-pressed', 'false')
+
+  await page.keyboard.press('l')
+  await expect(lights).toHaveAttribute('aria-pressed', 'true')
+})
+
+/**
+ * The lighting tree starts under the Lighting Profile; the light markers stand beside it.
+ *
+ * @remarks
+ * The light markers are a switch of their own above the tree, not its root. The profile is the root, and every other
+ * lighting row after it is a child.
+ */
+test('the lighting profile is the root of the lighting tree', async ({ page }) => {
+  await seedLightingProfile(page, 'Flat')
+  await page.goto(editorUrl())
+
+  await page.locator('header button[aria-label="Presets"]').click()
+  await page.locator('.preset-menu .preset-row', { hasText: 'Lighter' }).click()
+  await waitForLayoutSettled(page)
+
+  const controls = page.locator('[data-widget-kind="lighting-controls"]')
+  const markers = await controls.locator('.lights-field .caption-text').boundingBox()
+  const profile = await controls.locator('label[for="lighting-profile"] .caption-text').boundingBox()
+  const luminosity = await controls.locator('label[for="flat-luminosity"] .caption-text').boundingBox()
+
+  expect(markers).not.toBeNull()
+  expect(profile).not.toBeNull()
+  expect(luminosity).not.toBeNull()
+  expect(markers?.x).toBeCloseTo(profile?.x ?? 0, 1)
+  expect((luminosity?.x ?? 0) - (profile?.x ?? 0)).toBeGreaterThan(10)
+})
+
+/**
+ * The particles stay indented under the dynamic lights when the flat normals switch is not there.
+ *
+ * @remarks
+ * A profile that reads the lights shows the flat normals switch, while the Flat and Texture Rainbow profiles hide it.
+ * The particle row keeps its second indent either way; the tree branch may not have the top-level stem to draw.
+ */
+test('the particles stay under the dynamic lights without the flat normals switch', async ({ page }) => {
+  await seedLightingProfile(page, 'Flat')
+  await page.goto(editorUrl())
+
+  await page.locator('header button[aria-label="Presets"]').click()
+  await page.locator('.preset-menu .preset-row', { hasText: 'Lighter' }).click()
+  await waitForLayoutSettled(page)
+
+  const controls = page.locator('[data-widget-kind="lighting-controls"]')
+
+  await expect(controls.locator('#flat-normals')).toHaveCount(0)
+  await expect(controls.locator('#particles')).toBeVisible()
+
+  const dynamic = await controls.locator('label[for="dynamic-lights"] .caption-text').boundingBox()
+  const particles = await controls.locator('label[for="particles"] .caption-text').boundingBox()
+
+  expect(dynamic).not.toBeNull()
+  expect(particles).not.toBeNull()
+  expect((particles?.x ?? 0) - (dynamic?.x ?? 0)).toBeGreaterThan(10)
+})
+
+/**
+ * The disabled particle row dims its label and its own branch, while the shared stem toward the flat normals stays lit.
+ */
+test('only the particle branch dims while the dynamic lights are off', async ({ page }) => {
+  await seedLightingProfile(page, 'Realistic')
+  await page.goto(editorUrl())
+
+  await page.locator('header button[aria-label="Presets"]').click()
+  await page.locator('.preset-menu .preset-row', { hasText: 'Lighter' }).click()
+  await waitForLayoutSettled(page)
+
+  const controls = page.locator('[data-widget-kind="lighting-controls"]')
+  const particleRow = controls.locator('.field.is-disabled')
+
+  await expect(particleRow).toHaveCount(1)
+  await expect(controls.locator('#particles')).toBeDisabled()
+
+  const ownBranch = await particleRow.locator('.particles-branch').evaluate((branch) => {
+    return getComputedStyle(branch).opacity
+  })
+  const sharedStem = await particleRow.locator('.TreeBranch:not(.particles-branch)').evaluate((branch) => {
+    const caption = branch.closest('.caption')
+    let captionOpacity = '1'
+
+    if (caption !== null) {
+      captionOpacity = getComputedStyle(caption).opacity
+    }
+
+    return { opacity: getComputedStyle(branch).opacity, captionOpacity }
+  })
+
+  expect(ownBranch).toBe('0.45')
+  expect(sharedStem).toEqual({ opacity: '1', captionOpacity: '1' })
+})
+
+/**
+ * The settings widgets of the same column start their controls at the same x.
+ *
+ * @remarks
+ * The label and the control split the row in the golden ratio: the labels may be indented by the tree, the control
+ * column is one line across the widgets. The Editor preset carries the snapping and anchor controls, the Lighter
+ * preset the lighting and normals controls.
+ */
+test('the settings widgets start their controls at the same x', async ({ page }) => {
+  await page.goto(editorUrl())
+
+  await page.locator('header button[aria-label="Presets"]').click()
+  await page.locator('.preset-menu .preset-row', { hasText: /^Editor/ }).click()
+  await waitForLayoutSettled(page)
+
+  const edit = page.locator('[data-widget-kind="edit-settings"]')
+  const anchor = page.locator('[data-widget-kind="anchor-controls"]')
+  const editControl = await edit.getByRole('button', { name: 'Snapping' }).boundingBox()
+  const anchorControl = await anchor.getByRole('button', { name: 'Anchors' }).boundingBox()
+
+  expect(editControl).not.toBeNull()
+  expect(anchorControl).not.toBeNull()
+  expect(editControl?.x).toBeCloseTo(anchorControl?.x ?? 0, 1)
+
+  await page.locator('header button[aria-label="Presets"]').click()
+  await page.locator('.preset-menu .preset-row', { hasText: 'Lighter' }).click()
+  await waitForLayoutSettled(page)
+
+  const lighting = page.locator('[data-widget-kind="lighting-controls"]')
+  const normals = page.locator('[data-widget-kind="normals-controls"]')
+  const lightingControl = await lighting.getByRole('button', { name: 'Light markers', exact: true }).boundingBox()
+  const normalsControl = await normals.getByRole('button', { name: 'Normals', exact: true }).boundingBox()
+
+  expect(lightingControl).not.toBeNull()
+  expect(normalsControl).not.toBeNull()
+  expect(lightingControl?.x).toBeCloseTo(normalsControl?.x ?? 0, 1)
 })
 
 test('the flat normals switch stays with the browser', async ({ page }) => {
@@ -77,6 +230,22 @@ test('the flat normals switch stays with the browser', async ({ page }) => {
   await expect(
     page.locator('[data-widget-kind="lighting-controls"]').getByRole('button', { name: 'Flat normals' }),
   ).toHaveAttribute('aria-pressed', 'true')
+})
+
+/**
+ * The flat normals power switch says that it affects the export.
+ */
+test('the flat normals switch names the export in its tooltip', async ({ page }) => {
+  await page.goto(editorUrl())
+
+  await page.locator('header button[aria-label="Presets"]').click()
+  await page.locator('.preset-menu .preset-row', { hasText: 'Lighter' }).click()
+  await waitForLayoutSettled(page)
+
+  const flat = page.locator('[data-widget-kind="lighting-controls"]').getByRole('button', { name: 'Flat normals' })
+
+  await flat.hover()
+  await expect(page.locator('.v-popper--theme-tooltip .v-popper__inner:visible')).toContainText('Affects the export.')
 })
 
 /**

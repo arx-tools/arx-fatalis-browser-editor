@@ -8,6 +8,7 @@ import WidgetHeading from '../../WidgetHeading.vue'
 import IconButton from '../../IconButton.vue'
 import SectionTitle from '../../SectionTitle.vue'
 import ToggleButton from '../../ToggleButton.vue'
+import TreeBranch from '../../TreeBranch.vue'
 import { editModeSwitches } from '../shared/editModes.ts'
 import { viewSwitches } from '../shared/levelDisplay.ts'
 import { helpSections, switchNames, type HelpKey, type HelpRow, type HelpToggle } from './helpRows.ts'
@@ -248,12 +249,11 @@ function toggleTitle(row: HelpRow): string {
             </dt>
             <dd :class="{ 'is-disabled': isRowDisabled(row) }">
               <span class="action">{{ row.action }}</span>
-              <span
+              <TreeBranch
                 v-if="row.parent !== undefined"
                 class="branch"
-                :class="{ 'is-last-child': !hasLaterSibling(section.rows, rowIndex) }"
-                aria-hidden="true"
-              ></span>
+                :last="!hasLaterSibling(section.rows, rowIndex)"
+              />
               <IconButton
                 v-if="row.button !== undefined"
                 class="history-button"
@@ -352,38 +352,6 @@ function toggleTitle(row: HelpRow): string {
   dt.is-disabled,
   dd.is-disabled {
     opacity: 0.45;
-  }
-
-  // the branch of a child: the stem drops from the parent row through the children, and each child turns a short arm
-  // to its label; the last child closes the stem at its own row
-  .branch {
-    position: relative;
-    flex: none;
-    align-self: stretch;
-    width: 14px;
-    margin-right: 4px;
-
-    &::before {
-      content: '';
-      position: absolute;
-      top: -4px;
-      bottom: -4px;
-      left: 50%;
-      border-left: 1px solid $border-strong;
-    }
-
-    &::after {
-      content: '';
-      position: absolute;
-      top: 50%;
-      left: 0;
-      width: 50%;
-      border-bottom: 1px solid $border-strong;
-    }
-
-    &.is-last-child::before {
-      bottom: 50%;
-    }
   }
 
   // the action sits at the right edge, with the switch of the row after it

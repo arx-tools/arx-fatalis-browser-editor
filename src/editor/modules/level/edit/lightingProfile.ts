@@ -26,8 +26,8 @@ export type LightingProfile = Extract<LightingCalculatorMode, 'Arx' | 'Realistic
 export const LIGHTING_PROFILES: ReadonlyArray<{ readonly value: LightingProfile; readonly label: string }> =
   Object.freeze([
     Object.freeze({ value: 'Arx', label: 'Arx' }),
-    Object.freeze({ value: 'Flat', label: 'Flat' }),
     Object.freeze({ value: 'Realistic', label: 'Realistic' }),
+    Object.freeze({ value: 'Flat', label: 'Flat' }),
     Object.freeze({ value: 'TextureRainbow', label: 'Texture Rainbow' }),
   ])
 

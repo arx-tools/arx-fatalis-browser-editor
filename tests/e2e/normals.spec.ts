@@ -83,7 +83,7 @@ test('the normals are a switch of the walkable view, and the widget chooses thei
     'Portals',
     'Rooms',
     'Textures',
-    'Lights',
+    'Light markers',
     'Entities',
     'Zones',
     'Fogs',

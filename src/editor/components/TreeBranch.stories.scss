@@ -1,0 +1,10 @@
+@use '../palette' as *;
+
+.tree-branch-story {
+  display: flex;
+  align-items: stretch;
+  height: 22px;
+  min-width: 180px;
+  color: $text;
+  font: 13px sans-serif;
+}

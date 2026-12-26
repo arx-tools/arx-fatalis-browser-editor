@@ -14,8 +14,8 @@
  *
  * The caption can also sit **beside** the control ({@link inline}), the way the lighting and the snapping settings read:
  * the settings are one line per row, and a caption above the control would need a second line the presets do not give
- * them (2026-11-18, the owner). The column of the caption is the same 72 pixels the two widgets had before the extraction,
- * so the controls of the rows still start at the same x.
+ * them (2026-11-18, the owner). The label and the control split the row in the golden ratio, 1:1.618, so every settings
+ * widget starts its controls at the same x (2026-12-26, the owner).
  */
 defineProps<{
   readonly label: string
@@ -29,7 +29,10 @@ defineProps<{
 
 <template>
   <div class="FieldLabel" :class="{ 'is-inline': inline }">
-    <label class="caption" :for="for">{{ label }}</label>
+    <label class="caption" :for="for">
+      <slot name="leading" />
+      <span class="caption-text">{{ label }}</span>
+    </label>
     <slot />
   </div>
 </template>
@@ -44,17 +47,22 @@ defineProps<{
   gap: 2px;
 }
 
-// the row of a setting: the caption in a fixed column, the control beside it. The caption is the same size as the one
-// above a control, only the direction changes; the 8px gap is the one the two widgets used between the caption and the
-// control.
+// the row of a setting: the caption and the control split the row in the golden ratio, the caption the shorter side.
+// The caption is the same size as the one above a control, only the direction changes; the 8px gap is the one the two
+// widgets used between the caption and the control. A tree branch may lead the caption and the row keeps the control
+// at the same x whichever widget it belongs to (2026-12-26, the owner).
 .FieldLabel.is-inline {
   flex-direction: row;
   align-items: center;
   gap: 8px;
+  width: 100%;
 
   .caption {
+    display: flex;
     flex: none;
-    width: 72px;
+    align-items: center;
+    align-self: stretch;
+    width: calc((100% - 8px) / 2.618);
     padding-left: 0;
     white-space: nowrap;
   }

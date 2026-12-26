@@ -106,7 +106,7 @@ export const switchNames: Record<HelpToggle, string> = {
   portals: 'the portals',
   zones: 'the zones',
   fogs: 'the fogs',
-  lights: 'the lights',
+  lights: 'the light markers',
   normals: 'the normals',
   entities: 'the entities',
   anchors: 'the anchors',
@@ -168,7 +168,7 @@ export const helpSections: readonly HelpSection[] = [
       { actionId: 'togglePortals', action: 'Portals', toggle: 'portals', parent: 'mesh' },
       { actionId: 'toggleRooms', action: 'Rooms', toggle: 'roomColors', parent: 'mesh' },
       { actionId: 'toggleTextures', action: 'Textures', toggle: 'textures', parent: 'mesh' },
-      { actionId: 'toggleLights', action: 'Lights', toggle: 'lights' },
+      { actionId: 'toggleLights', action: 'Light markers', toggle: 'lights' },
       // the entities of the level: the door of level 0 is the first one the editor draws (TODO 239)
       { actionId: 'toggleEntities', action: 'Entities', toggle: 'entities' },
       // the zones of the DLF, as a read of the level over the mesh (2026-11-30, the owner)

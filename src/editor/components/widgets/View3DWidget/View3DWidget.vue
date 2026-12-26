@@ -1190,7 +1190,7 @@ onBeforeUnmount(() => {
           class="mode-toggle tool-toggle"
           :pressed="transformVisible"
           label="Transform"
-          tooltip="Transform (1)"
+          tooltip="Transform (hotkey: 1)"
           tooltip-placement="left"
           @update:pressed="transformVisible = $event"
         >
@@ -1200,7 +1200,7 @@ onBeforeUnmount(() => {
           class="mode-toggle tool-toggle"
           :pressed="rotateVisible"
           label="Rotate"
-          tooltip="Rotate (2)"
+          tooltip="Rotate (hotkey: 2)"
           tooltip-placement="left"
           @update:pressed="rotateVisible = $event"
         >
@@ -1210,7 +1210,7 @@ onBeforeUnmount(() => {
           class="mode-toggle tool-toggle"
           :pressed="scaleVisible"
           label="Scale"
-          tooltip="Scale (3)"
+          tooltip="Scale (hotkey: 3)"
           tooltip-placement="left"
           @update:pressed="scaleVisible = $event"
         >

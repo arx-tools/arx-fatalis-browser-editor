@@ -26,10 +26,6 @@ export type AnchorModeOption = {
    */
   readonly label: string
   /**
-   * A short explanation shown under the dropdown.
-   */
-  readonly description: string
-  /**
    * The generator settings the mode adds to the v17 defaults; `undefined` keeps the loaded anchors.
    */
   readonly generatorOptions: AnchorGeneratorOptions | undefined
@@ -41,14 +37,12 @@ export type AnchorModeOption = {
 export const ANCHOR_MODES: readonly AnchorModeOption[] = [
   {
     id: 'original',
-    label: 'Original anchors',
-    description: 'Keep the anchors loaded with the level.',
+    label: 'Keep original anchors',
     generatorOptions: undefined,
   },
   {
     id: 'keep-all',
-    label: 'Generated: keep all',
-    description: 'Keep every generated anchor and component.',
+    label: 'Generate anchors',
     generatorOptions: {
       dropUnreachableComponents: false,
       dropIsolated: false,

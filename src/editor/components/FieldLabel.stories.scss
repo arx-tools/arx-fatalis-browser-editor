@@ -1,6 +1,6 @@
 @use '../palette' as *;
 
-// The label of the anchor switch and its temporary hotkey annotation beside the eye.
+// The label of the anchor switch with its temporary hotkey in the caption.
 .field-label-story {
   width: 350px;
 
@@ -10,9 +10,21 @@
   }
 }
 
-.field-label-story-hotkey {
-  margin-left: auto;
-  color: $text-muted;
-  font-size: 10px;
-  line-height: 1;
+// A column of settings: the same shell the lighting, normals and snapping controls use.
+.field-label-settings-story {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 350px;
+  padding: 2px 4px;
+}
+
+.field-label-settings-story select {
+  width: 176px;
+  padding: 3px 5px;
+  border: 1px solid $border-dark;
+  border-radius: 4px;
+  background: $surface-panel;
+  color: $text;
+  font: 13px sans-serif;
 }

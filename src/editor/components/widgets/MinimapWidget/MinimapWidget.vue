@@ -112,10 +112,10 @@ const generatedSourceTooltip = computed<string>(() => {
 
 const powerTooltip = computed<string>(() => {
   if (enabled.value) {
-    return `The minimap is on. Switch it off: the export writes a black ${exportPath.value}.`
+    return `The minimap is on. Switch it off: the export writes a black ${exportPath.value}. Affects the export.`
   }
 
-  return `The minimap is off. Switch it on: the export writes the selected map to ${exportPath.value}.`
+  return `The minimap is off. Switch it on: the export writes the selected map to ${exportPath.value}. Affects the export.`
 })
 
 /**

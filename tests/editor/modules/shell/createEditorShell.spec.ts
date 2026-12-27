@@ -195,14 +195,13 @@ void describe('the layout of the shell', () => {
       shell.presets.value.map((preset) => {
         return preset.label
       }),
-      ['Viewer', 'Editor', 'Painter', 'Rooms', 'Lighter', 'Entities', '.rooms Editor', 'Blank'],
+      ['Viewer', 'Editor', 'Painter', 'Rooms', 'Lighter', 'Entities', '.rooms Editor'],
     )
     assert.deepEqual(
       shell.presets.value.map((preset) => {
         return [preset.canUndo, preset.canRedo]
       }),
       [
-        [false, false],
         [false, false],
         [false, false],
         [false, false],
@@ -234,18 +233,17 @@ void describe('the layout of the shell', () => {
         ['lighter', false, false],
         ['entities', false, false],
         ['rooms-editor', false, false],
-        ['custom', false, false],
       ],
     )
     shell.dispose()
   })
 
-  void it('empties the dock on the custom preset, and the first widget of it is a step', async () => {
+  void it('adds a blank layout, and the first widget of it is a step', async () => {
     const { shell } = buildShell()
+    const id = shell.addLayout()
 
-    shell.applyPreset('custom')
-
-    assert.equal(shell.selectedPreset.value, 'custom')
+    assert.equal(id, 'layout-1')
+    assert.equal(shell.selectedPreset.value, id)
     assert.deepEqual([...shell.placedKinds.value], [])
     assert.equal(dockWidgets(shell.dock).length, 0)
 
@@ -262,24 +260,62 @@ void describe('the layout of the shell', () => {
         ['lighter', false],
         ['entities', false],
         ['rooms-editor', false],
-        ['custom', false],
+        [id, false],
       ],
     )
 
     // a widget dropped on the empty dock is the first step, and the step back is the empty dock again
     shell.addWidget('3d-view')
-    await settled(shell, 'custom')
+    await settled(shell, id)
 
     assert.deepEqual([...shell.placedKinds.value], ['3d-view'])
 
-    shell.undoPreset('custom')
+    shell.undoPreset(id)
 
     assert.deepEqual([...shell.placedKinds.value], [])
-    assert.equal(shell.selectedPreset.value, 'custom')
+    assert.equal(shell.selectedPreset.value, id)
 
-    shell.redoPreset('custom')
+    shell.redoPreset(id)
 
     assert.deepEqual([...shell.placedKinds.value], ['3d-view'])
+    shell.dispose()
+  })
+
+  void it('knows when the layouts can be reset', async () => {
+    const { shell } = buildShell()
+
+    assert.equal(shell.canResetLayouts.value, false)
+
+    const id = shell.addLayout()
+
+    assert.equal(shell.canResetLayouts.value, false)
+    shell.moveLayout(id, 0)
+    assert.equal(shell.canResetLayouts.value, true)
+    shell.resetLayouts()
+    assert.equal(shell.canResetLayouts.value, false)
+
+    shell.removeLayout('viewer')
+    assert.equal(shell.canResetLayouts.value, true)
+    shell.resetLayouts()
+    assert.equal(shell.canResetLayouts.value, false)
+
+    shell.renameLayout('viewer', 'Home')
+    assert.equal(shell.canResetLayouts.value, true)
+    shell.resetLayouts()
+    assert.equal(shell.canResetLayouts.value, false)
+    assert.equal(
+      shell.presets.value.find((preset) => {
+        return preset.id === 'viewer'
+      })?.label,
+      'Viewer',
+    )
+
+    shell.applyPreset('viewer')
+    shell.addWidget('camera-controls')
+    await settled(shell, 'viewer')
+    assert.equal(shell.canResetLayouts.value, true)
+    shell.resetLayouts()
+    assert.equal(shell.canResetLayouts.value, false)
     shell.dispose()
   })
 
@@ -326,7 +362,6 @@ void describe('the layout of the shell', () => {
         ['lighter', false],
         ['entities', false],
         ['rooms-editor', false],
-        ['custom', false],
       ],
     )
 
@@ -380,7 +415,6 @@ void describe('the layout of the shell', () => {
         ['lighter', false],
         ['entities', false],
         ['rooms-editor', false],
-        ['custom', false],
       ],
     )
 
@@ -458,6 +492,42 @@ void describe('the layout of the shell', () => {
 
     // the owner's decision: a layout starts from the presets, with its own history — the old key is not read
     assert.deepEqual([...shell.placedKinds.value].toSorted(), ['3d-view', 'fixed-view', 'keyboard-shortcuts'])
+    shell.dispose()
+  })
+
+  void it('removes the old blank row and its history from the stored layouts', async () => {
+    localStorage.setItem(
+      'layoutList',
+      JSON.stringify([
+        { id: 'viewer', label: 'Viewer', custom: false },
+        { id: 'custom', label: 'Blank', custom: true },
+      ]),
+    )
+    localStorage.setItem(
+      'layoutHistories',
+      JSON.stringify({
+        custom: {
+          states: [{ type: 'empty' }, { type: 'widget', kind: '3d-view' }],
+          index: 1,
+        },
+      }),
+    )
+
+    const { shell } = buildShell()
+
+    assert.equal(shell.selectedPreset.value, 'viewer')
+    assert.equal(
+      shell.presets.value.some((preset) => {
+        return preset.id === 'custom'
+      }),
+      false,
+    )
+    await new Promise((resolve) => {
+      setTimeout(resolve, 350)
+    })
+    const stored = JSON.parse(localStorage.getItem('layoutHistories') ?? '{}') as { custom?: unknown }
+
+    assert.equal(stored.custom, undefined)
     shell.dispose()
   })
 })

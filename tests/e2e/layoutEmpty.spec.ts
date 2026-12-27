@@ -22,13 +22,15 @@ test.setTimeout(120_000)
 const INVITATION = 'Drag and drop widgets from the widget list to form your own layout!'
 
 /**
- * Takes the editor to the `Blank` preset.
+ * Takes the editor to a new blank layout.
  *
  * @param page The page to move.
  */
 async function chooseBlank(page: Page): Promise<void> {
   await page.locator('header button[aria-label="Presets"]').click()
-  await page.locator('.preset-menu .preset-row', { hasText: 'Blank' }).click()
+  await page.locator('header button[aria-label="Manage Layouts"]').click()
+  await page.locator('.Modal button[aria-label="Add a layout"]').click()
+  await page.locator('.Modal button[aria-label="Close"]').click()
 }
 
 /**
@@ -86,7 +88,7 @@ test('the custom preset empties the dock and shows the invitation in the middle'
 
   // no widget at all, the invitation in the middle of the whole dock, and the header keeps the name of the layout
   await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(0)
-  await expect(page.locator('header button[aria-label="Presets"] .name')).toHaveText('Blank')
+  await expect(page.locator('header button[aria-label="Presets"] .name')).toHaveText('Layout 1')
 
   const hint = page.locator('.empty-hint')
   const dock = await page.locator('.Dock').boundingBox()
@@ -133,10 +135,10 @@ test('the custom preset empties the dock and shows the invitation in the middle'
   // would be a grid item of the hint, and the sentence would break into three rows)
   expect(text.height).toBeLessThan(30)
 
-  // a layout nothing was dragged into has no step yet, and the row of the custom one is the selected row
+  // a layout nothing was dragged into has no step yet, and the row of the new layout is the selected row
   await openMenu(page)
 
-  const blankRow = page.locator('.preset-row', { hasText: 'Blank' })
+  const blankRow = page.locator('.preset-row', { hasText: 'Layout 1' })
 
   await expect(blankRow.locator('.step').first()).toBeDisabled()
   await expect(blankRow).toHaveClass(/is-selected/u)
@@ -153,7 +155,7 @@ test('the custom preset empties the dock and shows the invitation in the middle'
   await page.reload()
 
   await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(0)
-  await expect(page.locator('header button[aria-label="Presets"] .name')).toHaveText('Blank')
+  await expect(page.locator('header button[aria-label="Presets"] .name')).toHaveText('Layout 1')
   await expect(page.locator('.empty-hint')).toHaveText(INVITATION)
 })
 
@@ -190,10 +192,10 @@ test('a widget dropped on the empty dock is the first step, and the step back em
   expect(view.width).toBeGreaterThan(dock.width * 0.9)
   expect(view.height).toBeGreaterThan(dock.height * 0.9)
 
-  // the drop is a step of the custom layout, and it is the first one
+  // the drop is a step of the new layout, and it is the first one
   await openMenu(page)
 
-  const blankRow = page.locator('.preset-row', { hasText: 'Blank' })
+  const blankRow = page.locator('.preset-row', { hasText: 'Layout 1' })
 
   await expect(blankRow.locator('.step').first()).toBeEnabled()
 
@@ -204,7 +206,7 @@ test('a widget dropped on the empty dock is the first step, and the step back em
 
   // the redo puts the widget back, so the step is a real state of the layout
   await openMenu(page)
-  await page.locator('.preset-row', { hasText: 'Blank' }).locator('.step').last().click()
+  await page.locator('.preset-row', { hasText: 'Layout 1' }).locator('.step').last().click()
 
   await expect(page.locator('.lm-DockPanel-widget')).toHaveCount(1)
   await expect(page.locator('.empty-hint')).toHaveCount(0)

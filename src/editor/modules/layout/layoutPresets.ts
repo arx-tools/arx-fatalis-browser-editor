@@ -4,7 +4,7 @@ import { WIDGET_KINDS } from './widgetKinds.ts'
 /**
  * The identifier of a preset of the dock layout.
  */
-export type PresetId = 'custom' | 'editor' | 'entities' | 'lighter' | 'painter' | 'rooms' | 'rooms-editor' | 'viewer'
+export type PresetId = string
 
 /**
  * One factory preset of the layout.

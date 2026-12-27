@@ -3,6 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, ChevronDown, LockKeyhole, LockKeyholeOpen, Redo2, Settings, Undo2 } from 'lucide-vue-next'
 import type { PresetId } from '../modules/layout/layoutPresets.ts'
 import { useEditorShell } from '../modules/shell/editorShellContext.ts'
+import LayoutGridPlus from './LayoutGridPlus.vue'
+import LayoutManager from './LayoutManager.vue'
 import ToggleButton from './ToggleButton.vue'
 import WidgetPicker from './WidgetPicker.vue'
 
@@ -31,6 +33,7 @@ const selectedPreset = computed(() => {
 })
 
 const isPresetOpen = ref(false)
+const isLayoutManagerOpen = ref(false)
 
 const selectedLabel = computed(() => {
   return (
@@ -55,6 +58,11 @@ function redoPreset(id: PresetId): void {
 
 function togglePresets(): void {
   isPresetOpen.value = !isPresetOpen.value
+}
+
+function setLayoutManagerOpen(open: boolean): void {
+  isPresetOpen.value = false
+  isLayoutManagerOpen.value = open
 }
 
 const isPickerOpen = computed(() => {
@@ -173,7 +181,7 @@ onBeforeUnmount(() => {
       :aria-expanded="isPickerOpen"
       @update:pressed="togglePicker"
     >
-      <Settings :size="14" />
+      <LayoutGridPlus :size="14" />
     </ToggleButton>
     <!-- the divider between the tools of the widgets and the presets: the quiet dot of the header, so the two groups of
          the right side read as two (2026-11-14, the owner) -->
@@ -194,10 +202,8 @@ onBeforeUnmount(() => {
       </button>
       <div v-if="isPresetOpen" class="preset-menu" role="menu">
         <!-- every layout carries its own history: the row is the chip of the preset and its two steps, and a row shows
-             how far its own history got. The layout has no hotkey of its own: the menu chooses it. The blank layout is set
-             apart from the presets that carry a tree, the way the custom slot was before the histories -->
+             how far its own history got. The layout has no hotkey of its own: the menu chooses it -->
         <template v-for="preset in presets" :key="preset.id">
-          <hr v-if="preset.id === 'custom'" class="divider" />
           <div class="preset-row" :class="{ 'is-selected': preset.id === selectedPreset }" role="menuitem">
             <button class="choose" type="button" @click="choosePreset(preset.id)">
               <Check v-if="preset.id === selectedPreset" :size="12" />
@@ -228,10 +234,21 @@ onBeforeUnmount(() => {
         </template>
       </div>
     </span>
+    <ToggleButton
+      class="manage-layouts"
+      tone="quiet"
+      :pressed="isLayoutManagerOpen"
+      label="Manage Layouts"
+      tooltip="Manage the layouts"
+      @update:pressed="setLayoutManagerOpen"
+    >
+      <Settings :size="14" />
+    </ToggleButton>
 
     <div v-if="isPickerOpen" ref="anchor" class="picker-anchor" :style="{ left: `${pickerLeft ?? 0}px` }">
       <WidgetPicker @close="closePicker" />
     </div>
+    <LayoutManager v-if="isLayoutManagerOpen" @close="isLayoutManagerOpen = false" />
   </div>
 </template>
 
@@ -304,13 +321,6 @@ onBeforeUnmount(() => {
     border: 1px solid $border;
     border-radius: 6px;
     box-shadow: 0 10px 28px rgba($ink, 0.55);
-  }
-
-  // the line between the presets that carry a tree and the blank one (the old look of the custom slot)
-  .divider {
-    margin: 4px 2px;
-    border: 0;
-    border-top: 1px solid $border;
   }
 
   .preset-row {

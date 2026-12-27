@@ -138,6 +138,21 @@ function hasRenameOfOpen(): boolean {
 }
 
 /**
+ * Tells whether an inline name field of a row has the keyboard.
+ *
+ * @remarks
+ * The group, room and layout rows rename in the row itself. Their Escape cancels the name, so the dialog around them
+ * waits for the next Escape, the way it does for the popup of a rename.
+ *
+ * @returns True while an inline rename field has the keyboard.
+ */
+function hasInlineRenameOfOpen(): boolean {
+  const active = document.activeElement
+
+  return active instanceof HTMLElement && active.matches('[data-inline-rename]')
+}
+
+/**
  * Closes the dialog on Escape, when the completion list or a rename popup is not open.
  *
  * @remarks
@@ -148,7 +163,7 @@ function hasRenameOfOpen(): boolean {
  * @param event The key press of the window.
  */
 function onKey(event: KeyboardEvent): void {
-  if (event.key !== 'Escape' || hasCompletionOfOpen() || hasRenameOfOpen()) {
+  if (event.key !== 'Escape' || hasCompletionOfOpen() || hasRenameOfOpen() || hasInlineRenameOfOpen()) {
     return
   }
 

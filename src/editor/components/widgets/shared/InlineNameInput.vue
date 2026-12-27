@@ -62,11 +62,12 @@ onMounted(() => {
     type="text"
     :placeholder="props.placeholder"
     :aria-label="props.label"
+    data-inline-rename
     @input="onInput"
     @click.stop
     @dblclick.stop
     @keydown.enter="emit('commit')"
-    @keydown.esc="emit('cancel')"
+    @keydown.esc.stop="emit('cancel')"
     @blur="emit('commit')"
   />
 </template>

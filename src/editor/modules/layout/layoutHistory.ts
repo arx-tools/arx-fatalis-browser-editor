@@ -11,7 +11,7 @@
  * (`Ctrl+Z`/`Ctrl+Y`) belong to the **map** history: the layout steps are the buttons of the dropdown only.
  */
 
-import { factoryPreset, factoryPresets, defaultLayout, type PresetId } from './layoutPresets.ts'
+import { customLayout, defaultLayout, factoryPreset, type PresetId } from './layoutPresets.ts'
 import { collectKinds, layoutEquals, parseLayoutNode, type LayoutNode } from './layoutNode.ts'
 
 /**
@@ -169,8 +169,12 @@ function signatureOf(value: unknown): string {
  *
  * @returns The signature of its factory layout.
  */
+function baseLayoutOf(id: PresetId): LayoutNode {
+  return factoryPreset(id)?.layout ?? customLayout
+}
+
 export function factorySignatureOf(id: PresetId): string {
-  return signatureOf(factoryPreset(id)?.layout ?? defaultLayout)
+  return signatureOf(baseLayoutOf(id))
 }
 
 /**
@@ -187,7 +191,7 @@ export function factorySignatureOf(id: PresetId): string {
 export function serializeLayoutHistories(histories: LayoutHistories): string {
   const value: Record<string, unknown> = {}
 
-  for (const [id, history] of Object.entries(histories) as Array<[PresetId, LayoutHistory | undefined]>) {
+  for (const [id, history] of Object.entries(histories)) {
     if (history === undefined) {
       continue
     }
@@ -215,7 +219,7 @@ export function serializeLayoutHistories(histories: LayoutHistories): string {
 function hasFactoryKinds(state: LayoutNode, id: PresetId): boolean {
   const kinds = new Set(collectKinds(state))
 
-  return collectKinds(factoryPreset(id)?.layout ?? defaultLayout).every((kind) => {
+  return collectKinds(baseLayoutOf(id)).every((kind) => {
     return kinds.has(kind)
   })
 }
@@ -235,7 +239,7 @@ export function historyOf(histories: LayoutHistories, id: PresetId): LayoutHisto
     return stored
   }
 
-  return createLayoutHistory(factoryPreset(id)?.layout ?? defaultLayout)
+  return createLayoutHistory(baseLayoutOf(id))
 }
 
 /**
@@ -249,6 +253,22 @@ export function historyOf(histories: LayoutHistories, id: PresetId): LayoutHisto
  */
 export function withHistory(histories: LayoutHistories, id: PresetId, history: LayoutHistory): LayoutHistories {
   return { ...histories, [id]: history }
+}
+
+/**
+ * Removes the history of a layout.
+ *
+ * @param histories The histories of the session.
+ * @param id The layout the history belongs to.
+ *
+ * @returns The histories without the one of the layout.
+ */
+export function withoutHistory(histories: LayoutHistories, id: PresetId): LayoutHistories {
+  return Object.fromEntries(
+    Object.entries(histories).filter(([key]) => {
+      return key !== id
+    }),
+  )
 }
 
 /**
@@ -279,14 +299,13 @@ export function parseLayoutHistories(raw: string): LayoutHistories | undefined {
   const candidate = value as Record<string, unknown>
   const histories: Partial<Record<PresetId, LayoutHistory>> = {}
 
-  for (const preset of factoryPresets) {
-    const entry = candidate[preset.id]
-
-    if (entry === undefined) {
+  for (const [id, entry] of Object.entries(candidate)) {
+    // only a factory preset or one of the generated custom layouts can have a history
+    if (factoryPreset(id) === undefined && !id.startsWith('layout-')) {
       continue
     }
 
-    if (typeof entry !== 'object' || entry === null) {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
       return undefined
     }
 
@@ -313,16 +332,16 @@ export function parseLayoutHistories(raw: string): LayoutHistories | undefined {
     let known = false
 
     if (typeof factory === 'string') {
-      known = factory === factorySignatureOf(preset.id)
+      known = factory === factorySignatureOf(id)
     } else {
-      known = hasFactoryKinds(parsed[0] as LayoutNode, preset.id)
+      known = hasFactoryKinds(parsed[0] as LayoutNode, id)
     }
 
     if (!known) {
       continue
     }
 
-    histories[preset.id] = {
+    histories[id] = {
       states: parsed as LayoutNode[],
       index,
     }

@@ -4,10 +4,23 @@ import { watchBorderDrag, type BorderDragWatcher } from '../layout/borderDrag/dr
 import { dockWidgets } from '../layout/dockWidgets.ts'
 import { toLayoutNode } from '../layout/dockConfig.ts'
 import { createLayoutApply } from '../layout/layoutApply.ts'
-import { factoryPreset, factoryPresets, type PresetId } from '../layout/layoutPresets.ts'
+import { customLayout, factoryPresets, type PresetId } from '../layout/layoutPresets.ts'
+import {
+  addBlankLayout,
+  createFactoryLayoutList,
+  createFallbackBlankLayout,
+  moveLayoutItem,
+  parseLayoutList,
+  renameLayoutItem,
+  removeLayoutItem,
+  ensureBlankFallback,
+  resetFactoryLayouts,
+  type LayoutList,
+} from '../layout/layoutList.ts'
 import {
   canRedoOf,
   canUndoOf,
+  createLayoutHistory,
   historyOf,
   parseLayoutHistories,
   serializeLayoutHistories,
@@ -16,6 +29,7 @@ import {
   undoOf,
   withHistory,
   withLayoutState,
+  withoutHistory,
   type LayoutHistories,
   type LayoutHistory,
 } from '../layout/layoutHistory.ts'
@@ -133,6 +147,41 @@ export type EditorShell = {
    * @param id The preset of the row the button belongs to.
    */
   redoPreset: (id: PresetId) => void
+  /**
+   * Adds a blank custom layout to the end of the list and switches to it.
+   *
+   * @returns The identifier of the new layout.
+   */
+  addLayout: () => string
+  /**
+   * Deletes a layout. Deleting the active layout switches to the first remaining one, or to a fresh blank layout
+   * when none remained.
+   *
+   * @param id The layout to delete.
+   */
+  removeLayout: (id: string) => void
+  /**
+   * Moves a layout to another position of the list.
+   *
+   * @param id The layout to move.
+   * @param toIndex The index it should end on.
+   */
+  moveLayout: (id: string, toIndex: number) => void
+  /**
+   * Restores the factory layouts and keeps the custom layouts after them.
+   */
+  resetLayouts: () => void
+  /**
+   * Renames a layout.
+   *
+   * @param id The layout to rename.
+   * @param label The new name.
+   */
+  renameLayout: (id: string, label: string) => void
+  /**
+   * Tells whether the reset of the layouts would change something.
+   */
+  readonly canResetLayouts: ComputedRef<boolean>
   /**
    * Disposes the widgets and the dock, so a hot reload does not leave a live shell behind.
    */
@@ -263,6 +312,16 @@ export function createEditorShell(
   })
 
   /**
+   * The layouts of the header dropdown and the manage dialog: the factory ones and the custom ones, in their order.
+   */
+  const layoutList = persistedRef<LayoutList>({
+    key: 'layoutList',
+    defaultValue: createFactoryLayoutList(),
+    persistInLocalStorage: true,
+    deserialize: parseLayoutList,
+  })
+
+  /**
    * The history of every layout: the states it went through, and where each one is.
    *
    * @remarks
@@ -305,12 +364,12 @@ export function createEditorShell(
   })
 
   const presets = computed<readonly PresetOption[]>(() => {
-    return factoryPresets.map((preset): PresetOption => {
-      const history = historyFor(preset.id)
+    return layoutList.value.map((layout): PresetOption => {
+      const history = historyFor(layout.id)
 
       return {
-        id: preset.id,
-        label: preset.label,
+        id: layout.id,
+        label: layout.label,
         canUndo: canUndoOf(history),
         canRedo: canRedoOf(history),
       }
@@ -659,22 +718,169 @@ export function createEditorShell(
    * @param id The preset to apply.
    */
   function applyPreset(id: string): void {
-    const preset = factoryPreset(id)
-
-    if (preset === undefined) {
+    if (
+      layoutList.value.every((layout) => {
+        return layout.id !== id
+      })
+    ) {
       return
     }
 
-    const target = stateOf(historyFor(preset.id))
+    const target = stateOf(historyFor(id))
     const current = readDockLayout()
 
-    if (current !== undefined && activePreset.value === preset.id && layoutShapeEquals(current, target)) {
+    if (current !== undefined && activePreset.value === id && layoutShapeEquals(current, target)) {
       return
     }
 
-    activePreset.value = preset.id
+    activePreset.value = id
     apply.applyLayout(target)
   }
+
+  /**
+   * Adds a blank custom layout and switches to it.
+   *
+   * @returns The identifier of the new layout.
+   */
+  function addLayout(): string {
+    const { list, item } = addBlankLayout(layoutList.value)
+
+    layoutList.value = list
+    saveHistory(item.id, createLayoutHistory(customLayout))
+    activePreset.value = item.id
+    apply.applyLayout(customLayout)
+
+    return item.id
+  }
+
+  /**
+   * Deletes a layout, switching to the first remaining one when it was active.
+   *
+   * @param id The layout to delete.
+   */
+  function removeLayout(id: string): void {
+    const wasActive = activePreset.value === id
+    const remaining = removeLayoutItem(layoutList.value, id)
+
+    if (remaining.length === layoutList.value.length) {
+      return
+    }
+
+    histories.value = withoutHistory(histories.value, id)
+
+    if (remaining.length === 0) {
+      const fallback = createFallbackBlankLayout()
+
+      layoutList.value = [fallback]
+      saveHistory(fallback.id, createLayoutHistory(customLayout))
+      activePreset.value = fallback.id
+      apply.applyLayout(customLayout)
+
+      return
+    }
+
+    layoutList.value = remaining
+
+    if (wasActive) {
+      const next = remaining[0]
+
+      activePreset.value = next.id
+      apply.applyLayout(stateOf(historyFor(next.id)))
+    }
+  }
+
+  /**
+   * Moves a layout to another position of the list.
+   *
+   * @param id The layout to move.
+   * @param toIndex The index it should end on.
+   */
+  function moveLayout(id: string, toIndex: number): void {
+    const next = moveLayoutItem(layoutList.value, id, toIndex)
+
+    if (next !== layoutList.value) {
+      layoutList.value = next
+    }
+  }
+
+  /**
+   * Restores the factory layouts and keeps the custom layouts after them.
+   */
+  function resetLayouts(): void {
+    const custom = layoutList.value.filter((layout) => {
+      return layout.custom
+    })
+    const next = resetFactoryLayouts(layoutList.value)
+    const nextHistories: Record<string, LayoutHistory> = {}
+
+    for (const preset of factoryPresets) {
+      if (preset.id === 'custom') {
+        continue
+      }
+
+      nextHistories[preset.id] = createLayoutHistory(preset.layout)
+    }
+
+    for (const layout of custom) {
+      nextHistories[layout.id] = historyFor(layout.id)
+    }
+
+    layoutList.value = next
+    histories.value = nextHistories
+
+    if (
+      next.every((layout) => {
+        return layout.id !== activePreset.value
+      })
+    ) {
+      activePreset.value = next[0]?.id ?? 'viewer'
+    }
+
+    applyPreset(activePreset.value)
+  }
+
+  /**
+   * Renames a layout.
+   *
+   * @param id The layout to rename.
+   * @param label The new name.
+   */
+  function renameLayout(id: string, label: string): void {
+    const next = renameLayoutItem(layoutList.value, id, label)
+
+    if (next !== layoutList.value) {
+      layoutList.value = next
+    }
+  }
+
+  const canResetLayouts = computed<boolean>(() => {
+    const current = layoutList.value
+    const expected = resetFactoryLayouts(current)
+
+    if (current.length !== expected.length) {
+      return true
+    }
+
+    if (
+      current.some((layout, index) => {
+        const target = expected[index]
+
+        return layout.id !== target?.id || layout.label !== target?.label || layout.custom !== target?.custom
+      })
+    ) {
+      return true
+    }
+
+    return factoryPresets.some((preset) => {
+      if (preset.id === 'custom') {
+        return false
+      }
+
+      const history = historyOf(histories.value, preset.id)
+
+      return history.states.length !== 1 || history.index !== 0 || !layoutEquals(stateOf(history), preset.layout)
+    })
+  })
 
   /**
    * Takes a layout one step back in its own history.
@@ -738,11 +944,32 @@ export function createEditorShell(
     }
   }
 
+  // the old blank slot of the factory is not a layout of the list anymore: an older build may have stored it as a row,
+  // and its history stays in the storage after it was dropped; the list keeps only the layouts the user has
+  if (
+    layoutList.value.some((layout) => {
+      return layout.id === 'custom'
+    })
+  ) {
+    layoutList.value = removeLayoutItem(layoutList.value, 'custom')
+  }
+
+  if (histories.value.custom !== undefined) {
+    histories.value = withoutHistory(histories.value, 'custom')
+  }
+
+  // an empty list can not be the resting state: deleting the last layout creates a fresh blank one
+  layoutList.value = ensureBlankFallback(layoutList.value)
+
   // the starting layout: the active preset at the state its history is on (its factory tree, when the browser has no
   // history for it yet). The old `layout`/`layoutCustom` keys are dropped by the owner's decision: a layout is started
   // from the presets, with its own history
-  if (factoryPreset(activePreset.value) === undefined) {
-    activePreset.value = 'viewer'
+  if (
+    layoutList.value.every((layout) => {
+      return layout.id !== activePreset.value
+    })
+  ) {
+    activePreset.value = layoutList.value[0]?.id ?? 'viewer'
   }
 
   apply.applyLayout(stateOf(historyFor(activePreset.value)))
@@ -831,6 +1058,12 @@ export function createEditorShell(
     applyPreset,
     undoPreset,
     redoPreset,
+    addLayout,
+    removeLayout,
+    moveLayout,
+    resetLayouts,
+    renameLayout,
+    canResetLayouts,
     dispose: (): void => {
       cancelAnimationFrame(firstFit)
 

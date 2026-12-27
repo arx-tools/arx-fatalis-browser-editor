@@ -58,10 +58,11 @@ test('a step back to another ratio of two free widgets keeps the layout and the 
 
   await page.addInitScript(
     (states: string) => {
-      localStorage.setItem('layoutPreset', JSON.stringify('custom'))
+      localStorage.setItem('layoutPreset', JSON.stringify('layout-1'))
+      localStorage.setItem('layoutList', JSON.stringify([{ id: 'layout-1', label: 'Layout 1', custom: true }]))
       localStorage.setItem(
         'layoutHistories',
-        JSON.stringify({ custom: { states: JSON.parse(states) as unknown, index: 1 } }),
+        JSON.stringify({ 'layout-1': { states: JSON.parse(states) as unknown, index: 1 } }),
       )
     },
     JSON.stringify([first, factory]),
@@ -79,7 +80,7 @@ test('a step back to another ratio of two free widgets keeps the layout and the 
   // the step of the row, and the first state comes back
   await page.locator('header button[aria-label="Presets"]').click()
   await page
-    .locator('.preset-row', { hasText: /^Blank/ })
+    .locator('.preset-row', { hasText: /^Layout 1/ })
     .locator('button.step')
     .first()
     .click()
@@ -104,7 +105,7 @@ test('a step back to another ratio of two free widgets keeps the layout and the 
         return undefined
       }
 
-      const entry = (JSON.parse(stored) as { custom: { states: unknown[]; index: number } }).custom
+      const entry = (JSON.parse(stored) as { 'layout-1': { states: unknown[]; index: number } })['layout-1']
 
       return { states: entry.states.length, index: entry.index }
     })

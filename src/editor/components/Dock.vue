@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
-import { Settings } from 'lucide-vue-next'
 import { createEditorShell } from '../modules/shell/createEditorShell.ts'
 import { useEditorShell } from '../modules/shell/editorShellContext.ts'
 import { widgetDefinitions } from '../widgetDefinitions.ts'
 import { mountWidgetOverlay } from '../widgetOverlayMount.ts'
+import LayoutGridPlus from './LayoutGridPlus.vue'
 
 // the shell handle is reactive (the header reads it), the widgets themselves are lumino's: vue only
 // hosts the dock element
@@ -42,12 +42,12 @@ onBeforeUnmount(() => {
 <template>
   <main ref="host" class="Dock">
     <p v-if="isEmpty" class="empty-hint">
-      <!-- one span around the sentence: the grid of the hint centers the span, and the gear stays inside its line (a
+      <!-- one span around the sentence: the grid of the hint centers the span, and the icon stays inside its line (a
            bare text run next to an element would be a grid item of its own, one row per piece) -->
       <span>
         Drag and drop widgets from the widget list
-        <!-- the same gear the header shows above the widget picker: it is the button this sentence points at -->
-        <Settings class="gear" :size="14" aria-hidden="true" />
+        <!-- the same icon the header shows above the widget picker: it is the button this sentence points at -->
+        <LayoutGridPlus class="gear" :size="14" aria-hidden="true" />
         to form your own layout!
       </span>
     </p>

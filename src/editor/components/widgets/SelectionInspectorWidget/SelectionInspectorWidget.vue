@@ -361,7 +361,7 @@ watch(
           <section v-if="playerSelected" class="group">
             <SectionTitle :value="`${formatCount(1)} entity`">Player</SectionTitle>
             <ul class="faces">
-              <li>spawn</li>
+              <li>player</li>
             </ul>
           </section>
           <section v-for="group in selectedEntityGroups" :key="group.category" class="group">

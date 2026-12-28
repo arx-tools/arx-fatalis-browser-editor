@@ -1473,7 +1473,7 @@ test('the list and the Selection Inspector keep the spawn beside the entities', 
   const entities = inspector.locator('.AccordionRow', { hasText: 'Entities' })
 
   await expect(entities.locator('.content')).toContainText('Player')
-  await expect(entities.locator('.content')).toContainText('spawn')
+  await expect(entities.locator('.content')).toContainText('player')
   expect(await inspector.locator('.AccordionRow > .head .label').allTextContents()).toEqual([
     'Textures',
     'Lights',
@@ -1486,7 +1486,7 @@ test('the list and the Selection Inspector keep the spawn beside the entities', 
   await expect(player).toHaveAttribute('data-selected', 'false')
   await expect(row).toHaveAttribute('data-selected', 'true')
   expect(await accordionValueOf(page, WIDGET_KINDS.selectionInspector, 'Entities')).toBe('1')
-  await expect(entities.locator('.content')).not.toContainText('spawn')
+  await expect(entities.locator('.content')).not.toContainText('player')
 
   // Shift adds it back, and a plain click on the player replaces the selection with the spawn
   await player.locator('.name').click({ modifiers: ['Shift'] })
@@ -1495,7 +1495,7 @@ test('the list and the Selection Inspector keep the spawn beside the entities', 
   await expect(player).toHaveAttribute('data-selected', 'true')
   await expect(row).toHaveAttribute('data-selected', 'false')
   expect(await accordionValueOf(page, WIDGET_KINDS.selectionInspector, 'Entities')).toBe('1')
-  await expect(entities.locator('.content')).toContainText('spawn')
+  await expect(entities.locator('.content')).toContainText('player')
 
   // the second plain click lets the spawn go
   await player.locator('.name').click()

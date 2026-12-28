@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useTemplateRef } from 'vue'
-import { Check, GripVertical, Plus, Redo2, Trash2, Undo2, UndoDot } from 'lucide-vue-next'
+import { Check, GripVertical, Pencil, Plus, Redo2, Trash2, Undo2, UndoDot } from 'lucide-vue-next'
 import type { PresetOption } from '../modules/shell/createEditorShell.ts'
 import { useEditorShell } from '../modules/shell/editorShellContext.ts'
 import IconButton from './IconButton.vue'
 import Modal from './Modal.vue'
 import InlineNameInput from './widgets/shared/InlineNameInput.vue'
+import { useDelayedRowClick } from './widgets/shared/useDelayedClick.ts'
 
 const emit = defineEmits<{
   close: []
@@ -35,6 +36,7 @@ const canReset = computed(() => {
 
 const renaming = ref<string | undefined>(undefined)
 const draft = ref('')
+const rowClick = useDelayedRowClick()
 
 /**
  * Opens the inline name field of a row.
@@ -47,6 +49,16 @@ function startRename(id: string): void {
     layouts.value.find((layout) => {
       return layout.id === id
     })?.label ?? ''
+}
+
+/**
+ * Opens the name field from a gesture that must win over the click of the row.
+ *
+ * @param id The layout to rename.
+ */
+function startRenameFromRow(id: string): void {
+  rowClick.cancel(id)
+  startRename(id)
 }
 
 /**
@@ -174,7 +186,9 @@ function finishDrag(event: PointerEvent): void {
         shell.value?.moveLayout(dragged, finalIndex)
       }
     } else {
-      shell.value?.applyPreset(dragged)
+      rowClick.schedule(dragged, () => {
+        shell.value?.applyPreset(dragged)
+      })
     }
   }
 
@@ -191,6 +205,7 @@ function startDrag(event: PointerEvent, id: string): void {
   }
 
   event.preventDefault()
+  rowClick.cancel(id)
   dragMoved = false
   dragStartY = event.clientY
   draggingId.value = id
@@ -252,7 +267,9 @@ onBeforeUnmount(() => {
                 @commit="commitRename"
                 @cancel="cancelRename"
               />
-              <span v-else class="layout-name" @dblclick.stop="startRename(layout.id)">{{ layout.label }}</span>
+              <span v-else class="layout-name" @dblclick.stop="startRenameFromRow(layout.id)">
+                {{ layout.label }}
+              </span>
             </div>
           </td>
           <td class="actions">
@@ -270,6 +287,9 @@ onBeforeUnmount(() => {
                 @click="redoLayout(layout.id)"
               >
                 <Redo2 :size="14" />
+              </IconButton>
+              <IconButton :label="`Rename the ${layout.label} layout`" @click.stop="startRenameFromRow(layout.id)">
+                <Pencil :size="14" />
               </IconButton>
               <IconButton :label="`Delete the ${layout.label} layout`" @click="deleteLayout(layout.id)">
                 <Trash2 :size="14" />
@@ -330,6 +350,7 @@ td {
 }
 
 .name-wrap {
+  position: relative;
   display: flex;
   align-items: center;
   min-width: 0;
@@ -342,7 +363,7 @@ td {
 }
 
 .actions {
-  width: 86px;
+  width: 114px;
 }
 
 .row-actions {

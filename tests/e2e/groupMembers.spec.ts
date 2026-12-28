@@ -88,6 +88,7 @@ async function openMixedGroup(page: Page): Promise<MixedGroupPage> {
 
   // a room gives the faces, and the Shift of the other lists adds the other kinds beside them
   await rooms.locator('li.room').first().click()
+  await expect(rooms.locator('li.room').first()).toHaveClass(/is-selected/u)
   await lights
     .locator('.light')
     .first()

@@ -66,7 +66,7 @@ const canCopy = computed<boolean>(() => {
  * The tooltip of the paste button: what a paste does, and where it lands on another level.
  */
 const pasteTooltip = computed<string>(() => {
-  return `Paste the content of the clipboard (${primary}+V); on another level it lands at the spawn`
+  return `Paste the content of the clipboard (${primary}+V); on another level it lands at the player`
 })
 
 /**

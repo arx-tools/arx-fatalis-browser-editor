@@ -59,8 +59,8 @@ void describe('a move of the spawn', () => {
       { position: { x: 0, y: 0, z: 0 }, yaw: 90 },
     )
 
-    assert.equal(labelOf(moved), 'Move the spawn')
-    assert.equal(labelOf(turned), 'Turn the spawn')
+    assert.equal(labelOf(moved), 'Move the player')
+    assert.equal(labelOf(turned), 'Turn the player')
   })
 })
 
@@ -159,13 +159,13 @@ void describe('createSetEntityAndSpawnTransformRecord', () => {
       labelOf(
         createSetEntityAndSpawnTransformRecord([{ index: 3, before: still, after: moved }], spawnBefore, spawnMoved),
       ),
-      'Move entity 3 and the spawn',
+      'Move entity 3 and the player',
     )
     assert.equal(
       labelOf(
         createSetEntityAndSpawnTransformRecord([{ index: 3, before: still, after: turned }], spawnBefore, spawnTurned),
       ),
-      'Turn entity 3 and the spawn',
+      'Turn entity 3 and the player',
     )
     assert.equal(
       labelOf(
@@ -178,7 +178,7 @@ void describe('createSetEntityAndSpawnTransformRecord', () => {
           spawnTurned,
         ),
       ),
-      'Turn 2 entities and the spawn',
+      'Turn 2 entities and the player',
     )
   })
 })

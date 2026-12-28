@@ -165,7 +165,7 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
         </RowActionButton>
         <RowActionButton
           class="from-camera"
-          label="Put the spawn where the camera stands"
+          label="Put the player where the camera stands"
           muted
           @click.stop="emit('setSpawnToCamera')"
         >

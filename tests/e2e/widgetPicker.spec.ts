@@ -122,3 +122,82 @@ test('the layout edit mode removes one of two widgets of a kind', async ({ page 
   await page.locator('button[aria-label="Add a widget"]').click()
   await expect(page.locator('.WidgetPicker [data-picker-kind="group-inspector"] .count')).toHaveText('(1)')
 })
+
+test('the widget picker hangs from its button, and the preset menu opens over it', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 850 })
+  await page.goto(editorUrl())
+
+  await page.locator('button[aria-label="Add a widget"]').click()
+  await page.locator('header button[aria-label="Presets"]').click()
+
+  const plus = page.locator('header button[aria-label="Add a widget"]')
+  const picker = page.locator('.WidgetPicker')
+  const menu = page.locator('.preset-menu')
+
+  await expect(picker).toBeVisible()
+  await expect(menu).toBeVisible()
+
+  const plusBox = await plus.boundingBox()
+  const pickerBox = await picker.boundingBox()
+  const menuBox = await menu.boundingBox()
+
+  expect(plusBox).not.toBeNull()
+  expect(pickerBox).not.toBeNull()
+  expect(menuBox).not.toBeNull()
+
+  if (plusBox === null || pickerBox === null || menuBox === null) {
+    return
+  }
+
+  // the right edge of the picker hangs under the right edge of its button
+  expect(Math.abs(pickerBox.x + pickerBox.width - (plusBox.x + plusBox.width))).toBeLessThanOrEqual(1)
+
+  // the preset menu ends at the right edge of the window, overlaps the picker, and is the layer on top
+  expect(Math.abs(menuBox.x + menuBox.width - 1631)).toBeLessThanOrEqual(1)
+  expect(Math.abs(menuBox.width - 242)).toBeLessThanOrEqual(1)
+  expect(menuBox.x).toBeLessThan(pickerBox.x + pickerBox.width)
+  expect(menuBox.x).toBeGreaterThan(pickerBox.x)
+
+  const layers = await page.evaluate(() => {
+    return {
+      menu: globalThis.getComputedStyle(globalThis.document.querySelector('.preset-menu') ?? globalThis.document.body)
+        .zIndex,
+      picker: globalThis.getComputedStyle(
+        globalThis.document.querySelector('.WidgetPicker') ?? globalThis.document.body,
+      ).zIndex,
+    }
+  })
+
+  expect(Number(layers.menu)).toBeGreaterThan(Number(layers.picker))
+})
+
+test('the widget picker follows its button when the layout preset changes', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 850 })
+  await page.goto(editorUrl())
+
+  await page.locator('header button[aria-label="Presets"]').click()
+  await page.locator('.preset-menu .preset-row', { hasText: 'Entities' }).click()
+  await page.locator('header button[aria-label="Add a widget"]').click()
+
+  const picker = page.locator('.WidgetPicker')
+  const plus = page.locator('header button[aria-label="Add a widget"]')
+
+  await expect(picker).toBeVisible()
+
+  await page.locator('header button[aria-label="Presets"]').click()
+  await page.locator('.preset-menu .preset-row', { hasText: /^Editor/u }).click()
+  await expect(picker).toBeVisible()
+
+  await expect
+    .poll(async () => {
+      const pickerBox = await picker.boundingBox()
+      const plusBox = await plus.boundingBox()
+
+      if (pickerBox === null || plusBox === null) {
+        return Number.POSITIVE_INFINITY
+      }
+
+      return Math.abs(pickerBox.x + pickerBox.width - (plusBox.x + plusBox.width))
+    })
+    .toBeLessThanOrEqual(1)
+})

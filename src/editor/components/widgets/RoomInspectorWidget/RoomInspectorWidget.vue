@@ -13,11 +13,10 @@ import {
 import { deleteRooms } from '../../../modules/rooms/roomDeletion.ts'
 import { createRoomWithSelection, moveSelectionToRoom } from '../../../modules/rooms/roomMapper.ts'
 import {
-  nameOf,
   renameRoomAsStep,
+  roomDisplayNameOf,
   roomNameOf,
   roomNamesOnAnotherVersion,
-  UNNAMED_ROOM,
 } from '../../../modules/rooms/roomNames.ts'
 import { portalRevision } from '../../../modules/rooms/portalSync.ts'
 import { pickRoom, roomsOfFaces } from '../../../modules/rooms/roomSelection.ts'
@@ -41,6 +40,7 @@ import ToggleButton from '../../ToggleButton.vue'
 import WidgetHeading from '../../WidgetHeading.vue'
 import { isMeshVisible, isRoomColorsVisible, toggleRoomColors } from '../shared/levelDisplay.ts'
 import InlineNameInput from '../shared/InlineNameInput.vue'
+import { useDelayedRowClick } from '../shared/useDelayedClick.ts'
 import { useInlineRename } from '../shared/useInlineRename.ts'
 import { roomProblemsOf, type RoomProblem } from '../../../modules/rooms/roomProblems.ts'
 
@@ -222,7 +222,7 @@ function roomLabelOf(room: number): string {
 }
 
 /**
- * What the title of a row says: the name the author gave the room, or `no room`.
+ * What the title of a row says: the name the author gave the room, or its default `room N`.
  *
  * @param room The id of the room.
  *
@@ -233,7 +233,7 @@ function roomTitleOf(room: number): string {
     return 'no room'
   }
 
-  return nameOf(room)
+  return roomDisplayNameOf(room)
 }
 
 /**
@@ -390,8 +390,8 @@ function isPicked(room: number): boolean {
  *
  * @remarks
  * A double click on a row opens the field **in the row**, so the list is renamed where it reads: the field under the
- * list is gone (2026-11-15, the owner). The row is still the pick, and the two clicks of a double click toggle the
- * pick twice, so the pick of the row is what it was before the rename. The field starts with the name the room **has**,
+ * list is gone (2026-11-15, the owner). The click of the row waits a little; the double click of the rename cancels it,
+ * so the rename gesture does not pick the room. The field starts with the name the room **has**,
  * and an unnamed one starts empty: the placeholder says what the room is, but it is not a value, so a click away does
  * not name the room `Unnamed area` (2026-11-15, the owner's catch).
  */
@@ -411,6 +411,8 @@ const { renaming, draft, startRename, commitRename, cancelRename } = useInlineRe
     }
   },
 })
+
+const rowClick = useDelayedRowClick()
 
 // the picked room is an id of a level: another level has other ids, so neither the pick, the hover nor the rename
 // survives it (a half step left on the map would name a room of another level)
@@ -446,6 +448,32 @@ function pick(room: number, event: MouseEvent): void {
   }
 
   pickRoom(room, mode)
+}
+
+/**
+ * Waits a little before picking, so the double click that opens the rename does not pick the room.
+ *
+ * @param room The room of the row.
+ * @param event The click of the row, with the modifiers of the selection.
+ */
+function pickAfterClick(room: number, event: MouseEvent): void {
+  if (event.detail > 1) {
+    return
+  }
+
+  rowClick.schedule(room, () => {
+    pick(room, event)
+  })
+}
+
+/**
+ * Opens the name field and drops a pending click of the row.
+ *
+ * @param room The room to rename.
+ */
+function startRenameFromRow(room: number): void {
+  rowClick.cancel(room)
+  startRename(room)
 }
 
 /**
@@ -524,37 +552,35 @@ function removeRowRoom(room: number): void {
         v-for="row in shown"
         :key="row.room"
         class="room"
+        :data-room="row.room"
         :class="{
           'is-selected': selectedRooms.has(row.room),
           'is-hovered': row.room === currentRoom || row.room === hoveredRoom,
         }"
-        @click="pick(row.room, $event)"
-        @dblclick="startRename(row.room)"
+        @click="pickAfterClick(row.room, $event)"
+        @dblclick="startRenameFromRow(row.room)"
         @mouseenter="hoverRoom(row.room)"
         @mouseleave="hoverRoom(undefined)"
       >
         <ColorSwatch :color="row.color" />
         <span class="name" :class="{ 'is-renaming': renaming === row.room }" v-tooltip="roomTitleOf(row.room)">
-          {{ roomLabelOf(row.room) }}
-          <template v-if="renaming === row.room">
-            ·
-            <InlineNameInput
-              v-model="draft"
-              input-id="room-name"
-              :placeholder="UNNAMED_ROOM"
-              :label="`The name of room ${row.room}`"
-              @commit="commitRename"
-              @cancel="cancelRename"
-            />
-          </template>
-          <template v-else-if="roomNameOf(row.room) !== undefined"> · {{ nameOf(row.room) }}</template>
+          <InlineNameInput
+            v-if="renaming === row.room"
+            v-model="draft"
+            input-id="room-name"
+            :placeholder="roomTitleOf(row.room)"
+            :label="`The name of room ${row.room}`"
+            @commit="commitRename"
+            @cancel="cancelRename"
+          />
+          <template v-else>{{ roomTitleOf(row.room) }}</template>
         </span>
         <span class="count">{{ faceCountLabelOf(row.faceCount) }}</span>
         <RowActionButton
           v-if="row.room !== NO_ROOM"
           :label="`Rename ${roomLabelOf(row.room)}`"
           muted
-          @click.stop="startRename(row.room)"
+          @click.stop="startRenameFromRow(row.room)"
           @dblclick.stop
         >
           <Pencil :size="14" />
@@ -662,8 +688,10 @@ function removeRowRoom(room: number): void {
   flex: 1;
   min-height: 0;
   // the search above keeps a breath before the list (2026-11-22, the owner: the rows touched the field)
-  margin: 20px 0 0;
-  padding: 0 10px 0 0;
+  // the list reaches the right edge of the widget: the padding of the widget is pulled in, so the stripe of a row is a
+  // full band and not a block that stops before the edge
+  margin: 20px -8px 0 0;
+  padding: 0;
   overflow-y: auto;
   list-style: none;
 
@@ -678,6 +706,7 @@ function removeRowRoom(room: number): void {
 }
 
 .room {
+  position: relative;
   color: $text-muted;
 
   // the pointer of the author and the room under the crosshair of the walkable view read the same way: one row gets

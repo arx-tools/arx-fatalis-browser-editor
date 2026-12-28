@@ -1,4 +1,5 @@
 import { shallowRef } from 'vue'
+import { createCustomMapStorage } from './customMapStorage.ts'
 
 /**
  * One custom map: the zip the author opened, its stable id and the name the list shows.
@@ -30,6 +31,16 @@ export type CustomMapInput = {
 export const customMaps = shallowRef<readonly CustomMap[]>([])
 
 /**
+ * The store of the maps in the IndexedDB of the browser.
+ */
+const storage = createCustomMapStorage()
+
+/**
+ * The tail of the writes, so a quick rename after an add still reaches the storage in the order it was made.
+ */
+let pendingWrites: Promise<void> = Promise.resolve()
+
+/**
  * The next number of a custom map id.
  *
  * @remarks
@@ -38,6 +49,71 @@ export const customMaps = shallowRef<readonly CustomMap[]>([])
  * tests use to start from an empty list.
  */
 let nextNumber = 0
+
+/**
+ * Reads the number of a custom map id.
+ *
+ * @param id The id of the map, like `custom:12`.
+ *
+ * @returns The number, or 0 when the id does not carry one.
+ */
+function numberInId(id: string): number {
+  const number = Number(id.slice('custom:'.length))
+
+  if (!Number.isSafeInteger(number) || number < 0) {
+    return 0
+  }
+
+  return number
+}
+
+/**
+ * Queues one write of the storage.
+ *
+ * @param work The write to run.
+ */
+function queueWrite(work: () => Promise<void>): void {
+  pendingWrites = pendingWrites.then(work).catch(() => {
+    // the maps stay in the session when the browser storage can not be written
+  })
+}
+
+/**
+ * Writes one custom map and the next id number.
+ *
+ * @param map The map to write.
+ */
+function persistMap(map: CustomMap): void {
+  const number = nextNumber
+
+  queueWrite(async () => {
+    await storage.save(map, number)
+  })
+}
+
+/**
+ * Reads the custom maps of the browser into the list.
+ */
+export async function loadCustomMaps(): Promise<void> {
+  const stored = await storage.load()
+  const maps = [...stored.maps].toSorted((left, right) => {
+    return numberInId(left.id) - numberInId(right.id)
+  })
+
+  customMaps.value = maps
+
+  let next = stored.nextNumber ?? 0
+
+  for (const map of maps) {
+    const number = numberInId(map.id) + 1
+
+    if (number > next) {
+      next = number
+    }
+  }
+
+  nextNumber = next
+}
 
 /**
  * Gives a custom map the next free id.
@@ -86,7 +162,10 @@ export function customMapOf(id: string): CustomMap | undefined {
 export function addCustomMap(input: CustomMapInput): string {
   const id = nextId()
 
-  customMaps.value = [...customMaps.value, { id, ...input }]
+  const map: CustomMap = { id, ...input }
+
+  customMaps.value = [...customMaps.value, map]
+  persistMap(map)
 
   return id
 }
@@ -119,6 +198,14 @@ export function renameCustomMap(id: string, name: string): boolean {
 
   if (changed) {
     customMaps.value = next
+
+    const renamed = customMaps.value.find((entry) => {
+      return entry.id === id
+    })
+
+    if (renamed !== undefined) {
+      persistMap(renamed)
+    }
   }
 
   return changed
@@ -141,6 +228,12 @@ export function removeCustomMap(id: string): boolean {
   }
 
   customMaps.value = next
+
+  const number = nextNumber
+
+  queueWrite(async () => {
+    await storage.remove(id, number)
+  })
 
   return true
 }

@@ -97,6 +97,7 @@ test('an open selection is refused as a volume, and the operations wait for two 
   await openWithSource(page, OPEN_SOURCE, 18)
 
   await roomRows(page).nth(0).click()
+  await expect(roomRows(page).nth(0)).toHaveClass(/is-selected/u)
   await csgWidget(page).getByRole('button', { name: 'Use the selected faces as volume A' }).click()
 
   await expect(csgWidget(page).locator('[data-slot="a"]')).toHaveText('No volume')
@@ -113,10 +114,12 @@ test('subtracts one closed room from the other, and the undo puts both back', as
   await openWithSource(page, CLOSED_SOURCE, 12)
 
   await roomRows(page).nth(0).click()
+  await expect(roomRows(page).nth(0)).toHaveClass(/is-selected/u)
   await csgWidget(page).getByRole('button', { name: 'Use the selected faces as volume A' }).click()
   await expect(csgWidget(page).locator('[data-slot="a"]')).toHaveText('Closed, 6 faces')
 
   await roomRows(page).nth(1).click()
+  await expect(roomRows(page).nth(1)).toHaveClass(/is-selected/u)
   await csgWidget(page).getByRole('button', { name: 'Use the selected faces as volume B' }).click()
   await expect(csgWidget(page).locator('[data-slot="b"]')).toHaveText('Closed, 6 faces')
   await expect(csgWidget(page).locator('[data-operation="subtract"]')).toBeEnabled()

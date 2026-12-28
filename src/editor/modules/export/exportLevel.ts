@@ -202,7 +202,7 @@ function exportedPolygonsOf(map: ArxMap, options: ExportOptions): ExportedPolygo
   // (2026-10-31, 2026-11-26, the owner)
   if (spawnOutsideMapOf(feet)) {
     throw new Error(
-      `The spawn of the level stands outside the map: its feet are at x ${feet.x.toFixed(0)}, z ${feet.z.toFixed(0)}, and the map holds 0 to ${MAP_SIZE}. The game loads the player there, so the level would open without one. Move the spawn back to the map.`,
+      `The player stands outside the map: its feet are at x ${feet.x.toFixed(0)}, z ${feet.z.toFixed(0)}, and the map holds 0 to ${MAP_SIZE}. The game loads the player there, so the level would open without one. Move the player back to the map.`,
     )
   }
 

@@ -13,13 +13,19 @@ const root = ref<HTMLElement>()
 const anchor = ref<HTMLElement>()
 
 /**
- * The left of the popup, in the coordinates of the manager: the gear sits in the middle above the list.
+ * The left of the popup, in the coordinates of the manager: the right edge of the list hangs under the right edge of
+ * the gear.
  *
  * @remarks
  * The value is measured, not guessed: the group grows with the label and the buttons, and the popup is
  * clamped to the window, so a narrow one still shows the whole list.
  */
 const pickerLeft = ref<number | undefined>(undefined)
+
+/**
+ * The right of the preset menu in the coordinates of its wrapper, so the menu ends at the edge of the window.
+ */
+const presetMenuRight = ref<number | undefined>(undefined)
 
 /**
  * The presets of the layout dropdown: the factory ones, and the custom slot once there is one.
@@ -56,7 +62,22 @@ function redoPreset(id: PresetId): void {
   shell.value?.redoPreset(id)
 }
 
+function placePresetMenu(): void {
+  const manager = root.value
+  const presetBlock = manager?.querySelector('.presets')
+
+  if (manager === undefined || !(presetBlock instanceof HTMLElement)) {
+    return
+  }
+
+  presetMenuRight.value = presetBlock.getBoundingClientRect().right - window.innerWidth
+}
+
 function togglePresets(): void {
+  if (!isPresetOpen.value) {
+    placePresetMenu()
+  }
+
   isPresetOpen.value = !isPresetOpen.value
 }
 
@@ -82,11 +103,11 @@ function toggleEditing(): void {
 }
 
 /**
- * Places the popup so its middle is under the middle of the gear.
+ * Places the popup so its right edge is under the right edge of the gear.
  *
  * @remarks
  * The popup is only in the document while it is open, so this runs after the render, and reads the width of
- * the popup itself.
+ * the popup itself. The preset menu has a higher layer, so it opens over the right side of the picker.
  */
 function placePicker(): void {
   const manager = root.value
@@ -101,13 +122,12 @@ function placePicker(): void {
   const width = anchor.value?.firstElementChild?.getBoundingClientRect().width ?? 0
   const half = width / 2
   const margin = 6
-  const halfGear = gear.width / 2
-  const middle = gear.left + halfGear
+  const center = gear.right - half
   const lowest = half + margin
   const highest = window.innerWidth - half - margin
-  const center = Math.min(Math.max(middle, lowest), highest)
+  const left = Math.min(Math.max(center, lowest), highest)
 
-  pickerLeft.value = center - frame.left
+  pickerLeft.value = left - frame.left
 }
 
 function togglePicker(): void {
@@ -133,6 +153,15 @@ function closePicker(): void {
 }
 
 /**
+ * Moves the open picker after its button, when the header or the manager changes its width.
+ */
+function repositionPicker(): void {
+  if (isPickerOpen.value) {
+    placePicker()
+  }
+}
+
+/**
  * Closes the picker when the pointer goes down outside of it.
  *
  * @param event The pointer event of the document.
@@ -150,12 +179,22 @@ function handlePointerDown(event: PointerEvent): void {
   isPresetOpen.value = false
 }
 
+let pickerObserver: ResizeObserver | undefined
+
 onMounted(() => {
   document.addEventListener('pointerdown', handlePointerDown, { capture: true })
+  window.addEventListener('resize', repositionPicker)
+
+  if (root.value !== undefined) {
+    pickerObserver = new ResizeObserver(repositionPicker)
+    pickerObserver.observe(root.value)
+  }
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', handlePointerDown, { capture: true })
+  window.removeEventListener('resize', repositionPicker)
+  pickerObserver?.disconnect()
 })
 </script>
 
@@ -200,7 +239,12 @@ onBeforeUnmount(() => {
         <span class="name">{{ selectedLabel }}</span>
         <ChevronDown :size="12" />
       </button>
-      <div v-if="isPresetOpen" class="preset-menu" role="menu">
+      <div
+        v-if="isPresetOpen"
+        class="preset-menu"
+        role="menu"
+        :style="presetMenuRight === undefined ? undefined : { right: `${presetMenuRight}px` }"
+      >
         <!-- every layout carries its own history: the row is the chip of the preset and its two steps, and a row shows
              how far its own history got. The layout has no hotkey of its own: the menu chooses it -->
         <template v-for="preset in presets" :key="preset.id">
@@ -309,13 +353,16 @@ onBeforeUnmount(() => {
   // the list of the presets: the factory ones, and the custom slot under a line when it exists
   .preset-menu {
     position: absolute;
-    z-index: 50;
+    // above the widget picker: the two lists can stand together, and the presets are the layer on top
+    z-index: 60;
     top: calc(100% + 4px);
     right: 0;
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    // wider than the button: the row is the name and its two steps, and they have to fit without a squeeze
-    min-width: 232px;
+    // the fixed width keeps the menu the same when a layout name is long: the name ellipses instead of pushing the
+    // row out
+    width: 242px;
     padding: 4px;
     background: $surface-float;
     border: 1px solid $border;
@@ -345,6 +392,7 @@ onBeforeUnmount(() => {
       flex: 1;
       align-items: center;
       gap: 6px;
+      min-width: 0;
       padding: 4px 6px;
       color: $text;
       font: inherit;
@@ -354,6 +402,13 @@ onBeforeUnmount(() => {
       border: 0;
       border-radius: 4px;
       cursor: pointer;
+
+      .name {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
     }
 
     &.is-selected .choose {
@@ -368,6 +423,7 @@ onBeforeUnmount(() => {
     // the two steps of the history: they are only live on the active row (and when the layout has the step)
     .step {
       display: inline-flex;
+      flex: none;
       align-items: center;
       justify-content: center;
       width: 22px;

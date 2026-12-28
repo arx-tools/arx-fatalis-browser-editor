@@ -21,7 +21,7 @@ import type {
  *
  * @param record The record of the step.
  *
- * @returns `Move the spawn`, or `Turn the spawn` when the feet stayed where they were.
+ * @returns `Move the player`, or `Turn the player` when the feet stayed where they were.
  */
 function spawnLabelOf(record: SetSpawnRecord): string {
   const moved =
@@ -30,10 +30,10 @@ function spawnLabelOf(record: SetSpawnRecord): string {
     record.before.position.z !== record.after.position.z
 
   if (!moved) {
-    return 'Turn the spawn'
+    return 'Turn the player'
   }
 
-  return 'Move the spawn'
+  return 'Move the player'
 }
 
 /**
@@ -45,7 +45,7 @@ function spawnLabelOf(record: SetSpawnRecord): string {
  *
  * @param record The record of the step.
  *
- * @returns `Move entity 12 and the spawn`, `Turn 2 entities and the spawn`, and the plural of them.
+ * @returns `Move entity 12 and the player`, `Turn 2 entities and the player`, and the plural of them.
  */
 function entityAndSpawnLabelOf(record: SetEntityAndSpawnTransformRecord): string {
   const turned =
@@ -65,10 +65,10 @@ function entityAndSpawnLabelOf(record: SetEntityAndSpawnTransformRecord): string
   }
 
   if (record.indices.length === 1) {
-    return `${verb} entity ${record.indices[0]} and the spawn`
+    return `${verb} entity ${record.indices[0]} and the player`
   }
 
-  return `${verb} ${record.indices.length} entities and the spawn`
+  return `${verb} ${record.indices.length} entities and the player`
 }
 
 /**

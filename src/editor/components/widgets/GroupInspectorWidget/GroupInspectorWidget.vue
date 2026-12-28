@@ -21,6 +21,7 @@ import RowActionButton from '../../RowActionButton.vue'
 import WidgetHeading from '../../WidgetHeading.vue'
 import { cameraStore } from '../camera/cameraStore.ts'
 import InlineNameInput from '../shared/InlineNameInput.vue'
+import { useDelayedRowClick } from '../shared/useDelayedClick.ts'
 import { useInlineRename } from '../shared/useInlineRename.ts'
 import {
   faceGroupJumpPoseOf,
@@ -91,7 +92,7 @@ const groupAddTooltip = computed<string>(() => {
   }
 
   if (!hasGroupableItem.value) {
-    return 'The player spawn is not part of a group, select faces, lights or entities.'
+    return 'The player is not part of a group, select faces, lights or entities.'
   }
 
   return 'Group the selected items. (Ctrl+G)'
@@ -191,6 +192,8 @@ const { renaming, draft, startRename, commitRename, cancelRename } = useInlineRe
   },
 })
 
+const rowClick = useDelayedRowClick()
+
 /**
  * The list of the groups, so a click in it can take the focus (the `Delete` of the inspector acts on the picked rows).
  */
@@ -218,6 +221,32 @@ function createGroup(): void {
  */
 function pick(row: FaceGroupRow, event: MouseEvent): void {
   pickFaceGroup(row.id, event)
+}
+
+/**
+ * Waits a little before picking, so the double click that opens the rename does not pick the group.
+ *
+ * @param row The group of the row.
+ * @param event The click of the row, with the modifiers of the selection.
+ */
+function pickAfterClick(row: FaceGroupRow, event: MouseEvent): void {
+  if (event.detail > 1) {
+    return
+  }
+
+  rowClick.schedule(row.id, () => {
+    pick(row, event)
+  })
+}
+
+/**
+ * Opens the name field and drops a pending click of the row.
+ *
+ * @param id The group to rename.
+ */
+function startRenameFromRow(id: number): void {
+  rowClick.cancel(id)
+  startRename(id)
 }
 
 /**
@@ -349,7 +378,7 @@ function deleteTooltipOf(row: FaceGroupRow): string {
         @mouseenter="hoverFaceGroup(row.id)"
         @mouseleave="hoverFaceGroup(undefined)"
       >
-        <div class="line" @click="pick(row, $event)" @dblclick="startRename(row.id)">
+        <div class="line" @click="pickAfterClick(row, $event)" @dblclick="startRenameFromRow(row.id)">
           <RowActionButton
             :label="row.visible ? `Hide ${row.label}` : `Show ${row.label}`"
             :tooltip="visibilityTooltip(row)"
@@ -381,7 +410,7 @@ function deleteTooltipOf(row: FaceGroupRow): string {
           <RowActionButton :label="`Jump to ${row.label}`" muted @click.stop="jumpTo(row)" @dblclick.stop>
             <ScanSearch :size="14" />
           </RowActionButton>
-          <RowActionButton :label="`Rename ${row.label}`" muted @click.stop="startRename(row.id)" @dblclick.stop>
+          <RowActionButton :label="`Rename ${row.label}`" muted @click.stop="startRenameFromRow(row.id)" @dblclick.stop>
             <Pencil :size="14" />
           </RowActionButton>
           <RowActionButton
@@ -471,6 +500,7 @@ function deleteTooltipOf(row: FaceGroupRow): string {
 // the line of a row: the stripe of the even rows, the wash of the pointer and the accent of the picked group, the way the
 // other inspectors paint their rows
 .line {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;

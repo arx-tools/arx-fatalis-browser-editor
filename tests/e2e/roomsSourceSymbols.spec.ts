@@ -257,9 +257,19 @@ test('F2 renames every place of a variable (447)', async ({ page }) => {
   const input = await openRenameOf(page, field, use)
 
   await expect(page.locator('.rename-label')).toContainText('Rename $size in 2 places')
+  await expect(page.locator('.rename-hint')).toHaveText('Enter to rename, Esc to cancel')
+  await expect(page.locator('.rename-popup').getByRole('button', { name: 'Rename', exact: true })).toBeVisible()
+  await expect(page.locator('.rename-popup').getByRole('button', { name: 'Cancel', exact: true })).toBeVisible()
 
   await input.fill('width')
-  await input.press('Enter')
+  await page.locator('.rename-popup').getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(renameInput(page)).toHaveCount(0)
+  expect(await sourceOf(field)).toBe(SOURCE)
+
+  const reopened = await openRenameOf(page, field, use)
+
+  await reopened.fill('width')
+  await page.locator('.rename-popup').getByRole('button', { name: 'Rename', exact: true }).click()
 
   await expect
     .poll(async () => {

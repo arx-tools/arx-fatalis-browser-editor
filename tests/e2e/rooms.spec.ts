@@ -210,7 +210,7 @@ test('the room inspector lists the rooms with the color of the map, and the sear
   expect(await rows.count()).toBeGreaterThan(1)
 
   // the row of a room reads the number, the count of the faces, and the color of the room map
-  const first = rows.filter({ hasText: /room 1(?!\d)/u }).first()
+  const first = roomInspector.locator('li.room[data-room="1"]')
 
   await expect(first).toContainText('room 1')
   await expect(first).toContainText(/faces?/u)
@@ -272,11 +272,7 @@ test('the move takes the selection into the room of the dropdown', async ({ page
   await expect(apply).toBeDisabled()
 
   // the pick of the room selects its faces, which is what the move writes
-  await roomInspector
-    .locator('li.room')
-    .filter({ hasText: /room 1(?!\d)/u })
-    .first()
-    .click()
+  await roomInspector.locator('li.room[data-room="1"]').click()
   await expect(roomInspector.locator('.selection')).toContainText('in room 1')
 
   // the room of the selection is no target: its move would write the same room back
@@ -705,14 +701,22 @@ test('the name of a room is written on its row, with a double click', async ({ p
   await expect(roomInspector.locator('.field')).toHaveCount(0)
   await expect(roomInspector.locator('#room-name')).toHaveCount(0)
 
-  // a double click opens the field on the row: the row has no name, so the field is empty and the placeholder says what
-  // the room is (a click away must not name the room after the placeholder)
+  // a double click opens the field on the row: the row has no name, so the field is empty and the placeholder says the
+  // default name (a click away must not name the room after the placeholder), and the rename does not pick the row
+  const beforeBox = await row.boundingBox()
+  const heightBefore = beforeBox?.height
+
   await row.dblclick()
+  await expect(row).not.toHaveClass(/is-selected/u)
 
   const field = roomInspector.locator('#room-name')
 
   await expect(field).toBeVisible()
-  await expect(field).toHaveAttribute('placeholder', 'Unnamed area')
+  const duringBox = await row.boundingBox()
+  const heightDuring = duringBox?.height
+
+  expect(heightDuring).toBeCloseTo(heightBefore ?? 0, 0)
+  await expect(field).toHaveAttribute('placeholder', 'room 1')
   await expect(field).toBeFocused()
   await expect(field).toHaveValue('')
 
@@ -727,7 +731,7 @@ test('the name of a room is written on its row, with a double click', async ({ p
   await field.fill('The yard')
   await field.press('Enter')
 
-  await expect(row).toContainText('room 1 · The yard')
+  await expect(row).toContainText('The yard')
   await expect(field).toHaveCount(0)
 
   // the Escape closes the field and keeps the name it had
@@ -738,7 +742,7 @@ test('the name of a room is written on its row, with a double click', async ({ p
   await field.fill('The garden')
   await field.press('Escape')
 
-  await expect(row).toContainText('room 1 · The yard')
+  await expect(row).toContainText('The yard')
 
   // a name longer than the row is cut with the ellipsis in the list, but the field of its rename is whole, focused and
   // carries the whole name (2026-11-15, the owner: the field was cut with the row, and the ring of its focus with it)
@@ -748,7 +752,7 @@ test('the name of a room is written on its row, with a double click', async ({ p
   await field.fill(longName)
   await field.press('Enter')
 
-  await expect(row).toContainText(`room 1 · ${longName}`)
+  await expect(row).toContainText(longName)
 
   await row.dblclick()
 
@@ -765,12 +769,12 @@ test('the name of a room is written on its row, with a double click', async ({ p
 
   await expect(row).not.toContainText(longName)
 
-  // the tooltip of the row's name says what the area is: a room without a name is an unnamed area (the title attribute
-  // left the editor with the tooltip round, 2026-11-21). The pointer goes away and back: the field was under it, and
-  // firefox does not open the tooltip of the span that appears under a pointer that did not move.
+  // the tooltip of the row's name says what the area is: a room without a name is room 1 (the title attribute left the
+  // editor with the tooltip round, 2026-11-21). The pointer goes away and back: the field was under it, and firefox does
+  // not open the tooltip of the span that appears under a pointer that did not move.
   await page.mouse.move(2, 2)
   await row.locator('.name').hover()
-  await expect(page.locator('.v-popper--theme-tooltip .v-popper__inner')).toContainText('Unnamed area')
+  await expect(page.locator('.v-popper--theme-tooltip .v-popper__inner')).toContainText('room 1')
 })
 
 /**
@@ -931,6 +935,9 @@ test('Delete takes the picked rooms out, and the undo puts them back with their 
   await realRows.nth(0).click()
   await realRows.nth(1).click({ modifiers: ['Shift'] })
   await realRows.nth(2).click({ modifiers: ['Shift'] })
+  await expect(realRows.nth(0)).toHaveClass(/is-selected/u)
+  await expect(realRows.nth(1)).toHaveClass(/is-selected/u)
+  await expect(realRows.nth(2)).toHaveClass(/is-selected/u)
 
   await page.keyboard.press('Delete')
 

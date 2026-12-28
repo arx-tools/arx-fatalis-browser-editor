@@ -502,7 +502,7 @@ void describe('the spawn of the level', () => {
 
     assert.throws(() => {
       return exportLevelFiles(map)
-    }, /The spawn of the level stands outside the map: its feet are at x 26000, z 0/u)
+    }, /The player stands outside the map: its feet are at x 26000, z 0/u)
   })
 })
 

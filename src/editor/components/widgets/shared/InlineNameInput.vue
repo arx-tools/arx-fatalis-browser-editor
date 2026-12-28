@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { onMounted, useTemplateRef } from 'vue'
+import { Check, X } from 'lucide-vue-next'
+import RowActionButton from '../../RowActionButton.vue'
 
 /**
  * The field of a rename in a row: the name, the field and the keys of it.
@@ -54,26 +56,53 @@ onMounted(() => {
 </script>
 
 <template>
-  <input
-    :id="props.inputId"
-    ref="input"
-    :value="props.modelValue"
-    class="rename"
-    type="text"
-    :placeholder="props.placeholder"
-    :aria-label="props.label"
-    data-inline-rename
-    @input="onInput"
-    @click.stop
-    @dblclick.stop
-    @keydown.enter="emit('commit')"
-    @keydown.esc.stop="emit('cancel')"
-    @blur="emit('commit')"
-  />
+  <span class="InlineNameInput" @pointerdown.stop @click.stop @dblclick.stop>
+    <input
+      :id="props.inputId"
+      ref="input"
+      :value="props.modelValue"
+      class="rename"
+      type="text"
+      :placeholder="props.placeholder"
+      :aria-label="props.label"
+      data-inline-rename
+      @input="onInput"
+      @click.stop
+      @dblclick.stop
+      @keydown.enter="emit('commit')"
+      @keydown.esc.stop="emit('cancel')"
+      @blur="emit('commit')"
+    />
+    <RowActionButton label="Rename" @mousedown.prevent @click.stop="emit('commit')">
+      <Check :size="14" />
+    </RowActionButton>
+    <RowActionButton label="Cancel" @mousedown.prevent @click.stop="emit('cancel')">
+      <X :size="14" />
+    </RowActionButton>
+    <span class="hint">Enter to rename, Esc to cancel</span>
+  </span>
 </template>
 
 <style scoped lang="scss">
 @use '../../../palette' as *;
+
+.InlineNameInput {
+  position: absolute;
+  z-index: 10;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 3px 4px;
+  background: $surface-float;
+  border: 1px solid $border-dark;
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba($ink, 0.4);
+}
 
 // the field of a row being renamed: the row sets the rest of the line, and the click on the field stays in it
 .rename {
@@ -91,5 +120,12 @@ onMounted(() => {
     border-color: $interactive;
     outline: 1px solid $interactive;
   }
+}
+
+.hint {
+  flex-basis: 100%;
+  color: $text-subtle;
+  font-size: 10px;
+  line-height: 1.2;
 }
 </style>

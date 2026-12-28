@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useTemplateRef } from 'vue'
+import { Check, X } from 'lucide-vue-next'
 import type { RenamePopupRequest } from './renamePopup.ts'
+import RowActionButton from './RowActionButton.vue'
 
 /**
  * The input of a rename: the box of the name the author pressed `F2` on, with the new name and the keys of it.
@@ -91,17 +93,25 @@ onMounted(() => {
       Rename <code>{{ request.label }}</code> in {{ request.count }}
       {{ request.count === 1 ? 'place' : 'places' }}
     </label>
-    <input
-      :id="inputId"
-      ref="input"
-      v-model="value"
-      class="rename-input"
-      :aria-invalid="!canRename"
-      spellcheck="false"
-      autocomplete="off"
-      @keydown.enter.prevent="applyRename"
-      @keydown.esc.stop.prevent="emit('close')"
-    />
+    <div class="rename-row">
+      <input
+        :id="inputId"
+        ref="input"
+        v-model="value"
+        class="rename-input"
+        :aria-invalid="!canRename"
+        spellcheck="false"
+        autocomplete="off"
+        @keydown.enter.prevent="applyRename"
+        @keydown.esc.stop.prevent="emit('close')"
+      />
+      <RowActionButton label="Rename" :disabled="!canRename" @click="applyRename">
+        <Check :size="14" />
+      </RowActionButton>
+      <RowActionButton label="Cancel" @click="emit('close')">
+        <X :size="14" />
+      </RowActionButton>
+    </div>
     <p class="rename-hint">Enter to rename, Esc to cancel</p>
   </div>
 </template>
@@ -141,9 +151,16 @@ onMounted(() => {
   }
 }
 
+.rename-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .rename-input {
   box-sizing: border-box;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: 3px 6px;
   color: $text;
   background: $surface-app;

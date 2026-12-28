@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown } from 'lucide-vue-next'
+import { ChevronDown, Settings } from 'lucide-vue-next'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { isDataDirSetupOpen } from '../modules/level/source/dataDir.ts'
 import {
@@ -11,6 +11,8 @@ import {
   openMap,
   MAP_GROUP_PREFIXES,
 } from '../modules/level/source/maps.ts'
+import MapManager from './MapManager.vue'
+import ToggleButton from './ToggleButton.vue'
 
 /**
  * The value of the row of the level the link asks for: not a map, so no map has it, and the list can hold it.
@@ -122,6 +124,16 @@ const ariaLabel = computed(() => {
  * Whether a map is on its way in: the changes of the list are ignored while one loads.
  */
 const isLoading = ref(false)
+const isMapManagerOpen = ref(false)
+
+/**
+ * Opens or closes the manager of the maps.
+ *
+ * @param open Whether the dialog should be open.
+ */
+function setMapManagerOpen(open: boolean): void {
+  isMapManagerOpen.value = open
+}
 
 /**
  * Opens the map the list moved to.
@@ -185,6 +197,17 @@ watch(currentMapId, (id) => {
       </select>
       <ChevronDown class="chevron" :size="12" />
     </div>
+    <ToggleButton
+      class="manage-maps"
+      tone="quiet"
+      :pressed="isMapManagerOpen"
+      label="Manage Maps"
+      tooltip="Manage the maps"
+      @update:pressed="setMapManagerOpen"
+    >
+      <Settings :size="14" />
+    </ToggleButton>
+    <MapManager v-if="isMapManagerOpen" @close="isMapManagerOpen = false" />
   </div>
 </template>
 

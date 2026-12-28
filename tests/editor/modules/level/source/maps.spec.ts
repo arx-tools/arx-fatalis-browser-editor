@@ -4,6 +4,8 @@ import type { HistoryRecord } from '../../../../../src/editor/modules/history/re
 import type { StorageLike } from '../../../../../src/editor/modules/persistedRef/storage.ts'
 import {
   availableMapIdOf,
+  customMaps,
+  duplicateMap,
   editedMapIdsOf,
   hasChangesOf,
   isAdditiveRoomsSourceOf,
@@ -192,6 +194,60 @@ void describe('pascalCaseOf', () => {
 })
 
 void describe('custom map list', () => {
+  void it('copies a blank map into the custom group under the name of a copy', async () => {
+    forgetCustomMaps()
+
+    try {
+      const id = await duplicateMap('blank:minimal')
+
+      assert.equal(id, 'custom:0')
+      assert.equal(mapLabelOf(id), 'Copy of Minimal')
+      assert.equal(mapGroups.value.at(-1)?.group, 'custom')
+
+      const again = await duplicateMap(id)
+
+      assert.equal(again, 'custom:1')
+      assert.equal(mapLabelOf(again), 'Copy of Minimal (1)')
+
+      const third = await duplicateMap(id)
+
+      assert.equal(third, 'custom:2')
+      assert.equal(mapLabelOf(third), 'Copy of Minimal (2)')
+
+      const fourth = await duplicateMap(again)
+
+      assert.equal(fourth, 'custom:3')
+      assert.equal(mapLabelOf(fourth), 'Copy of Minimal (3)')
+    } finally {
+      forgetCustomMaps()
+    }
+  })
+
+  void it('keeps one custom map when the same zip is imported again', () => {
+    forgetCustomMaps()
+
+    try {
+      const data = new ArrayBuffer(4)
+
+      new Uint8Array(data).set([1, 2, 3, 4])
+
+      const first = rememberCustomMap('level.zip', data)
+      const again = rememberCustomMap('level.zip', data)
+
+      assert.equal(first, 'custom:0')
+      assert.equal(again, 'custom:0')
+      assert.equal(customMaps.value.length, 1)
+
+      const other = new ArrayBuffer(4)
+
+      new Uint8Array(other).set([1, 2, 3, 5])
+
+      assert.equal(rememberCustomMap('level.zip', other), 'custom:1')
+    } finally {
+      forgetCustomMaps()
+    }
+  })
+
   void it('adds, renames and removes custom maps by their stable id', () => {
     forgetCustomMaps()
 

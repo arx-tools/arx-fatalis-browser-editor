@@ -270,11 +270,11 @@ const canDropToFloor = computed<boolean>(() => {
  */
 const dropToFloorLabel = computed<string>(() => {
   if (selectedCount.value > 0 && playerSelected.value) {
-    return 'Drop the selected entities and the player spawn to the floor'
+    return 'Drop the selected entities and the player to the floor'
   }
 
   if (playerSelected.value) {
-    return 'Drop the player spawn to the floor'
+    return 'Drop the player to the floor'
   }
 
   return 'Drop the selected entities to the floor'
@@ -1139,7 +1139,7 @@ function dropSelectionToFloor(): void {
     const floor = floorBelow(mesh, spawn.position)
 
     if (floor === undefined) {
-      missing.push('the player spawn')
+      missing.push('the player')
     } else {
       records = [...records, createSetSpawnRecord(spawn, { position: { ...spawn.position, y: floor }, yaw: spawn.yaw })]
     }

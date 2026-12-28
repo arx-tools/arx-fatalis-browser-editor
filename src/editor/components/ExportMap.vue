@@ -700,7 +700,7 @@ function floorNoticeOf(floor: boolean): string | undefined {
     return undefined
   }
 
-  return 'The level had no floor under the spawn, so a tile was added there.'
+  return 'The level had no floor under the player, so a tile was added there.'
 }
 
 /**

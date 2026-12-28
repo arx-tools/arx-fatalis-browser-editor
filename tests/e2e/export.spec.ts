@@ -435,6 +435,7 @@ test('the names of the rooms and the groups travel in the zip, and come back wit
   const roomRow = page.locator('[data-widget-kind="room-inspector"] li.room').first()
 
   await roomRow.click()
+  await expect(roomRow).toHaveClass(/is-selected/u)
   await page.keyboard.press('ControlOrMeta+g')
 
   // a name for the room and a name for the group

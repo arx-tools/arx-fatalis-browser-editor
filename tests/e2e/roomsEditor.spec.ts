@@ -840,6 +840,7 @@ test('every room of the source is a room of its own in the room inspector', asyn
   // keeps its own selection to the line, and the keyboard stays out of the editor (a locked pointer of the 3D view
   // keeps the keys of the scene)
   await rows.nth(1).click()
+  await expect(rows.nth(1)).toHaveClass(/is-selected/u)
 
   const revealed = await page.evaluate(() => {
     const widget = globalThis.document.querySelector('[data-widget-kind="rooms-editor"]')

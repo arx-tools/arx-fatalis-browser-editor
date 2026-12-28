@@ -50,6 +50,7 @@ import {
   currentMapSettings,
   DEFAULT_MAP_ID,
   hasChangesOf,
+  loadCustomMaps,
   MAP_GROUP_PREFIXES,
   mapNeedingDataDir,
   missingDataDirMapOf,
@@ -123,6 +124,7 @@ onMounted(async () => {
   // picker from a previous one (the IndexedDB keeps its handle — that one is read before the level, so its files are
   // there when the level arrives). The editor keeps no folder of the disk in the browser: a path is of the url only.
   const startedDataDir = await startDataDir()
+  await loadCustomMaps()
   const dataDirFromUrlParameter = dataDirFromUrl(url)
 
   if (startedDataDir !== undefined) {

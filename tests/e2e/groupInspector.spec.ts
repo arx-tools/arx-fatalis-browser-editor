@@ -149,7 +149,10 @@ function mapSelect(page: Page): Locator {
  * @param page The page to drive.
  */
 async function pickFirstRoom(page: Page): Promise<void> {
-  await roomInspector(page).locator('li.room').first().click()
+  const row = roomInspector(page).locator('li.room').first()
+
+  await row.click()
+  await expect(row).toHaveClass(/is-selected/u)
 }
 
 /**

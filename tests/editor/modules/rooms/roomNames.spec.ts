@@ -3,6 +3,7 @@ import { beforeEach, describe, it } from 'node:test'
 import {
   nameOf,
   renameRoom,
+  roomDisplayNameOf,
   roomNameOf,
   roomNames,
   roomNamesJson,
@@ -19,11 +20,13 @@ void describe('renameRoom', () => {
 
     assert.equal(roomNameOf(35), "Maria's shop")
     assert.equal(nameOf(35), "Maria's shop")
+    assert.equal(roomDisplayNameOf(35), "Maria's shop")
   })
 
   void it('calls a room without a name by the text of the nameless ones', () => {
     assert.equal(roomNameOf(7), undefined)
     assert.equal(nameOf(7), UNNAMED_ROOM)
+    assert.equal(roomDisplayNameOf(7), 'room 7')
   })
 
   void it('takes the name away when the field is empty', () => {

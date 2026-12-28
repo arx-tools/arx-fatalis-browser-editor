@@ -76,6 +76,17 @@ export function nameOf(room: number): string {
 }
 
 /**
+ * What the room inspector shows as the name of a room: its own name, or the default `room N`.
+ *
+ * @param room The id of the room.
+ *
+ * @returns The name of the room, or its numbered default.
+ */
+export function roomDisplayNameOf(room: number): string {
+  return roomNameOf(room) ?? `room ${room}`
+}
+
+/**
  * Writes the names of the level that just opened, and remembers the level and its file.
  *
  * @param id The value of the map the names belong to.

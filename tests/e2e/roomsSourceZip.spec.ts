@@ -304,7 +304,9 @@ test('a local draft of the source wins over the source and the source steps of t
     }),
   ).toBe(true)
 
-  // the author goes on with other text after the archive: the draft is the local work, and it wins
+  // the author goes on with other text after the archive: the draft is the local work, and it wins. A draft belongs to
+  // the map now, so the draft of the map the archive will open (the first custom map of the session) is the one put
+  // beside it
   await setSourceOf(field, LOCAL_SOURCE)
   await waitForDraftOf(page, LOCAL_SOURCE)
 
@@ -313,6 +315,23 @@ test('a local draft of the source wins over the source and the source steps of t
       return await statOf(page, 'Total faces')
     })
     .toBe(9)
+
+  const fingerprint = await page.evaluate(() => {
+    const raw = localStorage.getItem('mapHistory:blank:flat')
+
+    if (raw === null) {
+      throw new Error('The history of the blank map is missing.')
+    }
+
+    return (JSON.parse(raw) as { fingerprint: string }).fingerprint
+  })
+
+  await page.evaluate(
+    ({ levelFingerprint, source }) => {
+      localStorage.setItem(`roomsDraft:custom:0:${levelFingerprint}`, source)
+    },
+    { levelFingerprint: fingerprint, source: LOCAL_SOURCE },
+  )
 
   await openZip(page, 'mod.zip', data)
   await waitForLevel(page)

@@ -1,6 +1,6 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
-import { currentMapId } from '../../../modules/level/source/maps.ts'
+import { currentMapId, levelOpened } from '../../../modules/level/source/maps.ts'
 import type { CodeDiagnostic } from '../../../modules/editorText/diagnostics.ts'
 import type { FoldMark } from '../../../modules/editorText/foldBlocks.ts'
 import { lineColumnOf } from '../../../modules/editorText/lines.ts'
@@ -900,7 +900,7 @@ export function useRoomsSourceEditor(context: RoomsSourceEditorContext): RoomsSo
     // the draft of the author was the text: the level's own source is the text now, so the draft goes (a draft equal to
     // the source would only be a second name of it)
     writer?.stop()
-    writeRoomsDraft(level, '')
+    writeRoomsDraft(level, currentMapId.value, '')
     writeRoomsFolds(level, [])
     folds.value = []
 
@@ -1004,7 +1004,7 @@ export function useRoomsSourceEditor(context: RoomsSourceEditorContext): RoomsSo
 
     folds.value = readRoomsFolds(level)
 
-    const draft = readRoomsDraft(level)
+    const draft = readRoomsDraft(level, currentMapId.value)
 
     if (draft === '') {
       text.value = levelSource.value
@@ -1013,16 +1013,38 @@ export function useRoomsSourceEditor(context: RoomsSourceEditorContext): RoomsSo
     }
 
     lastAppliedSource = text.value
-    writer = createRoomsDraftWriter(level)
+    writer = createRoomsDraftWriter(level, currentMapId.value)
 
     // the text is the source of the level: a draft the author left in the editor is the level they see after a reload, and
-    // not the level of the files (2026-12-07, the owner)
-    if (draft !== '' && draft !== levelSource.value) {
+    // not the level of the files (2026-12-07, the owner). A custom map is built by opening the map, after the archive
+    // seeds its draft, so the editor waits for that build instead of adding the source a second time.
+    if (draft !== '' && draft !== levelSource.value && !currentMapId.value.startsWith('custom:')) {
       applySource()
     }
   }
 
-  watch([fingerprint, levelSource], followLevel, { immediate: true })
+  watch([fingerprint, levelSource, currentMapId], followLevel, { immediate: true })
+
+  // an archive seeds the draft of its map after the map changed in the store: when that happens on an empty field, the
+  // text arrives here, and the build of the map has already applied it
+  watch(levelOpened, () => {
+    const level = fingerprint.value
+
+    if (level === undefined || text.value !== '') {
+      return
+    }
+
+    const draft = readRoomsDraft(level, currentMapId.value)
+
+    if (draft === '') {
+      return
+    }
+
+    writer?.stop()
+    text.value = draft
+    lastAppliedSource = draft
+    writer = createRoomsDraftWriter(level, currentMapId.value)
+  })
 
   /**
    * Takes the folds of the field into the storage of the level.

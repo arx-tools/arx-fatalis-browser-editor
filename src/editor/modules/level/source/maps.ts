@@ -9,7 +9,6 @@
  * the last visit, and the camera from the pose that map was left at (see {@link moveCameraToPoseOfOpen}).
  */
 
-import JSZip from 'jszip'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { cameraAngle, cameraPosition } from '../../../components/widgets/camera/cameraState.ts'
 import { cameraStore } from '../../../components/widgets/camera/cameraStore.ts'
@@ -19,7 +18,14 @@ import { readStoredHistory, withoutRoomsSourceSteps, writeStoredHistory } from '
 import type { StorageLike } from '../../persistedRef/storage.ts'
 import { getUrlAdapter, writeUrlValue } from '../../persistedRef/url.ts'
 import { FLAT_PRESET, MINIMAL_PRESET, type NewLevelPreset } from '../blankLevel.ts'
-import { redoLastStep, restoreMapHistory, saveMapHistory, undoLastStep } from '../edit/editing.ts'
+import {
+  redoLastStep,
+  redoLastStepNow,
+  restoreMapHistory,
+  saveMapHistory,
+  undoLastStep,
+  undoLastStepNow,
+} from '../edit/editing.ts'
 import { prepareLoadedMap } from '../edit/lighting.ts'
 import { levelStore } from '../edit/levelStore.ts'
 import type { EditorGroup } from '../../editorFiles.ts'
@@ -47,7 +53,6 @@ import {
   createBlankLevelSource,
   createOriginalLevelSource,
   ZIP_URL_PARAMETER,
-  type LevelFiles,
   type LevelSource,
 } from './levelSource.ts'
 import { createZipLevelSource, isZipLevelSource } from './zipSource.ts'
@@ -362,7 +367,7 @@ export async function applyRoomsDraftOfLevel(): Promise<void> {
     return
   }
 
-  const draft = readRoomsDraft(map.fingerprint)
+  const draft = readRoomsDraft(map.fingerprint, currentMapId.value)
 
   if (draft === '') {
     return
@@ -459,8 +464,8 @@ export function adoptEditorFilesOf(id: string, source: LevelSource, fingerprint:
 
   const roomsSource = source.roomsSource()
 
-  if (roomsSource !== undefined && roomsSource !== '' && readRoomsDraft(fingerprint) === '') {
-    writeRoomsDraft(fingerprint, roomsSource)
+  if (roomsSource !== undefined && roomsSource !== '' && readRoomsDraft(fingerprint, id) === '') {
+    writeRoomsDraft(fingerprint, id, roomsSource)
   }
 
   // a zip of an older editor kept the names in its manifest; the file is the newer shape, and the two say the same
@@ -509,12 +514,23 @@ export function adoptHistoryOf(id: string, source: LevelSource, fingerprint?: st
     return
   }
 
-  // a local draft of the source wins over the source of the archive: the steps of the source of the archive no longer
-  // stand on that text, so they go with the source they came from (TODO 451, 2026-12-17, the owner)
-  if (fingerprint !== undefined && readRoomsDraft(fingerprint) !== '') {
-    writeStoredHistory(id, withoutRoomsSourceSteps(history))
-
+  // the stored history of the map is the newer state of it (the manager can step a map without opening it): the steps
+  // of the archive are only the seed of a map that has none yet
+  if (readStoredHistory(id) !== undefined) {
     return
+  }
+
+  // a local draft of the source wins over the source of the archive: the steps of the source of the archive no longer
+  // stand on that text, so they go with the source they came from (TODO 451, 2026-12-17, the owner). A draft that is
+  // the text of the archive itself (the copy of the map on the screen, for one) keeps the steps: they stand on it.
+  if (fingerprint !== undefined) {
+    const draft = readRoomsDraft(fingerprint, id)
+
+    if (draft !== '' && draft !== source.roomsSource()) {
+      writeStoredHistory(id, withoutRoomsSourceSteps(history))
+
+      return
+    }
   }
 
   writeStoredHistory(id, history)
@@ -876,24 +892,6 @@ export function rememberCustomMap(label: string, data: ArrayBuffer): string {
 }
 
 /**
- * Packs the three files of a level into the archive a custom map holds.
- *
- * @param files The three packed files of the level.
- *
- * @returns The zip of the three files.
- */
-async function levelArchiveOf(files: LevelFiles): Promise<ArrayBuffer> {
-  const folder = 'graph/levels/copy'
-  const archive = new JSZip()
-
-  archive.file(`${folder}/fast.fts`, files.fts)
-  archive.file(`${folder}/copy.dlf`, files.dlf)
-  archive.file(`${folder}/copy.llf`, files.llf)
-
-  return await archive.generateAsync({ type: 'arraybuffer' })
-}
-
-/**
  * Builds the source of a map of the list.
  *
  * @param id The value of the map, like `arx:8`.
@@ -939,115 +937,14 @@ function sourceOf(id: string): LevelSource | undefined {
 }
 
 /**
- * The name of a copy: `Copy of <name>`, numbered when the source is already a copy.
+ * Reads the source of a map of the list.
  *
- * @remarks
- * A copy of `Copy of Hall` is `Copy of Hall (1)`, and a copy of that one is `Copy of Hall (2)`. The next number is the
- * highest one the custom maps already carry for the same base, so copying any of the numbered copies continues the
- * series instead of making the same name twice. A copy of a plain map still gets the plain `Copy of <name>` name; when
- * that name is already taken, the same numbering starts at one.
+ * @param id The value of the map, like `arx:8`.
  *
- * @param name The name of the map to copy.
- *
- * @returns The name the new copy takes in the custom list.
+ * @returns The source, or `undefined` when the list has no such map.
  */
-function copyMapNameOf(name: string): string {
-  const prefix = 'Copy of '
-  const suffix = / \((?<number>\d+)\)$/u
-  let base = name
-  let fromSource = 0
-  let numbered = false
-
-  if (name.startsWith(prefix)) {
-    base = name.slice(prefix.length)
-    const match = suffix.exec(base)
-
-    if (match !== null) {
-      numbered = true
-
-      const number = match.groups?.number
-
-      if (number !== undefined) {
-        fromSource = Number(number)
-      }
-
-      base = base.slice(0, match.index)
-    }
-  }
-
-  const plainCopy = `${prefix}${base}`
-  const plainTaken = customMaps.value.some((entry) => {
-    return entry.name === plainCopy
-  })
-
-  if (!numbered && name === base && !plainTaken) {
-    return plainCopy
-  }
-
-  let highest = fromSource
-
-  for (const entry of customMaps.value) {
-    if (!entry.name.startsWith(prefix)) {
-      continue
-    }
-
-    let otherBase = entry.name.slice(prefix.length)
-    const match = suffix.exec(otherBase)
-    let number = 0
-
-    if (match !== null) {
-      const numberText = match.groups?.number
-
-      if (numberText !== undefined) {
-        number = Number(numberText)
-      }
-
-      otherBase = otherBase.slice(0, match.index)
-    }
-
-    if (otherBase === base) {
-      highest = Math.max(highest, number)
-    }
-  }
-
-  return `${prefix}${base} (${highest + 1})`
-}
-
-/**
- * Copies a map into the custom group, under the name `Copy of ...`.
- *
- * @param id The map to copy, like `arx:8` or `custom:0`.
- *
- * @returns The id of the new custom map, or `undefined` when the source is not in the list.
- */
-export async function duplicateMap(id: string): Promise<string | undefined> {
-  const entry = mapEntryOf(id, mapGroups.value)
-
-  if (entry === undefined) {
-    return undefined
-  }
-
-  const name = copyMapNameOf(entry.label)
-
-  if (entry.group === 'custom') {
-    const source = customMapOf(id)
-
-    if (source === undefined) {
-      return undefined
-    }
-
-    return addCustomMap({ label: name, name, data: structuredClone(source.data) })
-  }
-
-  const source = sourceOf(id)
-
-  if (source === undefined) {
-    return undefined
-  }
-
-  const files = await source.load()
-
-  return addCustomMap({ label: name, name, data: await levelArchiveOf(files) })
+export function levelSourceOfMap(id: string): LevelSource | undefined {
+  return sourceOf(id)
 }
 
 /**
@@ -1185,30 +1082,63 @@ export async function openMap(id: string, options: OpenMapOptions = {}): Promise
  * Takes one step of a map back from the manager.
  *
  * @remarks
- * A row that is not on the screen switches to the map first, the way the layout manager does: the step belongs to the
- * map and the editor can only take it back while that map is open.
+ * A row that is not on the screen opens its map for the step and comes back to the map on the screen afterwards, so the
+ * author stays where they were: the step of the other map is not a map switch.
  *
  * @param id The value of the map, like `arx:8`.
  */
 export async function undoMapStep(id: string): Promise<void> {
-  if (id !== currentMapId.value) {
-    await openMap(id)
+  if (id === currentMapId.value) {
+    undoLastStep()
+
+    return
   }
 
-  undoLastStep()
+  const previous = currentMapId.value
+
+  try {
+    await openMap(id)
+    undoLastStepNow()
+  } catch {
+    // the store keeps the error of the load, the map stays on the screen
+  } finally {
+    try {
+      await openMap(previous)
+    } catch {
+      // the store keeps the error of the load, the map stays on the screen
+    }
+  }
 }
 
 /**
  * Makes one step of a map again from the manager.
  *
  * @param id The value of the map, like `arx:8`.
+ *
+ * @remarks
+ * A row that is not on the screen opens its map for the step and comes back to the map on the screen afterwards.
  */
 export async function redoMapStep(id: string): Promise<void> {
-  if (id !== currentMapId.value) {
-    await openMap(id)
+  if (id === currentMapId.value) {
+    redoLastStep()
+
+    return
   }
 
-  redoLastStep()
+  const previous = currentMapId.value
+
+  try {
+    await openMap(id)
+    redoLastStepNow()
+  } catch {
+    // the store keeps the error of the load, the map stays on the screen
+  } finally {
+    try {
+      await openMap(previous)
+    } catch {
+      // the store keeps the error of the load, the map stays on the screen
+    }
+  }
 }
 
 export async function restorePersistedHistory(): Promise<void> {

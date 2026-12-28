@@ -64,13 +64,18 @@ const LEVEL = '1a2b3c4d:3f2a'
  */
 const DRAFT = 'define room {\n  floor arx aliciaroom_mur02.jpg\n}\n\nroom add 500 350 500 room\n'
 
+/**
+ * The value of the map the tests write the draft of.
+ */
+const MAP = 'custom:0'
+
 beforeEach(() => {
   clearPersistenceProblems()
 })
 
 void describe('roomsDraftKeyOf', () => {
   void it('keys the draft by the fingerprint of the level', (t: TestContext) => {
-    t.assert.strictEqual(roomsDraftKeyOf(LEVEL), `roomsDraft:${LEVEL}`)
+    t.assert.strictEqual(roomsDraftKeyOf(LEVEL, MAP), `roomsDraft:${MAP}:${LEVEL}`)
   })
 })
 
@@ -78,22 +83,22 @@ void describe('readRoomsDraft', () => {
   void it('reads the draft of a level', (t: TestContext) => {
     const storage = fakeStorage()
 
-    storage.setItem(roomsDraftKeyOf(LEVEL), DRAFT)
+    storage.setItem(roomsDraftKeyOf(LEVEL, MAP), DRAFT)
 
-    t.assert.strictEqual(readRoomsDraft(LEVEL, storage), DRAFT)
+    t.assert.strictEqual(readRoomsDraft(LEVEL, MAP, storage), DRAFT)
   })
 
   void it('gives an empty text when the level has no draft yet', (t: TestContext) => {
-    t.assert.strictEqual(readRoomsDraft(LEVEL, fakeStorage()), '')
+    t.assert.strictEqual(readRoomsDraft(LEVEL, MAP, fakeStorage()), '')
   })
 
   void it('gives an empty text when the page has no storage', (t: TestContext) => {
     // the module has no storage to read: the editor opens a blank page, and the bar of the shell reports the problem
-    t.assert.strictEqual(readRoomsDraft(LEVEL, undefined), '')
+    t.assert.strictEqual(readRoomsDraft(LEVEL, MAP, undefined), '')
   })
 
   void it('gives an empty text and reports a storage that can not be read', (t: TestContext) => {
-    t.assert.strictEqual(readRoomsDraft(LEVEL, fakeStorage('read')), '')
+    t.assert.strictEqual(readRoomsDraft(LEVEL, MAP, fakeStorage('read')), '')
     t.assert.strictEqual(persistenceProblems.value.length, 1)
     t.assert.strictEqual(persistenceProblems.value[0]?.key, 'roomsDraft')
   })
@@ -103,29 +108,29 @@ void describe('writeRoomsDraft', () => {
   void it('writes the draft of a level', (t: TestContext) => {
     const storage = fakeStorage()
 
-    writeRoomsDraft(LEVEL, DRAFT, storage)
+    writeRoomsDraft(LEVEL, MAP, DRAFT, storage)
 
-    t.assert.strictEqual(storage.values.get(roomsDraftKeyOf(LEVEL)), DRAFT)
+    t.assert.strictEqual(storage.values.get(roomsDraftKeyOf(LEVEL, MAP)), DRAFT)
   })
 
   void it('drops the record of a cleared editor', (t: TestContext) => {
     const storage = fakeStorage()
 
-    writeRoomsDraft(LEVEL, DRAFT, storage)
-    writeRoomsDraft(LEVEL, '', storage)
+    writeRoomsDraft(LEVEL, MAP, DRAFT, storage)
+    writeRoomsDraft(LEVEL, MAP, '', storage)
 
-    t.assert.strictEqual(storage.values.has(roomsDraftKeyOf(LEVEL)), false)
+    t.assert.strictEqual(storage.values.has(roomsDraftKeyOf(LEVEL, MAP)), false)
   })
 
   void it('reports a page without a storage', (t: TestContext) => {
-    writeRoomsDraft(LEVEL, DRAFT, undefined)
+    writeRoomsDraft(LEVEL, MAP, DRAFT, undefined)
 
     t.assert.strictEqual(persistenceProblems.value.length, 1)
     t.assert.strictEqual(persistenceProblems.value[0]?.key, 'roomsDraft')
   })
 
   void it('reports a storage that is full', (t: TestContext) => {
-    writeRoomsDraft(LEVEL, DRAFT, fakeStorage('write'))
+    writeRoomsDraft(LEVEL, MAP, DRAFT, fakeStorage('write'))
 
     t.assert.strictEqual(persistenceProblems.value.length, 1)
     t.assert.strictEqual(persistenceProblems.value[0]?.key, 'roomsDraft')
@@ -137,23 +142,23 @@ void describe('createRoomsDraftWriter', () => {
     t.mock.timers.enable({ apis: ['setTimeout'] })
 
     const storage = fakeStorage()
-    const writer = createRoomsDraftWriter(LEVEL, storage, 300)
+    const writer = createRoomsDraftWriter(LEVEL, MAP, storage, 300)
 
     writer.write('one')
     writer.write('two')
 
-    t.assert.strictEqual(storage.values.get(roomsDraftKeyOf(LEVEL)), undefined)
+    t.assert.strictEqual(storage.values.get(roomsDraftKeyOf(LEVEL, MAP)), undefined)
 
     t.mock.timers.tick(300)
 
-    t.assert.strictEqual(storage.values.get(roomsDraftKeyOf(LEVEL)), 'two')
+    t.assert.strictEqual(storage.values.get(roomsDraftKeyOf(LEVEL, MAP)), 'two')
   })
 
   void it('writes what it waits on when it flushes', (t: TestContext) => {
     t.mock.timers.enable({ apis: ['setTimeout'] })
 
     const storage = fakeStorage()
-    const writer = createRoomsDraftWriter(LEVEL, storage, 300)
+    const writer = createRoomsDraftWriter(LEVEL, MAP, storage, 300)
 
     writer.write(DRAFT)
     writer.flush()
@@ -161,27 +166,27 @@ void describe('createRoomsDraftWriter', () => {
     // the timer it left behind does not write the text a second time, and the wait is over
     t.mock.timers.tick(300)
 
-    t.assert.strictEqual(storage.values.get(roomsDraftKeyOf(LEVEL)), DRAFT)
+    t.assert.strictEqual(storage.values.get(roomsDraftKeyOf(LEVEL, MAP)), DRAFT)
   })
 
   void it('writes what it waits on when it stops', (t: TestContext) => {
     t.mock.timers.enable({ apis: ['setTimeout'] })
 
     const storage = fakeStorage()
-    const writer = createRoomsDraftWriter(LEVEL, storage, 300)
+    const writer = createRoomsDraftWriter(LEVEL, MAP, storage, 300)
 
     writer.write('one')
     writer.stop()
     t.mock.timers.tick(300)
 
-    t.assert.strictEqual(storage.values.get(roomsDraftKeyOf(LEVEL)), 'one')
+    t.assert.strictEqual(storage.values.get(roomsDraftKeyOf(LEVEL, MAP)), 'one')
   })
 
   void it('does not write when nothing waited on it', (t: TestContext) => {
     t.mock.timers.enable({ apis: ['setTimeout'] })
 
     const storage = fakeStorage()
-    const writer = createRoomsDraftWriter(LEVEL, storage, 300)
+    const writer = createRoomsDraftWriter(LEVEL, MAP, storage, 300)
 
     writer.flush()
     t.mock.timers.tick(300)

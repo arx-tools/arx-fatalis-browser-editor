@@ -93,6 +93,19 @@ function schedule(write: PendingWrite): void {
  * The page writes what is left when it goes away: a reload is the case this is for, and the write of the web storage is
  * synchronous, so the handler is enough.
  */
+export function forgetPendingMapHistoryOf(id: string): void {
+  if (pending?.id !== id) {
+    return
+  }
+
+  pending = undefined
+
+  if (timer !== undefined) {
+    clearTimeout(timer)
+    timer = undefined
+  }
+}
+
 export function startMapHistoryPersistence(): void {
   // both stacks: the undone steps are the redo of the author, and a reload has to keep them
   watch([history.undoStack, history.redoStack], () => {

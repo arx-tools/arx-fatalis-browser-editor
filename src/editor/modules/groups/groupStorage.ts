@@ -401,6 +401,32 @@ export function writeStoredGroups(
 }
 
 /**
+ * Removes every stored group of a map.
+ *
+ * @param id The value of the map.
+ * @param storage The storage to write, the `localStorage` of the page by default.
+ */
+export function dropStoredGroupsOf(id: string, storage: StorageLike | undefined = getLocalStorage(undefined)): void {
+  if (storage === undefined) {
+    return
+  }
+
+  const maps = readStoredGroups(storage)
+
+  if (maps[id] === undefined) {
+    return
+  }
+
+  const next = Object.fromEntries(
+    Object.entries(maps).filter(([mapId]) => {
+      return mapId !== id
+    }),
+  )
+
+  writeStoredGroups(next, storage)
+}
+
+/**
  * What a zip carries of the groups of its level, and where it belongs.
  */
 export type FaceGroupSeed = {

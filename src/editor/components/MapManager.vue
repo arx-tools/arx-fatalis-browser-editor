@@ -4,7 +4,6 @@ import { Check, CopyPlus, Pencil, Redo2, Trash2, Undo2 } from 'lucide-vue-next'
 import {
   currentMapId,
   DEFAULT_MAP_ID,
-  duplicateMap,
   mapEntryOf,
   mapGroups,
   mapHistoryStateOf,
@@ -16,6 +15,8 @@ import {
   type MapEntry,
   type MapHistoryState,
 } from '../modules/level/source/maps.ts'
+import { forgetMapStorageOf } from '../modules/level/source/maps/forgetMapStorage.ts'
+import { duplicateMap } from '../modules/level/source/maps/mapCopy.ts'
 import IconButton from './IconButton.vue'
 import InlineNameInput from './widgets/shared/InlineNameInput.vue'
 import Modal from './Modal.vue'
@@ -129,7 +130,7 @@ async function runHistoryAction(entry: MapEntry, action: (id: string) => Promise
 }
 
 /**
- * Takes a step of a map back, switching to the map first when another map is on the screen.
+ * Takes a step of a map back; another map stays on the screen after the step.
  *
  * @param entry The map of the row.
  */
@@ -138,7 +139,7 @@ async function undoMap(entry: MapEntry): Promise<void> {
 }
 
 /**
- * Makes a step of a map again, switching to the map first when another map is on the screen.
+ * Makes a step of a map again; another map stays on the screen after the step.
  *
  * @param entry The map of the row.
  */
@@ -151,7 +152,7 @@ async function redoMap(entry: MapEntry): Promise<void> {
  *
  * @param entry The custom map of the row.
  */
-function remove(entry: MapEntry): void {
+async function remove(entry: MapEntry): Promise<void> {
   if (entry.group !== 'custom') {
     return
   }
@@ -170,11 +171,15 @@ function remove(entry: MapEntry): void {
     emit('close')
 
     if (next !== undefined) {
-      openMap(next.id).catch(() => {
+      try {
+        await openMap(next.id)
+      } catch {
         // the store keeps the error of the load, the map stays on the screen
-      })
+      }
     }
   }
+
+  forgetMapStorageOf(entry.id)
 }
 
 /**

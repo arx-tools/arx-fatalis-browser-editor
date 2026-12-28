@@ -242,6 +242,42 @@ export function writeRoomNamesOf(
 }
 
 /**
+ * Removes every stored room name of a map.
+ *
+ * @param id The value of the map.
+ * @param storage The storage to write, the `localStorage` of the page by default.
+ */
+export function dropStoredRoomNamesOf(id: string, storage: StorageLike | undefined = getLocalStorage(undefined)): void {
+  if (storage === undefined) {
+    return
+  }
+
+  const maps = readStoredRoomNames(storage)
+
+  if (maps[id] === undefined) {
+    return
+  }
+
+  const next = Object.fromEntries(
+    Object.entries(maps).filter(([mapId]) => {
+      return mapId !== id
+    }),
+  )
+
+  try {
+    if (Object.keys(next).length === 0) {
+      storage.removeItem(ROOM_NAMES_KEY)
+
+      return
+    }
+
+    storage.setItem(ROOM_NAMES_KEY, JSON.stringify({ version: STORAGE_VERSION, maps: next }))
+  } catch {
+    // the names of the session stay in memory
+  }
+}
+
+/**
  * Writes the names of a file of a level the zip carried, so the level opens with them.
  *
  * @param id The value of the map.

@@ -5,8 +5,9 @@ import { checkStorage, getLocalStorage, type StorageLike } from '../persistedRef
  * The prefix of the key of one `.rooms` draft.
  *
  * @remarks
- * The key carries the fingerprint of the level, the way an edit of a script does (`roomsDraft:1a2b3c4d`): a draft
- * belongs to the level it was typed on, so the same editor on another level opens another draft.
+ * The key carries the value of the map and the fingerprint of the level (`roomsDraft:custom:0:1a2b3c4d`): a draft
+ * belongs to the map it was typed on, so the same editor on another map opens another draft, and a copy of a map has
+ * its own source history and its own text. The fingerprint keeps the different versions of the same level apart.
  */
 export const ROOMS_DRAFT_KEY_PREFIX = 'roomsDraft:'
 
@@ -28,8 +29,20 @@ const WRITE_DELAY_IN_MS = 300
  * Puts the text of the editor under a key of the level it was typed on, so a level swap opens another draft.
  *
  * @param levelFingerprint The fingerprint of the scene of the level.
+ * @param mapId The value of the map.
  */
-export function roomsDraftKeyOf(levelFingerprint: string): string {
+export function roomsDraftKeyOf(levelFingerprint: string, mapId: string): string {
+  return `${ROOMS_DRAFT_KEY_PREFIX}${mapId}:${levelFingerprint}`
+}
+
+/**
+ * The key the draft of a map lived under before the map value came into it.
+ *
+ * @param levelFingerprint The fingerprint of the scene of the level.
+ *
+ * @returns The old key of the draft.
+ */
+function legacyRoomsDraftKeyOf(levelFingerprint: string): string {
   return `${ROOMS_DRAFT_KEY_PREFIX}${levelFingerprint}`
 }
 
@@ -41,12 +54,14 @@ export function roomsDraftKeyOf(levelFingerprint: string): string {
  * page, and only the bar of the shell says that the text will not survive a reload.
  *
  * @param levelFingerprint The fingerprint of the scene of the level.
+ * @param mapId The value of the map.
  * @param storage The storage of the browser, the `localStorage` by default.
  *
  * @returns The text of the draft, or an empty string when there is none.
  */
 export function readRoomsDraft(
   levelFingerprint: string,
+  mapId: string,
   storage: StorageLike | undefined = getLocalStorage(undefined),
 ): string {
   if (storage === undefined) {
@@ -58,7 +73,19 @@ export function readRoomsDraft(
   let text: string | null
 
   try {
-    text = storage.getItem(roomsDraftKeyOf(levelFingerprint))
+    const key = roomsDraftKeyOf(levelFingerprint, mapId)
+
+    text = storage.getItem(key)
+
+    if (text === null || text === '') {
+      const legacy = storage.getItem(legacyRoomsDraftKeyOf(levelFingerprint))
+
+      if (legacy !== null && legacy !== '') {
+        storage.setItem(key, legacy)
+        storage.removeItem(legacyRoomsDraftKeyOf(levelFingerprint))
+        text = legacy
+      }
+    }
   } catch {
     reportProblem(PROBLEM_KEY, 'localStorage', 'the browser storage can not be read, the .rooms draft stays here')
 
@@ -66,6 +93,54 @@ export function readRoomsDraft(
   }
 
   return text ?? ''
+}
+
+/**
+ * Removes every draft of a map.
+ *
+ * @remarks
+ * The draft keys carry the value of the map (`roomsDraft:custom:0:<fingerprint>`), so a deleted map takes all of its
+ * drafts with it.
+ *
+ * @param mapId The value of the map.
+ * @param storage The storage of the browser, the `localStorage` by default.
+ */
+export function dropRoomsDraftOfMap(
+  mapId: string,
+  storage: StorageLike | undefined = getLocalStorage(undefined),
+): void {
+  if (storage === undefined) {
+    return
+  }
+
+  const target = storage as StorageLike & {
+    readonly length?: number
+    readonly key?: (index: number) => string | null
+  }
+  const { length, key: keyOf } = target
+
+  if (length === undefined || keyOf === undefined) {
+    return
+  }
+
+  const prefix = `${ROOMS_DRAFT_KEY_PREFIX}${mapId}:`
+  const keys: string[] = []
+
+  try {
+    for (let index = 0; index < length; index = index + 1) {
+      const key = keyOf.call(target, index)
+
+      if (key?.startsWith(prefix) === true) {
+        keys.push(key)
+      }
+    }
+
+    for (const key of keys) {
+      target.removeItem(key)
+    }
+  } catch {
+    reportProblem(PROBLEM_KEY, 'localStorage', 'the browser storage can not be read, the .rooms draft stays here')
+  }
 }
 
 /**
@@ -77,11 +152,13 @@ export function readRoomsDraft(
  * session in the memory of the page and says so once.
  *
  * @param levelFingerprint The fingerprint of the scene of the level.
+ * @param mapId The value of the map.
  * @param text The text of the editor.
  * @param storage The storage of the browser, the `localStorage` by default.
  */
 export function writeRoomsDraft(
   levelFingerprint: string,
+  mapId: string,
   text: string,
   storage: StorageLike | undefined = getLocalStorage(undefined),
 ): void {
@@ -92,15 +169,31 @@ export function writeRoomsDraft(
   }
 
   try {
+    storage.removeItem(legacyRoomsDraftKeyOf(levelFingerprint))
+
     if (text === '') {
-      storage.removeItem(roomsDraftKeyOf(levelFingerprint))
+      storage.removeItem(roomsDraftKeyOf(levelFingerprint, mapId))
 
       return
     }
 
-    storage.setItem(roomsDraftKeyOf(levelFingerprint), text)
+    storage.setItem(roomsDraftKeyOf(levelFingerprint, mapId), text)
   } catch {
     reportProblem(PROBLEM_KEY, 'localStorage', 'the browser storage is full, the .rooms draft is not kept')
+  }
+}
+
+/**
+ * The writers of the drafts on the screen.
+ */
+const activeWriters = new Set<RoomsDraftWriter>()
+
+/**
+ * Writes every draft that waits on its quiet window, so a copy or an export reads the text on the screen.
+ */
+export function flushRoomsDrafts(): void {
+  for (const writer of activeWriters) {
+    writer.flush()
   }
 }
 
@@ -128,6 +221,7 @@ export type RoomsDraftWriter = {
  * Builds the writer of one draft.
  *
  * @param levelFingerprint The fingerprint of the scene of the level.
+ * @param mapId The value of the map.
  * @param storage The storage of the browser, the `localStorage` by default.
  * @param delayInMs How long the writes wait, in milliseconds.
  *
@@ -135,6 +229,7 @@ export type RoomsDraftWriter = {
  */
 export function createRoomsDraftWriter(
   levelFingerprint: string,
+  mapId: string,
   storage: StorageLike | undefined = getLocalStorage(undefined),
   delayInMs: number = WRITE_DELAY_IN_MS,
 ): RoomsDraftWriter {
@@ -164,7 +259,7 @@ export function createRoomsDraftWriter(
     const text = pending
 
     pending = undefined
-    writeRoomsDraft(levelFingerprint, text, storage)
+    writeRoomsDraft(levelFingerprint, mapId, text, storage)
   }
 
   /**
@@ -175,7 +270,7 @@ export function createRoomsDraftWriter(
     writePending()
   }
 
-  return {
+  const writer: RoomsDraftWriter = {
     write(text: string): void {
       pending = text
       clearTimer()
@@ -187,8 +282,13 @@ export function createRoomsDraftWriter(
     flush,
     stop(): void {
       flush()
+      activeWriters.delete(writer)
     },
   }
+
+  activeWriters.add(writer)
+
+  return writer
 }
 
 /**

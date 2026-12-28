@@ -80,6 +80,21 @@ const minimapChoices = persistedRef<MinimapChoices>({
 })
 
 /**
+ * Removes the minimap choice of a map.
+ *
+ * @param mapId The value of the map.
+ */
+export function forgetMinimapChoiceOf(mapId: string): void {
+  const next = Object.fromEntries(
+    Object.entries(minimapChoices.value).filter(([id]) => {
+      return id !== mapId
+    }),
+  )
+
+  minimapChoices.value = next
+}
+
+/**
  * The minimap choice of a map: the author's choice, or the default of the editor.
  *
  * @param mapId The value of the map.

@@ -40,7 +40,7 @@ import {
   roomsSourceOfMap,
 } from '../modules/level/source/maps.ts'
 import type { RoomsSourceMode } from '../modules/level/source/editorSettings.ts'
-import { readRoomsDraft } from '../modules/roomsDsl/roomsDraft.ts'
+import { flushRoomsDrafts, readRoomsDraft } from '../modules/roomsDsl/roomsDraft.ts'
 import { exportTexturesFor } from '../modules/export/exportTextures.ts'
 import { bytesOf, entryOfName, levelTextureSources } from '../modules/textures/textureCatalog.ts'
 import { normaliseTextureOf } from '../modules/export/normaliseTexture.ts'
@@ -762,7 +762,8 @@ async function exportIt(): Promise<void> {
   // the steps of the level: an archive with them is a save of the level, not only its result, and the author decides
   // whether it is one
   const history = historyOfArchive()
-  const draft = readRoomsDraft(current.fingerprint)
+  flushRoomsDrafts()
+  const draft = readRoomsDraft(current.fingerprint, currentMapId.value)
   const presetSource = roomsSourceOfMap(currentMapId.value) ?? ''
   let roomsSource = presetSource
 

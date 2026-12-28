@@ -142,6 +142,21 @@ export function defaultAnchorModeOfMapId(mapId: string): AnchorMode {
 }
 
 /**
+ * Removes the anchor mode choice of a map.
+ *
+ * @param mapId The value of the map.
+ */
+export function forgetAnchorModeOf(mapId: string): void {
+  const next = Object.fromEntries(
+    Object.entries(anchorModes.value).filter(([id]) => {
+      return id !== mapId
+    }),
+  )
+
+  anchorModes.value = next
+}
+
+/**
  * The anchor mode of a map: the author's choice, or the default of its kind.
  *
  * @param mapId The value of the map.

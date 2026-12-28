@@ -851,6 +851,27 @@ export function redoLastStep(): void {
 }
 
 /**
+ * Takes one step back without the wait of the throttle and without a pending action.
+ *
+ * @remarks
+ * The manager takes a step of another map while that map is loaded for the answer, and the map goes away at once after
+ * it: a debounced action would land on the map that comes back instead. The pending source of the `.rooms` editor is
+ * committed first, like the ordinary undo.
+ */
+export function undoLastStepNow(): void {
+  cancelPendingHistoryAction()
+  runHistoryAction('undo')
+}
+
+/**
+ * Makes one step again without the wait of the throttle and without a pending action.
+ */
+export function redoLastStepNow(): void {
+  cancelPendingHistoryAction()
+  runHistoryAction('redo')
+}
+
+/**
  * Takes every step of the history back, so the level is the one of its files again.
  *
  * @remarks

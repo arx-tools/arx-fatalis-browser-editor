@@ -22,6 +22,20 @@ const POSE_WRITE_DELAY_IN_MS = 150
 let trackedKey: string | undefined
 
 /**
+ * The forget hook of the tracker on the screen, so a deleted map can drop a pose that still waits for its write.
+ */
+let forgetPendingPose: ((id: string) => void) | undefined
+
+/**
+ * Drops the waiting pose of a map, when its write has not run yet.
+ *
+ * @param id The value of the map in the list, like `custom:0`.
+ */
+export function forgetPendingPoseOfMap(id: string): void {
+  forgetPendingPose?.(id)
+}
+
+/**
  * Says which map the pose the camera reports belongs to.
  *
  * @param key The pose key of the map that is on the screen, or `undefined` when no map is.
@@ -46,6 +60,21 @@ export function trackPoseOf(key: string | undefined): void {
 export function startPoseTracking(write: (poses: StoredPoses) => void = writeMapPoses): () => void {
   const pending = new Map<string, StoredPose>()
   let timer: ReturnType<typeof setTimeout> | undefined
+
+  /**
+   * Drops the waiting poses of a map.
+   *
+   * @param id The value of the map in the list.
+   */
+  function forgetPendingOf(id: string): void {
+    for (const key of pending.keys()) {
+      if (key === id || key.startsWith(`${id}:`)) {
+        pending.delete(key)
+      }
+    }
+  }
+
+  forgetPendingPose = forgetPendingOf
 
   /**
    * Writes the collected poses and empties the collection.
@@ -93,6 +122,10 @@ export function startPoseTracking(write: (poses: StoredPoses) => void = writeMap
 
   return (): void => {
     stop()
+
+    if (forgetPendingPose === forgetPendingOf) {
+      forgetPendingPose = undefined
+    }
 
     if (timer !== undefined) {
       clearTimeout(timer)

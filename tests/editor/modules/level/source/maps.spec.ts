@@ -5,7 +5,6 @@ import type { StorageLike } from '../../../../../src/editor/modules/persistedRef
 import {
   availableMapIdOf,
   customMaps,
-  duplicateMap,
   editedMapIdsOf,
   hasChangesOf,
   isAdditiveRoomsSourceOf,
@@ -22,6 +21,7 @@ import {
   type MapGroupEntry,
 } from '../../../../../src/editor/modules/level/source/maps.ts'
 import { forgetCustomMaps } from '../../../../../src/editor/modules/level/source/maps/customMaps.ts'
+import { duplicateMap } from '../../../../../src/editor/modules/level/source/maps/mapCopy.ts'
 import { FLAT_ROOMS_SOURCE, MINIMAL_PRESET } from '../../../../../src/editor/modules/level/blankLevel.ts'
 
 /**

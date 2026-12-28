@@ -282,6 +282,32 @@ export function writeMapPoses(poses: StoredPoses, storage?: StorageLike): void {
 }
 
 /**
+ * Takes every stored pose of a map out of the browser.
+ *
+ * @param id The value of the map in the list, like `custom:0`.
+ * @param storage The storage to write, the localStorage of the page by default.
+ */
+export function dropMapPosesOf(id: string, storage?: StorageLike): void {
+  const target = storage ?? getLocalStorage(undefined)
+
+  if (target === undefined) {
+    return
+  }
+
+  const kept = Object.fromEntries(
+    Object.entries(readMapPoses(target)).filter(([key]) => {
+      return key !== id && !key.startsWith(`${id}:`)
+    }),
+  )
+
+  try {
+    target.setItem(MAP_POSES_KEY, JSON.stringify(kept))
+  } catch {
+    reportProblem('mapPoses', 'localStorage', 'The camera poses could not be saved: the storage is full.')
+  }
+}
+
+/**
  * What the pose of a map that is opening depends on.
  */
 export type PoseForOpenQuery = {

@@ -1,5 +1,6 @@
 import type { Extension } from '@codemirror/state'
 import { Decoration, ViewPlugin, type DecorationSet, type EditorView, type ViewUpdate } from '@codemirror/view'
+import { entityReferenceAtOf } from './entityReferences.ts'
 import {
   aslSymbolsOf,
   jumpTargetAt,
@@ -23,6 +24,20 @@ export const CURRENT_OCCURRENCE_CLASS = 'asl-occurrence-current'
  * The class of a name the control key turns into a link, under the pointer.
  */
 export const JUMP_TARGET_CLASS = 'asl-jump-target'
+
+/**
+ * The range of a name the control key turns into a link.
+ */
+type JumpTargetRange = {
+  /**
+   * The first character of the name.
+   */
+  readonly from: number
+  /**
+   * The character after the name.
+   */
+  readonly to: number
+}
 
 /**
  * Reads the name the caret stands on.
@@ -142,10 +157,14 @@ export function occurrenceHighlightsOf(): Extension {
  * main script defines.
  *
  * @param otherTargetOf Reads the definition of a name in the other panel, when the field has one.
+ * @param entityTargetOf Reads the entity reference of a plain word, when the level has one.
  *
  * @returns The extension of the editor.
  */
-export function jumpTargetHighlightsOf(otherTargetOf?: (symbol: AslSymbol) => AslSymbol | undefined): Extension {
+export function jumpTargetHighlightsOf(
+  otherTargetOf?: (symbol: AslSymbol) => AslSymbol | undefined,
+  entityTargetOf?: (name: string) => unknown,
+): Extension {
   return ViewPlugin.fromClass(
     class {
       /**
@@ -171,7 +190,7 @@ export function jumpTargetHighlightsOf(otherTargetOf?: (symbol: AslSymbol) => As
       /**
        * The name under the pointer, while it has the underline.
        */
-      private underlined: AslSymbol | undefined
+      private underlined: JumpTargetRange | undefined
 
       /**
        * Follows the control key while the pointer stands on the field.
@@ -297,18 +316,18 @@ export function jumpTargetHighlightsOf(otherTargetOf?: (symbol: AslSymbol) => As
       /**
        * Puts the underline on a name, or drops it.
        *
-       * @param symbol The name under the pointer, when the pointer stands on a link.
+       * @param target The name under the pointer, when the pointer stands on a link.
        */
-      draw(symbol: AslSymbol | undefined): void {
-        this.underlined = symbol
+      draw(target: JumpTargetRange | undefined): void {
+        this.underlined = target
 
-        if (symbol === undefined) {
+        if (target === undefined) {
           this.decorations = Decoration.none
 
           return
         }
 
-        this.decorations = Decoration.set([Decoration.mark({ class: JUMP_TARGET_CLASS }).range(symbol.from, symbol.to)])
+        this.decorations = Decoration.set([Decoration.mark({ class: JUMP_TARGET_CLASS }).range(target.from, target.to)])
       }
 
       /**
@@ -316,7 +335,7 @@ export function jumpTargetHighlightsOf(otherTargetOf?: (symbol: AslSymbol) => As
        *
        * @returns The name the control click would jump from, or `undefined` when the pointer is not on one.
        */
-      targetOfPointer(): AslSymbol | undefined {
+      targetOfPointer(): JumpTargetRange | undefined {
         if (!this.held || this.pointer === undefined) {
           return undefined
         }
@@ -327,28 +346,31 @@ export function jumpTargetHighlightsOf(otherTargetOf?: (symbol: AslSymbol) => As
           return undefined
         }
 
-        const symbols = aslSymbolsOf(this.view.state.doc.toString())
+        const text = this.view.state.doc.toString()
+        const symbols = aslSymbolsOf(text)
         const target = jumpTargetAt(symbols, place)
 
         if (target !== undefined) {
           return target.symbol
         }
 
-        if (otherTargetOf === undefined) {
-          return undefined
+        if (otherTargetOf !== undefined) {
+          const symbol = symbolAt(symbols, place)
+
+          if (symbol !== undefined && otherTargetOf(symbol) !== undefined) {
+            return symbol
+          }
         }
 
-        const symbol = symbolAt(symbols, place)
+        if (entityTargetOf !== undefined) {
+          const reference = entityReferenceAtOf(text, place)
 
-        if (symbol === undefined) {
-          return undefined
+          if (reference !== undefined && entityTargetOf(reference.name) !== undefined) {
+            return reference
+          }
         }
 
-        if (otherTargetOf(symbol) === undefined) {
-          return undefined
-        }
-
-        return symbol
+        return undefined
       }
     },
     {

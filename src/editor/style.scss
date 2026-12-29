@@ -190,7 +190,6 @@ body.is-dragging {
   pointer-events: none;
 }
 
-
 // The tooltip of a problem of a source: the code mirror mounts its tooltips into the page body, so the box stands over
 // every widget of the dock. It lives here, not in the scoped style of the field, because the body is outside the
 // component (2026-12-09, the owner: the tooltip hid under the widget above the field).
@@ -327,6 +326,32 @@ body .cm-tooltip.cm-tooltip-hover .cm-tooltip-section {
 
   &:hover {
     color: $accent;
+  }
+}
+
+// the tooltip of an entity reference of a script: the word, its kind and the jump action, placed like the tooltip of a
+// command (TODO 530)
+.asl-entity-popup {
+  max-width: 360px;
+}
+
+.asl-entity-popup .asl-symbol-popup-value code {
+  color: $accent;
+}
+
+.asl-entity-popup-link-line {
+  margin: 4px 0 0;
+}
+
+.asl-entity-popup a {
+  color: $accent;
+  text-decoration-line: underline;
+  text-decoration-skip-ink: none;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+
+  &:hover {
+    color: $text;
   }
 }
 

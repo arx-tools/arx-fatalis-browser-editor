@@ -26,12 +26,10 @@ import {
   scriptErrorSummaryOf,
   type EntityScriptErrorSummary,
 } from '../../../modules/level/entities/entityScriptErrors.ts'
-import { arxVector3toVector3, floorBelow } from '../../../../generator/meshes.ts'
+import { floorBelow } from '../../../../generator/meshes.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
-import { worldPositionToGame } from '../camera/cameraPose.ts'
-import { jumpPoseOf } from '../camera/jumpPose.ts'
 import { selectionModeOf, SPAWN_ITEM, selectionStore } from '../../../modules/selection/selectionStore.ts'
-import { playerEyeOf, playerSpawnOf, spawnFromCameraOf } from '../../../modules/level/entities/playerSpawn.ts'
+import { playerSpawnOf, spawnFromCameraOf } from '../../../modules/level/entities/playerSpawn.ts'
 import { createSetSpawnRecord } from '../../../modules/history/records/spawn.ts'
 import { createSetEntityPositionRecord } from '../../../modules/history/records/entities.ts'
 import { createCompositeRecord } from '../../../modules/history/records/composite.ts'
@@ -44,7 +42,7 @@ import { createRevealGate, revealRowIn } from '../shared/revealRow.ts'
 import { useOpenSections } from '../shared/useOpenSections.ts'
 import IconButton from '../../IconButton.vue'
 import ToggleButton from '../../ToggleButton.vue'
-import { ENTITY_JUMP_DISTANCE, entityRowsOf, type EntityRow } from '../../../modules/level/entities/entityRows.ts'
+import { entityRowsOf, type EntityRow } from '../../../modules/level/entities/entityRows.ts'
 import {
   countEntityScriptRowsOf,
   entityScriptFoldersOf,
@@ -75,6 +73,7 @@ import {
   listDataDirEntityScripts,
   type DataDirEntityScripts,
 } from '../../../modules/level/source/dataDir.ts'
+import { jumpToEntityOf, jumpToPlayerOf } from './entityJump.ts'
 import EntityScriptTreeRows from './EntityScriptTreeRows.vue'
 
 /**
@@ -954,19 +953,13 @@ function handleFilterKeydown(event: KeyboardEvent): void {
  * @param row The row of the list.
  */
 function jumpTo(row: EntityRow): void {
-  const pose = cameraStore.pose.value
   const map = levelStore.map.value
 
-  if (pose === undefined || map === undefined) {
+  if (map === undefined) {
     return
   }
 
-  // the DLF position of an entity is the local space of the level, which is where the model of the door of level 0 is
-  // (the map is `M(v - scenePosition)`), and the camera's pose is the game's own space: the way back is the inverse of
-  // the one the view applies (2026-11-22, the owner: the jump of the rows went out of the level)
-  const target = worldPositionToGame(arxVector3toVector3(row.position), map.scenePosition)
-
-  cameraStore.moveCamera(jumpPoseOf(pose, target, ENTITY_JUMP_DISTANCE))
+  jumpToEntityOf(map, row)
 }
 
 /**
@@ -1040,18 +1033,13 @@ function jumpToInstance(instance: EntityScriptInstanceNode): void {
  * the rows of the entities do (the camera keeps its own orientation).
  */
 function jumpToPlayer(): void {
-  const pose = cameraStore.pose.value
   const map = levelStore.map.value
 
-  if (pose === undefined || map === undefined) {
+  if (map === undefined) {
     return
   }
 
-  // the camera goes to the eye of the player, which is where the walkable view starts, not to the feet
-  const eye = playerEyeOf(map)
-  const target = worldPositionToGame(arxVector3toVector3(eye), map.scenePosition)
-
-  cameraStore.moveCamera(jumpPoseOf(pose, target, ENTITY_JUMP_DISTANCE))
+  jumpToPlayerOf(map)
 }
 
 /**

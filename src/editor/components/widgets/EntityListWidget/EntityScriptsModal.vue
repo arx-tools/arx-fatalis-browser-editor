@@ -30,8 +30,20 @@ import {
   scriptEditStore,
   type ScriptEditWriter,
 } from '../../../modules/asl/scriptEdits.ts'
-import type { ScriptDialogPanelChange } from '../../../modules/entities/entityScriptDialog.ts'
+import {
+  closeEntityScripts,
+  openEntityScriptsOf,
+  openPlayerScripts,
+  scriptDialogTarget,
+  type ScriptDialogPanelChange,
+} from '../../../modules/entities/entityScriptDialog.ts'
 import { aslCompletionSourceOf, commandTooltipsOf } from '../../../modules/asl/commandActions.ts'
+import {
+  entityReferenceJumpsOf,
+  entityReferenceTooltipsOf,
+  entityReferencesOf,
+  type EntityReferenceTarget,
+} from '../../../modules/asl/entityReferences.ts'
 import {
   canRedoOf,
   canUndoOf,
@@ -58,6 +70,9 @@ import {
   type AslRenameRequest,
 } from '../../../modules/asl/symbolActions.ts'
 import { jumpTargetHighlightsOf, occurrenceHighlightsOf } from '../../../modules/asl/symbolHighlights.ts'
+import { selectionStore, SPAWN_ITEM } from '../../../modules/selection/selectionStore.ts'
+import { entityRowsOf } from '../../../modules/level/entities/entityRows.ts'
+import { jumpToEntityOf, jumpToPlayerOf } from './entityJump.ts'
 import ScriptPanel from './ScriptPanel.vue'
 
 /**
@@ -636,27 +651,72 @@ function jumpToMainOf(target: AslSymbol): void {
 }
 
 /**
- * The extensions of the names of the two panels: the boxes of the places of the name of the caret, the link of the
- * control key, the jump to the assignment above or to the label, the tooltip of the scope and the type, and the rename
- * of a name (2026-12-14, the owner). The instance panel asks the main script for a name it defines nowhere of its own.
+ * The entity references of the level on the screen.
  */
-const mainSymbolExtensions = [
-  occurrenceHighlightsOf(),
-  jumpTargetHighlightsOf(),
-  definitionJumpsOf(),
-  variableTooltipsOf(),
-  commandTooltipsOf(),
-  renamesOf(openRename),
-]
+const entityReferences = computed(() => {
+  return entityReferencesOf(levelStore.map.value)
+})
 
-const instanceSymbolExtensions = [
-  occurrenceHighlightsOf(),
-  jumpTargetHighlightsOf(mainDefinitionOf),
-  definitionJumpsOf({ targetOf: mainDefinitionOf, jumpTo: jumpToMainOf }),
-  variableTooltipsOf(),
-  commandTooltipsOf(),
-  renamesOf(openRename),
-]
+/**
+ * Reads the target of an entity reference of a script.
+ *
+ * @param name The word of the script.
+ *
+ * @returns The thing the word names, or `undefined` when the level has no such entity or player.
+ */
+function entityReferenceTargetOf(name: string): EntityReferenceTarget | undefined {
+  return entityReferences.value.get(name.toLowerCase())
+}
+
+/**
+ * Marks the target of an entity reference in the level and moves the camera there.
+ *
+ * @param target The entity or the player of the reference.
+ */
+function selectAndJumpToEntityReferenceOf(target: EntityReferenceTarget): void {
+  const map = levelStore.map.value
+
+  if (target.kind === 'player') {
+    selectionStore.selectMany([SPAWN_ITEM], 'replace')
+
+    if (map !== undefined) {
+      jumpToPlayerOf(map)
+    }
+
+    return
+  }
+
+  selectionStore.selectEntities([target.index], 'replace')
+
+  if (map === undefined) {
+    return
+  }
+
+  const row = entityRowsOf(map).find((candidate) => {
+    return candidate.index === target.index
+  })
+
+  if (row !== undefined) {
+    jumpToEntityOf(map, row)
+  }
+}
+
+/**
+ * Tells whether the dialog already shows the scripts of an entity reference target.
+ *
+ * @param target The entity or the player of the reference.
+ *
+ * @returns True when the same scripts are open.
+ */
+function isOpenEntityReferenceOf(target: EntityReferenceTarget): boolean {
+  const current = scriptDialogTarget.value
+
+  if (target.kind === 'player') {
+    return current?.kind === 'player'
+  }
+
+  return current?.kind === 'entity' && current.index === target.index
+}
 
 /**
  * The source of the completion of the two panels: the commands of the engine, their subcommands and the fixed values of
@@ -885,6 +945,83 @@ function close(): void {
   flush()
   emit('close', panelChangesOf())
 }
+
+/**
+ * Flushes and closes the dialog before the reference takes the camera away.
+ */
+function closeForEntityReference(): void {
+  flush()
+  closeEntityScripts(panelChangesOf())
+}
+
+/**
+ * Jumps to the target of an entity reference, and closes the dialog.
+ *
+ * @remarks
+ * The call to action of the info popup closes the dialog, because the entity is on the level behind it.
+ *
+ * @param target The entity or the player of the reference.
+ */
+function jumpToEntityReferenceOf(target: EntityReferenceTarget): void {
+  closeForEntityReference()
+  selectAndJumpToEntityReferenceOf(target)
+}
+
+/**
+ * Opens the scripts of the target of an entity reference, as a double click on the entity would.
+ *
+ * @remarks
+ * A control click on a name of the script selects the target, jumps to it and opens its scripts. The target already
+ * open keeps its dialog; the camera and the selection follow the reference.
+ *
+ * @param target The entity or the player of the reference.
+ */
+function openEntityReferenceOf(target: EntityReferenceTarget): void {
+  if (!isOpenEntityReferenceOf(target)) {
+    closeForEntityReference()
+  }
+
+  selectAndJumpToEntityReferenceOf(target)
+
+  if (isOpenEntityReferenceOf(target)) {
+    return
+  }
+
+  if (target.kind === 'player') {
+    openPlayerScripts()
+
+    return
+  }
+
+  openEntityScriptsOf(target.index)
+}
+
+/**
+ * The extensions of the names of the two panels: the boxes of the places of the name of the caret, the link of the
+ * control key, the jump to the assignment above or to the label, the tooltip of the scope and the type, and the rename
+ * of a name (2026-12-14, the owner). The instance panel asks the main script for a name it defines nowhere of its own.
+ */
+const mainSymbolExtensions = [
+  occurrenceHighlightsOf(),
+  jumpTargetHighlightsOf(undefined, entityReferenceTargetOf),
+  definitionJumpsOf(),
+  entityReferenceJumpsOf(entityReferenceTargetOf, openEntityReferenceOf),
+  variableTooltipsOf(),
+  commandTooltipsOf(),
+  entityReferenceTooltipsOf(entityReferenceTargetOf, jumpToEntityReferenceOf),
+  renamesOf(openRename),
+]
+
+const instanceSymbolExtensions = [
+  occurrenceHighlightsOf(),
+  jumpTargetHighlightsOf(mainDefinitionOf, entityReferenceTargetOf),
+  definitionJumpsOf({ targetOf: mainDefinitionOf, jumpTo: jumpToMainOf }),
+  entityReferenceJumpsOf(entityReferenceTargetOf, openEntityReferenceOf),
+  variableTooltipsOf(),
+  commandTooltipsOf(),
+  entityReferenceTooltipsOf(entityReferenceTargetOf, jumpToEntityReferenceOf),
+  renamesOf(openRename),
+]
 
 /**
  * The line of the footer of a panel: the lines and the characters of its script.

@@ -352,7 +352,7 @@ defineExpose({ revealPosition })
   text-decoration-line: underline;
   text-decoration-thickness: 1px;
   text-decoration-color: $accent;
-  text-underline-offset: 2px;
+  text-underline-offset: 4px;
   cursor: pointer;
 }
 </style>

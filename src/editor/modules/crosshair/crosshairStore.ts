@@ -1,3 +1,4 @@
+import type { ArxVector3 } from 'arx-convert/types'
 import { shallowRef, type ShallowRef } from 'vue'
 
 /**
@@ -18,11 +19,20 @@ export type CrosshairStore = {
    */
   readonly polygon: ShallowRef<number | undefined>
   /**
-   * Reports the polygon the crosshair is on.
+   * The point of the level the crosshair is on, in the game's coordinates, or `undefined` when the ray hits nothing.
+   *
+   * @remarks
+   * The point is the exact intersection of the crosshair with the terrain. The light and entity creation read it, so
+   * the new object stands under the crosshair and not in the middle of the face.
+   */
+  readonly point: ShallowRef<ArxVector3 | undefined>
+  /**
+   * Reports the polygon the crosshair is on, and the point where the ray met it.
    *
    * @param polygon The polygon, or `undefined` for nothing.
+   * @param point The point of the ray hit, in the game's coordinates.
    */
-  readonly set: (polygon: number | undefined) => void
+  readonly set: (polygon: number | undefined, point?: ArxVector3) => void
 }
 
 /**
@@ -32,13 +42,21 @@ export type CrosshairStore = {
  */
 export function createCrosshairStore(): CrosshairStore {
   const polygon = shallowRef<number | undefined>(undefined)
+  const point = shallowRef<ArxVector3 | undefined>(undefined)
 
   return {
     polygon,
-    set: (next: number | undefined): void => {
+    point,
+    set: (next: number | undefined, nextPoint?: ArxVector3): void => {
       // a shallow ref compares its value: a frame that finds the same face writes the same number, and nothing
       // watching the store wakes up (the walkable view picks on every frame it draws)
       polygon.value = next
+
+      if (next === undefined || nextPoint === undefined) {
+        point.value = undefined
+      } else {
+        point.value = { ...nextPoint }
+      }
     },
   }
 }

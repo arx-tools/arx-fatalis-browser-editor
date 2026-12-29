@@ -369,13 +369,15 @@ void describe('updateLightMarkers', () => {
     assert.deepEqual(sprite.position.toArray(), [4, -5, -6])
   })
 
-  void it('rebuilds the group when the number of lights changes', () => {
+  void it('adds only the new markers when the list grows, and keeps the ones before it', () => {
     const textures = texturesOf()
     const group = createLightMarkers([light()], textures)
+    const first = group.children.at(0)
 
     updateLightMarkers(group, [light(), light({ flags: ArxLightFlags.StartExtinguished })], textures)
 
     assert.equal(group.children.length, 2)
+    assert.equal(group.children.at(0), first)
 
     const second = group.children.at(1)
 

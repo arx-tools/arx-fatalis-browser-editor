@@ -314,6 +314,21 @@ function lightLabelOf(record: Extract<HistoryRecord, { readonly kind: 'setLight'
 }
 
 /**
+ * The caption of an insertion of lights.
+ *
+ * @param record The record of the step.
+ *
+ * @returns `Add light 3`, or `Add 2 lights` when the step adds more than one.
+ */
+function insertedLightLabelOf(record: Extract<HistoryRecord, { readonly kind: 'insertLights' }>): string {
+  if (record.indices.length === 1) {
+    return `Add light ${record.indices[0]}`
+  }
+
+  return `Add ${record.indices.length} lights`
+}
+
+/**
  * The caption of a move of faces into a room.
  *
  * @param record The record of the step.
@@ -367,6 +382,7 @@ const LABELERS: { [Kind in HistoryRecord['kind']]?: LabelerOf<Kind> } = {
     return `Delete ${new Set(record.from).size} room(s)`
   },
   importMesh: importLabelOf,
+  insertLights: insertedLightLabelOf,
   mergeTriangles: () => {
     return 'Merge two triangles into a quad'
   },

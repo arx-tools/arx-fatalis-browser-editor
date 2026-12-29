@@ -57,7 +57,9 @@ import {
   type EntityScriptTreeRow,
 } from '../../../modules/level/entities/entityScriptTree.ts'
 import { ENTITY_CATEGORY_IDS, entityNameOf } from '../../../../generator/arxMap/entityNames.ts'
-import { addEntityAtSpawnOf } from '../../../modules/level/entities/entityAdd.ts'
+import { addEntityAtOf } from '../../../modules/level/entities/entityAdd.ts'
+import { crosshairPlacementOf } from '../../../modules/crosshair/crosshairPlacement.ts'
+import { crosshairStore } from '../../../modules/crosshair/crosshairStore.ts'
 import {
   openEntityScriptsOf,
   openInstanceScriptsOf,
@@ -852,14 +854,38 @@ function openMainScript(main: EntityScriptMainNode): void {
 }
 
 /**
- * Adds an entity of a main script at the spawn of the level.
+ * Adds an entity of a main script at the crosshair, and faces it the way the camera looks.
  *
  * @param main The main script of the folder.
  */
-function addEntityAtSpawn(main: EntityScriptMainNode): void {
-  addEntityAtSpawnOf(main).catch(() => {
+function addEntityAtCrosshair(main: EntityScriptMainNode): void {
+  const map = levelStore.map.value
+
+  if (map === undefined) {
+    return
+  }
+
+  const pose = cameraStore.pose.value
+  const position = crosshairPlacementOf(map, crosshairStore.point.value, pose)
+  const yaw = pose?.angle.yaw ?? playerSpawnOf(map).yaw
+
+  addEntityAtOf(main, { position, yaw }).catch(() => {
     // no free identifier, or the level changed while the data directory was read
   })
+}
+
+/**
+ * Deletes one entity of the list through the history.
+ *
+ * @param instance The instance row of the entity.
+ */
+function deleteInstance(instance: EntityScriptInstanceNode): void {
+  if (instance.entityIndex === undefined) {
+    return
+  }
+
+  selectionStore.selectEntities([instance.entityIndex], 'replace')
+  deleteSelectedEntities()
 }
 
 /**
@@ -1579,7 +1605,8 @@ onBeforeUnmount(() => {
           @select-player="selectPlayer"
           @jump-player="jumpToPlayer"
           @set-spawn-to-camera="setSpawnToCamera"
-          @add-entity="addEntityAtSpawn"
+          @add-entity="addEntityAtCrosshair"
+          @delete-instance="deleteInstance"
         />
       </AccordionRow>
       <template v-if="topLevelFolders.length > 0">
@@ -1616,7 +1643,8 @@ onBeforeUnmount(() => {
             @select-player="selectPlayer"
             @jump-player="jumpToPlayer"
             @set-spawn-to-camera="setSpawnToCamera"
-            @add-entity="addEntityAtSpawn"
+            @add-entity="addEntityAtCrosshair"
+            @delete-instance="deleteInstance"
           />
         </AccordionRow>
       </template>

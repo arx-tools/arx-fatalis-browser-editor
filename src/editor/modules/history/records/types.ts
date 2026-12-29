@@ -38,7 +38,13 @@ import type {
   SetRoomNameRecord,
   SetRoomRecord,
 } from './types/rooms.ts'
-import type { DeleteLightsRecord, LightChange, LightInsertion, SetLightRecord } from './types/lights.ts'
+import type {
+  DeleteLightsRecord,
+  InsertLightsRecord,
+  LightChange,
+  LightInsertion,
+  SetLightRecord,
+} from './types/lights.ts'
 import type {
   DeleteEntitiesRecord,
   EntityInsertion,
@@ -73,7 +79,13 @@ export type {
   SetRoomRecord,
 } from './types/rooms.ts'
 
-export type { DeleteLightsRecord, LightChange, LightInsertion, SetLightRecord } from './types/lights.ts'
+export type {
+  DeleteLightsRecord,
+  InsertLightsRecord,
+  LightChange,
+  LightInsertion,
+  SetLightRecord,
+} from './types/lights.ts'
 
 export type {
   DeleteEntitiesRecord,
@@ -145,6 +157,7 @@ export type HistoryRecord =
   | DeleteLightsRecord
   | DeleteRoomsRecord
   | ImportMeshRecord
+  | InsertLightsRecord
   | MergeTrianglesRecord
   | PasteFacesRecord
   | RenameFaceGroupRecord

@@ -1,5 +1,11 @@
 import type { ArxLight } from 'arx-convert/types'
-import { HISTORY_RECORD_VERSION, type DeleteLightsRecord, type SetLightEdit, type SetLightRecord } from './types.ts'
+import {
+  HISTORY_RECORD_VERSION,
+  type DeleteLightsRecord,
+  type InsertLightsRecord,
+  type SetLightEdit,
+  type SetLightRecord,
+} from './types.ts'
 
 /**
  * Copies a light of a step, so the record does not share the vectors of the level.
@@ -8,7 +14,7 @@ import { HISTORY_RECORD_VERSION, type DeleteLightsRecord, type SetLightEdit, typ
  *
  * @returns A light with vectors of its own.
  */
-function copyLightOf(light: ArxLight): ArxLight {
+export function copyLightOf(light: ArxLight): ArxLight {
   return {
     ...light,
     position: { ...light.position },
@@ -98,6 +104,48 @@ export function createDeleteLightsRecord(
     }),
     lights: sorted.map((removal) => {
       return copyLightOf(removal.light)
+    }),
+  }
+}
+
+/**
+ * Builds the record of a light insertion, the way a step writes it down.
+ *
+ * @remarks
+ * The insertions are sorted by their index and an insertion that comes twice is one, so the same selection gives the
+ * same record whatever order the store held it in. The lights are copied: the map keeps the live light, and a later edit
+ * of it must not reach back into the step.
+ *
+ * @param insertions The new lights, with the index each of them takes.
+ *
+ * @returns The record of the step.
+ */
+export function createInsertLightsRecord(
+  insertions: Iterable<{ readonly index: number; readonly light: ArxLight }>,
+): InsertLightsRecord {
+  const byIndex = new Map<number, { readonly index: number; readonly light: ArxLight }>()
+
+  for (const insertion of insertions) {
+    if (!byIndex.has(insertion.index)) {
+      byIndex.set(insertion.index, insertion)
+    }
+  }
+
+  const sorted = byIndex
+    .values()
+    .toArray()
+    .toSorted((one, other) => {
+      return one.index - other.index
+    })
+
+  return {
+    version: HISTORY_RECORD_VERSION,
+    kind: 'insertLights',
+    indices: sorted.map((insertion) => {
+      return insertion.index
+    }),
+    lights: sorted.map((insertion) => {
+      return copyLightOf(insertion.light)
     }),
   }
 }

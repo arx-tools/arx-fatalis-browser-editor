@@ -257,6 +257,41 @@ test('the copied entity pastes at the end of the list, and the copy is the selec
   await expect(list).toBeVisible()
 
   const total = await waitForEntityList(list)
+  const view = page.locator('[data-widget-kind="3d-view"] [data-entity-models]').first()
+  const canvas = page.locator('[data-widget-kind="3d-view"] canvas.stage').first()
+
+  await expect
+    .poll(
+      async () => {
+        return Number(await view.getAttribute('data-entity-models'))
+      },
+      { timeout: 60_000 },
+    )
+    .toBe(total - 1)
+
+  // the models of the entities before the copy: the copy keeps the group and every instance in it, and only adds the
+  // model of the new entity
+  await canvas.evaluate((node) => {
+    const scene = (
+      node as HTMLCanvasElement & {
+        readonly __arxViewScene?: {
+          readonly getObjectByName: (name: string) => { readonly children: unknown[] } | undefined
+        }
+      }
+    ).__arxViewScene
+    const group = scene?.getObjectByName('entity-models')
+    const store = globalThis as unknown as {
+      __entityModelSnapshot?: { readonly group: unknown; readonly children: unknown[] }
+    }
+
+    if (group === undefined) {
+      store.__entityModelSnapshot = undefined
+
+      return
+    }
+
+    store.__entityModelSnapshot = { group, children: [...group.children] }
+  })
 
   await list.locator('input[aria-label="Search entities"]').fill('human_base')
   await list.locator('input[aria-label="Search entities"]').blur()
@@ -284,6 +319,43 @@ test('the copied entity pastes at the end of the list, and the copy is the selec
   await expect(list.locator(`[data-entity-index="${String(total - 1)}"]`)).toHaveAttribute('data-selected', 'true')
   await expect(list.locator('[data-entity-index][data-selected="true"]')).toHaveCount(1)
 
+  await expect
+    .poll(
+      async () => {
+        return Number(await view.getAttribute('data-entity-models'))
+      },
+      { timeout: 60_000 },
+    )
+    .toBe(total)
+
+  const kept = await canvas.evaluate((node) => {
+    const scene = (
+      node as HTMLCanvasElement & {
+        readonly __arxViewScene?: {
+          readonly getObjectByName: (name: string) => { readonly children: unknown[] } | undefined
+        }
+      }
+    ).__arxViewScene
+    const group = scene?.getObjectByName('entity-models')
+    const store = globalThis as unknown as {
+      __entityModelSnapshot?: { readonly group: unknown; readonly children: readonly unknown[] }
+    }
+    const before = store.__entityModelSnapshot
+
+    if (group === undefined || before === undefined) {
+      return undefined
+    }
+
+    return {
+      groupSame: before.group === group,
+      kept: before.children.every((child) => {
+        return group.children.includes(child)
+      }),
+    }
+  })
+
+  expect(kept).toEqual({ groupSame: true, kept: true })
+
   // the paste is one step: the undo takes the copy out
   await page.keyboard.press('Control+z')
 
@@ -293,6 +365,49 @@ test('the copied entity pastes at the end of the list, and the copy is the selec
     })
     .toBe(total)
   await expect(list.locator(`[data-entity-index="${String(total - 1)}"]`)).toHaveCount(0)
+})
+
+test('copying two picked entities pastes both of them and selects both', async ({ page }) => {
+  test.setTimeout(120_000)
+
+  await page.setViewportSize({ width: 1631, height: 850 })
+  await seedLayout(page, ENTITY_LAYOUT)
+  await page.goto(editorUrlForLevel(8))
+
+  const list = page.locator('[data-widget-kind="entity-list"]')
+
+  await expect(list).toBeVisible()
+
+  const total = await waitForEntityList(list)
+
+  await list.locator('input[aria-label="Search entities"]').fill('human_base')
+  await list.locator('input[aria-label="Search entities"]').blur()
+
+  const rows = list.locator('[data-entity-index]')
+
+  await expect(rows.first()).toBeVisible()
+
+  await rows.nth(0).click()
+  await rows.nth(1).click({ modifiers: ['Shift'] })
+  await expect(list.locator('[data-entity-index][data-selected="true"]')).toHaveCount(2)
+
+  await page.keyboard.press('Control+c')
+  await page.keyboard.press('Control+v')
+
+  await expect
+    .poll(async () => {
+      return await totalOf(list)
+    })
+    .toBe(total + 2)
+  await expect(list.locator('[data-entity-index][data-selected="true"]')).toHaveCount(2)
+
+  await page.keyboard.press('Control+z')
+
+  await expect
+    .poll(async () => {
+      return await totalOf(list)
+    })
+    .toBe(total)
 })
 
 test('the undo of a deleted entity brings its model back in the same frame', async ({ page }) => {
@@ -477,6 +592,58 @@ test('the picked lights are deleted and copied from the inspector', async ({ pag
       return await totalOf(inspector)
     })
     .toBe(total)
+
+  // two lights of the selection go through the clipboard in one step
+  await inspector.locator('.light').nth(0).click()
+  await inspector
+    .locator('.light')
+    .nth(1)
+    .click({ modifiers: ['Shift'] })
+  await expect(inspector.locator('.selection')).toContainText('2 selected')
+  await page.keyboard.press('Control+c')
+  await page.keyboard.press('Control+v')
+
+  await expect
+    .poll(async () => {
+      return await totalOf(inspector)
+    })
+    .toBe(total + 2)
+  await expect(inspector.locator('.selection')).toContainText('2 selected')
+
+  await page.keyboard.press('Control+z')
+
+  await expect
+    .poll(async () => {
+      return await totalOf(inspector)
+    })
+    .toBe(total)
+
+  // the copy of a selected row copies the whole selection with it
+  const copyRow = inspector.locator('.light').nth(0)
+  const copyIndex = await copyRow.getAttribute('data-light-index')
+
+  await copyRow.click()
+  await inspector
+    .locator('.light')
+    .nth(1)
+    .click({ modifiers: ['Shift'] })
+  await expect(inspector.locator(`.light[data-light-index="${copyIndex ?? ''}"]`)).toHaveClass(/is-selected/)
+  await inspector.locator(`.light[data-light-index="${copyIndex ?? ''}"] button.copy`).click()
+
+  await expect
+    .poll(async () => {
+      return await totalOf(inspector)
+    })
+    .toBe(total + 2)
+  await expect(inspector.locator('.selection')).toContainText('2 selected')
+
+  await page.keyboard.press('Control+z')
+
+  await expect
+    .poll(async () => {
+      return await totalOf(inspector)
+    })
+    .toBe(total)
 })
 
 test('the selection inspector lists every picked entity, not only the focus', async ({ page }) => {
@@ -526,4 +693,56 @@ test('the selection inspector lists every picked entity, not only the focus', as
   )
 
   expect(names).toEqual(expect.arrayContaining(picked))
+})
+
+test('the trash of an entity row deletes that entity, and the player row has no delete', async ({ page }) => {
+  test.setTimeout(120_000)
+
+  await page.setViewportSize({ width: 1631, height: 850 })
+  await seedLayout(page, ENTITY_LAYOUT)
+  await page.goto(editorUrlForLevel(8))
+
+  const list = page.locator('[data-widget-kind="entity-list"]')
+
+  await expect(list).toBeVisible()
+
+  const total = await waitForEntityList(list)
+
+  // the player sits in its own section, and carries no delete: the spawn is not an entity
+  await list.locator('.AccordionRow', { hasText: 'Player' }).locator('.head').click()
+
+  const playerRow = list.locator('.player-row')
+
+  await expect(playerRow).toBeVisible()
+  await expect(playerRow.getByRole('button', { name: /^Delete entity /u })).toHaveCount(0)
+
+  await list.locator('input[aria-label="Search entities"]').fill('human_base')
+  await list.locator('input[aria-label="Search entities"]').blur()
+
+  const rows = list.locator('[data-entity-index]')
+
+  await expect(rows.first()).toBeVisible()
+
+  const rowCount = await rows.count()
+
+  await rows
+    .first()
+    .getByRole('button', { name: /^Delete entity /u })
+    .click()
+
+  await expect
+    .poll(async () => {
+      return await totalOf(list)
+    })
+    .toBe(total - 1)
+  await expect(rows).toHaveCount(rowCount - 1)
+
+  await page.keyboard.press('Control+z')
+
+  await expect
+    .poll(async () => {
+      return await totalOf(list)
+    })
+    .toBe(total)
+  await expect(rows).toHaveCount(rowCount)
 })

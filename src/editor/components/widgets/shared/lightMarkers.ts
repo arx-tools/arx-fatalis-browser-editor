@@ -699,7 +699,7 @@ export function updateLightMarkers(
     return false
   },
 ): void {
-  if (group.children.length !== lights.length) {
+  if (group.children.length > lights.length) {
     disposeLightMarkers(group)
 
     for (const [index, light] of lights.entries()) {
@@ -740,5 +740,20 @@ export function updateLightMarkers(
 
     child.scale.set(size, size, 1)
     child.position.copy(arxVector3toVector3(light.position))
+  }
+
+  // a light that comes in at the end of the list takes a marker of its own: the markers before it keep theirs, so an
+  // added light does not dispose and rebuild the whole list
+  for (let index = group.children.length; index < lights.length; index = index + 1) {
+    const light = lights[index]
+
+    if (light === undefined) {
+      continue
+    }
+
+    const marker = markerOf(light, textures, index)
+
+    marker.visible = !isHidden(light)
+    group.add(marker)
   }
 }

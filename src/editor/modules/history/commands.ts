@@ -29,7 +29,7 @@ import {
   translateFacesCommandOf,
   uvCommandOf,
 } from './commands/faces.ts'
-import { deleteLightsCommandOf, lightCommandOf } from './commands/lights.ts'
+import { deleteLightsCommandOf, insertLightsCommandOf, lightCommandOf } from './commands/lights.ts'
 import { csgFacesCommandOf, importMeshCommandOf, pasteFacesCommandOf } from './commands/meshes.ts'
 import { deleteRoomsCommandOf, roomCommandOf } from './commands/rooms.ts'
 
@@ -92,6 +92,10 @@ export function commandOf(record: HistoryRecord, level: MutableLevel): HistoryCo
 
   if (record.kind === 'deleteLights') {
     return deleteLightsCommandOf(record, level)
+  }
+
+  if (record.kind === 'insertLights') {
+    return insertLightsCommandOf(record, level)
   }
 
   if (record.kind === 'deleteEntities') {

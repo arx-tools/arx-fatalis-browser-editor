@@ -24,6 +24,7 @@ import {
   pickPolygon,
   pickPolygonAt,
   pickPolygons,
+  pickSurface,
   polygonFillGeometry,
   splitBySide,
 } from '../../../../../src/editor/components/widgets/View3DWidget/polygonSelection.ts'
@@ -165,6 +166,30 @@ function sceneLookingAtTheFloor(): { camera: PerspectiveCamera; meshes: Mesh[]; 
 
   return { camera, meshes: [mesh], triangleToPolygon: triangleToPolygonMap([floor]) }
 }
+
+void describe('pickSurface', () => {
+  void it('reads the point where the crosshair meets the face', () => {
+    const { camera, meshes, triangleToPolygon } = sceneLookingAtTheFloor()
+    const hit = pickSurface(camera, meshes, triangleToPolygon)
+
+    if (hit === undefined) {
+      throw new Error('the crosshair met no face')
+    }
+
+    assert.equal(hit.polygon, 0)
+    assert.ok(Math.abs(hit.point.x + 5) < 1e-6)
+    assert.ok(Math.abs(hit.point.y) < 1e-6)
+    assert.ok(Math.abs(hit.point.z - 5) < 1e-3)
+  })
+
+  void it('reads no point when the ray hits nothing', () => {
+    const { camera, meshes, triangleToPolygon } = sceneLookingAtTheFloor()
+    camera.lookAt(1000, 0, 1000)
+    camera.updateMatrixWorld()
+
+    assert.equal(pickSurface(camera, meshes, triangleToPolygon), undefined)
+  })
+})
 
 void describe('pickPolygon', () => {
   void it('reads the polygon of the face under the middle of the canvas', () => {

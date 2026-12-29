@@ -43,11 +43,18 @@ import {
 } from '../shared/viewScene.ts'
 import ToggleButton from '../../ToggleButton.vue'
 import {
+  appendEntityModelsOf,
   localBoundsOfEntityModel,
   refreshEntityModelsOf,
+  truncateEntityModelsOf,
   updateEntityModelVisibility,
   updateEntityModels,
 } from '../../../modules/level/entities/entityModels.ts'
+import {
+  finishEntityModelsLoad,
+  reportEntityModelsLoad,
+  startEntityModelsLoad,
+} from '../../../modules/level/entities/entityModelsLoad.ts'
 import type { ScriptDialogContentChange } from '../../../modules/entities/entityScriptDialog.ts'
 import { isPlayerHovered, spawnRevision } from '../../../modules/level/entities/playerSpawn.ts'
 import { entityHoverStore } from '../../../modules/selection/entityHoverStore.ts'
@@ -109,6 +116,7 @@ let lightRadiusSpheres: LightRadiusSpheres | undefined
 
 let lightTextures: LightMarkerTextures | undefined
 let entityModels: Group | undefined
+let entityModelsLoadToken: symbol | undefined
 let playerModel: PlayerModel | undefined
 
 /**
@@ -674,6 +682,12 @@ function loadEntityModelsFor(map: ArxMap, dropped: boolean): void {
   const scene = view
   const generation = ++entityModelsGeneration
   const requestedKey = entityModelCache.listKeyOf(map)
+  let loadToken: symbol | undefined
+
+  if (!dropped && map.entities.length > 0) {
+    loadToken = startEntityModelsLoad(map.entities.length)
+    entityModelsLoadToken = loadToken
+  }
 
   if (dropped && entityModels !== undefined) {
     entityModelCache.store(entityModels, scene)
@@ -714,7 +728,14 @@ function loadEntityModelsFor(map: ArxMap, dropped: boolean): void {
     () => {
       return loadedMap === map && generation === entityModelsGeneration
     },
-    levelZipData.value,
+    {
+      zipData: levelZipData.value,
+      onProgress: (done, total) => {
+        if (loadToken !== undefined) {
+          reportEntityModelsLoad(loadToken, done, total)
+        }
+      },
+    },
   )
     .then((group) => {
       if (group === undefined) {
@@ -749,6 +770,17 @@ function loadEntityModelsFor(map: ArxMap, dropped: boolean): void {
     .catch(() => {
       // a data directory without the models is not an error of the view: the entities are still in the list
     })
+    .finally(() => {
+      if (loadToken === undefined) {
+        return
+      }
+
+      finishEntityModelsLoad(loadToken)
+
+      if (entityModelsLoadToken === loadToken) {
+        entityModelsLoadToken = undefined
+      }
+    })
 }
 
 /**
@@ -759,12 +791,81 @@ function loadEntityModelsFor(map: ArxMap, dropped: boolean): void {
  * the indices of the entities, and the models of the scene were placed by the index of the load: the view reads them again,
  * with their new places, the way the list of the entities is read again. A step that only moves an entity keeps its models
  * and moves them ({@link updateEntityModels}).
+ *
+ * A list that only grew at the end (a paste or a copy) keeps the models it has and loads the new ones: the game loads
+ * the FTL of a model once, and reading every entity again would drop the whole group from the scene for a moment. The
+ * same goes for a list cut at the end (the undo of an append, or a delete of the last entities), where the models before
+ * the cut stay.
  */
 function reloadEntityModelsOfCurrentMap(): void {
   const map = loadedMap
 
   if (map === undefined) {
     return
+  }
+
+  const models = entityModels
+  const previousKey = entityModelCache.key
+  const nextKey = entityModelCache.listKeyOf(map)
+
+  if (models !== undefined && previousKey !== undefined) {
+    if (map.entities.length > models.children.length && (previousKey === '' || nextKey.startsWith(`${previousKey},`))) {
+      const first = models.children.length
+      const generation = ++entityModelsGeneration
+
+      appendEntityModelsOf(models, map, first, {
+        isCurrent: (): boolean => {
+          return loadedMap === map && entityModels === models && generation === entityModelsGeneration
+        },
+        showHiddenEntities: showHiddenEntities.value,
+      })
+        .then((appended) => {
+          if (loadedMap !== map || entityModels !== models || generation !== entityModelsGeneration) {
+            return
+          }
+
+          if (!appended) {
+            loadEntityModelsFor(map, true)
+
+            return
+          }
+
+          entityModelCache.key = nextKey
+          updateEntityModelVisibility(models, map, showHiddenEntities.value)
+          models.visible = isEntitiesVisible.value
+          entityModelCount.value = models.children.length
+          missingModelCount.value = models.children.filter((child) => {
+            return child.name === 'missing-model'
+          }).length
+          syncEntityOutline(true)
+          selectionGizmo?.refresh()
+          loop.requestRender()
+        })
+        .catch(() => {
+          if (loadedMap === map && entityModels === models && generation === entityModelsGeneration) {
+            loadEntityModelsFor(map, true)
+          }
+        })
+
+      return
+    }
+
+    if (
+      map.entities.length < models.children.length &&
+      (nextKey === '' || previousKey.startsWith(`${nextKey},`)) &&
+      truncateEntityModelsOf(models, map.entities.length)
+    ) {
+      entityModelCache.key = nextKey
+      entityModelCount.value = models.children.length
+      missingModelCount.value = models.children.filter((child) => {
+        return child.name === 'missing-model'
+      }).length
+      syncEntityOutline(true)
+      selectionGizmo?.refresh()
+      loop.requestRender()
+
+      return
+    }
   }
 
   loadEntityModelsFor(map, true)
@@ -975,6 +1076,11 @@ function hideMap(): void {
   hasPlayerModel.value = false
   loadedMap = undefined
   entityModels = undefined
+  if (entityModelsLoadToken !== undefined) {
+    finishEntityModelsLoad(entityModelsLoadToken)
+    entityModelsLoadToken = undefined
+  }
+
   entityModelCache.clear()
   // a load of the entities that is on its way drops its group: the level it reads is gone
   entityModelsGeneration = entityModelsGeneration + 1
@@ -1105,6 +1211,11 @@ onMounted(() => {
 onBeforeUnmount(() => {
   stopWatching?.()
   stopWatching = undefined
+
+  if (entityModelsLoadToken !== undefined) {
+    finishEntityModelsLoad(entityModelsLoadToken)
+    entityModelsLoadToken = undefined
+  }
 
   for (const stop of stopWatches) {
     stop()

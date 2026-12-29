@@ -27,6 +27,7 @@ import { startLevelTextures } from './modules/level/edit/levelTextures.ts'
 import { prepareLoadedMap, startLighting } from './modules/level/edit/lighting.ts'
 import { MAP_PARAMETER, mapIdFromUrl, mapSlugOf, storedMapId } from './modules/level/source/maps/mapId.ts'
 import { levelStore } from './modules/level/edit/levelStore.ts'
+import { entityModelsLoad } from './modules/level/entities/entityModelsLoad.ts'
 import { entityRowsOf } from './modules/level/entities/entityRows.ts'
 import { entityScriptPathsOf, PLAYER_SCRIPT_PATH } from './modules/level/entities/interactiveModel/paths.ts'
 import { closeEntityScripts, scriptDialogTarget } from './modules/entities/entityScriptDialog.ts'
@@ -90,6 +91,17 @@ provideEditorShell()
  */
 const isLevelLoading = computed(() => {
   return levelStore.status.value === 'loading'
+})
+
+/**
+ * Whether the entity models of the level are still on their way in.
+ *
+ * @remarks
+ * The models come after the mesh: the cover stays up until the last of them is in the scene, so the author does not
+ * look at a level of entities that are about to appear (2026-12-29, the owner).
+ */
+const isEntityModelsLoading = computed(() => {
+  return entityModelsLoad.value !== undefined
 })
 
 // The level is loaded by the app and not by the 3D view: the widget comes and goes with the dock, and
@@ -405,7 +417,7 @@ const levelFingerprint = computed(() => {
 
 <template>
   <div class="App">
-    <LoadingOverlay v-if="isLevelLoading" />
+    <LoadingOverlay v-if="isLevelLoading || isEntityModelsLoading" />
     <EditorHeader />
     <Dock />
     <PersistenceNotice />

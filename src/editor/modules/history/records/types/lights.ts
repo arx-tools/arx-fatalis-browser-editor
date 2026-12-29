@@ -102,3 +102,24 @@ export type DeleteLightsRecord = {
    */
   readonly lights: readonly ArxLight[]
 }
+
+/**
+ * The step that adds lights to the end of the LLF.
+ *
+ * @remarks
+ * The new lights are appended, so the indices of the level do not move: the undo takes them out by the same indices,
+ * and the redo puts them back at the end. The record carries the complete lights, the way the delete does, because the
+ * level has no other copy of them.
+ */
+export type InsertLightsRecord = {
+  readonly version: number
+  readonly kind: 'insertLights'
+  /**
+   * The indices the new lights take in the LLF, in order.
+   */
+  readonly indices: readonly number[]
+  /**
+   * The new lights, in the order of {@link indices}.
+   */
+  readonly lights: readonly ArxLight[]
+}

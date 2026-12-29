@@ -5,7 +5,14 @@
 import type { ArxLight } from 'arx-convert/types'
 import type { HistoryCommand } from '../history.ts'
 import { labelOf } from '../records/label.ts'
-import type { DeleteLightsRecord, LightInsertion, MutableLevel, SetLightRecord } from '../records/types.ts'
+import { copyLightOf } from '../records/lights.ts'
+import type {
+  DeleteLightsRecord,
+  InsertLightsRecord,
+  LightInsertion,
+  MutableLevel,
+  SetLightRecord,
+} from '../records/types.ts'
 
 /**
  * Builds the command of a light edit.
@@ -101,6 +108,52 @@ export function deleteLightsCommandOf(record: DeleteLightsRecord, level: Mutable
       }
 
       level.insertLights(insertions)
+    },
+  }
+}
+
+/**
+ * Builds the command of a light insertion.
+ *
+ * @remarks
+ * The new lights go to the end of the LLF, so the indices of the level before them stay: the record carries the tail
+ * they take, and the command only accepts the level that stands on that state. The undo takes the lights out by their
+ * indices, and the redo puts copies back, so an edit of the live light does not reach into the record.
+ *
+ * @param record The record of the step.
+ * @param level The level the step changes.
+ *
+ * @returns The command, or undefined when the record does not line up or the level is not at the insertion point.
+ */
+export function insertLightsCommandOf(record: InsertLightsRecord, level: MutableLevel): HistoryCommand | undefined {
+  if (record.lights.length !== record.indices.length) {
+    return undefined
+  }
+
+  const insertions: LightInsertion[] = []
+
+  for (const [at, index] of record.indices.entries()) {
+    const light = record.lights[at]
+
+    if (light === undefined || index !== level.lights.length + at) {
+      return undefined
+    }
+
+    insertions.push({ index, light })
+  }
+
+  return {
+    label: labelOf(record),
+    record,
+    apply: (): void => {
+      level.insertLights(
+        insertions.map((insertion) => {
+          return { index: insertion.index, light: copyLightOf(insertion.light) }
+        }),
+      )
+    },
+    revert: (): void => {
+      level.removeLights(record.indices)
     },
   }
 }

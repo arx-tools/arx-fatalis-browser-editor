@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { Camera, ChevronDown, ChevronRight, CodeXml, Folder, FolderOpen, Plus, ScanSearch } from 'lucide-vue-next'
+import {
+  Camera,
+  ChevronDown,
+  ChevronRight,
+  CodeXml,
+  Folder,
+  FolderOpen,
+  Plus,
+  ScanSearch,
+  Trash2,
+} from 'lucide-vue-next'
 import ArxLogoIcon from '../../ArxLogoIcon.vue'
 import RowActionButton from '../../RowActionButton.vue'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
@@ -35,6 +45,7 @@ const emit = defineEmits<{
   jumpPlayer: []
   setSpawnToCamera: []
   addEntity: [main: EntityScriptMainNode]
+  deleteInstance: [instance: EntityScriptInstanceNode]
 }>()
 
 /**
@@ -213,6 +224,7 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
         >
           <CodeXml :size="14" />
         </RowActionButton>
+        <span class="jump-spacer" aria-hidden="true" />
       </li>
       <li
         v-else
@@ -263,6 +275,16 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
           @click.stop="emit('openInstance', row.node)"
         >
           <CodeXml :size="14" />
+        </RowActionButton>
+        <RowActionButton
+          v-if="row.node.entityIndex !== undefined"
+          class="row-delete"
+          :label="`Delete entity ${row.node.entityName}`"
+          muted
+          danger
+          @click.stop="emit('deleteInstance', row.node)"
+        >
+          <Trash2 :size="14" />
         </RowActionButton>
       </li>
     </template>

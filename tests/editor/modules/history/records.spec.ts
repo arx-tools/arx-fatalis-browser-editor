@@ -16,6 +16,7 @@ import { labelOf } from '../../../../src/editor/modules/history/records/label.ts
 import { HISTORY_RECORD_VERSION, type SetLightEdit } from '../../../../src/editor/modules/history/records/types.ts'
 import {
   createDeleteLightsRecord,
+  createInsertLightsRecord,
   createSetLightRecord,
 } from '../../../../src/editor/modules/history/records/lights.ts'
 import { createDeleteEntitiesRecord } from '../../../../src/editor/modules/history/records/entities.ts'
@@ -1015,6 +1016,103 @@ void describe('commandOf a delete of lights', () => {
   void it('gives no command when the two lists of the record do not line up', () => {
     const { level } = fakeLevel(1)
     const record = createDeleteLightsRecord([{ index: 0, light: light() }])
+
+    assert.equal(commandOf({ ...record, lights: [] }, level), undefined)
+  })
+})
+
+void describe('createInsertLightsRecord', () => {
+  void it('sorts the insertions by their index, reads one twice once, and keeps the lights themselves', () => {
+    const first = light()
+    const second = light({ intensity: 3 })
+    const record = createInsertLightsRecord([
+      { index: 3, light: first },
+      { index: 1, light: second },
+      { index: 3, light: second },
+    ])
+
+    assert.deepEqual(record.indices, [1, 3])
+    assert.deepEqual(
+      record.lights.map((one) => {
+        return one.intensity
+      }),
+      [second.intensity, first.intensity],
+    )
+    assert.equal(record.version, HISTORY_RECORD_VERSION)
+    assert.equal(record.kind, 'insertLights')
+  })
+
+  void it('copies the lights, so a later edit of the level does not reach the record', () => {
+    const source = light()
+    const record = createInsertLightsRecord([{ index: 0, light: source }])
+
+    source.color.r = 0
+    source.position.x = 42
+
+    assert.equal(record.lights[0]?.color.r, 255)
+    assert.equal(record.lights[0]?.position.x, 1)
+  })
+
+  void it('says which light it adds, and how many', () => {
+    const one = createInsertLightsRecord([{ index: 3, light: light() }])
+    const many = createInsertLightsRecord([
+      { index: 1, light: light() },
+      { index: 2, light: light() },
+    ])
+
+    assert.equal(labelOf(one), 'Add light 3')
+    assert.equal(labelOf(many), 'Add 2 lights')
+  })
+})
+
+void describe('commandOf an insert of lights', () => {
+  void it('appends copies on apply, takes them out on revert, and puts them back on redo', () => {
+    const { level, lights } = fakeLevel(1)
+
+    lights.push(light({ intensity: 1 }))
+
+    const source = light({ intensity: 2, position: { x: 7, y: 8, z: 9 } })
+    const record = createInsertLightsRecord([{ index: 1, light: source }])
+    const command = commandOf(record, level)
+
+    assert.notEqual(command, undefined)
+    command?.apply()
+
+    assert.deepEqual(
+      lights.map((one) => {
+        return one.intensity
+      }),
+      [1, 2],
+    )
+    assert.notEqual(lights[1], source)
+
+    // the live light may be edited: the record keeps the state the step added
+    const inserted = lights[1]
+
+    if (inserted !== undefined) {
+      inserted.color.r = 0
+    }
+
+    command?.revert()
+    assert.equal(lights.length, 1)
+
+    command?.apply()
+    assert.equal(lights.length, 2)
+    assert.equal(lights[1]?.color.r, 255)
+  })
+
+  void it('gives no command when the insertion is not at the end of the list', () => {
+    const { level } = fakeLevel(1)
+    const record = createInsertLightsRecord([{ index: 1, light: light() }])
+
+    assert.equal(commandOf(record, level), undefined)
+  })
+
+  void it('gives no command when the two lists of the record do not line up', () => {
+    const { level, lights } = fakeLevel(1)
+
+    lights.push(light())
+    const record = createInsertLightsRecord([{ index: 1, light: light() }])
 
     assert.equal(commandOf({ ...record, lights: [] }, level), undefined)
   })

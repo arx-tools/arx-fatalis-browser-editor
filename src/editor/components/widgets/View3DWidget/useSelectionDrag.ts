@@ -45,13 +45,16 @@ import { entityModelHitAt } from '../../../modules/level/entities/entityModels.t
 import { isEntitiesVisible, isLevelPickable, isLightsVisible, isRoomColorsVisible } from '../shared/levelDisplay.ts'
 import type { ViewScene } from '../shared/viewScene.ts'
 import { lightMarkerHitAt } from '../shared/lightMarkers.ts'
+import { worldPositionToGame } from '../camera/cameraPose.ts'
 import type { CameraControls } from './cameraControls.ts'
 import { nearestPickOf, type ObjectPick } from './objectPick.ts'
 import {
   faceToSweep,
   pickPolygon,
   pickPolygons,
+  pickSurface,
   type PolygonSelectionOverlay,
+  type SurfaceHit,
   type SweepResult,
 } from './polygonSelection.ts'
 
@@ -124,16 +127,18 @@ function hoverTargetOf(pick: ObjectPick | undefined): number | undefined {
  * Puts the face under the crosshair into the store and the overlay.
  *
  * @param level The level on the screen.
- * @param index The face under the crosshair, or `undefined` when the ray met none.
+ * @param hit The face under the crosshair and the point the ray met, or `undefined` when the ray met none.
  * @param mode The selection mode of the gesture.
  * @param paint The overlay that draws the fill of the view.
  */
 function faceCursorOf(
   level: ArxMap,
-  index: number | undefined,
+  hit: SurfaceHit | undefined,
   mode: SelectionMode,
   paint: PolygonSelectionOverlay,
 ): void {
+  const index = hit?.polygon
+
   if (index !== undefined) {
     const group = faceGroupOfFace(index)
 
@@ -151,7 +156,11 @@ function faceCursorOf(
     polygon = level.polygons[index]
   }
 
-  crosshairStore.set(index)
+  if (hit === undefined) {
+    crosshairStore.set(undefined)
+  } else {
+    crosshairStore.set(hit.polygon, worldPositionToGame(hit.point, level.scenePosition))
+  }
 
   let cursor: ArxPolygon[] = []
 
@@ -815,9 +824,9 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
         return
       }
 
-      const index = pickPolygon(scene.camera, meshes(), level.triangleToPolygon)
+      const hit = pickSurface(scene.camera, meshes(), level.triangleToPolygon)
 
-      faceCursorOf(level, index, mode, paint)
+      faceCursorOf(level, hit, mode, paint)
     },
     updateDrag: (): void => {
       if (dragMode === undefined) {

@@ -2,6 +2,7 @@ import { Box3, Group, Raycaster, Sphere, Vector2, type Mesh, type Object3D, type
 import type { ArxInteractiveObject } from 'arx-convert/types'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
+import { zipFilesWithAssetsOf } from '../assets/assetFiles.ts'
 import type { ZipFiles } from '../source/zipFiles.ts'
 import { appearanceOfEntity, type EntityAppearance, type EntityScriptSource } from './interactiveModel/appearance.ts'
 import { appearanceWorldOfMap } from './interactiveModel/appearanceWorld.ts'
@@ -68,9 +69,9 @@ type EntityModelLoader = {
    */
   readonly fetchImpl: typeof fetch
   /**
-   * The files of the zip the level came from, when it came from one.
+   * The files of the zip the level came from, with the assets of the level, when it has files.
    */
-  readonly zipFiles: ZipFiles | undefined
+  zipFiles: ZipFiles | undefined
   /**
    * The fingerprint of the level, whose edits of the scripts are keyed by the path.
    */
@@ -302,6 +303,28 @@ function instanceOfEntityOf(options: EntityInstanceOptions): Group {
 }
 
 /**
+ * What the load of the entity models reads from its caller.
+ */
+export type LoadEntityModelsOptions = {
+  /**
+   * The fetch to read the data directory with.
+   */
+  readonly fetchImpl?: typeof fetch
+  /**
+   * The files of the zip the level came from, when it came from one: its models win over the game's own.
+   */
+  readonly zipFiles?: ZipFiles
+  /**
+   * Whether the hidden entities (those of a hidden group and those the scripts hide with `OBJECT_HIDE`) are drawn.
+   */
+  readonly showHiddenEntities?: boolean
+  /**
+   * Called after every entity, with how many models are in and how many entities the level has.
+   */
+  readonly onProgress?: (done: number, total: number) => void
+}
+
+/**
  * Loads the models of every entity of a level.
  *
  * @remarks
@@ -310,19 +333,13 @@ function instanceOfEntityOf(options: EntityInstanceOptions): Group {
  * the instances of the same model cost their draw calls only.
  *
  * @param map The map the store loaded.
- * @param fetchImpl The fetch to read the data directory with.
- * @param zipFiles The files of the zip the level came from, when it came from one: its models win over the game's own.
- * @param showHiddenEntities Whether the hidden entities (those of a hidden group and those the scripts hide with
- * `OBJECT_HIDE`) are drawn.
+ * @param options The fetch, the zip, the hidden switch and the progress callback of the load.
  *
  * @returns The group of the models, with the dispose of them.
  */
-export async function loadEntityModels(
-  map: ArxMap,
-  fetchImpl: typeof fetch = fetch,
-  zipFiles?: ZipFiles,
-  showHiddenEntities = false,
-): Promise<EntityModels> {
+export async function loadEntityModels(map: ArxMap, options: LoadEntityModelsOptions = {}): Promise<EntityModels> {
+  const fetchImpl = options.fetchImpl ?? fetch
+  const { zipFiles, showHiddenEntities = false, onProgress } = options
   const group = new Group()
 
   group.name = 'entity-models'
@@ -356,7 +373,9 @@ export async function loadEntityModels(
   // the list is read as it was when the load started: a step that adds or takes an entity out while the files are on
   // their way writes the level, and the group is about the list of the moment the read began (the view reads the models
   // again if the list moved on, see `View3DWidget`)
-  for (const [index, entity] of [...map.dlf.interactiveObjects].entries()) {
+  const entities = [...map.dlf.interactiveObjects]
+
+  for (const [index, entity] of entities.entries()) {
     const appearance = await appearanceOfEntity(entity, scriptSource, loader.scriptEvents, world)
     const { key, template, bounds } = await templateOf(loader, appearance)
     const instance = instanceOfEntityOf({
@@ -372,6 +391,7 @@ export async function loadEntityModels(
     retainTemplateOf(loader, key)
     loader.templateKeys.set(index, key)
     group.add(instance)
+    onProgress?.(index + 1, entities.length)
   }
 
   return {
@@ -381,6 +401,177 @@ export async function loadEntityModels(
       disposeModelGroups(group)
     },
   }
+}
+
+/**
+ * What the append of the entity models reads from its caller.
+ */
+export type AppendEntityModelsOptions = {
+  /**
+   * Whether the hidden entities are drawn.
+   */
+  readonly showHiddenEntities?: boolean
+  /**
+   * Whether the level and the group are still the ones the load is for.
+   */
+  readonly isCurrent?: () => boolean
+}
+
+/**
+ * Adds the models of the entities appended after a place, without reading the list before them again.
+ *
+ * @remarks
+ * A paste or a copy appends to the DLF, and the models of the earlier entities stand on the same objects: the loader of
+ * the group loads the new templates and instances only, so the scene keeps the models it already has. The instances are
+ * held back until the caller says the list is still the current one; a list that moved on releases the templates it
+ * retained and touches nothing in the group.
+ *
+ * @param models The group of the models, with its loader.
+ * @param map The level whose DLF list is read.
+ * @param fromIndex The first entity the group does not hold yet.
+ * @param options The hidden switch and the check of the current level.
+ *
+ * @returns True when the models were added, false when the loader is gone or the call was cancelled.
+ */
+export async function appendEntityModelsOf(
+  models: Group,
+  map: ArxMap,
+  fromIndex: number,
+  options: AppendEntityModelsOptions = {},
+): Promise<boolean> {
+  const {
+    showHiddenEntities = false,
+    isCurrent = (): boolean => {
+      return true
+    },
+  } = options
+  const loader = modelLoaders.get(models)
+
+  if (loader === undefined) {
+    return false
+  }
+
+  const activeLoader = loader
+
+  // a paste adds the scripts and models of the copied entities to the assets of the level: they have to be in the
+  // source of the append before the appearance is read, or the copy falls back to the main script and the base model
+  activeLoader.zipFiles = zipFilesWithAssetsOf(activeLoader.zipFiles, map.assets)
+
+  for (const path of map.assets.keys()) {
+    activeLoader.scriptEvents.delete(path.toLowerCase())
+  }
+
+  const additions: Group[] = []
+  const retained: Array<{ readonly index: number; readonly key: string }> = []
+
+  function cleanup(): void {
+    for (const entry of retained.toReversed()) {
+      releaseTemplateOf(activeLoader, entry.key)
+      activeLoader.templateKeys.delete(entry.index)
+    }
+
+    retained.length = 0
+  }
+
+  const scriptSource = scriptSourceOf(loader)
+  const world = appearanceWorldOfMap(map)
+
+  try {
+    for (let index = fromIndex; index < map.entities.length; index = index + 1) {
+      if (!isCurrent()) {
+        cleanup()
+
+        return false
+      }
+
+      const entity = map.entities[index]
+
+      if (entity === undefined) {
+        continue
+      }
+
+      const appearance = await appearanceOfEntity(entity, scriptSource, loader.scriptEvents, world)
+      const { key, template, bounds } = await templateOf(loader, appearance)
+
+      retainTemplateOf(loader, key)
+      loader.templateKeys.set(index, key)
+      retained.push({ index, key })
+
+      if (!isCurrent()) {
+        cleanup()
+
+        return false
+      }
+
+      additions.push(
+        instanceOfEntityOf({
+          appearance,
+          entity,
+          hiddenByGroup: map.isHiddenEntity(entity),
+          index,
+          showHiddenEntities,
+          template,
+          templateBounds: bounds,
+        }),
+      )
+    }
+  } catch (error) {
+    cleanup()
+    throw error
+  }
+
+  if (!isCurrent()) {
+    cleanup()
+
+    return false
+  }
+
+  for (const instance of additions) {
+    models.add(instance)
+  }
+
+  return true
+}
+
+/**
+ * Takes the models of the entities after a place out of the group, when the DLF list was truncated at that place.
+ *
+ * @remarks
+ * The undo of an append and the delete of the last entities leave the earlier ones on their objects, so the models
+ * before the place stay in the scene. The templates of the removed instances lose their uses; a template no instance
+ * draws with any more is freed by the loader.
+ *
+ * @param models The group of the models, with its loader.
+ * @param fromIndex The first index whose model leaves the group.
+ *
+ * @returns True when the group had a loader and the removal was done.
+ */
+export function truncateEntityModelsOf(models: Group, fromIndex: number): boolean {
+  const loader = modelLoaders.get(models)
+
+  if (loader === undefined) {
+    return false
+  }
+
+  const removed = models.children.filter((child) => {
+    const index: unknown = child.userData.entityIndex
+
+    return typeof index === 'number' && index >= fromIndex
+  })
+
+  for (const child of removed) {
+    const index = child.userData.entityIndex as number
+    const key = loader.templateKeys.get(index)
+
+    if (key !== undefined) {
+      releaseTemplateOf(loader, key)
+      loader.templateKeys.delete(index)
+    }
+
+    models.remove(child)
+  }
+
+  return true
 }
 
 /**

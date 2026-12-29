@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, shallowRef } from 'vue'
 import { levelStore } from '../modules/level/edit/levelStore.ts'
+import { entityModelsLoad } from '../modules/level/entities/entityModelsLoad.ts'
 import { LOAD_STEPS } from '../modules/level/loadProgress.ts'
 
 /**
@@ -15,15 +16,75 @@ import { LOAD_STEPS } from '../modules/level/loadProgress.ts'
  *
  * The words under the title are the step the load is on and its percentage, and a thin bar fills with it (2026-11-27,
  * the owner: the worst case is a big level, the data directory of the game and the `Realistic` profile, where the load
- * takes ten seconds and the title alone says nothing). The steps and their weights are in `loadProgress.ts`.
+ * takes ten seconds and the title alone says nothing). The steps and their weights are in `loadProgress.ts`. The
+ * second pass of the load, the entity models, shows how many of them are in.
  *
  * The words are placed on the **walkable view** (2026-11-09, the owner): the level arrives for that view, and a line in
  * the middle of the whole window sits over the numbers and the panels, where nothing is coming. The view is looked up by
  * its kind, and the words fall back to the middle of the window while the dock has no such widget.
+ *
+ * The cover stays up while the entity models arrive too: the level mesh is already on the screen then, but its
+ * entities are not, and the static model load is a second wait the author sees (2026-12-29, the owner).
  */
 
-const progress = computed(() => {
+const levelProgress = computed(() => {
   return levelStore.progress.value
+})
+
+const isLevelLoading = computed(() => {
+  return levelStore.status.value === 'loading'
+})
+
+/**
+ * The progress of the entity models while they load, after the level itself is ready.
+ */
+const entityProgress = computed(() => {
+  if (isLevelLoading.value) {
+    return undefined
+  }
+
+  return entityModelsLoad.value
+})
+
+/**
+ * The title of the cover: the level comes first, the models are the second pass.
+ */
+const title = computed(() => {
+  if (entityProgress.value === undefined) {
+    return 'Loading the level…'
+  }
+
+  return 'Loading the entity models…'
+})
+
+/**
+ * The step under the title.
+ */
+const step = computed(() => {
+  if (entityProgress.value === undefined) {
+    return `${levelProgress.value.label} ${levelProgress.value.percent}%`
+  }
+
+  const { done, total } = entityProgress.value
+
+  return `${done} / ${total} entity models`
+})
+
+/**
+ * The percentage of the bar.
+ */
+const percent = computed(() => {
+  if (entityProgress.value === undefined) {
+    return levelProgress.value.percent
+  }
+
+  const { done, total } = entityProgress.value
+
+  if (total === 0) {
+    return 100
+  }
+
+  return Math.round((done / total) * 100)
 })
 
 /**
@@ -36,7 +97,7 @@ const progress = computed(() => {
  * under its compass and camera readout, so the header and the panels stay clear.
  */
 const isSwapping = computed(() => {
-  return progress.value.percent >= LOAD_STEPS.paint.percent
+  return isLevelLoading.value && levelProgress.value.percent >= LOAD_STEPS.paint.percent
 })
 
 /**
@@ -92,10 +153,10 @@ onBeforeUnmount(() => {
     <div class="LoadingOverlay" role="status" aria-live="polite">
       <div v-if="!isSwapping" class="cover" />
       <div class="words" :style="spot === undefined ? {} : { left: `${spot.x}px`, top: `${spot.y}px` }">
-        <p class="title">Loading the level…</p>
-        <p class="step">{{ progress.label }} {{ progress.percent }}%</p>
+        <p class="title">{{ title }}</p>
+        <p class="step">{{ step }}</p>
         <div class="bar">
-          <div class="fill" :style="{ width: `${progress.percent}%` }" />
+          <div class="fill" :style="{ width: `${percent}%` }" />
         </div>
       </div>
     </div>

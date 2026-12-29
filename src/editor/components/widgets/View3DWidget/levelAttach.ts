@@ -510,6 +510,20 @@ export type EntityModelsContext = {
 }
 
 /**
+ * What the load of the entity models reads from its caller.
+ */
+export type LoadEntityModelsOfOptions = {
+  /**
+   * The bytes of the zip the level came from, when it came from one: the models of the zip are read from it.
+   */
+  readonly zipData?: ArrayBuffer
+  /**
+   * Called after every entity, with how many models are in and how many entities the level has.
+   */
+  readonly onProgress?: (done: number, total: number) => void
+}
+
+/**
  * Loads the models of the entities of a level, over a level that is already in the scene.
  *
  * @remarks
@@ -520,7 +534,7 @@ export type EntityModelsContext = {
  * @param map The map of the scene.
  * @param context The scene and the loop of the widget.
  * @param isCurrent Whether the level is still the one of the scene when the models arrive.
- * @param zipData The bytes of the zip the level came from, when it came from one: the models of the zip are read from it.
+ * @param options The zip of the level and the progress callback of the load.
  *
  * @returns The group of the models, or `undefined` when it could not be loaded.
  */
@@ -528,8 +542,9 @@ export async function loadEntityModelsOf(
   map: ArxMap,
   context: EntityModelsContext,
   isCurrent: () => boolean,
-  zipData?: ArrayBuffer,
+  options: LoadEntityModelsOfOptions = {},
 ): Promise<Group | undefined> {
+  const { zipData, onProgress } = options
   let zipFiles: ZipFiles | undefined
 
   if (zipData !== undefined) {
@@ -539,7 +554,12 @@ export async function loadEntityModelsOf(
   // the assets the level carries from the copies of entities (their models and scripts) win over the zip and the game
   zipFiles = zipFilesWithAssetsOf(zipFiles, map.assets)
 
-  const models = await loadEntityModels(map, fetch, zipFiles, showHiddenEntities.value).catch((error: unknown) => {
+  const models = await loadEntityModels(map, {
+    fetchImpl: fetch,
+    zipFiles,
+    showHiddenEntities: showHiddenEntities.value,
+    onProgress,
+  }).catch((error: unknown) => {
     console.warn('[entity-models] the models of the entities could not be loaded.', error)
 
     return undefined

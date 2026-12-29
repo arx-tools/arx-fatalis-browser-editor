@@ -35,7 +35,7 @@ const MAIN_SCRIPT = '// the script of the copied entity\nON INIT\n{\n  TWEAK LEG
  * The custom instance script of the test: two meshes, a body-part tweak, a skin and an icon.
  */
 const INSTANCE_SCRIPT =
-  'ON INIT\n{\n  USE_MESH "HUMAN_FEMALE_BASE\\TWEAKS\\human_female_villager.TEO"\n  USE_MESH "HUMAN_KING\\HUMAN_KING.TEO"\n  TWEAK HEAD "custom_head"\n  TWEAK SKIN "npc_human_hero_naked_body" "custom_skin"\n  TWEAK ICON "custom_icon"\n  PLAY -p "custom_sound.wav"\n  SPEAK [custom_speech]\n}\n'
+  'ON INIT\n{\n  SETSCALE 200\n  USE_MESH "HUMAN_FEMALE_BASE\\TWEAKS\\human_female_villager.TEO"\n  USE_MESH "HUMAN_KING\\HUMAN_KING.TEO"\n  TWEAK HEAD "custom_head"\n  TWEAK SKIN "npc_human_hero_naked_body" "custom_skin"\n  TWEAK ICON "custom_icon"\n  PLAY -p "custom_sound.wav"\n  SPEAK [custom_speech]\n}\n'
 
 /**
  * The combobox the header shows for the maps.
@@ -307,6 +307,33 @@ test('a copied entity brings its models, tweaks, scripts, textures and icon', as
 
   await waitForTotalOf(list, 2)
   await waitForModelsOf(page, 1)
+
+  // the instance script of the copy runs at once, with the assets the paste brought: its SETSCALE 200 makes the
+  // model twice the size of the base human, the same way the reload shows it
+  await expect
+    .poll(async () => {
+      return await page.locator('.View3DWidget canvas.stage').evaluate((node) => {
+        const scene = (
+          node as HTMLCanvasElement & {
+            readonly __arxViewScene?: {
+              readonly getObjectByName: (name: string) =>
+                | {
+                    readonly children?: ReadonlyArray<{
+                      readonly userData?: { readonly entityIndex?: number }
+                      readonly scale?: { readonly x?: number }
+                    }>
+                  }
+                | undefined
+            }
+          }
+        ).__arxViewScene
+
+        return scene?.getObjectByName('entity-models')?.children?.find((child) => {
+          return child.userData?.entityIndex === 0
+        })?.scale?.x
+      })
+    })
+    .toBe(2)
 
   // the identifier of the source is kept: the id is free in the target
   const targetRow = list.locator('[data-entity-index]').first()

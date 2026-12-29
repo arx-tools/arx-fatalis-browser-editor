@@ -221,6 +221,27 @@ export function pickPolygon(
 }
 
 /**
+ * Reads the surface the camera looks at, in the middle of its view, with the point where the ray met it.
+ *
+ * @remarks
+ * The point is the exact intersection of the crosshair with the terrain, in the three.js world: the light and entity
+ * creation read it, so the new object stands under the crosshair and not in the middle of the face.
+ *
+ * @param camera The camera of the walkable view.
+ * @param meshes The meshes of the level in this view.
+ * @param triangleToPolygon The triangle map of the level.
+ *
+ * @returns The face and its hit point, or `undefined` when the ray hits nothing.
+ */
+export function pickSurface(
+  camera: PerspectiveCamera,
+  meshes: readonly ThreeMesh[],
+  triangleToPolygon: readonly number[],
+): SurfaceHit | undefined {
+  return hitsFrom({ camera, point: MIDDLE, meshes, triangleToPolygon, limit: 1 })[0]
+}
+
+/**
  * Reads the polygon under a point of a view.
  *
  * @remarks

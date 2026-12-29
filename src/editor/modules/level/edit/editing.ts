@@ -233,6 +233,7 @@ const PAINT_KEEPING_STEPS = new Set<HistoryRecord['kind']>([
   'setEntityPosition',
   'deleteEntities',
   'deleteLights',
+  'insertLights',
 ])
 
 /**
@@ -394,6 +395,13 @@ function bakeLightsOf(record: HistoryRecord): void {
     // a light that comes back (the undo of a delete) lights the corners of its sphere again, and the palette of the
     // level follows it: the markers and the rows of the list as well
     case 'deleteLights': {
+      touchLights()
+      refreshLightPaletteOfLights(record.lights)
+      break
+    }
+
+    // a light that comes in lights the corners of its sphere, and the markers and the rows of the list follow it
+    case 'insertLights': {
       touchLights()
       refreshLightPaletteOfLights(record.lights)
       break
@@ -675,7 +683,7 @@ function dropSelectionsOf(record: HistoryRecord): void {
     return
   }
 
-  if (record.kind === 'deleteLights') {
+  if (record.kind === 'deleteLights' || record.kind === 'insertLights') {
     selectionStore.clearLights()
     lightHoverStore.set(undefined)
 

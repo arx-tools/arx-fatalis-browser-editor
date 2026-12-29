@@ -7,7 +7,7 @@ import { mapSlugOf } from '../../src/editor/modules/level/source/maps/mapId.ts'
 import type { LayoutNode } from '../../src/editor/modules/layout/layoutNode.ts'
 import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
 import { testLayout } from '../support/layouts.ts'
-import { seedLayout, statOf, waitForLevel } from './support/editor.ts'
+import { editorUrl, seedLayout, statOf, waitForLevel } from './support/editor.ts'
 
 /**
  * The cover of a level load: the step the load is on, and how far it is.
@@ -149,6 +149,46 @@ test('the cover says which step the load is on, and how far it is', async ({ pag
   await expect(overlay.locator('.cover')).toHaveCSS('opacity', '0.45')
 
   await waitForLevel(page)
+})
+
+test('the cover stays for the entity models, and says how many are in', async ({ page }) => {
+  await seedLayout(page, testLayout)
+
+  let delayed = false
+
+  await page.route('**/__local-data**', async (route) => {
+    const path = new URL(route.request().url()).searchParams.get('path') ?? ''
+
+    if (!delayed && path.endsWith('.ftl')) {
+      delayed = true
+
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 1500)
+      })
+    }
+
+    await route.continue()
+  })
+
+  await page.goto(editorUrl())
+
+  const overlay = page.locator('.LoadingOverlay')
+
+  await expect(overlay).toBeVisible()
+  await expect(overlay.locator('.title')).toHaveText('Loading the entity models…')
+  await expect(overlay.locator('.step')).toHaveText(/^\d+ \/ \d+ entity models$/)
+  await expect(overlay.locator('.cover')).toBeVisible()
+  await expect(overlay.locator('.bar .fill')).toBeVisible()
+
+  await waitForLevel(page)
+
+  const view = page.locator('[data-widget-kind="3d-view"] [data-entity-models]')
+
+  await expect
+    .poll(async () => {
+      return Number(await view.getAttribute('data-entity-models'))
+    })
+    .toBeGreaterThan(0)
 })
 
 test('the black curtain covers only the view, under the compass and the camera readout, on every map switch', async ({

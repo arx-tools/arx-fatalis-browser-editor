@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { Eye, EyeOff, ScanSearch, Trash2 } from 'lucide-vue-next'
+import { CopyPlus, Eye, EyeOff, Plus, ScanSearch, Trash2 } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
+import { crosshairPlacementOf } from '../../../modules/crosshair/crosshairPlacement.ts'
+import { crosshairStore } from '../../../modules/crosshair/crosshairStore.ts'
 import { deleteSelectedLights } from '../../../modules/level/edit/editing.ts'
 import { lightIndexLabelOf, lightsRevision } from '../../../modules/level/edit/lightEditing.ts'
+import { addLightAt, duplicateLightsAt } from '../../../modules/level/edit/lightAdd.ts'
 import { nextFrame } from '../../../modules/nextFrame.ts'
 import { isLightsVisible } from '../shared/levelDisplay.ts'
 import { selectionModeOf, selectionStore } from '../../../modules/selection/selectionStore.ts'
@@ -566,6 +569,51 @@ function isSelected(index: number): boolean {
 }
 
 /**
+ * Adds a light at the crosshair, or in front of the camera when the crosshair is on no face.
+ */
+function createLight(): void {
+  const map = levelStore.map.value
+
+  if (map === undefined) {
+    return
+  }
+
+  addLightAt(crosshairPlacementOf(map, crosshairStore.point.value, cameraStore.pose.value))
+}
+
+/**
+ * Copies one light of the list to the end of the LLF, and selects the copy.
+ *
+ * @param row The row of the light to copy.
+ */
+function copyLight(row: LightRow): void {
+  const map = levelStore.map.value
+
+  if (map === undefined) {
+    return
+  }
+
+  const selected = selectionStore.lights.value
+  let indices: readonly number[] = [row.index]
+
+  if (selected.has(row.index) && selected.size > 1) {
+    indices = [...selected]
+  }
+
+  duplicateLightsAt(indices, crosshairPlacementOf(map, crosshairStore.point.value, cameraStore.pose.value))
+}
+
+/**
+ * Deletes one light of the list through the history.
+ *
+ * @param row The row of the light to delete.
+ */
+function deleteLight(row: LightRow): void {
+  selectionStore.selectLights([row.index], 'replace')
+  deleteSelectedLights()
+}
+
+/**
  * Moves the camera to a light, keeping the orientation it has.
  *
  * @remarks
@@ -592,6 +640,9 @@ function jumpTo(row: LightRow): void {
     <WidgetHeading :label="props.label">
       <template #actions>
         <span class="total">Total: {{ rows.length }}</span>
+        <IconButton class="add-light" label="Add a light" tooltip="Add a light at the crosshair" @click="createLight">
+          <Plus :size="14" />
+        </IconButton>
         <ToggleButton
           class="light-markers"
           :pressed="lights"
@@ -649,8 +700,20 @@ function jumpTo(row: LightRow): void {
             <span class="shape" v-tooltip="`${lightShapeLabelOf(row.shape)} · ${lightPositionLabelOf(row.position)}`">
               {{ lightShapeLabelOf(row.shape) }}
             </span>
+            <RowActionButton class="copy" :label="`Duplicate light ${row.index}`" muted @click.stop="copyLight(row)">
+              <CopyPlus :size="14" />
+            </RowActionButton>
             <RowActionButton class="jump" :label="`Jump to light ${row.index}`" muted @click.stop="jumpTo(row)">
               <ScanSearch :size="14" />
+            </RowActionButton>
+            <RowActionButton
+              class="row-delete"
+              :label="`Delete light ${row.index}`"
+              muted
+              danger
+              @click.stop="deleteLight(row)"
+            >
+              <Trash2 :size="14" />
             </RowActionButton>
           </InspectorRow>
           <li

@@ -288,7 +288,6 @@ onBeforeUnmount(() => {
     >
       <Settings :size="14" />
     </ToggleButton>
-
     <div v-if="isPickerOpen" ref="anchor" class="picker-anchor" :style="{ left: `${pickerLeft ?? 0}px` }">
       <WidgetPicker @close="closePicker" />
     </div>

@@ -2,9 +2,11 @@
 // the mark of the source: the brand icons of lucide are deprecated, so this one comes from Simple Icons,
 // which is what the lucide docs point at (https://simpleicons.org/?q=github)
 import { siGithub } from 'simple-icons'
+import { t } from '../modules/i18n/i18n.ts'
 import DataDirPicker from './DataDirPicker.vue'
 import ExportMap from './ExportMap.vue'
 import ImportMap from './ImportMap.vue'
+import LanguageSelect from './LanguageSelect.vue'
 import MapsToOpen from './MapsToOpen.vue'
 import WidgetManager from './WidgetManager.vue'
 
@@ -26,7 +28,7 @@ const build = ` (${EDITOR_INFO.commit}, ${EDITOR_INFO.builtAt})`
 <template>
   <header class="EditorHeader">
     <div class="brand">
-      <span class="title">Arx Fatalis Browser Editor</span>
+      <span class="title">{{ t('app.title') }}</span>
       <span class="version"
         >{{ version }}<span class="build">{{ build }}</span></span
       >
@@ -36,8 +38,8 @@ const build = ` (${EDITOR_INFO.commit}, ${EDITOR_INFO.builtAt})`
         href="https://github.com/arx-tools/arx-fatalis-browser-editor"
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="The source of the editor on GitHub"
-        v-tooltip="'Visit the project on GitHub'"
+        :aria-label="t('header.sourceLabel')"
+        v-tooltip="t('header.sourceTooltip')"
       >
         <svg class="source-mark" viewBox="0 0 24 24" aria-hidden="true">
           <path :d="siGithub.path" fill="currentColor" />
@@ -49,9 +51,9 @@ const build = ` (${EDITOR_INFO.commit}, ${EDITOR_INFO.builtAt})`
         href="https://github.com/sponsors/meszaros-lajos-gyorgy"
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="Support the project on GitHub Sponsors"
+        :aria-label="t('header.supportLabel')"
       >
-        <span class="support-text">Don't hate, donate!</span>
+        <span class="support-text">{{ t('header.supportText') }}</span>
       </a>
     </div>
 
@@ -65,6 +67,7 @@ const build = ` (${EDITOR_INFO.commit}, ${EDITOR_INFO.builtAt})`
       <ExportMap />
     </div>
 
+    <LanguageSelect />
     <WidgetManager />
   </header>
 </template>

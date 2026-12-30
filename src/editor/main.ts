@@ -8,6 +8,7 @@ import { createApp } from 'vue'
 import FloatingVue from 'floating-vue'
 import 'floating-vue/dist/style.css'
 import App from './App.vue'
+import { initializeI18n } from './modules/i18n/i18n.ts'
 import './style.scss'
 
 /**
@@ -27,5 +28,9 @@ type TooltipThemeOptions = {
 const floatingVueOptions = FloatingVue.options as TooltipThemeOptions
 
 floatingVueOptions.themes.tooltip.triggers = ['hover']
+
+// the first messages arrive before the shell: the language and the title of the document are on the screen from the
+// first frame, and the catalog of the chosen language comes in its own chunk (TODO 553)
+await initializeI18n()
 
 createApp(App).use(FloatingVue).mount('#app')

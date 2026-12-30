@@ -14,6 +14,7 @@ import {
   setPickedDataDir,
   type DataDirFile,
 } from '../modules/level/source/dataDir.ts'
+import { t } from '../modules/i18n/i18n.ts'
 import { directoryPickerOf, permissionOf, pickDirectory } from '../modules/level/source/dataDirHandle.ts'
 import { prepareLoadedMap } from '../modules/level/edit/lighting.ts'
 import { repaintLevelTextures } from '../modules/level/edit/levelTextures.ts'
@@ -167,18 +168,18 @@ const stateClass = computed(() => {
  */
 const stateLabel = computed(() => {
   if (hasFolder.value) {
-    return 'The Arx data dir is set'
+    return t('dataDir.stateSet', { name: t('dataDir.name') })
   }
 
   if (isBlocked.value) {
-    return 'The Arx data dir is blocked'
+    return t('dataDir.stateBlocked', { name: t('dataDir.name') })
   }
 
   if (needsPermission.value) {
-    return 'The Arx data dir needs access'
+    return t('dataDir.stateNeedsAccess', { name: t('dataDir.name') })
   }
 
-  return 'No Arx data dir yet'
+  return t('dataDir.stateMissing', { name: t('dataDir.name') })
 })
 
 /**
@@ -209,18 +210,18 @@ const folderName = computed(() => {
  */
 const stateNote = computed(() => {
   if (isBlocked.value) {
-    return 'access blocked by browser settings'
+    return t('dataDir.blockedNote')
   }
 
   if (needsPermission.value) {
-    return 'the browser asks for the access again'
+    return t('dataDir.permissionNote')
   }
 
   return undefined
 })
 
 const buttonTooltip = computed(() => {
-  let text = 'Set up the Arx data dir'
+  let text = t('dataDir.setupTooltip', { name: t('dataDir.name') })
 
   if (folderName.value !== undefined) {
     let note = ''
@@ -229,7 +230,11 @@ const buttonTooltip = computed(() => {
       note = ` (${stateNote.value})`
     }
 
-    text = `${stateLabel.value} (${folderName.value}${note}). Press to change it`
+    text = t('dataDir.buttonTooltip', {
+      state: stateLabel.value,
+      folder: folderName.value,
+      note,
+    })
   }
 
   return text
@@ -435,12 +440,12 @@ async function reconnectDir(): Promise<void> {
       type="button"
       :class="stateClass"
       v-tooltip="buttonTooltip"
-      :aria-label="`${stateLabel}. Set up the Arx data dir`"
+      :aria-label="t('dataDir.buttonAria', { state: stateLabel, name: t('dataDir.name') })"
       @click="openSetup"
     >
       <Check v-if="hasFolder" :size="14" />
       <TriangleAlert v-else :size="14" />
-      <span class="name">Arx data dir</span>
+      <span class="name">{{ t('dataDir.name') }}</span>
     </button>
 
     <input
@@ -448,11 +453,16 @@ async function reconnectDir(): Promise<void> {
       class="dir-input"
       type="file"
       webkitdirectory
-      aria-label="The data directory of the game"
+      :aria-label="t('dataDir.fileAria')"
       @change="loadDir"
     />
 
-    <Modal v-if="isDataDirSetupOpen" title="Setting up Arx data dir" wide @close="closeSetup">
+    <Modal
+      v-if="isDataDirSetupOpen"
+      :title="t('dataDir.setupTitle', { name: t('dataDir.name') })"
+      wide
+      @close="closeSetup"
+    >
       <!-- the two links of the subject, in the title: where the folder is (the wiki) and how the assets of the game go
            into it (a video). The text of the dialog says one thing then, instead of repeating the links under it -->
       <template #title-actions>
@@ -461,8 +471,8 @@ async function reconnectDir(): Promise<void> {
           href="https://arx-tools.github.io/wiki/Data_directories"
           target="_blank"
           rel="noopener noreferrer"
-          aria-label="Read more about data directories on the Arx Libertatis wiki"
-          v-tooltip="'Read more about data directories on the Arx Libertatis wiki'"
+          :aria-label="t('dataDir.wikiAria')"
+          v-tooltip="t('dataDir.wikiAria')"
         >
           <CircleQuestionMark :size="15" />
         </a>
@@ -471,10 +481,8 @@ async function reconnectDir(): Promise<void> {
           href="https://youtu.be/gwcLJ90KExA?t=449&amp;si=MP8flW7bMHAHaWrS"
           target="_blank"
           rel="noopener noreferrer"
-          aria-label="Info on where your data dir is and how to extract the assets of the game into it using Arx Libertatis on Windows"
-          v-tooltip="
-            'Info on where your data dir is and how to extract the assets of the game into it using Arx Libertatis on Windows'
-          "
+          :aria-label="t('dataDir.videoAria')"
+          v-tooltip="t('dataDir.videoAria')"
         >
           <svg :width="15" :height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path :d="siYoutube.path" />
@@ -485,7 +493,8 @@ async function reconnectDir(): Promise<void> {
       <!-- what the folder is for, in one line: the reader hands over a folder of their disk, so the dialog says at once
            that nothing leaves the tab (it is the trust of the dialog, not a detail) -->
       <p class="lead">
-        The levels and the assets of the game are read from this folder, and <strong>nothing is uploaded</strong>.
+        {{ t('dataDir.leadBefore') }}<strong>{{ t('dataDir.leadStrong') }}</strong
+        >{{ t('dataDir.leadAfter') }}
       </p>
 
       <!-- the state of the folder is the point of the dialog: it is the first thing on it, in the middle, with air
@@ -494,19 +503,22 @@ async function reconnectDir(): Promise<void> {
         <Check v-if="hasFolder" class="state-icon" :size="28" />
         <TriangleAlert v-else class="state-icon" :size="28" />
         <span class="state-title">
-          <template v-if="hasFolder">The <strong>Arx data dir</strong> is set to the following folder</template>
+          <template v-if="hasFolder"
+            >{{ t('dataDir.stateSetBefore') }}<strong>{{ t('dataDir.name') }}</strong
+            >{{ t('dataDir.stateSetAfter') }}</template
+          >
           <template v-else>{{ stateLabel }}</template>
         </span>
         <span v-if="folderName !== undefined" class="state-name" v-tooltip="folderName">{{ folderName }}</span>
         <span v-if="stateNote !== undefined" class="state-note">({{ stateNote }})</span>
         <button v-if="needsPermission" class="reconnect" type="button" @click="reconnectDir">
-          Reconnect the folder
+          {{ t('dataDir.reconnect') }}
         </button>
       </div>
 
       <button class="browse" type="button" @click="chooseDir">
         <FolderOpen :size="16" />
-        <span class="browse-label">Select Arx data dir</span>
+        <span class="browse-label">{{ t('dataDir.select', { name: t('dataDir.name') }) }}</span>
       </button>
 
       <!-- what the folder of this browser can do: one warning where the folder can not be kept, the browsers that can,
@@ -515,18 +527,18 @@ async function reconnectDir(): Promise<void> {
         <p class="warning">
           <TriangleAlert :size="14" />
           <span
-            >The selected data dir will not be remembered in this browser, as it lacks support for
+            >{{ t('dataDir.notRememberedBefore') }}
             <a
               class="warning-link"
               href="https://caniuse.com/mdn-api_window_showdirectorypicker"
               target="_blank"
               rel="noopener noreferrer"
-              >this feature</a
+              >{{ t('dataDir.thisFeature') }}</a
             >.</span
           >
         </p>
         <div class="support-row">
-          <span class="support-title">Supported browsers:</span>
+          <span class="support-title">{{ t('dataDir.supported') }}</span>
           <ul class="support-list">
             <li v-for="browser in BROWSERS" :key="browser.name" :class="browser.keeps ? 'is-ok' : 'is-missing'">
               <component :is="browser.keeps ? Check : X" :size="12" />
@@ -536,7 +548,7 @@ async function reconnectDir(): Promise<void> {
         </div>
         <label class="ask-again">
           <input v-model="askOnReload" type="checkbox" />
-          <span>Reopen this dialog automatically after a page reload.</span>
+          <span>{{ t('dataDir.askAgain') }}</span>
         </label>
       </section>
     </Modal>

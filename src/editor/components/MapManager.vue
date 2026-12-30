@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Check, CopyPlus, Pencil, Redo2, Trash2, Undo2 } from 'lucide-vue-next'
+import { t } from '../modules/i18n/i18n.ts'
 import {
   currentMapId,
   DEFAULT_MAP_ID,
@@ -227,7 +228,7 @@ function cancelRename(): void {
 </script>
 
 <template>
-  <Modal title="Manage Maps" @close="emit('close')">
+  <Modal :title="t('maps.manage')" @close="emit('close')">
     <div class="map-groups">
       <section v-for="group in groups" :key="group.group" class="map-group">
         <h3>{{ group.label }}</h3>
@@ -251,7 +252,7 @@ function cancelRename(): void {
                     v-if="renaming === entry.id"
                     v-model="draft"
                     :placeholder="entry.label"
-                    :label="`The name of ${entry.label}`"
+                    :label="t('maps.nameOf', { name: entry.label })"
                     @commit="commitRename"
                     @cancel="cancelRename"
                   />
@@ -261,31 +262,34 @@ function cancelRename(): void {
               <td class="actions">
                 <div class="row-actions">
                   <IconButton
-                    :label="`Undo the ${entry.label} map`"
+                    :label="t('maps.undoOf', { name: entry.label })"
                     :disabled="!historyStateOf(entry).canUndo || historyActionId !== undefined"
                     @click.stop="undoMap(entry)"
                   >
                     <Undo2 :size="14" />
                   </IconButton>
                   <IconButton
-                    :label="`Redo the ${entry.label} map`"
+                    :label="t('maps.redoOf', { name: entry.label })"
                     :disabled="!historyStateOf(entry).canRedo || historyActionId !== undefined"
                     @click.stop="redoMap(entry)"
                   >
                     <Redo2 :size="14" />
                   </IconButton>
                   <IconButton
-                    :label="`Duplicate ${entry.label}`"
+                    :label="t('maps.duplicateOf', { name: entry.label })"
                     :disabled="duplicatingId !== undefined"
                     @click.stop="duplicate(entry)"
                   >
                     <CopyPlus :size="14" />
                   </IconButton>
                   <template v-if="entry.group === 'custom'">
-                    <IconButton :label="`Rename ${entry.label}`" @click.stop="startRenameFromRow(entry)">
+                    <IconButton
+                      :label="t('maps.renameOf', { name: entry.label })"
+                      @click.stop="startRenameFromRow(entry)"
+                    >
                       <Pencil :size="14" />
                     </IconButton>
-                    <IconButton :label="`Delete ${entry.label}`" @click.stop="remove(entry)">
+                    <IconButton :label="t('maps.deleteOf', { name: entry.label })" @click.stop="remove(entry)">
                       <Trash2 :size="14" />
                     </IconButton>
                   </template>

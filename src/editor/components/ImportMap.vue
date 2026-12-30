@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { FileUp } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
+import { t } from '../modules/i18n/i18n.ts'
 import ImportArchive from './ImportArchive.vue'
 import ImportObj from './ImportObj.vue'
 import Modal from './Modal.vue'
@@ -56,25 +57,19 @@ function onMeshImported(): void {
 
 <template>
   <div class="ImportMap">
-    <button
-      class="open"
-      type="button"
-      aria-label="Import"
-      v-tooltip="'Import a level archive or an OBJ mesh'"
-      @click="open"
-    >
+    <button class="open" type="button" :aria-label="t('import.open')" v-tooltip="t('import.tooltip')" @click="open">
       <FileUp :size="14" />
-      <span class="label">Import</span>
+      <span class="label">{{ t('import.open') }}</span>
     </button>
 
-    <Modal v-if="isOpen" title="Import" @close="close">
+    <Modal v-if="isOpen" :title="t('import.open')" @close="close">
       <section class="section">
-        <SectionTitle>Level archive</SectionTitle>
+        <SectionTitle>{{ t('import.archive.section') }}</SectionTitle>
         <ImportArchive @busy="archiveBusy = $event" @opened="onArchiveOpened" />
       </section>
 
       <section class="section">
-        <SectionTitle>OBJ mesh</SectionTitle>
+        <SectionTitle>{{ t('import.obj.section') }}</SectionTitle>
         <ImportObj @busy="objBusy = $event" @imported="onMeshImported" />
       </section>
     </Modal>

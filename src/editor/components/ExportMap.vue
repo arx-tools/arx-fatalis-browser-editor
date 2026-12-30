@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Check, Download, LoaderCircle, X } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { t, tp } from '../modules/i18n/i18n.ts'
 import { downloadBinaryAs } from '../modules/export/download.ts'
 import { exportLevelZip } from '../modules/export/exportLevel.ts'
 import type { ExportMinimap } from '../modules/export/level/options.ts'
@@ -103,12 +104,8 @@ const exportProblems = ref<string[]>([])
 function truncatedTextOf(clipped: number, dropped: number): string {
   const count = clipped + dropped
 
-  if (count === 1) {
-    return '1 face is truncated from the export due to partially or fully being out of bounds.'
-  }
-
-  if (count > 1) {
-    return `${count} faces are truncated from the export due to partially or fully being out of bounds.`
+  if (count > 0) {
+    return tp('export.truncated', count)
   }
 
   return ''
@@ -228,11 +225,7 @@ const sourceWarning = computed<string>(() => {
     return ''
   }
 
-  if (count === 1) {
-    return 'The .rooms source has 1 error: the export contains only the valid parts of the level.'
-  }
-
-  return `The .rooms source has ${count} errors: the export contains only the valid parts of the level.`
+  return tp('export.sourceErrors', count)
 })
 
 /**
@@ -310,18 +303,18 @@ function historyOfArchive(): HistorySnapshot | undefined {
 
 const label = computed(() => {
   if (state.value === 'packing') {
-    return `Packing… ${percent.value}%`
+    return t('export.packing', { percent: percent.value })
   }
 
   if (state.value === 'done') {
-    return 'Downloaded'
+    return t('export.downloaded')
   }
 
   if (state.value === 'failed') {
-    return 'Failed'
+    return t('export.failed')
   }
 
-  return 'Export as ZIP'
+  return t('export.action')
 })
 /**
  * The tone of the export button: the plain plate, the finished export or the failed one.
@@ -345,10 +338,10 @@ const exportTone = computed<'plain' | 'ok' | 'danger'>(() => {
  */
 function titleOf(): string {
   if (state.value === 'packing') {
-    return 'The level is packed into a zip, the progress is in the dialog'
+    return t('export.buttonTooltipPacking')
   }
 
-  return 'Export the level as a zip'
+  return t('export.buttonTooltip')
 }
 
 /**
@@ -460,7 +453,11 @@ function minimapOffsetsPlanOf(baseBytes: ArrayBuffer, exportLevel: number): Mini
     return {
       offsets: undefined,
       notices: [
-        `The game fixes the minimap offset of level ${exportLevel} to (${offset.x}, ${offset.y}); the generated map starts at the bounds of the mesh, so the marker may drift.`,
+        t('export.minimapOffsetFixed', {
+          level: exportLevel,
+          x: offset.x,
+          y: offset.y,
+        }),
       ],
     }
   }
@@ -475,9 +472,7 @@ function minimapOffsetsPlanOf(baseBytes: ArrayBuffer, exportLevel: number): Mini
 
   return {
     offsets: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
-    notices: [
-      `The archive sets the minimap offset of level ${exportLevel} to 0 0 in mini_offsets.ini, so the generated map lines up with the marker.`,
-    ],
+    notices: [t('export.minimapOffsetCorrected', { level: exportLevel })],
   }
 }
 
@@ -602,7 +597,7 @@ function textureNoticeOf(missing: readonly string[]): string | undefined {
     return undefined
   }
 
-  return `The level names textures no source has, and shows the placeholder for them: ${missing.join(', ')}.`
+  return t('export.texturesMissing', { names: missing.join(', ') })
 }
 
 /**
@@ -624,7 +619,12 @@ function minimapGridNoticeOf(minimap: ExportedMinimapInfo | undefined): string |
   const widthMeters = Math.round(minimap.width / MINIMAP_PIXELS_PER_METER)
   const heightMeters = Math.round(minimap.height / MINIMAP_PIXELS_PER_METER)
 
-  return `The generated minimap is ${minimap.width} by ${minimap.height} pixels (${widthMeters} by ${heightMeters} meters), larger than the 160 meter minimap grid of the game; the game cuts the outer part off.`
+  return t('export.minimapTooLarge', {
+    width: minimap.width,
+    height: minimap.height,
+    widthMeters,
+    heightMeters,
+  })
 }
 
 /**
@@ -639,13 +639,7 @@ function copiesNoticeOf(copies: number): string | undefined {
     return undefined
   }
 
-  let unit = 'textures are'
-
-  if (copies === 1) {
-    unit = 'texture is'
-  }
-
-  return `${copies} ${unit} copied, because a batch of a room may hold 65 535 indices.`
+  return tp('export.textureCopies', copies)
 }
 
 /**
@@ -660,11 +654,7 @@ function keptSourceNoticeOf(sourceArchive: SourceArchiveInfo | undefined): strin
     return undefined
   }
 
-  if (sourceArchive.preserved === 1) {
-    return 'The archive keeps 1 file of the source archive that the editor did not change.'
-  }
-
-  return `The archive keeps ${sourceArchive.preserved} files of the source archive that the editor did not change.`
+  return tp('export.keptSource', sourceArchive.preserved)
 }
 
 /**
@@ -681,11 +671,7 @@ function unreadableSourceNoticeOf(sourceArchive: SourceArchiveInfo | undefined):
 
   const paths = sourceArchive.unreadable.join(', ')
 
-  if (sourceArchive.unreadable.length === 1) {
-    return `The editor could not read 1 file of the source archive, so the archive does not carry it: ${paths}.`
-  }
-
-  return `The editor could not read ${sourceArchive.unreadable.length} files of the source archive, so the archive does not carry them: ${paths}.`
+  return tp('export.unreadable', sourceArchive.unreadable.length, { paths })
 }
 
 /**
@@ -700,7 +686,7 @@ function floorNoticeOf(floor: boolean): string | undefined {
     return undefined
   }
 
-  return 'The level had no floor under the player, so a tile was added there.'
+  return t('export.floorAdded')
 }
 
 /**
@@ -869,9 +855,7 @@ async function exportIt(): Promise<void> {
     ]
 
     if (uncopied.length > 0) {
-      exportProblems.value.push(
-        `The copy of ${uncopied.join(', ')} is not in the archive, because the editor has no file for it: the faces of that batch will not draw in the game.`,
-      )
+      exportProblems.value.push(t('export.copyMissing', { names: uncopied.join(', ') }))
     }
 
     downloadBinaryAs(name, data, 'application/zip')
@@ -910,62 +894,53 @@ onBeforeUnmount(() => {
       @click="open"
     >
       <Download :size="14" />
-      <span class="label">Export Map</span>
+      <span class="label">{{ t('export.title') }}</span>
     </button>
 
-    <Modal v-if="isOpen" title="Export Map" @close="close">
+    <Modal v-if="isOpen" :title="t('export.title')" @close="close">
       <div class="field">
-        <label for="export-seed">Seed</label>
+        <label for="export-seed">{{ t('export.seed') }}</label>
         <input id="export-seed" v-model="seed" type="text" autocomplete="off" />
-        <p class="helper">
-          Used by the random number generator. Use any text as a seed, otherwise a number between 100.000.000 and
-          999.999.999 is automatically assigned.
-        </p>
+        <p class="helper">{{ t('export.seedHelp') }}</p>
       </div>
 
       <div class="field">
-        <label for="export-level-index">Level index</label>
+        <label for="export-level-index">{{ t('export.levelIndex') }}</label>
         <NumberField
           id="export-level-index"
           :model-value="String(levelIndex)"
-          label="Level index"
+          :label="t('export.levelIndex')"
           inputmode="numeric"
           @update:model-value="levelIndex = $event"
         />
-        <p class="helper">Set to 1 to make Arx Fatalis load the map upon starting a new quest.</p>
+        <p class="helper">{{ t('export.levelIndexHelp') }}</p>
       </div>
 
       <div class="field">
         <label class="check" for="export-center-map">
           <input id="export-center-map" v-model="centersMap" type="checkbox" />
-          <span>Center the map in the world</span>
+          <span>{{ t('export.centerMap') }}</span>
         </label>
-        <p class="helper">
-          Moves the level to the middle of the map in the in-game quest book (F3 in Arx Fatalis by default). Keep it off
-          for the original levels of the game.
-        </p>
+        <p class="helper">{{ t('export.centerMapHelp') }}</p>
       </div>
 
       <div class="field">
         <label class="check" for="export-history">
           <input id="export-history" v-model="withHistory" type="checkbox" />
-          <span>Export editing history for persisting undo/redo steps</span>
+          <span>{{ t('export.withHistory') }}</span>
         </label>
-        <p class="helper">
-          The archive opens with its undo history and the level it was made on, so it is a save of itself. A big import
-          makes the file a lot bigger, and the steps are in the browser of the editor anyway.
-        </p>
+        <p class="helper">{{ t('export.withHistoryHelp') }}</p>
       </div>
 
       <div class="field">
-        <label for="export-author-name">Author's name</label>
+        <label for="export-author-name">{{ t('export.author') }}</label>
         <input id="export-author-name" v-model="authorName" type="text" autocomplete="off" />
       </div>
 
       <div class="field">
-        <label for="export-homepage">Project homepage</label>
+        <label for="export-homepage">{{ t('export.homepage') }}</label>
         <input id="export-homepage" v-model="projectHomepage" type="text" autocomplete="off" />
-        <p class="helper">A link to a moddb or nexusmods page or a custom website where this mod is hosted.</p>
+        <p class="helper">{{ t('export.homepageHelp') }}</p>
       </div>
 
       <!-- the bar is always in the dialog, hidden while nothing runs: a removed element would make the dialog jump -->
@@ -974,12 +949,12 @@ onBeforeUnmount(() => {
       </div>
 
       <section v-if="warningTexts.length > 0" class="warnings">
-        <SectionTitle>Warnings</SectionTitle>
+        <SectionTitle>{{ t('export.warnings') }}</SectionTitle>
         <p v-for="warning in warningTexts" :key="warning" class="warning">{{ warning }}</p>
       </section>
 
       <section v-if="noticeTexts.length > 0" class="notices">
-        <SectionTitle>Notices</SectionTitle>
+        <SectionTitle>{{ t('export.notices') }}</SectionTitle>
         <p v-for="notice in noticeTexts" :key="notice" class="notice">{{ notice }}</p>
       </section>
 

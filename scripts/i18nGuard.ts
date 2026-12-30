@@ -44,13 +44,6 @@ const UI_ATTRIBUTES = new Set([
  * so a new hardcoded label cannot slip into a migrated file. The list must stay empty at the end of TODO 554.
  */
 export const PENDING_I18N_FILES = new Set<string>([
-  'src/editor/components/DataDirPicker.vue',
-  'src/editor/components/ExportMap.vue',
-  'src/editor/components/ImportArchive.vue',
-  'src/editor/components/ImportMap.vue',
-  'src/editor/components/ImportObj.vue',
-  'src/editor/components/MapManager.vue',
-  'src/editor/components/MapsToOpen.vue',
   'src/editor/components/WidgetPicker.vue',
   'src/editor/components/codeEditor/CodeEditorFooter.vue',
   'src/editor/components/widgets/AnchorControlsWidget/AnchorControlsWidget.vue',

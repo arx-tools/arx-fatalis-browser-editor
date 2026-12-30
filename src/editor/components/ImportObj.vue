@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { FileUp, LoaderCircle } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
+import { t, tp } from '../modules/i18n/i18n.ts'
 import { BLANK_LEVEL_TEXTURE } from '../../generator/assets.ts'
 import { commandOf } from '../modules/history/commands.ts'
 import { createImportMeshRecord } from '../modules/history/records/import.ts'
@@ -83,13 +84,13 @@ const canImport = computed(() => {
  */
 const fileNameLabel = computed(() => {
   if (fileName.value === '') {
-    return 'no file chosen'
+    return t('import.obj.noFile')
   }
 
   const companions = selectedFiles.value.length - 1
 
   if (companions > 0) {
-    return `${fileName.value} (+${companions} file(s))`
+    return `${fileName.value} (+${companions} ${tp('import.obj.companions', companions)})`
   }
 
   return fileName.value
@@ -128,7 +129,7 @@ async function readFile(event: Event): Promise<void> {
     fileName.value = ''
     raw.value = undefined
     selectedFiles.value = []
-    failure.value = 'Choose an .obj file.'
+    failure.value = t('import.obj.chooseObj')
 
     return
   }
@@ -334,7 +335,7 @@ async function importMesh(): Promise<void> {
     })
 
     if (polygons.length === 0) {
-      failure.value = 'The file has no face the editor can import.'
+      failure.value = t('import.obj.noFaces')
 
       return
     }
@@ -344,7 +345,7 @@ async function importMesh(): Promise<void> {
     const primary = usedContainers[0]
 
     if (primary === undefined) {
-      failure.value = 'The file has no texture container the editor can import.'
+      failure.value = t('import.obj.noTexture')
 
       return
     }
@@ -355,7 +356,7 @@ async function importMesh(): Promise<void> {
     )
 
     if (command === undefined) {
-      failure.value = 'The level can not take the mesh.'
+      failure.value = t('import.obj.cannotTake')
 
       return
     }
@@ -390,20 +391,20 @@ async function importMesh(): Promise<void> {
       type="file"
       accept=".obj,.mtl,.bmp,.jpg,.jpeg,.png,.tga,image/*,text/plain"
       multiple
-      aria-label="An OBJ file"
+      :aria-label="t('import.obj.aria')"
       @change="readFile"
     />
 
     <div class="field">
       <div class="file-row">
-        <button class="choose" type="button" @click="chooseFile">Choose file</button>
+        <button class="choose" type="button" @click="chooseFile">{{ t('import.obj.choose') }}</button>
         <span class="file-name" :class="{ 'is-empty': !hasFileName }">{{ fileNameLabel }}</span>
       </div>
-      <p class="helper">Choose the .obj with its .mtl and texture files.</p>
+      <p class="helper">{{ t('import.obj.helper') }}</p>
     </div>
 
     <div class="field">
-      <label for="import-obj-scale">Scale</label>
+      <label for="import-obj-scale">{{ t('import.obj.scale') }}</label>
       <div class="turns single">
         <label for="import-obj-scale">
           <span aria-hidden="true"></span>
@@ -413,18 +414,18 @@ async function importMesh(): Promise<void> {
     </div>
 
     <div class="field">
-      <label>Rotation (in degrees)</label>
+      <label>{{ t('import.obj.rotation') }}</label>
       <div class="turns">
         <label for="import-obj-rotation-x">
-          <span>X</span>
+          <span>{{ t('axis.x') }}</span>
           <input id="import-obj-rotation-x" v-model.number="rotation.x" type="number" step="15" autocomplete="off" />
         </label>
         <label for="import-obj-rotation-y">
-          <span>Y</span>
+          <span>{{ t('axis.y') }}</span>
           <input id="import-obj-rotation-y" v-model.number="rotation.y" type="number" step="15" autocomplete="off" />
         </label>
         <label for="import-obj-rotation-z">
-          <span>Z</span>
+          <span>{{ t('axis.z') }}</span>
           <input id="import-obj-rotation-z" v-model.number="rotation.z" type="number" step="15" autocomplete="off" />
         </label>
       </div>
@@ -432,14 +433,11 @@ async function importMesh(): Promise<void> {
 
     <p v-if="failure !== ''" class="failure">{{ failure }}</p>
 
-    <Button class="import" label="Import mesh" :disabled="!canImport" @click="importMesh">
+    <Button class="import" :label="t('import.obj.import')" :disabled="!canImport" @click="importMesh">
       <LoaderCircle v-if="busy" class="spinner" :size="14" />
       <FileUp v-else :size="14" />
     </Button>
-    <p class="helper">
-      The mesh goes to the origin of the level, in a room of its own, and the faces take the textures of their
-      materials. A material without a texture keeps the missing texture. The new faces are selected after the import.
-    </p>
+    <p class="helper">{{ t('import.obj.helperLong') }}</p>
   </div>
 </template>
 

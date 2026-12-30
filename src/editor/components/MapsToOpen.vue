@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ChevronDown, Settings } from 'lucide-vue-next'
 import { computed, ref, useTemplateRef, watch } from 'vue'
+import { t } from '../modules/i18n/i18n.ts'
 import { isDataDirSetupOpen } from '../modules/level/source/dataDir.ts'
 import {
   currentMapId,
@@ -114,10 +115,10 @@ const title = computed(() => {
  */
 const ariaLabel = computed(() => {
   if (title.value === '') {
-    return 'The maps the editor can open'
+    return t('maps.selectAria')
   }
 
-  return `The maps the editor can open (${title.value})`
+  return t('maps.selectAriaWithMap', { title: title.value })
 })
 
 /**
@@ -178,7 +179,7 @@ watch(currentMapId, (id) => {
 
 <template>
   <div class="MapsToOpen">
-    <span class="label">Maps ({{ mapCount }})</span>
+    <span class="label">{{ t('maps.count', { count: mapCount }) }}</span>
     <div class="list" v-tooltip="title">
       <!-- a map the list does not have (a level of a folder that is not there yet) has no row: the control shows only
            the empty box, the way it did before the group was written before the name. The prefix opens the list too: the
@@ -191,8 +192,10 @@ watch(currentMapId, (id) => {
           </option>
         </optgroup>
         <!-- the level of the link, which the folder of the game has to be connected for: the row is the way to it -->
-        <optgroup v-if="missingMap !== undefined" label="Needs the data dir">
-          <option :value="MISSING_MAP_OPTION">{{ missingMap.label }} (needs the data dir)</option>
+        <optgroup v-if="missingMap !== undefined" :label="t('maps.needsDataDir')">
+          <option :value="MISSING_MAP_OPTION">
+            {{ t('maps.missingOption', { name: missingMap.label }) }}
+          </option>
         </optgroup>
       </select>
       <ChevronDown class="chevron" :size="12" />
@@ -201,8 +204,8 @@ watch(currentMapId, (id) => {
       class="manage-maps"
       tone="quiet"
       :pressed="isMapManagerOpen"
-      label="Manage Maps"
-      tooltip="Manage the maps"
+      :label="t('maps.manage')"
+      :tooltip="t('maps.manageTooltip')"
       @update:pressed="setMapManagerOpen"
     >
       <Settings :size="14" />

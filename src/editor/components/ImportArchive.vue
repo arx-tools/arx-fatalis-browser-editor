@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { FolderOpen, LoaderCircle } from 'lucide-vue-next'
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { t } from '../modules/i18n/i18n.ts'
 import { prepareLoadedMap } from '../modules/level/edit/lighting.ts'
 import { levelStore } from '../modules/level/edit/levelStore.ts'
 import {
@@ -57,7 +58,7 @@ const hasFileName = computed(() => {
 
 const fileNameLabel = computed(() => {
   if (fileName.value === '') {
-    return 'no archive chosen'
+    return t('import.archive.noFile')
   }
 
   return fileName.value
@@ -135,7 +136,7 @@ async function openArchive(): Promise<void> {
     })
 
     if (levelStore.status.value !== 'ready') {
-      failure.value = levelStore.error.value ?? 'The level could not be opened.'
+      failure.value = levelStore.error.value ?? t('import.archive.openFailed')
 
       return
     }
@@ -164,7 +165,7 @@ async function openArchive(): Promise<void> {
     if (error instanceof Error) {
       failure.value = error.message
     } else {
-      failure.value = 'The level could not be opened.'
+      failure.value = t('import.archive.openFailed')
     }
   } finally {
     busy.value = false
@@ -179,25 +180,27 @@ async function openArchive(): Promise<void> {
       class="zip-input"
       type="file"
       accept=".zip,.rar,.7z,.tar,.tar.gz,.tgz"
-      aria-label="A level archive"
+      :aria-label="t('import.archive.aria')"
       @change="readArchive"
     />
 
     <div class="field">
       <div class="file-row">
-        <button class="choose" type="button" :disabled="busy" @click="chooseArchive">Choose archive</button>
+        <button class="choose" type="button" :disabled="busy" @click="chooseArchive">
+          {{ t('import.archive.choose') }}
+        </button>
         <span class="file-name" :class="{ 'is-empty': !hasFileName }">{{ fileNameLabel }}</span>
       </div>
-      <p class="helper">Supported formats: zip, rar, 7z, tar</p>
+      <p class="helper">{{ t('import.archive.formats') }}</p>
     </div>
 
     <p v-if="failure !== ''" class="failure">{{ failure }}</p>
 
-    <Button class="open-level" label="Open level" :disabled="!canOpen" @click="openArchive">
+    <Button class="open-level" :label="t('import.archive.open')" :disabled="!canOpen" @click="openArchive">
       <LoaderCircle v-if="busy" class="spinner" :size="14" />
       <FolderOpen v-else :size="14" />
     </Button>
-    <p class="helper">The level the archive holds replaces the one on the screen.</p>
+    <p class="helper">{{ t('import.archive.helper') }}</p>
   </div>
 </template>
 

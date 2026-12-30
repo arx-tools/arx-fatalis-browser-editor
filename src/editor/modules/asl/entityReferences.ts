@@ -1,6 +1,7 @@
 import type { Extension } from '@codemirror/state'
 import { EditorView, hoverTooltip } from '@codemirror/view'
 import type { ArxMap } from '../../../generator/ArxMap.ts'
+import { t } from '../i18n/i18n.ts'
 import { entityRowsOf } from '../level/entities/entityRows.ts'
 import { aslTokensOf, type AslToken } from './tokens.ts'
 
@@ -236,20 +237,20 @@ function entityReferencePopupOf(
   const note = document.createElement('p')
   const linkLine = document.createElement('p')
   const link = document.createElement('a')
-  let kind = 'entity'
-  let description = 'Entity of this level.'
-  let action = 'Jump to entity'
+  let kind = t('entityReference.entityKind')
+  let description = t('entityReference.entityDescription')
+  let action = t('entityReference.jumpToEntity')
 
   if (target.kind === 'player') {
-    kind = 'player'
-    description = 'The player of this level.'
-    action = 'Jump to player'
+    kind = t('entityReference.playerKind')
+    description = t('entityReference.playerDescription')
+    action = t('entityReference.jumpToPlayer')
   }
 
   dom.className = 'asl-symbol-popup asl-entity-popup'
   line.className = 'asl-symbol-popup-value'
   namePart.textContent = word
-  line.append(namePart, document.createTextNode(` — ${kind}`))
+  line.append(namePart, document.createTextNode(t('entityReference.kind', { kind })))
   dom.append(line)
 
   note.className = 'asl-symbol-popup-note'

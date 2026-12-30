@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { t } from '../modules/i18n/i18n.ts'
 
 /**
  * The source of a script of the ASL dialog: the data directory of the game, or the zip of the level.
@@ -22,11 +23,11 @@ const props = defineProps<{
  */
 const tooltip = computed(() => {
   if (props.source === 'arx') {
-    return 'The script comes from the data directory of the game'
+    return t('scripts.sourceArx')
   }
 
   if (props.source === 'custom') {
-    return 'The script comes from the zip of the level'
+    return t('scripts.sourceCustom')
   }
 
   return undefined

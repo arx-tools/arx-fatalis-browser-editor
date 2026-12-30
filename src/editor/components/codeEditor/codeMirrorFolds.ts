@@ -1,6 +1,7 @@
 import { StateField, type EditorState, type Extension } from '@codemirror/state'
 import { foldEffect, foldService, foldedRanges, unfoldEffect } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
+import { t } from '../../modules/i18n/i18n.ts'
 import {
   aslFoldBlocksOf,
   roomsFoldBlocksOf,
@@ -280,12 +281,12 @@ export function createFoldLayer(languageOf: () => FoldLanguage): FoldLayer {
 
     let className = 'fold-control fold-control-closed'
     let pathData = 'M4.25 2.5L7.75 6L4.25 9.5'
-    let title = 'Click to expand the range.'
+    let title = t('codeEditor.foldExpand')
 
     if (open) {
       className = 'fold-control fold-control-open'
       pathData = 'M2.5 4.25L6 7.75L9.5 4.25'
-      title = 'Click to collapse the range.'
+      title = t('codeEditor.foldCollapse')
     }
 
     icon.setAttribute('viewBox', '0 0 12 12')

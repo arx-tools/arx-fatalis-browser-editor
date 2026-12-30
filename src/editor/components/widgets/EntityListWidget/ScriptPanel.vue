@@ -3,6 +3,7 @@ import type { CompletionSource } from '@codemirror/autocomplete'
 import type { Extension } from '@codemirror/state'
 import { Redo2, Undo2, UndoDot, WandSparkles } from 'lucide-vue-next'
 import { useTemplateRef } from 'vue'
+import { t } from '../../../modules/i18n/i18n.ts'
 import RowActionButton from '../../RowActionButton.vue'
 import ScriptSourceBadge from '../../ScriptSourceBadge.vue'
 import CodeEditorFooter from '../../codeEditor/CodeEditorFooter.vue'
@@ -97,6 +98,21 @@ const emit = defineEmits<{
 const core = useTemplateRef<InstanceType<typeof CodeMirrorEditor>>('core')
 
 /**
+ * The name of a panel, as its labels read: `main` or `instance`.
+ *
+ * @param panelKey Which script the panel is.
+ *
+ * @returns The translated name of the panel.
+ */
+function panelNameOf(panelKey: 'main' | 'instance'): string {
+  if (panelKey === 'main') {
+    return t('scripts.panel.main')
+  }
+
+  return t('scripts.panel.instance')
+}
+
+/**
  * Puts the caret of the panel on a line and a column.
  *
  * @param line The line of the script, from one.
@@ -116,41 +132,33 @@ defineExpose({ revealPosition })
         <div class="heading">
           <h3>{{ title }}</h3>
           <ScriptSourceBadge :source="panel.source" />
-          <span
-            v-if="canRevert"
-            class="edited-badge"
-            data-mark="edited"
-            v-tooltip="'The text of this panel differs from the original script'"
-          >
-            edited
+          <span v-if="canRevert" class="edited-badge" data-mark="edited" v-tooltip="t('scripts.editedTooltip')">
+            {{ t('scripts.edited') }}
           </span>
         </div>
         <p class="path" :data-script-path="panelKey">{{ path }}</p>
       </div>
       <div class="marks">
-        <span v-if="!panel.found" class="mark is-missing" data-mark="missing">Not in the data directory</span>
+        <span v-if="!panel.found" class="mark is-missing" data-mark="missing">
+          {{ t('scripts.notInDataDir') }}
+        </span>
         <div class="panel-actions">
           <RowActionButton
             class="prettify"
-            :label="`Prettify the ${panelKey} script`"
+            :label="t('scripts.prettifyPanel', { panel: panelNameOf(panelKey) })"
             :disabled="readOnly"
             @click="emit('prettify')"
           >
             <WandSparkles :size="14" />
           </RowActionButton>
-          <RowActionButton
-            class="revert"
-            label="Revert to the data directory"
-            :disabled="!canRevert"
-            @click="emit('revert')"
-          >
+          <RowActionButton class="revert" :label="t('scripts.revert')" :disabled="!canRevert" @click="emit('revert')">
             <UndoDot :size="14" />
           </RowActionButton>
           <RowActionButton
             class="history-undo"
             data-history="undo"
-            :label="`Undo the ${panelKey} script`"
-            :tooltip="`Undo the ${panelKey} script (Ctrl+Z)`"
+            :label="t('scripts.undoPanel', { panel: panelNameOf(panelKey) })"
+            :tooltip="t('scripts.undoPanelTooltip', { panel: panelNameOf(panelKey) })"
             :disabled="!canUndo"
             @click="emit('undo')"
           >
@@ -159,8 +167,8 @@ defineExpose({ revealPosition })
           <RowActionButton
             class="history-redo"
             data-history="redo"
-            :label="`Redo the ${panelKey} script`"
-            :tooltip="`Redo the ${panelKey} script (Ctrl+Y)`"
+            :label="t('scripts.redoPanel', { panel: panelNameOf(panelKey) })"
+            :tooltip="t('scripts.redoPanelTooltip', { panel: panelNameOf(panelKey) })"
             :disabled="!canRedo"
             @click="emit('redo')"
           >
@@ -177,7 +185,7 @@ defineExpose({ revealPosition })
       :text="panel.text"
       :segments="segments"
       :completion-source="completionSource"
-      :field-label="`The ${panelKey} script`"
+      :field-label="t('scripts.thePanel', { panel: panelNameOf(panelKey) })"
       :extra-extensions="extensions"
       :diagnostics="diagnostics"
       :gutter-min-digits="4"
@@ -194,7 +202,7 @@ defineExpose({ revealPosition })
       :diagnostics="diagnostics"
       :summary="summary"
       :whitespace-visible="whitespaceVisible"
-      whitespace-label="Show whitespace"
+      :whitespace-label="t('diagnostics.whitespace')"
       @toggle-whitespace="emit('toggle-whitespace')"
       @go-to="emit('go-to', $event)"
     />

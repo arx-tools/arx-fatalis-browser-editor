@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { t } from '../../../modules/i18n/i18n.ts'
 import Modal from '../../Modal.vue'
 import RenamePopup from '../../RenamePopup.vue'
 import type { RenamePopupRequest } from '../../renamePopup.ts'
@@ -571,10 +572,10 @@ const mainTitle = computed(() => {
   }
 
   if (props.instancePath === undefined) {
-    return 'Player script'
+    return t('scripts.playerPanel')
   }
 
-  return 'Main script'
+  return t('scripts.mainPanel')
 })
 
 /**
@@ -1031,7 +1032,10 @@ const instanceSymbolExtensions = [
  * @returns The summary the footer shows when the script has no problem.
  */
 function footerSummaryOf(text: string): string {
-  return `${groupedNumberTextOf(lineCountOf(text))} lines, ${groupedNumberTextOf(text.length)} characters`
+  return t('scripts.footerSummary', {
+    lines: groupedNumberTextOf(lineCountOf(text)),
+    characters: groupedNumberTextOf(text.length),
+  })
 }
 
 /**
@@ -1264,7 +1268,7 @@ onBeforeUnmount(() => {
         v-if="instancePath !== undefined"
         ref="instancePanel"
         panel-key="instance"
-        title="Instance script"
+        :title="t('scripts.instancePanel')"
         :panel="panels.instance"
         :path="paths.instance"
         :summary="footerSummaryOf(panels.instance.text)"

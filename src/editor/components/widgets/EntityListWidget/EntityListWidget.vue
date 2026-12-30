@@ -17,6 +17,7 @@ import SearchField from '../../SearchField.vue'
 import WidgetHeading from '../../WidgetHeading.vue'
 import Notice from '../../Notice.vue'
 import AccordionRow from '../../AccordionRow.vue'
+import { t } from '../../../modules/i18n/i18n.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { levelZipData } from '../../../modules/level/source/levelZip.ts'
 import { zipFilesOf, type ZipFiles } from '../../../modules/level/source/zipFiles.ts'
@@ -202,14 +203,14 @@ const selectedCount = computed(() => {
  */
 const hiddenEntitiesTooltip = computed<string>(() => {
   if (!isEntitiesVisible.value) {
-    return 'The entities are off'
+    return t('entities.visibilityOff')
   }
 
   if (showHiddenEntities.value) {
-    return 'Hide the hidden entities'
+    return t('entities.hideHidden')
   }
 
-  return 'Show the hidden entities'
+  return t('entities.showHidden')
 })
 
 /**
@@ -226,10 +227,10 @@ function setShowHiddenEntities(value: boolean): void {
  */
 const entitiesVisibilityLabel = computed<string>(() => {
   if (isEntitiesVisible.value) {
-    return 'Hide entities'
+    return t('entities.hide')
   }
 
-  return 'Show entities'
+  return t('entities.show')
 })
 
 /**
@@ -237,10 +238,10 @@ const entitiesVisibilityLabel = computed<string>(() => {
  */
 const entitiesVisibilityTooltip = computed<string>(() => {
   if (isEntitiesVisible.value) {
-    return 'Hide the entities (hotkey: E)'
+    return t('entities.hideTooltip')
   }
 
-  return 'Show the entities (hotkey: E)'
+  return t('entities.showTooltip')
 })
 
 /**
@@ -271,14 +272,14 @@ const canDropToFloor = computed<boolean>(() => {
  */
 const dropToFloorLabel = computed<string>(() => {
   if (selectedCount.value > 0 && playerSelected.value) {
-    return 'Drop the selected entities and the player to the floor'
+    return t('entities.dropBoth')
   }
 
   if (playerSelected.value) {
-    return 'Drop the player to the floor'
+    return t('entities.dropPlayer')
   }
 
-  return 'Drop the selected entities to the floor'
+  return t('entities.dropSelected')
 })
 
 /**
@@ -849,7 +850,7 @@ function openMainScript(main: EntityScriptMainNode): void {
     return
   }
 
-  openMainScriptOf(main.path, `Main script of ${main.name}`, main.entityIndex)
+  openMainScriptOf(main.path, t('scripts.mainTitleOf', { name: main.name }), main.entityIndex)
 }
 
 /**
@@ -899,7 +900,7 @@ function openInstanceScripts(instance: EntityScriptInstanceNode): void {
     return
   }
 
-  openInstanceScriptsOf(instance.mainPath, instance.instancePath, `Scripts of ${instance.name}`)
+  openInstanceScriptsOf(instance.mainPath, instance.instancePath, t('scripts.entityTitle', { name: instance.name }))
 }
 
 /**
@@ -1083,7 +1084,7 @@ function missingFloorMessageOf(missing: readonly string[]): string {
     return ''
   }
 
-  return `No floor below ${missing.join(', ')}`
+  return t('entities.noFloorBelow', { names: missing.join(', ') })
 }
 
 /**
@@ -1459,7 +1460,7 @@ onBeforeUnmount(() => {
   <div class="EntityListWidget">
     <WidgetHeading :label="props.label">
       <template #actions>
-        <span class="total">Total: {{ totalEntities }}</span>
+        <span class="total">{{ t('entities.total', { count: totalEntities }) }}</span>
         <ToggleButton
           class="entities-visibility"
           :pressed="isEntitiesVisible"
@@ -1472,7 +1473,7 @@ onBeforeUnmount(() => {
         <ToggleButton
           class="hidden-entities"
           :pressed="showHiddenEntities"
-          label="Show hidden entities"
+          :label="t('entities.hiddenToggle')"
           :tooltip="hiddenEntitiesTooltip"
           :disabled="!isEntitiesVisible"
           @update:pressed="setShowHiddenEntities"
@@ -1484,7 +1485,7 @@ onBeforeUnmount(() => {
         </IconButton>
         <IconButton
           class="delete"
-          label="Delete the selected entities"
+          :label="t('entities.deleteSelected')"
           :disabled="selectedCount === 0"
           @click="deleteSelectedEntities"
         >
@@ -1494,14 +1495,14 @@ onBeforeUnmount(() => {
     </WidgetHeading>
     <Notice v-if="dropMessage !== ''" class="drop-notice">{{ dropMessage }}</Notice>
     <div v-if="hasTreeContent" class="filters">
-      <SearchField v-model="query" placeholder="Search entities" label="Search entities" />
+      <SearchField v-model="query" :placeholder="t('entities.search')" :label="t('entities.search')" />
       <div ref="filterControl" class="filter-control">
         <ToggleButton
           class="filter-button"
           tone="quiet"
           :pressed="isFilterOpen"
-          label="Filters"
-          tooltip="Show filters"
+          :label="t('entities.filters')"
+          :tooltip="t('entities.showFilters')"
           aria-haspopup="menu"
           :aria-expanded="isFilterOpen"
           @update:pressed="isFilterOpen = $event"
@@ -1523,7 +1524,7 @@ onBeforeUnmount(() => {
             <Check v-if="onlyLevelEntities" :size="12" aria-hidden="true" />
             <span v-else class="filter-check-space" />
             <span class="filter-label">
-              <span>Present on the level</span>
+              <span>{{ t('entities.filterPresent') }}</span>
               <span class="filter-total">({{ totalEntities }})</span>
             </span>
           </button>
@@ -1538,7 +1539,7 @@ onBeforeUnmount(() => {
             <Check v-if="onlyEdited" :size="12" aria-hidden="true" />
             <span v-else class="filter-check-space" />
             <span class="filter-label">
-              <span>Has its script changed</span>
+              <span>{{ t('entities.filterEdited') }}</span>
               <span class="filter-total">({{ editedScriptCount }})</span>
             </span>
             <span class="filter-meta" aria-hidden="true">
@@ -1556,7 +1557,7 @@ onBeforeUnmount(() => {
             <Check v-if="onlyScriptErrors" :size="12" aria-hidden="true" />
             <span v-else class="filter-check-space" />
             <span class="filter-label">
-              <span>Has errors in the script</span>
+              <span>{{ t('entities.filterErrors') }}</span>
               <span class="filter-total">({{ errorScriptCount }})</span>
             </span>
             <span class="filter-meta" aria-hidden="true">
@@ -1569,7 +1570,7 @@ onBeforeUnmount(() => {
     <div ref="scroller" class="sections">
       <AccordionRow
         v-if="showPlayerSection"
-        label="Player"
+        :label="t('entities.player')"
         :open="isPlayerOpen || onlyEdited || onlyScriptErrors"
         @toggle="isPlayerOpen = !isPlayerOpen"
       >
@@ -1639,18 +1640,18 @@ onBeforeUnmount(() => {
     </div>
     <template v-if="hasTreeContent">
       <EmptyMessage v-if="!hasTreeMatches && onlyEdited && appliedQuery.trim() !== ''">
-        No edited entity matches the search.
+        {{ t('entities.emptyEditedSearch') }}
       </EmptyMessage>
-      <EmptyMessage v-else-if="!hasTreeMatches && onlyEdited">No entity has an edited script.</EmptyMessage>
+      <EmptyMessage v-else-if="!hasTreeMatches && onlyEdited">{{ t('entities.emptyEdited') }}</EmptyMessage>
       <EmptyMessage v-else-if="!hasTreeMatches && onlyScriptErrors && appliedQuery.trim() !== ''">
-        No entity with script errors matches the search.
+        {{ t('entities.emptyErrorsSearch') }}
       </EmptyMessage>
-      <EmptyMessage v-else-if="!hasTreeMatches && onlyScriptErrors">No entity has script errors.</EmptyMessage>
+      <EmptyMessage v-else-if="!hasTreeMatches && onlyScriptErrors">{{ t('entities.emptyErrors') }}</EmptyMessage>
       <EmptyMessage v-else-if="!hasTreeMatches && onlyLevelEntities && appliedQuery.trim() !== ''">
-        No level entity matches the search.
+        {{ t('entities.emptyLevelSearch') }}
       </EmptyMessage>
-      <EmptyMessage v-else-if="!hasTreeMatches && onlyLevelEntities">No level entity is in the tree.</EmptyMessage>
-      <EmptyMessage v-else-if="!hasTreeMatches">No entity matches the search.</EmptyMessage>
+      <EmptyMessage v-else-if="!hasTreeMatches && onlyLevelEntities">{{ t('entities.emptyLevel') }}</EmptyMessage>
+      <EmptyMessage v-else-if="!hasTreeMatches">{{ t('entities.emptySearch') }}</EmptyMessage>
     </template>
   </div>
 </template>

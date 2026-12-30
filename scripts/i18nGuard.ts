@@ -45,15 +45,10 @@ const UI_ATTRIBUTES = new Set([
  */
 export const PENDING_I18N_FILES = new Set<string>([
   'src/editor/components/WidgetPicker.vue',
-  'src/editor/components/codeEditor/CodeEditorFooter.vue',
   'src/editor/components/widgets/AnchorControlsWidget/AnchorControlsWidget.vue',
   'src/editor/components/widgets/ClipboardWidget/ClipboardWidget.vue',
   'src/editor/components/widgets/CsgOperationsWidget/CsgOperationsWidget.vue',
   'src/editor/components/widgets/EditSettingsWidget/EditSettingsWidget.vue',
-  'src/editor/components/widgets/EntityListWidget/EntityListWidget.vue',
-  'src/editor/components/widgets/EntityListWidget/EntityScriptTreeRows.vue',
-  'src/editor/components/widgets/EntityListWidget/EntityScriptsModal.vue',
-  'src/editor/components/widgets/EntityListWidget/ScriptPanel.vue',
   'src/editor/components/widgets/FaceFlagMapperWidget/FaceFlagMapperWidget.vue',
   'src/editor/components/widgets/FixedViewWidget/FixedViewWidget.vue',
   'src/editor/components/widgets/GroupInspectorWidget/GroupInspectorWidget.vue',

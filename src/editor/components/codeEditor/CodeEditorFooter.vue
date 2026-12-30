@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Check, ChevronRight, Clipboard, Pilcrow } from 'lucide-vue-next'
+import { t, tp } from '../../modules/i18n/i18n.ts'
 import type { CodeDiagnostic } from '../../modules/editorText/diagnostics.ts'
 
 /**
@@ -50,7 +51,6 @@ const props = withDefaults(
     summary: '',
     error: '',
     whitespaceVisible: false,
-    whitespaceLabel: 'Show whitespace',
     partial: false,
   },
 )
@@ -133,40 +133,40 @@ const hasWarnings = computed(() => {
 })
 
 /**
- * The count of one kind of problem, as the button says it.
- *
- * @param number The number of the problems.
- * @param noun The name of one problem, like `error`.
- *
- * @returns The count with its noun, in the plural when it is not one.
- */
-function countTextOf(number: number, noun: string): string {
-  if (number === 1) {
-    return `1 ${noun}`
-  }
-
-  return `${number} ${noun}s`
-}
-
-/**
  * The number of the problems, as the button says it: the errors first, the warnings after them.
  */
 const countLabel = computed(() => {
-  let label = ''
+  let errorText = ''
 
   if (hasErrors.value) {
-    label = countTextOf(errorCount.value, 'error')
+    errorText = tp('diagnostics.errors', errorCount.value)
   }
+
+  let warningText = ''
 
   if (hasWarnings.value) {
-    if (label !== '') {
-      label = `${label}, `
-    }
-
-    label = `${label}${countTextOf(warningCount.value, 'warning')}`
+    warningText = tp('diagnostics.warnings', warningCount.value)
   }
 
-  return label
+  return [errorText, warningText].filter(Boolean).join(', ')
+})
+
+/**
+ * The label of the copy button: the confirmation for a moment, the action otherwise.
+ */
+const copyLabel = computed(() => {
+  if (isCopied.value) {
+    return t('diagnostics.copied')
+  }
+
+  return t('diagnostics.copy')
+})
+
+/**
+ * The name of the whitespace switch, when the host does not give one.
+ */
+const whitespaceLabelText = computed(() => {
+  return props.whitespaceLabel ?? t('diagnostics.whitespace')
 })
 
 /**
@@ -336,7 +336,7 @@ onBeforeUnmount(cancelClose)
       >
         <ChevronRight class="chevron" :class="{ 'is-open': isOpen }" :size="11" />
         {{ countLabel }}
-        <span v-if="partial" class="partial">partial</span>
+        <span v-if="partial" class="partial">{{ t('diagnostics.partial') }}</span>
       </button>
       <span v-else-if="error !== ''" class="error" v-tooltip="error">{{ error }}</span>
       <span v-else-if="summary !== ''" class="summary">{{ summary }}</span>
@@ -348,8 +348,8 @@ onBeforeUnmount(cancelClose)
           type="button"
           class="whitespace"
           :aria-pressed="whitespaceVisible"
-          :aria-label="whitespaceLabel"
-          v-tooltip="whitespaceLabel"
+          :aria-label="whitespaceLabelText"
+          v-tooltip="whitespaceLabelText"
           @click="emit('toggle-whitespace')"
         >
           <Pilcrow :size="12" />
@@ -359,10 +359,10 @@ onBeforeUnmount(cancelClose)
     <div v-if="isOpen && count > 0" class="problems">
       <div class="problems-head">
         <span>{{ countLabel }}</span>
-        <button type="button" class="copy" aria-label="Copy the problems" @click="copyProblems">
+        <button type="button" class="copy" :aria-label="t('diagnostics.copyAria')" @click="copyProblems">
           <Check v-if="isCopied" :size="11" />
           <Clipboard v-else :size="11" />
-          <span>{{ isCopied ? 'Copied' : 'Copy' }}</span>
+          <span>{{ copyLabel }}</span>
         </button>
       </div>
       <ol class="problem-list">
@@ -399,7 +399,7 @@ onBeforeUnmount(cancelClose)
       <div class="problem-popup-place">{{ hoveredDiagnostic?.line }}:{{ hoveredDiagnostic?.column }}</div>
       <p class="problem-popup-message">{{ hoveredDiagnostic?.message }}</p>
       <div class="problem-popup-actions">
-        <button type="button" class="problem-popup-go" @click="goToFromPopup">Go to problem</button>
+        <button type="button" class="problem-popup-go" @click="goToFromPopup">{{ t('diagnostics.goTo') }}</button>
       </div>
     </div>
   </Teleport>

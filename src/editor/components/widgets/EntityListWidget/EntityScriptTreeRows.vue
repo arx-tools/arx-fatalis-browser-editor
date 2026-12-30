@@ -12,6 +12,7 @@ import {
 } from 'lucide-vue-next'
 import ArxLogoIcon from '../../ArxLogoIcon.vue'
 import RowActionButton from '../../RowActionButton.vue'
+import { t } from '../../../modules/i18n/i18n.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import {
   addableMainOf,
@@ -147,7 +148,7 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
         <RowActionButton
           v-if="addableMainOf(row.node) !== undefined"
           class="add"
-          :label="`Add an entity of ${row.node.name}`"
+          :label="t('entities.addOf', { name: row.node.name })"
           muted
           @click.stop="addEntityOf(row.node)"
         >
@@ -169,20 +170,25 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
           v-if="props.isMainEdited(row.node)"
           class="edited"
           aria-hidden="true"
-          v-tooltip="`The player script is edited`"
+          v-tooltip="t('entities.playerScriptEdited')"
         />
-        <RowActionButton class="jump" label="Jump to the player" muted @click.stop="emit('jumpPlayer')">
+        <RowActionButton class="jump" :label="t('entities.jumpToPlayer')" muted @click.stop="emit('jumpPlayer')">
           <ScanSearch :size="14" />
         </RowActionButton>
         <RowActionButton
           class="from-camera"
-          label="Put the player where the camera stands"
+          :label="t('entities.playerToCamera')"
           muted
           @click.stop="emit('setSpawnToCamera')"
         >
           <Camera :size="14" />
         </RowActionButton>
-        <RowActionButton class="scripts" label="Edit the player script" muted @click.stop="emit('openMain', row.node)">
+        <RowActionButton
+          class="scripts"
+          :label="t('entities.editPlayerScript')"
+          muted
+          @click.stop="emit('openMain', row.node)"
+        >
           <CodeXml :size="14" />
         </RowActionButton>
       </li>
@@ -200,7 +206,7 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
               v-if="props.scriptErrorsOf(row.node.path) > 0"
               class="script-errors"
               :data-script-errors="props.scriptErrorsOf(row.node.path)"
-              v-tooltip="'The main script has errors'"
+              v-tooltip="t('entities.mainScriptErrors')"
             >
               <span class="error-dot" aria-hidden="true" />
               <span class="error-count">{{ props.scriptErrorsOf(row.node.path) }}</span>
@@ -211,14 +217,14 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
               v-if="props.isMainEdited(row.node)"
               class="edited"
               aria-hidden="true"
-              v-tooltip="'The main script has edits'"
+              v-tooltip="t('entities.mainScriptEdits')"
             />
           </span>
         </span>
         <span class="jump-spacer" aria-hidden="true" />
         <RowActionButton
           class="scripts"
-          :label="`Edit the main script of ${row.node.name}`"
+          :label="t('entities.editMainOf', { name: row.node.name })"
           muted
           @click.stop="emit('openMain', row.node)"
         >
@@ -244,7 +250,7 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
               v-if="props.scriptErrorsOf(row.node.instancePath) > 0"
               class="script-errors"
               :data-script-errors="props.scriptErrorsOf(row.node.instancePath)"
-              v-tooltip="'The instance script has errors'"
+              v-tooltip="t('entities.instanceScriptErrors')"
             >
               <span class="error-dot" aria-hidden="true" />
               <span class="error-count">{{ props.scriptErrorsOf(row.node.instancePath) }}</span>
@@ -255,14 +261,14 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
               v-if="props.isInstanceEdited(row.node)"
               class="edited"
               aria-hidden="true"
-              v-tooltip="'The instance script has edits'"
+              v-tooltip="t('entities.instanceScriptEdits')"
             />
           </span>
         </span>
         <RowActionButton
           v-if="row.node.entityIndex !== undefined"
           class="jump"
-          :label="`Jump to entity ${row.node.entityName}`"
+          :label="t('entities.jumpToEntity', { name: row.node.entityName })"
           muted
           @click.stop="emit('jumpInstance', row.node)"
         >
@@ -270,7 +276,7 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
         </RowActionButton>
         <RowActionButton
           class="scripts"
-          :label="`Edit the scripts of ${row.node.entityName}`"
+          :label="t('entities.editScriptsOf', { name: row.node.entityName })"
           muted
           @click.stop="emit('openInstance', row.node)"
         >
@@ -279,7 +285,7 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
         <RowActionButton
           v-if="row.node.entityIndex !== undefined"
           class="row-delete"
-          :label="`Delete entity ${row.node.entityName}`"
+          :label="t('entities.deleteEntity', { name: row.node.entityName })"
           muted
           danger
           @click.stop="emit('deleteInstance', row.node)"

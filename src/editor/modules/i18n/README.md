@@ -51,9 +51,10 @@ for the English source; `MessageKey` is inferred from it, so a new key added the
   into a catalog just to fill a key; the fallback is the mechanism.
 - The sample slice uses the header title, source/support labels and the language selector label. Russian keeps the source
   link label untranslated on purpose as the fallback example.
-- **Plural numbers:** the translator currently interpolates values only. The full catalog (TODO 554) and Russian
-  (TODO 555) introduce locale-specific plural keys with `Intl.PluralRules` (for Russian `one`, `few`, `many`, `other`);
-  the English catalog will be the fallback key set. Do not hardcode English plural rules in components.
+- **Plural numbers:** use `tp('base', count, params)` for a plural message. The English catalog has the base keys
+  `<base>.one` and `<base>.other`; `tp` chooses the form with `Intl.PluralRules` of the language on the screen and
+  falls back to English. Russian (TODO 555) adds `one`, `few`, `many` and `other` under the same base. Do not hardcode
+  English plural rules in components.
 - **What is not translated:** ASL commands and operands, file formats and extensions, technical names of the editor,
   user-authored map/room/entity names, and console diagnostics. The game content itself belongs to TODO 465, not this
   module.
@@ -72,3 +73,16 @@ supported browser language wins and anything else falls back to English. Changin
 - `tests/editor/modules/i18n/translator.spec.ts`: interpolation, per-key fallback and the missing-key result.
 - `tests/e2e/i18n.spec.ts`: selector, document language/title, sample strings, English fallback, persistence across
   reload.
+
+## Guard and translation report
+
+- `scripts/i18nGuard.ts` scans every `.vue` file under `src/editor` and finds static text, fixed user-facing attributes
+  (`label`, `aria-label`, `placeholder`, `title`, `tooltip`, `alt`, ...) and quoted literal directives.
+  `PENDING_I18N_FILES` lists the files whose text still waits for its slice of TODO 554. A slice removes the files it
+  extracted; after that a new hardcoded, user-facing text in those files fails `tests/scripts/i18nGuard.spec.ts`.
+- `npm run i18n:report` compares every catalog with the English source and lists the missing and obsolete keys for the
+  translator, without failing while another language is still partial (TODO 555).
+
+```
+npm run i18n:report
+```

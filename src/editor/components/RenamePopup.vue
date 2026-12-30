@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import { Check, X } from 'lucide-vue-next'
+import { t, tp } from '../modules/i18n/i18n.ts'
 import type { RenamePopupRequest } from './renamePopup.ts'
 import RowActionButton from './RowActionButton.vue'
 
@@ -90,8 +91,8 @@ onMounted(() => {
   <div class="rename-scrim" @mousedown.self="emit('close')" />
   <div class="rename-popup" :style="{ top: `${top}px`, left: `${left}px` }" @mousedown.stop>
     <label class="rename-label" :for="inputId">
-      Rename <code>{{ request.label }}</code> in {{ request.count }}
-      {{ request.count === 1 ? 'place' : 'places' }}
+      {{ t('rename.label') }} <code>{{ request.label }}</code> {{ t('rename.in') }} {{ request.count }}
+      {{ tp('rename.places', request.count) }}
     </label>
     <div class="rename-row">
       <input
@@ -105,14 +106,14 @@ onMounted(() => {
         @keydown.enter.prevent="applyRename"
         @keydown.esc.stop.prevent="emit('close')"
       />
-      <RowActionButton label="Rename" :disabled="!canRename" @click="applyRename">
+      <RowActionButton :label="t('rename.apply')" :disabled="!canRename" @click="applyRename">
         <Check :size="14" />
       </RowActionButton>
-      <RowActionButton label="Cancel" @click="emit('close')">
+      <RowActionButton :label="t('rename.cancel')" @click="emit('close')">
         <X :size="14" />
       </RowActionButton>
     </div>
-    <p class="rename-hint">Enter to rename, Esc to cancel</p>
+    <p class="rename-hint">{{ t('rename.hint') }}</p>
   </div>
 </template>
 

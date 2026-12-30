@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 import { createEditorShell } from '../modules/shell/createEditorShell.ts'
 import { useEditorShell } from '../modules/shell/editorShellContext.ts'
+import { t } from '../modules/i18n/i18n.ts'
 import { widgetDefinitions } from '../widgetDefinitions.ts'
 import { mountWidgetOverlay } from '../widgetOverlayMount.ts'
 import LayoutGridPlus from './LayoutGridPlus.vue'
@@ -45,10 +46,10 @@ onBeforeUnmount(() => {
       <!-- one span around the sentence: the grid of the hint centers the span, and the icon stays inside its line (a
            bare text run next to an element would be a grid item of its own, one row per piece) -->
       <span>
-        Drag and drop widgets from the widget list
+        {{ t('dock.emptyBefore') }}
         <!-- the same icon the header shows above the widget picker: it is the button this sentence points at -->
         <LayoutGridPlus class="gear" :size="14" aria-hidden="true" />
-        to form your own layout!
+        {{ t('dock.emptyAfter') }}
       </span>
     </p>
   </main>

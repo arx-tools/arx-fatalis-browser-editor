@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, ChevronDown, LockKeyhole, LockKeyholeOpen, Redo2, Settings, Undo2 } from 'lucide-vue-next'
+import { t } from '../modules/i18n/i18n.ts'
 import type { PresetId } from '../modules/layout/layoutPresets.ts'
 import { useEditorShell } from '../modules/shell/editorShellContext.ts'
 import LayoutGridPlus from './LayoutGridPlus.vue'
@@ -92,6 +93,17 @@ const isPickerOpen = computed(() => {
 
 const isEditing = computed(() => {
   return shell.value?.isEditing.value === true
+})
+
+/**
+ * The label of the lock switch of the layout.
+ */
+const lockLabel = computed(() => {
+  if (isEditing.value) {
+    return t('widgetManager.lock')
+  }
+
+  return t('widgetManager.unlock')
 })
 
 function toggleEditing(): void {
@@ -200,14 +212,8 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="root" class="WidgetManager">
-    <span class="label">Layout</span>
-    <ToggleButton
-      class="lock"
-      tone="ok"
-      :pressed="isEditing"
-      :label="isEditing ? 'Lock the layout' : 'Unlock the layout'"
-      @update:pressed="toggleEditing"
-    >
+    <span class="label">{{ t('widgetManager.layout') }}</span>
+    <ToggleButton class="lock" tone="ok" :pressed="isEditing" :label="lockLabel" @update:pressed="toggleEditing">
       <template #on><LockKeyholeOpen :size="14" /></template>
       <template #off><LockKeyhole :size="14" /></template>
     </ToggleButton>
@@ -215,7 +221,7 @@ onBeforeUnmount(() => {
       class="plus"
       tone="quiet"
       :pressed="isPickerOpen"
-      label="Add a widget"
+      :label="t('widgetManager.addWidget')"
       aria-haspopup="menu"
       :aria-expanded="isPickerOpen"
       @update:pressed="togglePicker"
@@ -226,14 +232,14 @@ onBeforeUnmount(() => {
          the right side read as two (2026-11-14, the owner) -->
     <span class="dot" aria-hidden="true"></span>
     <span class="presets">
-      <span class="label">Presets</span>
+      <span class="label">{{ t('widgetManager.presets') }}</span>
       <button
         class="preset"
         type="button"
         aria-haspopup="menu"
         :aria-expanded="isPresetOpen"
-        aria-label="Presets"
-        v-tooltip="'Choose a layout preset'"
+        :aria-label="t('widgetManager.presets')"
+        v-tooltip="t('widgetManager.choosePreset')"
         @click="togglePresets"
       >
         <span class="name">{{ selectedLabel }}</span>
@@ -258,8 +264,8 @@ onBeforeUnmount(() => {
               class="step"
               type="button"
               :disabled="!preset.canUndo"
-              :aria-label="`Undo the ${preset.label} layout`"
-              v-tooltip="`Undo the ${preset.label} layout`"
+              :aria-label="t('widgetManager.undoPreset', { name: preset.label })"
+              v-tooltip="t('widgetManager.undoPreset', { name: preset.label })"
               @click="undoPreset(preset.id)"
             >
               <Undo2 :size="14" />
@@ -268,8 +274,8 @@ onBeforeUnmount(() => {
               class="step"
               type="button"
               :disabled="!preset.canRedo"
-              :aria-label="`Redo the ${preset.label} layout`"
-              v-tooltip="`Redo the ${preset.label} layout`"
+              :aria-label="t('widgetManager.redoPreset', { name: preset.label })"
+              v-tooltip="t('widgetManager.redoPreset', { name: preset.label })"
               @click="redoPreset(preset.id)"
             >
               <Redo2 :size="14" />
@@ -282,8 +288,8 @@ onBeforeUnmount(() => {
       class="manage-layouts"
       tone="quiet"
       :pressed="isLayoutManagerOpen"
-      label="Manage Layouts"
-      tooltip="Manage the layouts"
+      :label="t('widgetManager.manageLayouts')"
+      :tooltip="t('widgetManager.manageLayoutsTooltip')"
       @update:pressed="setLayoutManagerOpen"
     >
       <Settings :size="14" />

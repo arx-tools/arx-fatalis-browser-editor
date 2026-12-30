@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Search, X } from 'lucide-vue-next'
 import { useTemplateRef } from 'vue'
+import { t } from '../modules/i18n/i18n.ts'
 
 /**
  * The search field of a list: the glass, the field and the button that empties it.
@@ -74,7 +75,13 @@ function clear(): void {
       @input="onInput"
       @focus="selectAll"
     />
-    <button v-if="modelValue !== ''" class="clear" type="button" aria-label="Empty the search" @click.prevent="clear">
+    <button
+      v-if="modelValue !== ''"
+      class="clear"
+      type="button"
+      :aria-label="t('common.emptySearch')"
+      @click.prevent="clear"
+    >
       <X :size="12" />
     </button>
   </label>

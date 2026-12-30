@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { X } from 'lucide-vue-next'
 import { onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
+import { t } from '../modules/i18n/i18n.ts'
 
 /**
  * A dialog over the whole editor, with a cover that keeps the clicks away from what is under it.
@@ -215,7 +216,7 @@ onBeforeUnmount(() => {
           <div v-if="$slots['title-actions']" class="title-actions">
             <slot name="title-actions" />
           </div>
-          <button class="close" type="button" aria-label="Close" @click="emit('close')">
+          <button class="close" type="button" :aria-label="t('common.close')" @click="emit('close')">
             <X :size="14" />
           </button>
         </header>

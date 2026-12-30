@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, shallowRef } from 'vue'
 import { levelStore } from '../modules/level/edit/levelStore.ts'
 import { entityModelsLoad } from '../modules/level/entities/entityModelsLoad.ts'
+import { t } from '../modules/i18n/i18n.ts'
 import { LOAD_STEPS } from '../modules/level/loadProgress.ts'
 
 /**
@@ -51,10 +52,10 @@ const entityProgress = computed(() => {
  */
 const title = computed(() => {
   if (entityProgress.value === undefined) {
-    return 'Loading the level…'
+    return t('loading.level')
   }
 
-  return 'Loading the entity models…'
+  return t('loading.entityModels')
 })
 
 /**
@@ -67,7 +68,7 @@ const step = computed(() => {
 
   const { done, total } = entityProgress.value
 
-  return `${done} / ${total} entity models`
+  return t('loading.entityModelsCount', { done, total })
 })
 
 /**

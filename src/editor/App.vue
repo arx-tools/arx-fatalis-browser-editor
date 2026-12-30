@@ -29,6 +29,7 @@ import { MAP_PARAMETER, mapIdFromUrl, mapSlugOf, storedMapId } from './modules/l
 import { levelStore } from './modules/level/edit/levelStore.ts'
 import { entityModelsLoad } from './modules/level/entities/entityModelsLoad.ts'
 import { entityRowsOf } from './modules/level/entities/entityRows.ts'
+import { t } from './modules/i18n/i18n.ts'
 import { entityScriptPathsOf, PLAYER_SCRIPT_PATH } from './modules/level/entities/interactiveModel/paths.ts'
 import { closeEntityScripts, scriptDialogTarget } from './modules/entities/entityScriptDialog.ts'
 import { startTextureCatalog } from './modules/textures/textureCatalog.ts'
@@ -352,7 +353,7 @@ const scriptDialogRequest = computed<ScriptDialogRequest | undefined>(() => {
 
   if (target.kind === 'player') {
     return {
-      title: 'Scripts of player',
+      title: t('scripts.playerTitle'),
       mainPath: PLAYER_SCRIPT_PATH,
       instancePath: undefined,
       entityIndex: undefined,
@@ -366,7 +367,7 @@ const scriptDialogRequest = computed<ScriptDialogRequest | undefined>(() => {
       mainPath: target.mainPath,
       instancePath: undefined,
       entityIndex: target.entityIndex,
-      mainPanelTitle: 'Main script',
+      mainPanelTitle: t('scripts.mainPanel'),
     }
   }
 
@@ -395,7 +396,7 @@ const scriptDialogRequest = computed<ScriptDialogRequest | undefined>(() => {
   const paths = entityScriptPathsOf({ identifier: row.identifier, name: row.name })
 
   return {
-    title: `Scripts of ${row.entityName}`,
+    title: t('scripts.entityTitle', { name: row.entityName }),
     mainPath: paths.main,
     instancePath: paths.instance,
     entityIndex: row.index,

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useTemplateRef } from 'vue'
 import { Check, GripVertical, Pencil, Plus, Redo2, Trash2, Undo2, UndoDot } from 'lucide-vue-next'
+import { t } from '../modules/i18n/i18n.ts'
 import type { PresetOption } from '../modules/shell/createEditorShell.ts'
 import { useEditorShell } from '../modules/shell/editorShellContext.ts'
 import IconButton from './IconButton.vue'
@@ -225,22 +226,22 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Modal title="Manage Layouts" @close="emit('close')">
+  <Modal :title="t('layoutManager.title')" @close="emit('close')">
     <template #title-actions>
       <IconButton
-        label="Reset the layouts"
-        tooltip="Restore the factory layouts; the custom layouts stay"
+        :label="t('layoutManager.reset')"
+        :tooltip="t('layoutManager.resetTooltip')"
         :disabled="!canReset"
         @click="resetLayouts"
       >
         <UndoDot :size="14" />
       </IconButton>
-      <IconButton label="Add a layout" tooltip="Add a blank layout" @click="addLayout">
+      <IconButton :label="t('layoutManager.add')" :tooltip="t('layoutManager.addTooltip')" @click="addLayout">
         <Plus :size="14" />
       </IconButton>
     </template>
 
-    <table ref="layoutTable" class="layout-table" aria-label="Layouts">
+    <table ref="layoutTable" class="layout-table" :aria-label="t('layoutManager.table')">
       <tbody>
         <tr
           v-for="layout in layouts"
@@ -263,7 +264,7 @@ onBeforeUnmount(() => {
                 v-if="renaming === layout.id"
                 v-model="draft"
                 :placeholder="layout.label"
-                :label="`The name of the ${layout.label} layout`"
+                :label="t('layoutManager.nameOf', { name: layout.label })"
                 @commit="commitRename"
                 @cancel="cancelRename"
               />
@@ -275,23 +276,26 @@ onBeforeUnmount(() => {
           <td class="actions">
             <div class="row-actions">
               <IconButton
-                :label="`Undo the ${layout.label} layout`"
+                :label="t('layoutManager.undoOf', { name: layout.label })"
                 :disabled="!layout.canUndo"
                 @click="undoLayout(layout.id)"
               >
                 <Undo2 :size="14" />
               </IconButton>
               <IconButton
-                :label="`Redo the ${layout.label} layout`"
+                :label="t('layoutManager.redoOf', { name: layout.label })"
                 :disabled="!layout.canRedo"
                 @click="redoLayout(layout.id)"
               >
                 <Redo2 :size="14" />
               </IconButton>
-              <IconButton :label="`Rename the ${layout.label} layout`" @click.stop="startRenameFromRow(layout.id)">
+              <IconButton
+                :label="t('layoutManager.renameOf', { name: layout.label })"
+                @click.stop="startRenameFromRow(layout.id)"
+              >
                 <Pencil :size="14" />
               </IconButton>
-              <IconButton :label="`Delete the ${layout.label} layout`" @click="deleteLayout(layout.id)">
+              <IconButton :label="t('layoutManager.deleteOf', { name: layout.label })" @click="deleteLayout(layout.id)">
                 <Trash2 :size="14" />
               </IconButton>
             </div>

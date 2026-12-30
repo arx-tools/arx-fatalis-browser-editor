@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import en from '../../../../src/editor/modules/i18n/messages/en.ts'
 import ru from '../../../../src/editor/modules/i18n/messages/ru.ts'
-import { interpolateMessageOf, translateOf } from '../../../../src/editor/modules/i18n/translator.ts'
+import { interpolateMessageOf, translateOf, translatePluralOf } from '../../../../src/editor/modules/i18n/translator.ts'
 
 void describe('interpolateMessageOf', () => {
   void it('writes strings and numbers into the holes', () => {
@@ -22,5 +22,13 @@ void describe('translateOf', () => {
 
   void it('returns the key when neither catalog has it', () => {
     assert.strictEqual(translateOf({}, {}, 'header.supportText'), 'header.supportText')
+  })
+})
+
+void describe('translatePluralOf', () => {
+  void it('uses the English plural form and the English fallback of another language', () => {
+    assert.strictEqual(translatePluralOf(en, en, { locale: 'en', base: 'rename.places', count: 1 }), 'place')
+    assert.strictEqual(translatePluralOf(en, en, { locale: 'en', base: 'rename.places', count: 2 }), 'places')
+    assert.strictEqual(translatePluralOf({}, en, { locale: 'ru', base: 'rename.places', count: 2 }), 'places')
   })
 })

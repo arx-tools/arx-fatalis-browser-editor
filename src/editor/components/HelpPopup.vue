@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { helpPopupOpen } from '../modules/help/helpPopup.ts'
+import { t } from '../modules/i18n/i18n.ts'
 import Modal from './Modal.vue'
 import KeyboardShortcutsWidget from './widgets/KeyboardShortcutsWidget/KeyboardShortcutsWidget.vue'
 
@@ -17,8 +18,8 @@ function close(): void {
 </script>
 
 <template>
-  <Modal v-if="helpPopupOpen" title="Keyboard Shortcuts" @close="close">
-    <KeyboardShortcutsWidget label="Keyboard Shortcuts" :heading="false" />
+  <Modal v-if="helpPopupOpen" :title="t('help.title')" @close="close">
+    <KeyboardShortcutsWidget :label="t('help.title')" :heading="false" />
   </Modal>
 </template>
 

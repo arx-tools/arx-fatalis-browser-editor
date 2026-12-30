@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { computed } from 'vue'
+import { t } from '../modules/i18n/i18n.ts'
 import { pageItemsOf } from '../modules/pager.ts'
 
 const props = defineProps<{
@@ -58,10 +59,16 @@ function ariaCurrentOf(page: number): 'page' | undefined {
 </script>
 
 <template>
-  <nav class="Pager" aria-label="Pages">
-    <button type="button" class="step" aria-label="Previous page" :disabled="page <= 1" @click="go(page - 1)">
+  <nav class="Pager" :aria-label="t('pager.label')">
+    <button
+      type="button"
+      class="step"
+      :aria-label="t('pager.previousPage')"
+      :disabled="page <= 1"
+      @click="go(page - 1)"
+    >
       <ChevronLeft :size="14" aria-hidden="true" />
-      Back
+      {{ t('pager.back') }}
     </button>
     <template v-for="(item, index) in items" :key="index">
       <span v-if="item.kind === 'gap'" class="gap" aria-hidden="true">…</span>
@@ -70,14 +77,20 @@ function ariaCurrentOf(page: number): 'page' | undefined {
         type="button"
         :class="{ 'is-current': item.page === page }"
         :aria-current="ariaCurrentOf(item.page)"
-        :aria-label="`Page ${item.page}`"
+        :aria-label="t('pager.page', { page: item.page })"
         @click="go(item.page)"
       >
         {{ item.page }}
       </button>
     </template>
-    <button type="button" class="step" aria-label="Next page" :disabled="page >= pageCount" @click="go(page + 1)">
-      Next
+    <button
+      type="button"
+      class="step"
+      :aria-label="t('pager.nextPage')"
+      :disabled="page >= pageCount"
+      @click="go(page + 1)"
+    >
+      {{ t('pager.next') }}
       <ChevronRight :size="14" aria-hidden="true" />
     </button>
   </nav>

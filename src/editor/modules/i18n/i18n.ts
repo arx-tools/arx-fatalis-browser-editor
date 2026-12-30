@@ -2,7 +2,13 @@ import { shallowRef } from 'vue'
 import { persistedRef } from '../persistedRef/persistedRef.ts'
 import { DEFAULT_LOCALE, initialLocaleOf, isLocaleOf, type Locale } from './locale.ts'
 import type { MessageKey } from './messages/en.ts'
-import { translateOf, type MessageCatalog, type MessageParams } from './translator.ts'
+import {
+  translateOf,
+  translatePluralOf,
+  type MessageCatalog,
+  type MessageParams,
+  type PluralBaseKey,
+} from './translator.ts'
 
 /**
  * Loads the messages of a language, when the editor does not have them yet.
@@ -113,6 +119,19 @@ async function catalogOf(next: Locale): Promise<MessageCatalog> {
  */
 export function t(key: MessageKey, params: MessageParams = {}): string {
   return translateOf(activeMessages.value, fallbackMessages.value, key, params)
+}
+
+/**
+ * Reads a plural message of the interface in the language on the screen.
+ *
+ * @param base The base key of the plural message, like `rename.places`.
+ * @param count The number the sentence counts.
+ * @param params The other values of its holes.
+ *
+ * @returns The plural form of the language, with English as the fallback.
+ */
+export function tp(base: PluralBaseKey, count: number, params: MessageParams = {}): string {
+  return translatePluralOf(activeMessages.value, fallbackMessages.value, { locale: locale.value, base, count, params })
 }
 
 /**

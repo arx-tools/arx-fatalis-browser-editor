@@ -6,6 +6,7 @@ import {
   persistenceNoticeOf,
   persistenceProblems,
 } from '../modules/persistedRef/persistenceProblems.ts'
+import { t } from '../modules/i18n/i18n.ts'
 import Modal from './Modal.vue'
 import RowActionButton from './RowActionButton.vue'
 
@@ -35,6 +36,13 @@ const rest = computed<number>(() => {
 const isListOpen = ref(false)
 
 /**
+ * The count of the problems behind the bar, as the link of the list.
+ */
+const moreLabel = computed<string>(() => {
+  return `+${t('persistence.more', { count: rest.value })}`
+})
+
+/**
  * Closes the bar for the session, and the list with it.
  */
 function dismiss(): void {
@@ -47,12 +55,12 @@ function dismiss(): void {
   <div v-if="notice !== undefined" class="PersistenceNotice">
     <TriangleAlert class="icon" :size="14" aria-hidden="true" />
     <span class="text" role="status">{{ notice }}</span>
-    <button v-if="rest > 0" class="more" type="button" @click="isListOpen = true">+{{ rest }} more</button>
-    <RowActionButton class="close" label="Dismiss the warning" muted @click="dismiss">
+    <button v-if="rest > 0" class="more" type="button" @click="isListOpen = true" v-text="moreLabel" />
+    <RowActionButton class="close" :label="t('persistence.dismiss')" muted @click="dismiss">
       <X :size="14" aria-hidden="true" />
     </RowActionButton>
 
-    <Modal v-if="isListOpen" title="The browser could not persist everything" wide @close="isListOpen = false">
+    <Modal v-if="isListOpen" :title="t('persistence.title')" wide @close="isListOpen = false">
       <ul class="problems">
         <li v-for="problem in persistenceProblems" :key="`${problem.key}:${problem.target}`" class="problem">
           <span class="message">{{ problem.message }}</span>

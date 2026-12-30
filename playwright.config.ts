@@ -78,6 +78,8 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL: `http://127.0.0.1:${String(PORT)}/editor/`,
+    // the interface texts are asserted in English: the locale of the browser is fixed, not the machine's
+    locale: 'en-US',
     // the dock stores shares, but the widgets are measured in pixels: the window is fixed, so a
     // geometry assertion means the same thing on every machine
     viewport: { width: 1631, height: 850 },

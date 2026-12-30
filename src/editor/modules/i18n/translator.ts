@@ -11,6 +11,13 @@ export type MessageCatalog = Partial<Record<MessageKey, string>>
 export type MessageParams = Readonly<Record<string, string | number>>
 
 /**
+ * The base key of a plural message: the English catalog has `<base>.one` and `<base>.other`.
+ */
+export type PluralBaseKey = {
+  [Key in MessageKey]: Key extends `${infer Base}.other` ? Base : never
+}[MessageKey]
+
+/**
  * Writes the parameters into a message template.
  *
  * @remarks
@@ -53,4 +60,47 @@ export function translateOf(
   const template = active[key] ?? fallback[key] ?? key
 
   return interpolateMessageOf(template, params)
+}
+
+/**
+ * Reads the template of a plural message, choosing the form of the language.
+ *
+ * @remarks
+ * The plural form comes from `Intl.PluralRules`: English has `one` and `other`, Russian adds `few` and `many`. A
+ * language that has no form for the count takes its own `other`, and a language without the message falls back to the
+ * English form of the same count.
+ *
+ * @param active The catalog of the chosen language.
+ * @param fallback The English catalog, the fallback of every language.
+ * @param options The locale, the key, the count and the other values of the holes.
+ * @param options.locale The language whose plural rules choose the form.
+ * @param options.base The base key, like `rename.places`.
+ * @param options.count The number the sentence counts.
+ * @param options.params The other values of the holes.
+ *
+ * @returns The translated plural message.
+ */
+export function translatePluralOf(
+  active: MessageCatalog,
+  fallback: MessageCatalog,
+  options: {
+    readonly locale: string
+    readonly base: PluralBaseKey
+    readonly count: number
+    readonly params?: MessageParams | undefined
+  },
+): string {
+  const { locale, base, count, params = {} } = options
+  const activeMessages = active as Readonly<Record<string, string | undefined>>
+  const fallbackMessages = fallback as Readonly<Record<string, string | undefined>>
+  const rule = new Intl.PluralRules(locale).select(count)
+  const englishRule = new Intl.PluralRules('en').select(count)
+  const template =
+    activeMessages[`${base}.${rule}`] ??
+    activeMessages[`${base}.other`] ??
+    fallbackMessages[`${base}.${englishRule}`] ??
+    fallbackMessages[`${base}.other`] ??
+    base
+
+  return interpolateMessageOf(template, { ...params, count })
 }

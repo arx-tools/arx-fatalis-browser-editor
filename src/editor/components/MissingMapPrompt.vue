@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { TriangleAlert } from 'lucide-vue-next'
 import { computed } from 'vue'
+import { t } from '../modules/i18n/i18n.ts'
 import { DEFAULT_MAP_ID, mapNeedingDataDir, openMap, requestedMapId } from '../modules/level/source/maps.ts'
 import { isDataDirSetupOpen } from '../modules/level/source/dataDir.ts'
 
@@ -21,26 +22,26 @@ const text = computed(() => {
   }
 
   if (missing.hasChanges) {
-    return `Found unsaved changes on the previously edited level ${missing.name}, which needs the Arx data dir to be reconnected. Your edits are kept safe regardless of this.`
+    return t('missingMap.unsaved', { name: missing.name })
   }
 
-  return 'The link you are trying to open refers to a map that requires the Arx data dir to be set.'
+  return t('missingMap.link')
 })
 
 const connectLabel = computed(() => {
   if (mapNeedingDataDir.value?.hasChanges === true) {
-    return 'Reconnect now and load level'
+    return t('missingMap.connectNow')
   }
 
-  return 'Connect data dir and load level'
+  return t('missingMap.connect')
 })
 
 const laterLabel = computed(() => {
   if (mapNeedingDataDir.value?.hasChanges === true) {
-    return 'Reconnect later and start a blank map'
+    return t('missingMap.laterNow')
   }
 
-  return 'Connect later and start a blank map'
+  return t('missingMap.later')
 })
 
 /**
@@ -70,7 +71,7 @@ function startBlank(): void {
   <Teleport to="body">
     <div v-if="mapNeedingDataDir !== undefined" class="MissingMapPrompt">
       <div class="cover" />
-      <div class="panel" role="dialog" aria-modal="true" aria-label="The Arx data dir of the map of this link">
+      <div class="panel" role="dialog" aria-modal="true" :aria-label="t('missingMap.aria')">
         <!-- the sentence in the amber of a warning: the map of the link is not there, and the folder is what is missing -->
         <p class="notice-text">
           <TriangleAlert :size="14" />

@@ -7,6 +7,7 @@ import { textureNamesOfModelOf } from '../level/entities/interactiveModel/views.
 import { readDataFile } from '../level/source/dataDir.ts'
 import { TEXTURE_EXTENSIONS } from '../level/source/dataDir/url.ts'
 import { zipFilesOf, type ZipFiles } from '../level/source/zipFiles.ts'
+import { t as tr } from '../i18n/i18n.ts'
 
 /**
  * The files of the source level a copy of an entity may need.
@@ -459,7 +460,7 @@ export async function pasteEntitiesOf(
       return { identifier: candidate, instancePath }
     }
 
-    throw new Error(`No free entity identifier is left for ${entity.name}.`)
+    throw new Error(tr('ui.modules.selection.clipboardEntities.noFreeEntityIdentifierIsLeftForP0', { p0: entity.name }))
   }
 
   const resultEntities: ArxInteractiveObject[] = []

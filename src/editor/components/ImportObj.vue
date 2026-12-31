@@ -185,7 +185,7 @@ async function selectedMaterialsOf(objText: string, files: readonly File[]): Pro
     })
 
     if (chosen.length === 0) {
-      throw new Error(`The OBJ names its material library (${libraries.join(', ')}), choose the .mtl file with it.`)
+      throw new Error(t('import.obj.missingMtl', { names: libraries.join(', ') }))
     }
   }
 

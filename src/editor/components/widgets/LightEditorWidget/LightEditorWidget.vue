@@ -2,6 +2,7 @@
 import type { ArxLight } from 'arx-convert/types'
 import { Eye, EyeOff, Power } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, reactive, watch, type ComputedRef } from 'vue'
+import { t } from '../../../modules/i18n/i18n.ts'
 import { commandOf } from '../../../modules/history/commands.ts'
 import { createSetLightRecord } from '../../../modules/history/records/lights.ts'
 import type { LightChange, SetLightEdit } from '../../../modules/history/records/types.ts'
@@ -495,10 +496,10 @@ const visibleFlags = computed<readonly LightFlagField[]>(() => {
  */
 const fallStartTooltip = computed<string>(() => {
   if (fallStartSphereVisible.value) {
-    return 'Hide the fall start sphere'
+    return t('lightEditor.hideFallStartSphere')
   }
 
-  return 'Show the fall start sphere'
+  return t('lightEditor.showFallStartSphere')
 })
 
 /**
@@ -506,31 +507,31 @@ const fallStartTooltip = computed<string>(() => {
  */
 const fallEndTooltip = computed<string>(() => {
   if (fallEndSphereVisible.value) {
-    return 'Hide the fall end sphere'
+    return t('lightEditor.hideFallEndSphere')
   }
 
-  return 'Show the fall end sphere'
+  return t('lightEditor.showFallEndSphere')
 })
 </script>
 
 <template>
   <div class="LightEditorWidget">
     <WidgetHeading :label="props.label" :selection="lightLabels.join(', ')" />
-    <Notice v-if="selection.kind === 'empty'" class="message">Select a light to edit.</Notice>
+    <Notice v-if="selection.kind === 'empty'" class="message">{{ t('lightEditor.select') }}</Notice>
     <Notice v-else-if="selection.kind === 'mismatch'" class="message is-mismatch">
       {{ mismatchMessage }}
     </Notice>
     <div v-else class="fields">
       <div class="field">
-        <span class="caption">Color</span>
+        <span class="caption">{{ t('lightEditor.color') }}</span>
         <LightColorPicker v-model="fields.color" @update:model-value="writeLive" @change="commit" />
       </div>
       <div class="row">
-        <span class="caption">Intensity</span>
+        <span class="caption">{{ t('lightEditor.intensity') }}</span>
         <NumberField
           :model-value="numberTexts.intensity"
           :invalid="invalidNumberFields.intensity"
-          label="Intensity"
+          :label="t('lightEditor.intensity')"
           step
           @update:model-value="onNumberInput('intensity', $event)"
           @blur="onNumberBlur('intensity')"
@@ -538,11 +539,11 @@ const fallEndTooltip = computed<string>(() => {
         />
       </div>
       <div class="row with-toggle">
-        <span class="caption">Fall start</span>
+        <span class="caption">{{ t('lightEditor.fallStart') }}</span>
         <NumberField
           :model-value="numberTexts.fallStart"
           :invalid="invalidNumberFields.fallStart"
-          label="Fall start"
+          :label="t('lightEditor.fallStart')"
           step
           @update:model-value="onNumberInput('fallStart', $event)"
           @blur="onNumberBlur('fallStart')"
@@ -550,7 +551,7 @@ const fallEndTooltip = computed<string>(() => {
         />
         <ToggleButton
           :pressed="fallStartSphereVisible"
-          label="Fall start sphere"
+          :label="t('lightEditor.fallStartSphere')"
           :tooltip="fallStartTooltip"
           @update:pressed="fallStartSphereVisible = $event"
         >
@@ -558,11 +559,11 @@ const fallEndTooltip = computed<string>(() => {
         </ToggleButton>
       </div>
       <div class="row with-toggle">
-        <span class="caption">Fall end</span>
+        <span class="caption">{{ t('lightEditor.fallEnd') }}</span>
         <NumberField
           :model-value="numberTexts.fallEnd"
           :invalid="invalidNumberFields.fallEnd"
-          label="Fall end"
+          :label="t('lightEditor.fallEnd')"
           step
           @update:model-value="onNumberInput('fallEnd', $event)"
           @blur="onNumberBlur('fallEnd')"
@@ -570,7 +571,7 @@ const fallEndTooltip = computed<string>(() => {
         />
         <ToggleButton
           :pressed="fallEndSphereVisible"
-          label="Fall end sphere"
+          :label="t('lightEditor.fallEndSphere')"
           :tooltip="fallEndTooltip"
           @update:pressed="fallEndSphereVisible = $event"
         >
@@ -583,7 +584,7 @@ const fallEndTooltip = computed<string>(() => {
           <ToggleButton
             :pressed="hasFlag(flag.bit)"
             :label="flag.label"
-            tooltip="The flag of the light in the level. Affects the export."
+            :tooltip="t('lightEditor.flagTooltip')"
             @update:pressed="toggleFlag(flag.bit, $event)"
           >
             <Power :size="14" />
@@ -592,16 +593,16 @@ const fallEndTooltip = computed<string>(() => {
       </div>
       <div v-if="showsFlicker || showsFire || showsFlare" class="separator" aria-hidden="true" />
       <div v-if="showsFlicker" class="field">
-        <span class="caption">Flicker</span>
+        <span class="caption">{{ t('lightEditor.flicker') }}</span>
         <LightColorPicker v-model="fields.exFlicker" @update:model-value="writeLive" @change="commit" />
       </div>
       <template v-if="showsFire">
         <div class="row">
-          <span class="caption">exRadius</span>
+          <span class="caption">{{ t('lightEditor.exRadius') }}</span>
           <NumberField
             :model-value="numberTexts.exRadius"
             :invalid="invalidNumberFields.exRadius"
-            label="exRadius"
+            :label="t('lightEditor.exRadius')"
             step
             @update:model-value="onNumberInput('exRadius', $event)"
             @blur="onNumberBlur('exRadius')"
@@ -609,11 +610,11 @@ const fallEndTooltip = computed<string>(() => {
           />
         </div>
         <div class="row">
-          <span class="caption">exFrequency</span>
+          <span class="caption">{{ t('lightEditor.exFrequency') }}</span>
           <NumberField
             :model-value="numberTexts.exFrequency"
             :invalid="invalidNumberFields.exFrequency"
-            label="exFrequency"
+            :label="t('lightEditor.exFrequency')"
             step
             @update:model-value="onNumberInput('exFrequency', $event)"
             @blur="onNumberBlur('exFrequency')"
@@ -621,11 +622,11 @@ const fallEndTooltip = computed<string>(() => {
           />
         </div>
         <div class="row">
-          <span class="caption">exSize</span>
+          <span class="caption">{{ t('lightEditor.exSize') }}</span>
           <NumberField
             :model-value="numberTexts.exSize"
             :invalid="invalidNumberFields.exSize"
-            label="exSize"
+            :label="t('lightEditor.exSize')"
             step
             @update:model-value="onNumberInput('exSize', $event)"
             @blur="onNumberBlur('exSize')"
@@ -633,11 +634,11 @@ const fallEndTooltip = computed<string>(() => {
           />
         </div>
         <div class="row">
-          <span class="caption">exSpeed</span>
+          <span class="caption">{{ t('lightEditor.exSpeed') }}</span>
           <NumberField
             :model-value="numberTexts.exSpeed"
             :invalid="invalidNumberFields.exSpeed"
-            label="exSpeed"
+            :label="t('lightEditor.exSpeed')"
             step
             @update:model-value="onNumberInput('exSpeed', $event)"
             @blur="onNumberBlur('exSpeed')"
@@ -646,11 +647,11 @@ const fallEndTooltip = computed<string>(() => {
         </div>
       </template>
       <div v-if="showsFlare" class="row">
-        <span class="caption">exFlareSize</span>
+        <span class="caption">{{ t('lightEditor.exFlareSize') }}</span>
         <NumberField
           :model-value="numberTexts.exFlareSize"
           :invalid="invalidNumberFields.exFlareSize"
-          label="exFlareSize"
+          :label="t('lightEditor.exFlareSize')"
           step
           @update:model-value="onNumberInput('exFlareSize', $event)"
           @blur="onNumberBlur('exFlareSize')"

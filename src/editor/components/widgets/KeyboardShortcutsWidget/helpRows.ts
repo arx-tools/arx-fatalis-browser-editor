@@ -4,6 +4,7 @@ import { history } from '../../../modules/history/history.ts'
 import { resetHistorySteps } from '../../../modules/level/edit/editing.ts'
 import { isViewAtDefault, resetViewSwitches, type ViewSwitch } from '../shared/levelDisplay.ts'
 import type { EditModeSwitch } from '../shared/editModes.ts'
+import { t as tr } from '../../../modules/i18n/i18n.ts'
 
 /**
  * One cell of the key column: a key cap with a text, or one with an icon of the library.
@@ -99,20 +100,48 @@ export type HelpSection = {
  * The words the buttons use for the switches of the rows.
  */
 export const switchNames: Record<HelpToggle, string> = {
-  mesh: 'the mesh',
-  wireframe: 'the wireframe',
-  roomColors: 'the rooms',
-  textures: 'the textures',
-  portals: 'the portals',
-  zones: 'the zones',
-  fogs: 'the fogs',
-  lights: 'the light markers',
-  normals: 'the normals',
-  entities: 'the entities',
-  anchors: 'the anchors',
-  transform: 'the transform gizmo',
-  rotate: 'the rotate gizmo',
-  scale: 'the scale gizmo',
+  get mesh(): string {
+    return tr('help.switch.mesh')
+  },
+  get wireframe(): string {
+    return tr('help.switch.wireframe')
+  },
+  get roomColors(): string {
+    return tr('help.switch.roomColors')
+  },
+  get textures(): string {
+    return tr('help.switch.textures')
+  },
+  get portals(): string {
+    return tr('help.switch.portals')
+  },
+  get zones(): string {
+    return tr('help.switch.zones')
+  },
+  get fogs(): string {
+    return tr('help.switch.fogs')
+  },
+  get lights(): string {
+    return tr('help.switch.lights')
+  },
+  get normals(): string {
+    return tr('help.switch.normals')
+  },
+  get entities(): string {
+    return tr('help.switch.entities')
+  },
+  get anchors(): string {
+    return tr('help.switch.anchors')
+  },
+  get transform(): string {
+    return tr('help.switch.transform')
+  },
+  get rotate(): string {
+    return tr('help.switch.rotate')
+  },
+  get scale(): string {
+    return tr('help.switch.scale')
+  },
 }
 
 /**
@@ -127,7 +156,12 @@ const leftButton: HelpKey = { kind: 'icon', icon: 'mouse-left' }
  * The editor answers to both on every platform (`selectionModeOf` reads `ctrlKey` and `metaKey`), the help
  * only shows the one the platform puts under the fingers.
  */
-let deselectKey: HelpKey = { kind: 'text', text: 'Ctrl' }
+let deselectKey: HelpKey = {
+  kind: 'text',
+  get text(): string {
+    return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.ctrl')
+  },
+}
 
 if (isMacKeyboard()) {
   deselectKey = { kind: 'icon', icon: 'command' }
@@ -151,9 +185,13 @@ function isHistoryAtStart(): boolean {
  */
 export const helpSections: readonly HelpSection[] = [
   {
-    title: 'View context',
+    get title(): string {
+      return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.viewContext')
+    },
     reset: {
-      title: 'Reset view context',
+      get title(): string {
+        return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.resetViewContext')
+      },
       disabled: (): boolean => {
         return isViewAtDefault.value
       },
@@ -161,85 +199,316 @@ export const helpSections: readonly HelpSection[] = [
     },
     // the action is the name of the switch with a capital (2026-11-12, the owner): Wireframe, Mesh, Rooms, Portals
     rows: [
-      { actionId: 'toggleWireframe', action: 'Wireframe', toggle: 'wireframe' },
+      {
+        actionId: 'toggleWireframe',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.wireframe')
+        },
+        toggle: 'wireframe',
+      },
       // the normals of the faces and the corners: a line over the mesh, built from the visible polygons (TODO 277)
-      { actionId: 'toggleNormals', action: 'Normals', toggle: 'normals' },
-      { actionId: 'toggleMesh', action: 'Mesh', toggle: 'mesh' },
-      { actionId: 'togglePortals', action: 'Portals', toggle: 'portals', parent: 'mesh' },
-      { actionId: 'toggleRooms', action: 'Rooms', toggle: 'roomColors', parent: 'mesh' },
-      { actionId: 'toggleTextures', action: 'Textures', toggle: 'textures', parent: 'mesh' },
-      { actionId: 'toggleLights', action: 'Light markers', toggle: 'lights' },
+      {
+        actionId: 'toggleNormals',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.normals')
+        },
+        toggle: 'normals',
+      },
+      {
+        actionId: 'toggleMesh',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.mesh')
+        },
+        toggle: 'mesh',
+      },
+      {
+        actionId: 'togglePortals',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.portals')
+        },
+        toggle: 'portals',
+        parent: 'mesh',
+      },
+      {
+        actionId: 'toggleRooms',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.rooms')
+        },
+        toggle: 'roomColors',
+        parent: 'mesh',
+      },
+      {
+        actionId: 'toggleTextures',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.textures')
+        },
+        toggle: 'textures',
+        parent: 'mesh',
+      },
+      {
+        actionId: 'toggleLights',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.lightMarkers')
+        },
+        toggle: 'lights',
+      },
       // the entities of the level: the door of level 0 is the first one the editor draws (TODO 239)
-      { actionId: 'toggleEntities', action: 'Entities', toggle: 'entities' },
+      {
+        actionId: 'toggleEntities',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.entities')
+        },
+        toggle: 'entities',
+      },
       // the zones of the DLF, as a read of the level over the mesh (2026-11-30, the owner)
-      { actionId: 'toggleZones', action: 'Zones', toggle: 'zones' },
+      {
+        actionId: 'toggleZones',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.zones')
+        },
+        toggle: 'zones',
+      },
       // the fogs of the DLF, a volume read like the zones (2026-11-30, the owner)
-      { actionId: 'toggleFogs', action: 'Fogs', toggle: 'fogs' },
+      {
+        actionId: 'toggleFogs',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.fogs')
+        },
+        toggle: 'fogs',
+      },
       // the temporary anchor overlay switch (2026-12-21, the owner)
-      { actionId: 'toggleAnchors', action: 'Anchors', toggle: 'anchors' },
+      {
+        actionId: 'toggleAnchors',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.anchors')
+        },
+        toggle: 'anchors',
+      },
     ],
   },
   {
-    title: 'Edit modes',
+    get title(): string {
+      return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.editModes')
+    },
     // the eye of a row is the switch of the mode, as in the view context, and the two modes are exclusive (the
     // store keeps them apart, so the eyes can not show both on)
     rows: [
-      { actionId: 'toggleTransform', action: 'Transform', toggle: 'transform' },
-      { actionId: 'toggleRotate', action: 'Rotate', toggle: 'rotate' },
-      { actionId: 'toggleScale', action: 'Scale', toggle: 'scale' },
+      {
+        actionId: 'toggleTransform',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.transform')
+        },
+        toggle: 'transform',
+      },
+      {
+        actionId: 'toggleRotate',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.rotate')
+        },
+        toggle: 'rotate',
+      },
+      {
+        actionId: 'toggleScale',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.scale')
+        },
+        toggle: 'scale',
+      },
       // the temporary switch of the snapping: Shift turns it on for the length of a drag, the magnet is the same
       // switch (2026-11-21, the owner)
-      { keys: [{ kind: 'text', text: 'Shift' }], action: 'Translate snapping / Rotation snapping' },
+      {
+        keys: [
+          {
+            kind: 'text',
+            get text(): string {
+              return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.shift')
+            },
+          },
+        ],
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.translateSnappingRotationSnapping')
+        },
+      },
     ],
   },
   {
-    title: '3D view',
+    get title(): string {
+      return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.3dView')
+    },
     // the walk of the scene (the same keys the game has, held down while the pointer is locked), and the way out
     rows: [
-      { actionId: 'moveForward', action: 'Move forward' },
-      { actionId: 'moveBackward', action: 'Move backward' },
-      { actionId: 'moveLeft', action: 'Move left' },
-      { actionId: 'moveRight', action: 'Move right' },
-      { actionId: 'moveSlower', action: 'Move slower' },
-      { actionId: 'unlockPointer', action: 'Leave the scene' },
+      {
+        actionId: 'moveForward',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.moveForward')
+        },
+      },
+      {
+        actionId: 'moveBackward',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.moveBackward')
+        },
+      },
+      {
+        actionId: 'moveLeft',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.moveLeft')
+        },
+      },
+      {
+        actionId: 'moveRight',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.moveRight')
+        },
+      },
+      {
+        actionId: 'moveSlower',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.moveSlower')
+        },
+      },
+      {
+        actionId: 'unlockPointer',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.leaveTheScene')
+        },
+      },
     ],
   },
   {
-    title: 'History',
-    reset: { title: 'Take every step back', disabled: isHistoryAtStart, run: resetHistorySteps },
+    get title(): string {
+      return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.history')
+    },
+    reset: {
+      get title(): string {
+        return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.takeEveryStepBack')
+      },
+      disabled: isHistoryAtStart,
+      run: resetHistorySteps,
+    },
     rows: [
-      { actionId: 'undo', action: 'Undo', button: 'undo' },
-      { actionId: 'redo', action: 'Redo', button: 'redo' },
+      {
+        actionId: 'undo',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.undo')
+        },
+        button: 'undo',
+      },
+      {
+        actionId: 'redo',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.redo')
+        },
+        button: 'redo',
+      },
     ],
   },
   {
-    title: 'Selection',
+    get title(): string {
+      return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.selection')
+    },
     rows: [
-      { keys: [leftButton], action: 'Select faces, lights, entities, etc.' },
-      { keys: [leftButton], suffix: '× 2', action: 'Fill selection by view context' },
-      { keys: [{ kind: 'text', text: 'Shift' }, leftButton], action: 'Add to selection' },
-      { keys: [deselectKey, leftButton], action: 'Remove from selection' },
-      { actionId: 'clearSelection', action: 'Clear the selection' },
+      {
+        keys: [leftButton],
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.selectFacesLightsEntitiesEtc')
+        },
+      },
+      {
+        keys: [leftButton],
+        suffix: '× 2',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.fillSelectionByViewContext')
+        },
+      },
+      {
+        keys: [
+          {
+            kind: 'text',
+            get text(): string {
+              return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.shift_2')
+            },
+          },
+          leftButton,
+        ],
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.addToSelection')
+        },
+      },
+      {
+        keys: [deselectKey, leftButton],
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.removeFromSelection')
+        },
+      },
+      {
+        actionId: 'clearSelection',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.clearTheSelection')
+        },
+      },
       // the copy and the paste of the selection: `primary` is Ctrl everywhere and the Cmd of the mac (the row above the
       // delete, the order of the keyboard section of the ticket). The clipboard is one for the whole editor, so a copy
       // takes the faces, the lights and the entities of the selection (TODO 372)
-      { actionId: 'copySelection', action: 'Copy the selection' },
-      { actionId: 'pasteSelection', action: 'Paste from clipboard' },
-      { actionId: 'deleteSelectedPolygons', action: 'Delete the selection' },
+      {
+        actionId: 'copySelection',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.copyTheSelection')
+        },
+      },
+      {
+        actionId: 'pasteSelection',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.pasteFromClipboard')
+        },
+      },
+      {
+        actionId: 'deleteSelectedPolygons',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.deleteTheSelection')
+        },
+      },
       // the two steps of the selection: the camera goes to a face of it, so a face no view shows can be found
       // (2026-11-22, the owner)
-      { actionId: 'stepPreviousFace', action: 'Jump to previous face of the selection' },
-      { actionId: 'stepNextFace', action: 'Jump to next face of the selection' },
-      { actionId: 'createFaceGroup', action: 'Group or ungroup the selection' },
+      {
+        actionId: 'stepPreviousFace',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.jumpToPreviousFaceOfTheSelection')
+        },
+      },
+      {
+        actionId: 'stepNextFace',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.jumpToNextFaceOfTheSelection')
+        },
+      },
+      {
+        actionId: 'createFaceGroup',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.groupOrUngroupTheSelection')
+        },
+      },
     ],
   },
   {
     // the section of the keys that belong to none of the others (2026-11-14, the owner). The row of the popup is here,
     // so a layout without the widget still shows the list, and the dialog says how it opens
-    title: 'Miscellaneous',
+    get title(): string {
+      return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.miscellaneous')
+    },
     rows: [
-      { actionId: 'toggleHelp', action: 'Show the keyboard shortcuts popup' },
-      { actionId: 'closeDialog', action: 'Close open dialog' },
+      {
+        actionId: 'toggleHelp',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.showTheKeyboardShortcutsPopup')
+        },
+      },
+      {
+        actionId: 'closeDialog',
+        get action(): string {
+          return tr('ui.components.widgets.KeyboardShortcutsWidget.helpRows.closeOpenDialog')
+        },
+      },
     ],
   },
 ]

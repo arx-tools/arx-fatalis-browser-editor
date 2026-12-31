@@ -1,6 +1,7 @@
 import { ArxPolygonFlags, type ArxPolygon } from 'arx-convert/types'
 import { isQuad } from 'arx-convert/utils'
 import { formatCount } from '../../../modules/format.ts'
+import { t as tr } from '../../../modules/i18n/i18n.ts'
 
 /**
  * One row of the polygon inspector.
@@ -121,11 +122,41 @@ export function inspectorRows(inspected: InspectedPolygon | undefined): Inspecto
   }
 
   return [
-    { label: 'Index', value: index.toString() },
-    { label: 'Shape', value: shape },
-    { label: 'Texture', value: texture },
-    { label: 'Area', value: formatCount(Math.round(polygon.area)) },
-    { label: 'Room', value: polygon.room.toString() },
-    { label: 'Flags', value: flags },
+    {
+      get label(): string {
+        return tr('ui.components.widgets.PolygonInspectorWidget.polygonInspector.index')
+      },
+      value: index.toString(),
+    },
+    {
+      get label(): string {
+        return tr('ui.components.widgets.PolygonInspectorWidget.polygonInspector.shape')
+      },
+      value: shape,
+    },
+    {
+      get label(): string {
+        return tr('ui.components.widgets.PolygonInspectorWidget.polygonInspector.texture')
+      },
+      value: texture,
+    },
+    {
+      get label(): string {
+        return tr('ui.components.widgets.PolygonInspectorWidget.polygonInspector.area')
+      },
+      value: formatCount(Math.round(polygon.area)),
+    },
+    {
+      get label(): string {
+        return tr('ui.components.widgets.PolygonInspectorWidget.polygonInspector.room')
+      },
+      value: polygon.room.toString(),
+    },
+    {
+      get label(): string {
+        return tr('ui.components.widgets.PolygonInspectorWidget.polygonInspector.flags')
+      },
+      value: flags,
+    },
   ]
 }

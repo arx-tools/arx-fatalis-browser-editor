@@ -1,5 +1,6 @@
 import type { MapStatistics } from '../../../../generator/ArxMap.ts'
 import { formatCount } from '../../../modules/format.ts'
+import { t as tr } from '../../../modules/i18n/i18n.ts'
 
 /**
  * One row of the statistics widget.
@@ -43,25 +44,95 @@ export function mapStatisticsRows(
 ): StatisticsRow[] {
   if (map === undefined) {
     return [
-      { label: 'Triangles', value: PENDING_VALUE },
-      { label: 'Quads', value: PENDING_VALUE },
-      { label: 'Total faces', value: PENDING_VALUE },
-      { label: 'Lights', value: PENDING_VALUE },
-      { label: 'Anchors', value: PENDING_VALUE },
-      { label: 'Rooms', value: PENDING_VALUE },
-      { label: 'Portals', value: PENDING_VALUE },
+      {
+        get label(): string {
+          return tr('ui.components.widgets.MapStatisticsWidget.mapStatistics.triangles')
+        },
+        value: PENDING_VALUE,
+      },
+      {
+        get label(): string {
+          return tr('ui.components.widgets.MapStatisticsWidget.mapStatistics.quads')
+        },
+        value: PENDING_VALUE,
+      },
+      {
+        get label(): string {
+          return tr('ui.components.widgets.MapStatisticsWidget.mapStatistics.totalFaces')
+        },
+        value: PENDING_VALUE,
+      },
+      {
+        get label(): string {
+          return tr('ui.components.widgets.MapStatisticsWidget.mapStatistics.lights')
+        },
+        value: PENDING_VALUE,
+      },
+      {
+        get label(): string {
+          return tr('ui.components.widgets.MapStatisticsWidget.mapStatistics.anchors')
+        },
+        value: PENDING_VALUE,
+      },
+      {
+        get label(): string {
+          return tr('ui.components.widgets.MapStatisticsWidget.mapStatistics.rooms')
+        },
+        value: PENDING_VALUE,
+      },
+      {
+        get label(): string {
+          return tr('ui.components.widgets.MapStatisticsWidget.mapStatistics.portals')
+        },
+        value: PENDING_VALUE,
+      },
     ]
   }
 
   const { statistics } = map
 
   return [
-    { label: 'Triangles', value: formatCount(statistics.triangleCount) },
-    { label: 'Quads', value: formatCount(statistics.quadCount) },
-    { label: 'Total faces', value: formatCount(statistics.faceCount) },
-    { label: 'Lights', value: formatCount(statistics.lightCount) },
-    { label: 'Anchors', value: formatCount(statistics.anchorCount) },
-    { label: 'Rooms', value: formatCount(map.roomCount) },
-    { label: 'Portals', value: formatCount(statistics.portalCount) },
+    {
+      get label(): string {
+        return tr('ui.components.widgets.MapStatisticsWidget.mapStatistics.triangles_2')
+      },
+      value: formatCount(statistics.triangleCount),
+    },
+    {
+      get label(): string {
+        return tr('ui.components.widgets.MapStatisticsWidget.mapStatistics.quads_2')
+      },
+      value: formatCount(statistics.quadCount),
+    },
+    {
+      get label(): string {
+        return tr('ui.components.widgets.MapStatisticsWidget.mapStatistics.totalFaces_2')
+      },
+      value: formatCount(statistics.faceCount),
+    },
+    {
+      get label(): string {
+        return tr('ui.components.widgets.MapStatisticsWidget.mapStatistics.lights_2')
+      },
+      value: formatCount(statistics.lightCount),
+    },
+    {
+      get label(): string {
+        return tr('ui.components.widgets.MapStatisticsWidget.mapStatistics.anchors_2')
+      },
+      value: formatCount(statistics.anchorCount),
+    },
+    {
+      get label(): string {
+        return tr('ui.components.widgets.MapStatisticsWidget.mapStatistics.rooms_2')
+      },
+      value: formatCount(map.roomCount),
+    },
+    {
+      get label(): string {
+        return tr('ui.components.widgets.MapStatisticsWidget.mapStatistics.portals_2')
+      },
+      value: formatCount(statistics.portalCount),
+    },
   ]
 }

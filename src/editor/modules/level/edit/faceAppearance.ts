@@ -1,5 +1,6 @@
 import { ArxPolygonFlags } from 'arx-convert/types'
 import type { PolygonBlendMode } from '../../../../generator/polygons.ts'
+import { t as tr } from '../../i18n/i18n.ts'
 
 /**
  * One flag of a face, with the words the inspector shows.
@@ -23,27 +24,132 @@ export type FaceFlag = {
  * editor reads.
  */
 export const FACE_FLAGS: readonly FaceFlag[] = Object.freeze([
-  Object.freeze({ bit: ArxPolygonFlags.NoShadow, label: 'No shadow' }),
-  Object.freeze({ bit: ArxPolygonFlags.DoubleSided, label: 'Double sided' }),
-  Object.freeze({ bit: ArxPolygonFlags.Transparent, label: 'Transparent' }),
-  Object.freeze({ bit: ArxPolygonFlags.Water, label: 'Water' }),
-  Object.freeze({ bit: ArxPolygonFlags.Glow, label: 'Glow' }),
-  Object.freeze({ bit: ArxPolygonFlags.Ignore, label: 'Ignore' }),
-  Object.freeze({ bit: ArxPolygonFlags.Tiled, label: 'Tiled' }),
-  Object.freeze({ bit: ArxPolygonFlags.Metal, label: 'Metal' }),
-  Object.freeze({ bit: ArxPolygonFlags.Hide, label: 'Hide' }),
-  Object.freeze({ bit: ArxPolygonFlags.Stone, label: 'Stone' }),
-  Object.freeze({ bit: ArxPolygonFlags.Wood, label: 'Wood' }),
-  Object.freeze({ bit: ArxPolygonFlags.Gravel, label: 'Gravel' }),
-  Object.freeze({ bit: ArxPolygonFlags.Earth, label: 'Earth' }),
-  Object.freeze({ bit: ArxPolygonFlags.NoCollision, label: 'No collision' }),
-  Object.freeze({ bit: ArxPolygonFlags.Lava, label: 'Lava' }),
-  Object.freeze({ bit: ArxPolygonFlags.Climbable, label: 'Climbable' }),
-  Object.freeze({ bit: ArxPolygonFlags.Falling, label: 'Falling' }),
-  Object.freeze({ bit: ArxPolygonFlags.NoPath, label: 'No path' }),
-  Object.freeze({ bit: ArxPolygonFlags.NoDraw, label: 'No draw' }),
-  Object.freeze({ bit: ArxPolygonFlags.PrecisePath, label: 'Precise path' }),
-  Object.freeze({ bit: ArxPolygonFlags.LateMip, label: 'Late mip' }),
+  Object.freeze({
+    bit: ArxPolygonFlags.NoShadow,
+    get label(): string {
+      return tr('ui.modules.level.edit.faceAppearance.noShadow')
+    },
+  }),
+  Object.freeze({
+    bit: ArxPolygonFlags.DoubleSided,
+    get label(): string {
+      return tr('ui.modules.level.edit.faceAppearance.doubleSided')
+    },
+  }),
+  Object.freeze({
+    bit: ArxPolygonFlags.Transparent,
+    get label(): string {
+      return tr('ui.modules.level.edit.faceAppearance.transparent')
+    },
+  }),
+  Object.freeze({
+    bit: ArxPolygonFlags.Water,
+    get label(): string {
+      return tr('ui.modules.level.edit.faceAppearance.water')
+    },
+  }),
+  Object.freeze({
+    bit: ArxPolygonFlags.Glow,
+    get label(): string {
+      return tr('ui.modules.level.edit.faceAppearance.glow')
+    },
+  }),
+  Object.freeze({
+    bit: ArxPolygonFlags.Ignore,
+    get label(): string {
+      return tr('ui.modules.level.edit.faceAppearance.ignore')
+    },
+  }),
+  Object.freeze({
+    bit: ArxPolygonFlags.Tiled,
+    get label(): string {
+      return tr('ui.modules.level.edit.faceAppearance.tiled')
+    },
+  }),
+  Object.freeze({
+    bit: ArxPolygonFlags.Metal,
+    get label(): string {
+      return tr('ui.modules.level.edit.faceAppearance.metal')
+    },
+  }),
+  Object.freeze({
+    bit: ArxPolygonFlags.Hide,
+    get label(): string {
+      return tr('ui.modules.level.edit.faceAppearance.hide')
+    },
+  }),
+  Object.freeze({
+    bit: ArxPolygonFlags.Stone,
+    get label(): string {
+      return tr('ui.modules.level.edit.faceAppearance.stone')
+    },
+  }),
+  Object.freeze({
+    bit: ArxPolygonFlags.Wood,
+    get label(): string {
+      return tr('ui.modules.level.edit.faceAppearance.wood')
+    },
+  }),
+  Object.freeze({
+    bit: ArxPolygonFlags.Gravel,
+    get label(): string {
+      return tr('ui.modules.level.edit.faceAppearance.gravel')
+    },
+  }),
+  Object.freeze({
+    bit: ArxPolygonFlags.Earth,
+    get label(): string {
+      return tr('ui.modules.level.edit.faceAppearance.earth')
+    },
+  }),
+  Object.freeze({
+    bit: ArxPolygonFlags.NoCollision,
+    get label(): string {
+      return tr('ui.modules.level.edit.faceAppearance.noCollision')
+    },
+  }),
+  Object.freeze({
+    bit: ArxPolygonFlags.Lava,
+    get label(): string {
+      return tr('ui.modules.level.edit.faceAppearance.lava')
+    },
+  }),
+  Object.freeze({
+    bit: ArxPolygonFlags.Climbable,
+    get label(): string {
+      return tr('ui.modules.level.edit.faceAppearance.climbable')
+    },
+  }),
+  Object.freeze({
+    bit: ArxPolygonFlags.Falling,
+    get label(): string {
+      return tr('ui.modules.level.edit.faceAppearance.falling')
+    },
+  }),
+  Object.freeze({
+    bit: ArxPolygonFlags.NoPath,
+    get label(): string {
+      return tr('ui.modules.level.edit.faceAppearance.noPath')
+    },
+  }),
+  Object.freeze({
+    bit: ArxPolygonFlags.NoDraw,
+    get label(): string {
+      return tr('ui.modules.level.edit.faceAppearance.noDraw')
+    },
+  }),
+  Object.freeze({
+    bit: ArxPolygonFlags.PrecisePath,
+    get label(): string {
+      return tr('ui.modules.level.edit.faceAppearance.precisePath')
+    },
+  }),
+  Object.freeze({
+    bit: ArxPolygonFlags.LateMip,
+    get label(): string {
+      return tr('ui.modules.level.edit.faceAppearance.lateMip')
+    },
+  }),
 ])
 
 /**

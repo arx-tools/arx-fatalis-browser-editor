@@ -2,6 +2,7 @@ import { ArxLightFlags, type ArxLight, type ArxVector3 } from 'arx-convert/types
 import type { CameraPose } from '../camera/cameraPose.ts'
 import { jumpPoseOf } from '../camera/jumpPose.ts'
 import { lightMarkerShapeOf, type LightMarkerShape } from '../shared/lightMarkers.ts'
+import { t as tr } from '../../../modules/i18n/i18n.ts'
 
 /**
  * The two kinds of light of a level, in the order the list shows them.
@@ -12,8 +13,18 @@ import { lightMarkerShapeOf, type LightMarkerShape } from '../shared/lightMarker
  * torches and the candles of a level stand apart from the light the level carries (2026-11-24, the owner).
  */
 export const LIGHT_SECTIONS = [
-  { id: 'static', label: 'Static lights' },
-  { id: 'dynamic', label: 'Dynamic lights' },
+  {
+    id: 'static',
+    get label(): string {
+      return tr('ui.components.widgets.LightInspectorWidget.lightInspector.staticLights')
+    },
+  },
+  {
+    id: 'dynamic',
+    get label(): string {
+      return tr('ui.components.widgets.LightInspectorWidget.lightInspector.dynamicLights')
+    },
+  },
 ] as const
 
 /**
@@ -76,19 +87,19 @@ export type LightRow = {
 export function lightShapeLabelOf(shape: LightMarkerShape): string {
   switch (shape) {
     case 'star': {
-      return 'Static'
+      return tr('ui.components.widgets.LightInspectorWidget.lightInspector.static')
     }
 
     case 'bulb': {
-      return 'Semi-dynamic'
+      return tr('lightEditor.semiDynamic')
     }
 
     case 'flame': {
-      return 'Fire'
+      return tr('ui.components.widgets.LightInspectorWidget.lightInspector.fire')
     }
 
     case 'flameCrossed': {
-      return 'Off'
+      return tr('ui.components.widgets.LightInspectorWidget.lightInspector.off')
     }
   }
 }

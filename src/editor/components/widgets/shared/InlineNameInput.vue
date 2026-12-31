@@ -2,6 +2,7 @@
 import { onMounted, useTemplateRef } from 'vue'
 import { Check, X } from 'lucide-vue-next'
 import RowActionButton from '../../RowActionButton.vue'
+import { t } from '../../../modules/i18n/i18n.ts'
 
 /**
  * The field of a rename in a row: the name, the field and the keys of it.
@@ -73,13 +74,13 @@ onMounted(() => {
       @keydown.esc.stop="emit('cancel')"
       @blur="emit('commit')"
     />
-    <RowActionButton label="Rename" @mousedown.prevent @click.stop="emit('commit')">
+    <RowActionButton :label="t('rename.apply')" @mousedown.prevent @click.stop="emit('commit')">
       <Check :size="14" />
     </RowActionButton>
-    <RowActionButton label="Cancel" @mousedown.prevent @click.stop="emit('cancel')">
+    <RowActionButton :label="t('rename.cancel')" @mousedown.prevent @click.stop="emit('cancel')">
       <X :size="14" />
     </RowActionButton>
-    <span class="hint">Enter to rename, Esc to cancel</span>
+    <span class="hint">{{ t('rename.hint') }}</span>
   </span>
 </template>
 

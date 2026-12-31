@@ -4,6 +4,7 @@ import type { GeneratedAnchor } from '../../../generator/anchor-generator.js'
 import { activeFaceGroups } from '../groups/groupState.ts'
 import { levelRevision } from '../level/edit/editing.ts'
 import { levelStore } from '../level/edit/levelStore.ts'
+import { t } from '../i18n/i18n.ts'
 import { anchorMode, isAnchorsVisible, type AnchorMode } from './anchorMode.ts'
 import { anchorGraphOf } from './anchorGraphCache.ts'
 
@@ -169,7 +170,7 @@ async function rebuildAnchorGraph(): Promise<void> {
       if (error instanceof Error) {
         anchorGraphError.value = error.message
       } else {
-        anchorGraphError.value = 'The anchor graph could not be generated.'
+        anchorGraphError.value = t('tools.anchorNotGenerated')
       }
     }
   } finally {

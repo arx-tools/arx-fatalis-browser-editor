@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, shallowRef, watch } from 'vue'
+import { t, tp } from '../../../modules/i18n/i18n.ts'
 import { formatCount } from '../../../modules/format.ts'
 import { levelRevision } from '../../../modules/level/edit/editing.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
@@ -71,14 +72,19 @@ function summaryOfLevel(): SelectionSummary {
 const summary = shallowRef(summaryOfLevel())
 
 /**
- * The rows that are open, by their label.
+ * The rows the inspector can show.
+ */
+type InspectorKind = 'textures' | 'lights' | 'entities' | 'faces'
+
+/**
+ * The rows that are open, by their kind.
  *
  * @remarks
  * The two rows are accordions: the count opens the rows of the selected faces, the textures row opens the materials of
  * those faces. Both can be open at the same time. The textures start open (the widget used to show them), while the
  * face rows start closed: a room selection can hold thousands of indices, and the list is opt-in for the author.
  */
-const openRows = reactive(new Set<string>(['Textures']))
+const openRows = reactive(new Set<InspectorKind>(['textures']))
 
 /**
  * The faces of the selection, by their index in the level, in ascending order.
@@ -212,7 +218,7 @@ function selectEntity(index: number): void {
  * One row of the inspector: what it counts, and what the fold under it lists.
  */
 type InspectorRow = {
-  readonly kind: 'textures' | 'lights' | 'entities' | 'faces'
+  readonly kind: InspectorKind
   readonly label: string
   readonly value: string
   readonly empty: boolean
@@ -232,25 +238,25 @@ const rows = computed<InspectorRow[]>(() => {
   return [
     {
       kind: 'textures',
-      label: 'Textures',
+      label: t('selection.textures'),
       value: formatCount(summary.value.textureCount),
       empty: summary.value.textureCount === 0,
     },
     {
       kind: 'lights',
-      label: 'Lights',
+      label: t('selection.lights'),
       value: selectedLightCount.value.toString(),
       empty: selectedLightCount.value === 0,
     },
     {
       kind: 'entities',
-      label: 'Entities',
+      label: t('selection.entities'),
       value: selectedEntityCount.value.toString(),
       empty: selectedEntityCount.value === 0,
     },
     {
       kind: 'faces',
-      label: 'Face Indices',
+      label: t('selection.faceIndices'),
       value: formatCount(summary.value.count),
       empty: summary.value.count === 0,
     },
@@ -260,24 +266,24 @@ const rows = computed<InspectorRow[]>(() => {
 /**
  * Tells whether a row is open.
  *
- * @param label The caption of the row, like `Faces`.
+ * @param kind Which row to check.
  *
  * @returns True when its content is shown.
  */
-function isRowOpen(label: string): boolean {
-  return openRows.has(label)
+function isRowOpen(kind: InspectorKind): boolean {
+  return openRows.has(kind)
 }
 
 /**
  * Opens or closes a row.
  *
- * @param label The caption of the row to open or close.
+ * @param kind Which row to toggle.
  */
-function toggleRow(label: string): void {
-  if (openRows.has(label)) {
-    openRows.delete(label)
+function toggleRow(kind: InspectorKind): void {
+  if (openRows.has(kind)) {
+    openRows.delete(kind)
   } else {
-    openRows.add(label)
+    openRows.add(kind)
   }
 }
 
@@ -286,13 +292,13 @@ function toggleRow(label: string): void {
 // room selection is thousands of them.
 watch(selectionStore.lights, (lights) => {
   if (lights.size > 0) {
-    openRows.add('Lights')
+    openRows.add('lights')
   }
 })
 
 watch(playerSelected, (selected) => {
   if (selected) {
-    openRows.add('Entities')
+    openRows.add('entities')
   }
 })
 
@@ -302,7 +308,7 @@ watch(
   },
   (entity) => {
     if (entity !== undefined) {
-      openRows.add('Entities')
+      openRows.add('entities')
     }
   },
 )
@@ -337,8 +343,8 @@ watch(
         :label="row.label"
         :value="row.value"
         :empty="row.empty"
-        :open="isRowOpen(row.label)"
-        @toggle="toggleRow(row.label)"
+        :open="isRowOpen(row.kind)"
+        @toggle="toggleRow(row.kind)"
       >
         <ul v-if="row.kind === 'faces'" class="faces">
           <li v-for="face in selectedFaces" :key="face">{{ face }}</li>
@@ -346,7 +352,9 @@ watch(
 
         <div v-else-if="row.kind === 'lights'" class="groups">
           <section v-for="group in selectedLightGroups" :key="group.section" class="group">
-            <SectionTitle :value="`${formatCount(group.rows.length)} ${group.rows.length === 1 ? 'light' : 'lights'}`">
+            <SectionTitle
+              :value="tp('selection.lightCount', group.rows.length, { value: formatCount(group.rows.length) })"
+            >
               {{ group.label }}
             </SectionTitle>
             <ul class="faces">
@@ -359,14 +367,16 @@ watch(
 
         <div v-else-if="row.kind === 'entities'" class="groups">
           <section v-if="playerSelected" class="group">
-            <SectionTitle :value="`${formatCount(1)} entity`">Player</SectionTitle>
+            <SectionTitle :value="tp('selection.entityCount', 1, { value: formatCount(1) })">
+              {{ t('selection.player') }}
+            </SectionTitle>
             <ul class="faces">
-              <li>player</li>
+              <li>{{ t('selection.playerLower') }}</li>
             </ul>
           </section>
           <section v-for="group in selectedEntityGroups" :key="group.category" class="group">
             <SectionTitle
-              :value="`${formatCount(group.rows.length)} ${group.rows.length === 1 ? 'entity' : 'entities'}`"
+              :value="tp('selection.entityCount', group.rows.length, { value: formatCount(group.rows.length) })"
             >
               {{ group.label }}
             </SectionTitle>

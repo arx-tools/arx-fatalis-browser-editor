@@ -1,5 +1,6 @@
 import { ArxPolygonFlags, type ArxPolygon, type ArxVector3, type ArxVertex } from 'arx-convert/types'
 import { isQuad } from 'arx-convert/utils'
+import { t as tr } from '../../i18n/i18n.ts'
 
 /**
  * The distance under which two corners of two faces are the same point.
@@ -147,23 +148,43 @@ function windingNormalOf(corners: readonly Corner[]): ArxVector3 {
  */
 export function mergeTrianglesOf(first: ArxPolygon, second: ArxPolygon): MergeTrianglesResult {
   if (isQuad(first) || isQuad(second)) {
-    return { reason: 'Both faces must be triangles.' }
+    return {
+      get reason(): string {
+        return tr('ui.modules.level.edit.mergeTriangles.bothFacesMustBeTriangles')
+      },
+    }
   }
 
   if (first.textureContainerId !== second.textureContainerId) {
-    return { reason: 'The triangles have different textures.' }
+    return {
+      get reason(): string {
+        return tr('ui.modules.level.edit.mergeTriangles.theTrianglesHaveDifferentTextures')
+      },
+    }
   }
 
   if (first.flags !== second.flags) {
-    return { reason: 'The triangles have different flags.' }
+    return {
+      get reason(): string {
+        return tr('ui.modules.level.edit.mergeTriangles.theTrianglesHaveDifferentFlags')
+      },
+    }
   }
 
   if (first.transval !== second.transval) {
-    return { reason: 'The triangles have different blend modes.' }
+    return {
+      get reason(): string {
+        return tr('ui.modules.level.edit.mergeTriangles.theTrianglesHaveDifferentBlendModes')
+      },
+    }
   }
 
   if (first.room !== second.room) {
-    return { reason: 'The triangles are in different rooms.' }
+    return {
+      get reason(): string {
+        return tr('ui.modules.level.edit.mergeTriangles.theTrianglesAreInDifferentRooms')
+      },
+    }
   }
 
   const firstCorners = cornersOf(first)
@@ -186,7 +207,11 @@ export function mergeTrianglesOf(first: ArxPolygon, second: ArxPolygon): MergeTr
     })
 
   if (shared.length !== 2 || matches[shared[0]] === matches[shared[1]]) {
-    return { reason: 'The triangles do not share an edge.' }
+    return {
+      get reason(): string {
+        return tr('ui.modules.level.edit.mergeTriangles.theTrianglesDoNotShareAnEdge')
+      },
+    }
   }
 
   // the common edge of the two triangles runs in opposite directions when both faces point the same side
@@ -198,7 +223,11 @@ export function mergeTrianglesOf(first: ArxPolygon, second: ArxPolygon): MergeTr
   }
 
   if ((firstStart + 1) % 3 !== firstEnd) {
-    return { reason: 'The triangles do not share an edge.' }
+    return {
+      get reason(): string {
+        return tr('ui.modules.level.edit.mergeTriangles.theTrianglesDoNotShareAnEdge_2')
+      },
+    }
   }
 
   const secondStart = matches[firstStart]
@@ -211,7 +240,11 @@ export function mergeTrianglesOf(first: ArxPolygon, second: ArxPolygon): MergeTr
     secondEnd < 0 ||
     (secondEnd + 1) % 3 !== secondStart
   ) {
-    return { reason: 'The triangles face opposite ways along the shared edge.' }
+    return {
+      get reason(): string {
+        return tr('ui.modules.level.edit.mergeTriangles.theTrianglesFaceOppositeWaysAlongTheSharedEdge')
+      },
+    }
   }
 
   for (const [firstIndex, secondIndex] of [
@@ -219,11 +252,19 @@ export function mergeTrianglesOf(first: ArxPolygon, second: ArxPolygon): MergeTr
     [firstEnd, secondEnd],
   ] as const) {
     if (!sameUv(firstCorners[firstIndex].vertex, secondCorners[secondIndex].vertex)) {
-      return { reason: 'The triangles have different uvs at the shared edge.' }
+      return {
+        get reason(): string {
+          return tr('ui.modules.level.edit.mergeTriangles.theTrianglesHaveDifferentUvsAtTheSharedEdge')
+        },
+      }
     }
 
     if (!sameNormal(firstCorners[firstIndex].normal, secondCorners[secondIndex].normal)) {
-      return { reason: 'The triangles have different normals at the shared edge.' }
+      return {
+        get reason(): string {
+          return tr('ui.modules.level.edit.mergeTriangles.theTrianglesHaveDifferentNormalsAtTheSharedEdge')
+        },
+      }
     }
   }
 
@@ -234,7 +275,11 @@ export function mergeTrianglesOf(first: ArxPolygon, second: ArxPolygon): MergeTr
   const z = winding.z * otherWinding.z
 
   if (x + y + z <= 0) {
-    return { reason: 'The triangles overlap or face opposite ways.' }
+    return {
+      get reason(): string {
+        return tr('ui.modules.level.edit.mergeTriangles.theTrianglesOverlapOrFaceOppositeWays')
+      },
+    }
   }
 
   const firstOther = (firstEnd + 1) % 3

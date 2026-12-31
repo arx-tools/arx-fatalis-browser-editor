@@ -1,4 +1,5 @@
 import type { CodeDiagnostic } from '../editorText/diagnostics.ts'
+import { t as tr } from '../i18n/i18n.ts'
 import { iso885915ByteOf } from './scriptEncoding.ts'
 import { aslSymbolsOf, wordOf } from './sourceSymbols.ts'
 import { aslLinesOf, type AslToken } from './tokens.ts'
@@ -222,10 +223,10 @@ function eventHeaderDiagnosticsOf(lines: PositionedLines): CodeDiagnostic[] {
     const afterName = tokens[nameIndex + 1]
 
     if (afterName !== undefined && !isBlankToken(afterName.token)) {
-      let message = 'The event name must be followed by a space.'
+      let message = tr('ui.modules.asl.aslDiagnostics.theEventNameMustBeFollowedByASpace')
 
       if (afterName.token.kind === 'punctuation' && afterName.token.text === '{') {
-        message = 'The event name and the opening brace need a space between them.'
+        message = tr('ui.modules.asl.aslDiagnostics.theEventNameAndTheOpeningBraceNeedASpaceBetweenThem')
       }
 
       diagnostics.push(diagnosticAtTokenOf(name, message))
@@ -234,7 +235,7 @@ function eventHeaderDiagnosticsOf(lines: PositionedLines): CodeDiagnostic[] {
     const next = nextEventTokenOf(lines, lineIndex, nameIndex)
 
     if (next?.token.kind !== 'punctuation' || next.token.text !== '{') {
-      diagnostics.push(diagnosticAtTokenOf(name, 'Missing opening "{" after the event.'))
+      diagnostics.push(diagnosticAtTokenOf(name, tr('ui.modules.asl.aslDiagnostics.missingOpeningAfterTheEvent')))
     }
   }
 
@@ -296,14 +297,14 @@ function bracketDiagnosticsOf(lines: PositionedLines): CodeDiagnostic[] {
   }
 
   for (const brace of braces) {
-    diagnostics.push(diagnosticAtTokenOf(brace, 'Missing closing "}".'))
+    diagnostics.push(diagnosticAtTokenOf(brace, tr('ui.modules.asl.aslDiagnostics.missingClosing')))
   }
 
   for (const parenthesis of parentheses) {
     diagnostics.push(
       diagnosticAtTokenOf(
         parenthesis,
-        'Missing closing ")". The Arx engine treats parentheses as whitespace, so it can handle this.',
+        tr('ui.modules.asl.aslDiagnostics.missingClosingTheArxEngineTreatsParenthesesAsWhitespaceSoItCanHandleTh'),
       ),
     )
   }
@@ -368,7 +369,10 @@ function assignmentDiagnosticsOf(lines: PositionedLines): CodeDiagnostic[] {
       diagnostics.push(
         diagnosticAtTokenOf(
           value,
-          `The integer variable "${target.token.text}" truncates the decimal value "${value.token.text}".`,
+          tr('ui.modules.asl.aslDiagnostics.theIntegerVariableP0TruncatesTheDecimalValueP1', {
+            p0: target.token.text,
+            p1: value.token.text,
+          }),
         ),
       )
     }
@@ -420,7 +424,12 @@ function randomVariableDiagnosticsOf(text: string): CodeDiagnostic[] {
       line: symbol.line,
       column: symbol.column,
       endColumn: symbol.column + (symbol.to - symbol.from),
-      message: `The maximum of "${wordOf(symbol)}" must be greater than zero. A zero maximum causes an infinite loop in all Arx Fatalis versions and in Arx Libertatis versions before 1.3; the smallest valid integer maximum is ^rnd_1.`,
+      get message(): string {
+        return tr(
+          'ui.modules.asl.aslDiagnostics.theMaximumOfP0MustBeGreaterThanZeroAZeroMaximumCausesAnInfiniteLoopInA',
+          { p0: wordOf(symbol) },
+        )
+      },
     })
   }
 
@@ -480,7 +489,9 @@ function unknownCommandDiagnosticsOf(text: string): CodeDiagnostic[] {
       line: lineIndex + 1,
       column,
       endColumn: column + first.text.length,
-      message: `Unknown command "${first.text}".`,
+      get message(): string {
+        return tr('ui.modules.asl.aslDiagnostics.unknownCommandP0', { p0: first.text })
+      },
     })
   }
 
@@ -520,7 +531,11 @@ export function aslDiagnosticsOf(text: string): CodeDiagnostic[] {
         line,
         column,
         endColumn: column + length,
-        message: `The character ${JSON.stringify(character)} is not in ISO 8859-15 and is left out at export.`,
+        get message(): string {
+          return tr('ui.modules.asl.aslDiagnostics.theCharacterP0IsNotInIso885915AndIsLeftOutAtExport', {
+            p0: JSON.stringify(character),
+          })
+        },
       })
     }
 

@@ -5,6 +5,7 @@ import { CsgError, csgOf, type CsgOperation } from '../../../../generator/csg/cs
 import { isClosedVolume, positionKeyOf, signedVolumeOf } from '../../../../generator/csg/volume.ts'
 import { commandOf } from '../../history/commands.ts'
 import { createCsgFacesRecord } from '../../history/records/csg.ts'
+import { t as tr } from '../../i18n/i18n.ts'
 import { runStep } from './editing.ts'
 
 /**
@@ -118,7 +119,12 @@ export function csgVolumeOfFaces(map: CsgPolygonSource, faces: readonly number[]
   const unique = uniqueFacesOf(faces)
 
   if (unique.length === 0) {
-    return { ok: false, error: 'Select faces for the volume first.' }
+    return {
+      ok: false,
+      get error(): string {
+        return tr('ui.modules.level.edit.csgEdit.selectFacesForTheVolumeFirst')
+      },
+    }
   }
 
   const polygons: ArxPolygon[] = []
@@ -127,7 +133,12 @@ export function csgVolumeOfFaces(map: CsgPolygonSource, faces: readonly number[]
     const polygon = map.polygons[index]
 
     if (polygon === undefined) {
-      return { ok: false, error: 'Some of the selected faces are no longer in the level.' }
+      return {
+        ok: false,
+        get error(): string {
+          return tr('ui.modules.level.edit.csgEdit.someOfTheSelectedFacesAreNoLongerInTheLevel')
+        },
+      }
     }
 
     polygons.push(polygon)
@@ -136,14 +147,23 @@ export function csgVolumeOfFaces(map: CsgPolygonSource, faces: readonly number[]
   if (!isClosedVolume(polygons)) {
     return {
       ok: false,
-      error: 'The selected faces are not a closed volume. Every edge has to meet exactly one other face.',
+      get error(): string {
+        return tr(
+          'ui.modules.level.edit.csgEdit.theSelectedFacesAreNotAClosedVolumeEveryEdgeHasToMeetExactlyOneOtherFa',
+        )
+      },
     }
   }
 
   const volume = signedVolumeOf(polygons)
 
   if (volume === 0) {
-    return { ok: false, error: 'The selected faces enclose no volume.' }
+    return {
+      ok: false,
+      get error(): string {
+        return tr('ui.modules.level.edit.csgEdit.theSelectedFacesEncloseNoVolume')
+      },
+    }
   }
 
   return {
@@ -172,7 +192,7 @@ export function csgVolumeOfFaces(map: CsgPolygonSource, faces: readonly number[]
  */
 export function csgPairErrorOf(first: CsgVolume, second: CsgVolume): string | undefined {
   if (first.inward !== second.inward) {
-    return 'The two volumes look at different sides. Both have to be a solid.'
+    return tr('ui.modules.level.edit.csgEdit.theTwoVolumesLookAtDifferentSidesBothHaveToBeASolid')
   }
 
   const firstFaces = new Set(first.faces)
@@ -182,7 +202,7 @@ export function csgPairErrorOf(first: CsgVolume, second: CsgVolume): string | un
       return firstFaces.has(face)
     })
   ) {
-    return 'The two volumes share faces. Select two disjoint face sets.'
+    return tr('ui.modules.level.edit.csgEdit.theTwoVolumesShareFacesSelectTwoDisjointFaceSets')
   }
 
   return undefined
@@ -389,7 +409,7 @@ function errorMessageOf(error: unknown): string {
     return error.message
   }
 
-  return 'unknown error'
+  return tr('ui.modules.level.edit.csgEdit.unknownError')
 }
 
 /**
@@ -442,11 +462,21 @@ export function applyCsgOf(
       return { ok: false, error: error.message }
     }
 
-    return { ok: false, error: `The CSG operation could not run: ${errorMessageOf(error)}` }
+    return {
+      ok: false,
+      get error(): string {
+        return tr('ui.modules.level.edit.csgEdit.theCsgOperationCouldNotRunP0', { p0: errorMessageOf(error) })
+      },
+    }
   }
 
   if (result.length > 0 && (!isClosedVolume(result) || signedVolumeOf(result) === 0)) {
-    return { ok: false, error: 'The CSG operation produced an open result, so the level was not changed.' }
+    return {
+      ok: false,
+      get error(): string {
+        return tr('ui.modules.level.edit.csgEdit.theCsgOperationProducedAnOpenResultSoTheLevelWasNotChanged')
+      },
+    }
   }
 
   const colors = csgColorsOf(result, [...first.volume.polygons, ...second.volume.polygons], map.llf.colors)
@@ -454,13 +484,23 @@ export function applyCsgOf(
   const command = commandOf(record, map)
 
   if (command === undefined) {
-    return { ok: false, error: 'The CSG step could not be built for this level.' }
+    return {
+      ok: false,
+      get error(): string {
+        return tr('ui.modules.level.edit.csgEdit.theCsgStepCouldNotBeBuiltForThisLevel')
+      },
+    }
   }
 
   try {
     runStep(command)
   } catch (error) {
-    return { ok: false, error: `The CSG step could not run: ${errorMessageOf(error)}` }
+    return {
+      ok: false,
+      get error(): string {
+        return tr('ui.modules.level.edit.csgEdit.theCsgStepCouldNotRunP0', { p0: errorMessageOf(error) })
+      },
+    }
   }
 
   const start = map.polygons.length - result.length

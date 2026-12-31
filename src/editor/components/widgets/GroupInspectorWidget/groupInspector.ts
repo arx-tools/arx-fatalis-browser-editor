@@ -5,6 +5,7 @@ import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import type { GroupMemberIndices } from '../../../modules/groups/groupQueries.ts'
 import type { FaceGroupRow } from '../../../modules/groups/groupTypes.ts'
 import { formatCount } from '../../../modules/format.ts'
+import { t as tr } from '../../../modules/i18n/i18n.ts'
 
 /**
  * Where a group is and how big it is.
@@ -265,8 +266,8 @@ export function groupCountLabelOf(row: FaceGroupRow): string {
   const count = groupMemberCountOf(row)
 
   if (count === 1) {
-    return '1 element'
+    return tr('ui.components.widgets.GroupInspectorWidget.groupInspector.1Element')
   }
 
-  return `${formatCount(count)} elements`
+  return tr('ui.components.widgets.GroupInspectorWidget.groupInspector.p0Elements', { p0: formatCount(count) })
 }

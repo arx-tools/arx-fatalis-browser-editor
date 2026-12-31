@@ -9,6 +9,7 @@ import {
   type AnchorGeneratorOptions,
   type GeneratedAnchor,
 } from '../../../generator/anchor-generator.js'
+import { t as tr } from '../i18n/i18n.ts'
 import { anchorModeOptionOf, type AnchorMode } from './anchorMode.ts'
 import { generateAnchorGraph, generateAnchorGraphNow, type GeneratedAnchorGraph } from './generatorClient.ts'
 
@@ -172,7 +173,7 @@ function generatorOptionsOf(mode: GeneratedAnchorMode): AnchorGeneratorOptions {
   const options = anchorModeOptionOf(mode).generatorOptions
 
   if (options === undefined) {
-    throw new Error(`The anchor mode ${mode} has no generator settings.`)
+    throw new Error(tr('ui.modules.anchors.anchorGraphCache.theAnchorModeP0HasNoGeneratorSettings', { p0: mode }))
   }
 
   return options
@@ -578,7 +579,11 @@ function assertValidAnchorGraph(anchors: readonly GeneratedAnchor[]): void {
   const problems = validateAnchors({ anchors: [...anchors], cellAnchors: cellAnchorsOf(anchors) })
 
   if (problems.length > 0) {
-    throw new Error(`The generated anchor graph is invalid: ${problems.slice(0, 3).join(', ')}`)
+    throw new Error(
+      tr('ui.modules.anchors.anchorGraphCache.theGeneratedAnchorGraphIsInvalidP0', {
+        p0: problems.slice(0, 3).join(', '),
+      }),
+    )
   }
 }
 

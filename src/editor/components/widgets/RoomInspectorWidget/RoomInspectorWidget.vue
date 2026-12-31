@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Check, Eye, EyeOff, Pencil, Trash2 } from 'lucide-vue-next'
 import { computed, shallowRef, useTemplateRef, watch } from 'vue'
+import { t } from '../../../modules/i18n/i18n.ts'
 import { levelRevision } from '../../../modules/level/edit/editing.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import {
@@ -65,14 +66,14 @@ const showsRooms = computed(() => {
  */
 const toggleLabel = computed(() => {
   if (!isMeshVisible.value) {
-    return 'The mesh is off'
+    return t('rooms.meshOff')
   }
 
   if (showsRooms.value) {
-    return 'Hide the rooms'
+    return t('rooms.hide')
   }
 
-  return 'Show the rooms'
+  return t('rooms.show')
 })
 
 /**
@@ -83,7 +84,7 @@ const toggleTooltip = computed(() => {
     return toggleLabel.value
   }
 
-  return `${toggleLabel.value} (hotkey: R)`
+  return t('rooms.toggleTooltip', { label: toggleLabel.value })
 })
 
 /**
@@ -165,18 +166,18 @@ const foundRooms = computed(() => {
  */
 const selectionLabel = computed(() => {
   if (selected.value === 0) {
-    return 'No faces are selected'
+    return t('rooms.noSelection')
   }
 
   if (foundRooms.value.length === 0) {
-    return `${selected.value} face(s) without a room`
+    return t('rooms.selectedNoRoom', { faces: selected.value })
   }
 
   if (foundRooms.value.length === 1) {
-    return `${selected.value} face(s) in room ${foundRooms.value[0]}`
+    return t('rooms.selectedInRoom', { faces: selected.value, room: foundRooms.value[0] })
   }
 
-  return `${selected.value} face(s) in ${foundRooms.value.length} rooms`
+  return t('rooms.selectedInRooms', { faces: selected.value, rooms: foundRooms.value.length })
 })
 
 /**
@@ -200,10 +201,10 @@ function moveLabelOf(room: number): string {
   const name = roomNameOf(room)
 
   if (name === undefined) {
-    return `room ${room}`
+    return t('rooms.room', { room })
   }
 
-  return `room ${room} · ${name}`
+  return t('rooms.roomWithName', { room, name })
 }
 
 /**
@@ -215,10 +216,10 @@ function moveLabelOf(room: number): string {
  */
 function roomLabelOf(room: number): string {
   if (room === NO_ROOM) {
-    return 'no room'
+    return t('rooms.noRoom')
   }
 
-  return `room ${room}`
+  return t('rooms.room', { room })
 }
 
 /**
@@ -230,7 +231,7 @@ function roomLabelOf(room: number): string {
  */
 function roomTitleOf(room: number): string {
   if (room === NO_ROOM) {
-    return 'no room'
+    return t('rooms.noRoom')
   }
 
   return roomDisplayNameOf(room)
@@ -284,14 +285,14 @@ const canUnset = computed(() => {
  */
 const unsetTitle = computed(() => {
   if (selected.value === 0) {
-    return 'Select the faces to take out of their room first'
+    return t('rooms.selectToUnset')
   }
 
   if (foundRooms.value.length === 0) {
-    return 'The selected faces have no room already'
+    return t('rooms.alreadyNoRoom')
   }
 
-  return 'Take the selected faces out of their room'
+  return t('rooms.unsetTooltip')
 })
 
 /**
@@ -299,18 +300,18 @@ const unsetTitle = computed(() => {
  */
 const moveTitle = computed(() => {
   if (selected.value === 0) {
-    return 'Select the faces to move first'
+    return t('rooms.selectToMove')
   }
 
   if (moveTarget.value === undefined) {
-    return 'Pick a room from the dropdown first'
+    return t('rooms.pickTarget')
   }
 
   if (isAlreadyThere.value) {
-    return 'The selected faces are in this room already'
+    return t('rooms.alreadyThere')
   }
 
-  return `Move the selected faces into room ${moveTarget.value}`
+  return t('rooms.moveTooltip', { room: moveTarget.value })
 })
 
 /**
@@ -529,7 +530,7 @@ function removeRowRoom(room: number): void {
   <div class="RoomInspectorWidget">
     <WidgetHeading :label="props.label">
       <template #actions>
-        <span class="total">Total: {{ rows.length }}</span>
+        <span class="total">{{ t('rooms.total', { count: rows.length }) }}</span>
         <ToggleButton
           class="map-toggle"
           :pressed="showsRooms"
@@ -544,9 +545,9 @@ function removeRowRoom(room: number): void {
     </WidgetHeading>
     <p class="selection">{{ selectionLabel }}</p>
     <p v-if="roomNamesOnAnotherVersion" class="version-note" role="status">
-      Room names of another version of this level are kept, and not shown.
+      {{ t('rooms.otherVersion') }}
     </p>
-    <SearchField v-if="rows.length > 0" v-model="query" placeholder="Search rooms" label="Search rooms" />
+    <SearchField v-if="rows.length > 0" v-model="query" :placeholder="t('rooms.search')" :label="t('rooms.search')" />
     <ul ref="roomList" class="rooms" tabindex="0" @pointerdown="focusList">
       <InspectorRow
         v-for="row in shown"
@@ -569,7 +570,7 @@ function removeRowRoom(room: number): void {
             v-model="draft"
             input-id="room-name"
             :placeholder="roomTitleOf(row.room)"
-            :label="`The name of room ${row.room}`"
+            :label="t('rooms.nameOf', { room: row.room })"
             @commit="commitRename"
             @cancel="cancelRename"
           />
@@ -578,7 +579,7 @@ function removeRowRoom(room: number): void {
         <span class="count">{{ faceCountLabelOf(row.faceCount) }}</span>
         <RowActionButton
           v-if="row.room !== NO_ROOM"
-          :label="`Rename ${roomLabelOf(row.room)}`"
+          :label="t('rooms.renameOf', { room: roomLabelOf(row.room) })"
           muted
           @click.stop="startRenameFromRow(row.room)"
           @dblclick.stop
@@ -587,7 +588,7 @@ function removeRowRoom(room: number): void {
         </RowActionButton>
         <RowActionButton
           v-if="row.room !== NO_ROOM"
-          :label="`Delete ${roomLabelOf(row.room)}`"
+          :label="t('rooms.deleteOf', { room: roomLabelOf(row.room) })"
           muted
           danger
           @click.stop="removeRowRoom(row.room)"
@@ -596,24 +597,24 @@ function removeRowRoom(room: number): void {
         </RowActionButton>
       </InspectorRow>
     </ul>
-    <EmptyMessage v-if="rows.length > 0 && shown.length === 0">No room matches the search.</EmptyMessage>
+    <EmptyMessage v-if="rows.length > 0 && shown.length === 0">{{ t('rooms.emptySearch') }}</EmptyMessage>
     <section class="manage">
-      <SectionTitle>Manage selection</SectionTitle>
+      <SectionTitle>{{ t('rooms.manageSelection') }}</SectionTitle>
       <div class="moves">
         <button
           type="button"
           class="move"
           :disabled="selected === 0"
-          v-tooltip="'Make a new room of the selected faces'"
+          v-tooltip="t('rooms.newRoomTooltip')"
           @click="newRoom"
         >
-          Put into a new room
+          {{ t('rooms.putNewRoom') }}
         </button>
-        <span class="or">or</span>
+        <span class="or">{{ t('rooms.or') }}</span>
         <div class="move-row">
-          <label class="move-label" for="move-target">Move to</label>
+          <label class="move-label" for="move-target">{{ t('rooms.moveLabel') }}</label>
           <select id="move-target" v-model="moveTarget" class="move-select" :disabled="selected === 0">
-            <option :value="undefined">Pick a room</option>
+            <option :value="undefined">{{ t('rooms.pickRoom') }}</option>
             <option v-for="row in moveTargets" :key="row.room" :value="row.room">{{ moveLabelOf(row.room) }}</option>
           </select>
           <button
@@ -621,26 +622,26 @@ function removeRowRoom(room: number): void {
             class="apply"
             :disabled="!canMove"
             v-tooltip="moveTitle"
-            aria-label="Move the selection to the room"
+            :aria-label="t('rooms.moveAria')"
             @click="moveToTarget"
           >
             <Check :size="14" />
           </button>
         </div>
-        <span class="or">or</span>
+        <span class="or">{{ t('rooms.or') }}</span>
         <button type="button" class="move" :disabled="!canUnset" v-tooltip="unsetTitle" @click="removeRoom">
-          Unset room data
+          {{ t('rooms.unset') }}
         </button>
       </div>
     </section>
     <section v-if="warnings.length > 0" class="problems">
-      <SectionTitle>Warnings</SectionTitle>
+      <SectionTitle>{{ t('rooms.warnings') }}</SectionTitle>
       <p v-for="problem in warnings" :key="problem.text" class="problem is-warning">
         {{ problem.text }}
       </p>
     </section>
     <section v-if="notices.length > 0" class="problems">
-      <SectionTitle>Notices</SectionTitle>
+      <SectionTitle>{{ t('rooms.notices') }}</SectionTitle>
       <p v-for="problem in notices" :key="problem.text" class="problem is-info">
         {{ problem.text }}
       </p>

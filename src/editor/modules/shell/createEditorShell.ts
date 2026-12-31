@@ -48,6 +48,7 @@ import {
 } from '../layout/layoutNode.ts'
 import { createWidget, widgetInstance, widgetKind, type WidgetDefinition } from '../layout/widgetDefinition.ts'
 import { persistedRef } from '../persistedRef/persistedRef.ts'
+import { t as tr } from '../i18n/i18n.ts'
 
 /**
  * The handle of a running shell: the dock itself plus the operations the header and the picker need.
@@ -638,7 +639,7 @@ export function createEditorShell(
     })
 
     if (definition === undefined) {
-      throw new Error(`Unknown widget kind: ${kind}`)
+      throw new Error(tr('ui.modules.shell.createEditorShell.unknownWidgetKindP0', { p0: kind }))
     }
 
     const widget = createWidget(definition, instanceIdFor(kind))

@@ -1,3 +1,4 @@
+import { t as tr } from '../../i18n/i18n.ts'
 import type {
   CompositeRecord,
   CsgFacesRecord,
@@ -30,10 +31,10 @@ function spawnLabelOf(record: SetSpawnRecord): string {
     record.before.position.z !== record.after.position.z
 
   if (!moved) {
-    return 'Turn the player'
+    return tr('ui.modules.history.records.label.turnThePlayer')
   }
 
-  return 'Move the player'
+  return tr('ui.modules.history.records.label.moveThePlayer')
 }
 
 /**
@@ -65,10 +66,10 @@ function entityAndSpawnLabelOf(record: SetEntityAndSpawnTransformRecord): string
   }
 
   if (record.indices.length === 1) {
-    return `${verb} entity ${record.indices[0]} and the player`
+    return tr('ui.modules.history.records.label.p0EntityP1AndThePlayer', { p0: verb, p1: record.indices[0] })
   }
 
-  return `${verb} ${record.indices.length} entities and the player`
+  return tr('ui.modules.history.records.label.p0P1EntitiesAndThePlayer', { p0: verb, p1: record.indices.length })
 }
 
 /**
@@ -80,10 +81,10 @@ function entityAndSpawnLabelOf(record: SetEntityAndSpawnTransformRecord): string
  */
 function entityPositionLabelOf(record: SetEntityPositionRecord): string {
   if (record.indices.length === 1) {
-    return `Move entity ${record.indices[0]}`
+    return tr('ui.modules.history.records.label.moveEntityP0', { p0: record.indices[0] })
   }
 
-  return `Move ${record.indices.length} entities`
+  return tr('ui.modules.history.records.label.moveP0Entities', { p0: record.indices.length })
 }
 
 /**
@@ -114,10 +115,10 @@ function entityTransformLabelOf(record: SetEntityTransformRecord): string {
   }
 
   if (record.indices.length === 1) {
-    return `${verb} entity ${record.indices[0]}`
+    return tr('ui.modules.history.records.label.p0EntityP1', { p0: verb, p1: record.indices[0] })
   }
 
-  return `${verb} ${record.indices.length} entities`
+  return tr('ui.modules.history.records.label.p0P1Entities', { p0: verb, p1: record.indices.length })
 }
 
 /**
@@ -129,10 +130,10 @@ function entityTransformLabelOf(record: SetEntityTransformRecord): string {
  */
 function importLabelOf(record: ImportMeshRecord): string {
   if (record.polygons.length === 1) {
-    return 'Import a face'
+    return tr('ui.modules.history.records.label.importAFace')
   }
 
-  return `Import ${record.polygons.length} faces`
+  return tr('ui.modules.history.records.label.importP0Faces', { p0: record.polygons.length })
 }
 
 /**
@@ -160,7 +161,7 @@ type FaceStepRecord = TranslateFacesRecord | RotateFacesRecord | ScaleFacesRecor
  * @returns The caption of the step, like `Move 2 face(s)`.
  */
 function faceStepLabelOf(record: FaceStepRecord): string {
-  return `${FACE_STEP_VERBS[record.kind]} ${record.faces.length} face(s)`
+  return tr('ui.modules.history.records.label.p0P1FaceS', { p0: FACE_STEP_VERBS[record.kind], p1: record.faces.length })
 }
 
 /**
@@ -205,21 +206,24 @@ function pasteLabelOf(record: PasteFacesRecord): string {
     })
 
   if (parts.length === 0) {
-    return 'Paste nothing'
+    return tr('ui.modules.history.records.label.pasteNothing')
   }
 
   const onlyFaces = (record.lights ?? []).length === 0 && (record.entities ?? []).length === 0
 
   // a paste of one face keeps the caption it had before the clipboard carried more than the faces
   if (onlyFaces && record.polygons.length === 1) {
-    return 'Paste face'
+    return tr('ui.modules.history.records.label.pasteFace')
   }
 
   if (parts.length === 1) {
-    return `Paste ${parts[0]}`
+    return tr('ui.modules.history.records.label.pasteP0', { p0: parts[0] })
   }
 
-  return `Paste ${parts.slice(0, -1).join(', ')} and ${parts.at(-1) ?? ''}`
+  return tr('ui.modules.history.records.label.pasteP0AndP1', {
+    p0: parts.slice(0, -1).join(', '),
+    p1: parts.at(-1) ?? '',
+  })
 }
 
 const DELETE_RECORD_KINDS = new Set<HistoryRecord['kind']>(['deleteFaces', 'deleteLights', 'deleteEntities'])
@@ -228,10 +232,18 @@ const DELETE_RECORD_KINDS = new Set<HistoryRecord['kind']>(['deleteFaces', 'dele
  * The caption of the four CSG operations.
  */
 const CSG_OPERATION_LABELS: Record<CsgFacesRecord['operation'], string> = {
-  union: 'Union the volumes',
-  subtract: 'Subtract the second volume from the first',
-  intersect: 'Keep the intersection of the volumes',
-  exclusion: 'Exclude the overlapping part',
+  get union(): string {
+    return tr('history.csg.union')
+  },
+  get subtract(): string {
+    return tr('history.csg.subtract')
+  },
+  get intersect(): string {
+    return tr('history.csg.intersect')
+  },
+  get exclusion(): string {
+    return tr('history.csg.exclusion')
+  },
 }
 
 /**
@@ -265,10 +277,10 @@ type ContentRecord =
 function contentLabelOf(record: ContentRecord): string {
   if (record.kind === 'composite') {
     if (record.records.length > 0 && record.records.every(isDeleteRecordOf)) {
-      return 'Delete the selection'
+      return tr('ui.modules.history.records.label.deleteTheSelection')
     }
 
-    return 'Transform the selection'
+    return tr('ui.modules.history.records.label.transformTheSelection')
   }
 
   if (record.kind === 'csgFaces') {
@@ -277,25 +289,25 @@ function contentLabelOf(record: ContentRecord): string {
 
   if (record.kind === 'deleteLights') {
     if (record.indices.length === 1) {
-      return `Delete light ${record.indices[0]}`
+      return tr('ui.modules.history.records.label.deleteLightP0', { p0: record.indices[0] })
     }
 
-    return `Delete ${record.indices.length} lights`
+    return tr('ui.modules.history.records.label.deleteP0Lights', { p0: record.indices.length })
   }
 
   if (record.kind === 'deleteEntities') {
     if (record.indices.length === 1) {
-      return `Delete entity ${record.indices[0]}`
+      return tr('ui.modules.history.records.label.deleteEntityP0', { p0: record.indices[0] })
     }
 
-    return `Delete ${record.indices.length} entities`
+    return tr('ui.modules.history.records.label.deleteP0Entities', { p0: record.indices.length })
   }
 
   if (record.kind === 'pasteFaces') {
     return pasteLabelOf(record)
   }
 
-  return `Delete ${record.faces.length} face(s)`
+  return tr('ui.modules.history.records.label.deleteP0FaceS', { p0: record.faces.length })
 }
 
 /**
@@ -307,10 +319,10 @@ function contentLabelOf(record: ContentRecord): string {
  */
 function lightLabelOf(record: Extract<HistoryRecord, { readonly kind: 'setLight' }>): string {
   if (record.indices.length === 1) {
-    return `Edit light ${record.indices[0]}`
+    return tr('ui.modules.history.records.label.editLightP0', { p0: record.indices[0] })
   }
 
-  return `Edit ${record.indices.length} lights`
+  return tr('ui.modules.history.records.label.editP0Lights', { p0: record.indices.length })
 }
 
 /**
@@ -322,10 +334,10 @@ function lightLabelOf(record: Extract<HistoryRecord, { readonly kind: 'setLight'
  */
 function insertedLightLabelOf(record: Extract<HistoryRecord, { readonly kind: 'insertLights' }>): string {
   if (record.indices.length === 1) {
-    return `Add light ${record.indices[0]}`
+    return tr('ui.modules.history.records.label.addLightP0', { p0: record.indices[0] })
   }
 
-  return `Add ${record.indices.length} lights`
+  return tr('ui.modules.history.records.label.addP0Lights', { p0: record.indices.length })
 }
 
 /**
@@ -337,10 +349,10 @@ function insertedLightLabelOf(record: Extract<HistoryRecord, { readonly kind: 'i
  */
 function roomLabelOf(record: Extract<HistoryRecord, { readonly kind: 'setRoom' }>): string {
   if (record.to === -1) {
-    return `Take ${record.faces.length} face(s) out of their room`
+    return tr('ui.modules.history.records.label.takeP0FaceSOutOfTheirRoom', { p0: record.faces.length })
   }
 
-  return `Move ${record.faces.length} face(s) to room ${record.to}`
+  return tr('ui.modules.history.records.label.moveP0FaceSToRoomP1', { p0: record.faces.length, p1: record.to })
 }
 
 /**
@@ -352,10 +364,10 @@ function roomLabelOf(record: Extract<HistoryRecord, { readonly kind: 'setRoom' }
  */
 function uvLabelOf(record: Extract<HistoryRecord, { readonly kind: 'setUv' }>): string {
   if (record.faces.length === 1) {
-    return `Move the uv of face ${record.faces[0]}`
+    return tr('ui.modules.history.records.label.moveTheUvOfFaceP0', { p0: record.faces[0] })
   }
 
-  return `Move the uv of ${record.faces.length} face(s)`
+  return tr('ui.modules.history.records.label.moveTheUvOfP0FaceS', { p0: record.faces.length })
 }
 
 /**
@@ -373,24 +385,24 @@ type LabelerOf<Kind extends HistoryRecord['kind']> = (record: Extract<HistoryRec
  */
 const LABELERS: { [Kind in HistoryRecord['kind']]?: LabelerOf<Kind> } = {
   createFaceGroup: () => {
-    return 'Make a group'
+    return tr('ui.modules.history.records.label.makeAGroup')
   },
   deleteFaceGroups: (record) => {
-    return `Delete ${record.groups.length} group(s)`
+    return tr('ui.modules.history.records.label.deleteP0GroupS', { p0: record.groups.length })
   },
   deleteRooms: (record) => {
-    return `Delete ${new Set(record.from).size} room(s)`
+    return tr('ui.modules.history.records.label.deleteP0RoomS', { p0: new Set(record.from).size })
   },
   importMesh: importLabelOf,
   insertLights: insertedLightLabelOf,
   mergeTriangles: () => {
-    return 'Merge two triangles into a quad'
+    return tr('ui.modules.history.records.label.mergeTwoTrianglesIntoAQuad')
   },
   renameFaceGroup: (record) => {
-    return `Rename group ${record.groupId}`
+    return tr('ui.modules.history.records.label.renameGroupP0', { p0: record.groupId })
   },
   roomsSource: () => {
-    return 'Edit the .rooms source'
+    return tr('ui.modules.history.records.label.editTheRoomsSource')
   },
   rotateFaces: faceStepLabelOf,
   scaleFaces: faceStepLabelOf,
@@ -398,19 +410,19 @@ const LABELERS: { [Kind in HistoryRecord['kind']]?: LabelerOf<Kind> } = {
   setEntityPosition: entityPositionLabelOf,
   setEntityTransform: entityTransformLabelOf,
   setBlend: (record) => {
-    return `Set the blend of ${record.faces.length} face(s)`
+    return tr('ui.modules.history.records.label.setTheBlendOfP0FaceS', { p0: record.faces.length })
   },
   setFlags: (record) => {
-    return `Change the flags of ${record.faces.length} face(s)`
+    return tr('ui.modules.history.records.label.changeTheFlagsOfP0FaceS', { p0: record.faces.length })
   },
   setLight: lightLabelOf,
   setRoomName: (record) => {
-    return `Rename room ${record.room}`
+    return tr('ui.modules.history.records.label.renameRoomP0', { p0: record.room })
   },
   setSpawn: spawnLabelOf,
   setRoom: roomLabelOf,
   setTexture: (record) => {
-    return `Set texture on ${record.faces.length} face(s)`
+    return tr('ui.modules.history.records.label.setTextureOnP0FaceS', { p0: record.faces.length })
   },
   setUv: uvLabelOf,
   translateFaces: faceStepLabelOf,

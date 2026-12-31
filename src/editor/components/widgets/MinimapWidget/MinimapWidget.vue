@@ -2,6 +2,7 @@
 import { Power } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import ToggleButton from '../../ToggleButton.vue'
+import { t } from '../../../modules/i18n/i18n.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
 import { levelRevision } from '../../../modules/level/edit/editing.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
@@ -99,23 +100,23 @@ const exportPath = computed<string>(() => {
 })
 
 const gameSourceTooltip = computed<string>(() => {
-  return `The map the game loads for this level: ${gamePath.value}`
+  return t('minimap.gameTooltip', { path: gamePath.value })
 })
 
 const levelSourceTooltip = computed<string>(() => {
-  return `The map beside the level's own files: ${levelPath.value}`
+  return t('minimap.levelTooltip', { path: levelPath.value })
 })
 
 const generatedSourceTooltip = computed<string>(() => {
-  return `The map generated from the current mesh; the export writes it to ${exportPath.value}`
+  return t('minimap.generatedTooltip', { path: exportPath.value })
 })
 
 const powerTooltip = computed<string>(() => {
   if (enabled.value) {
-    return `The minimap is on. Switch it off: the export writes a black ${exportPath.value}. Affects the export.`
+    return t('minimap.powerOnTooltip', { path: exportPath.value })
   }
 
-  return `The minimap is off. Switch it on: the export writes the selected map to ${exportPath.value}. Affects the export.`
+  return t('minimap.powerOffTooltip', { path: exportPath.value })
 })
 
 /**
@@ -313,9 +314,9 @@ async function load(): Promise<void> {
       bounds.value = boundsOfPolygonsOf(map.polygons)
 
       if (chosen === 'generated') {
-        failure.value = 'The level has no mesh to generate a minimap from.'
+        failure.value = t('minimap.noMesh')
       } else {
-        failure.value = 'No minimap image for this level.'
+        failure.value = t('minimap.noImage')
       }
 
       return
@@ -324,7 +325,7 @@ async function load(): Promise<void> {
     const size = bmpSizeOf(bytes)
 
     if (size === undefined) {
-      failure.value = 'The minimap file is not a bitmap.'
+      failure.value = t('minimap.notBitmap')
       return
     }
 
@@ -353,7 +354,7 @@ async function load(): Promise<void> {
     imageSrc.value = imageUrl
   } catch {
     if (token === loadToken) {
-      failure.value = 'The minimap could not be read.'
+      failure.value = t('minimap.readFailed')
     }
   } finally {
     if (token === loadToken) {
@@ -388,7 +389,7 @@ function onImageError(): void {
   }
 
   releaseImage()
-  failure.value = 'The minimap image cannot be read.'
+  failure.value = t('minimap.decodeFailed')
   loading.value = false
 }
 
@@ -583,7 +584,7 @@ onBeforeUnmount(() => {
         v-if="imageSrc !== undefined"
         class="minimap-image"
         :src="imageSrc"
-        alt="Minimap"
+        :alt="t('minimap.alt')"
         draggable="false"
         :style="imageStyle"
         @load="onImageLoad"
@@ -592,11 +593,11 @@ onBeforeUnmount(() => {
       <svg v-if="marker.visible" class="camera-mark" viewBox="0 0 11 16" :style="markerStyle" aria-hidden="true">
         <polygon points="5.5,1 10,15 1,15" />
       </svg>
-      <div v-if="loading && imageSrc === undefined" class="empty">Loading minimap...</div>
+      <div v-if="loading && imageSrc === undefined" class="empty">{{ t('minimap.loading') }}</div>
       <div v-else-if="failure !== '' && imageSrc === undefined" class="empty">{{ failure }}</div>
     </div>
 
-    <div class="sources" role="group" aria-label="Minimap source">
+    <div class="sources" role="group" :aria-label="t('minimap.source')">
       <button
         type="button"
         class="source"
@@ -605,7 +606,7 @@ onBeforeUnmount(() => {
         v-tooltip="gameSourceTooltip"
         @click="chooseSource('game')"
       >
-        Game map
+        {{ t('minimap.game') }}
       </button>
       <button
         type="button"
@@ -615,7 +616,7 @@ onBeforeUnmount(() => {
         v-tooltip="levelSourceTooltip"
         @click="chooseSource('level')"
       >
-        Level map
+        {{ t('minimap.level') }}
       </button>
       <button
         type="button"
@@ -625,14 +626,14 @@ onBeforeUnmount(() => {
         v-tooltip="generatedSourceTooltip"
         @click="chooseSource('generated')"
       >
-        Generated map
+        {{ t('minimap.generated') }}
       </button>
     </div>
 
     <div class="tools">
-      <span v-if="!enabled" class="off-chip">Minimap off</span>
+      <span v-if="!enabled" class="off-chip">{{ t('minimap.off') }}</span>
       <span class="zoom">{{ zoomLabel }}</span>
-      <ToggleButton :pressed="enabled" label="Minimap" :tooltip="powerTooltip" @update:pressed="setEnabled">
+      <ToggleButton :pressed="enabled" :label="t('minimap.label')" :tooltip="powerTooltip" @update:pressed="setEnabled">
         <Power :size="14" aria-hidden="true" />
       </ToggleButton>
     </div>

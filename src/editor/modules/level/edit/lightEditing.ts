@@ -1,5 +1,6 @@
 import type { ArxLight } from 'arx-convert/types'
 import { shallowRef, type ShallowRef } from 'vue'
+import { t as tr } from '../../i18n/i18n.ts'
 
 /**
  * The revision of the lights of the level.
@@ -23,7 +24,7 @@ export const lightsRevision: ShallowRef<number> = shallowRef(0)
  * @returns The `light` and the number.
  */
 export function lightIndexLabelOf(index: number): string {
-  return `light ${index}`
+  return tr('ui.modules.level.edit.lightEditing.lightP0', { p0: index })
 }
 
 /**

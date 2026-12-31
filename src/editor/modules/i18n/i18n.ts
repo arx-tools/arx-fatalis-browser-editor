@@ -1,7 +1,6 @@
 import { shallowRef } from 'vue'
-import { persistedRef } from '../persistedRef/persistedRef.ts'
 import { DEFAULT_LOCALE, initialLocaleOf, isLocaleOf, type Locale } from './locale.ts'
-import type { MessageKey } from './messages/en.ts'
+import englishMessages, { type MessageKey } from './messages/en.ts'
 import {
   translateOf,
   translatePluralOf,
@@ -18,10 +17,7 @@ type CatalogLoader = () => Promise<{ readonly default: MessageCatalog }>
 /**
  * The messages of every language, as a chunk of their own.
  */
-const catalogLoaders: Record<Locale, CatalogLoader> = {
-  en: async () => {
-    return await import('./messages/en.ts')
-  },
+const catalogLoaders: Record<Exclude<Locale, 'en'>, CatalogLoader> = {
   ru: async () => {
     return await import('./messages/ru.ts')
   },
@@ -50,7 +46,7 @@ const activeMessages = shallowRef<MessageCatalog>({})
 /**
  * The English catalog: the fallback of every key the chosen language does not have.
  */
-const fallbackMessages = shallowRef<MessageCatalog>({})
+const fallbackMessages = shallowRef<MessageCatalog>(englishMessages)
 
 /**
  * Reads the stored language, when it is one the editor knows.
@@ -74,18 +70,41 @@ function storedLocaleOf(raw: string): Locale | undefined {
 }
 
 /**
- * The chosen language, kept in the browser storage like the other settings of the editor.
- *
- * @remarks
- * Without a stored choice the browser language picks the starting language: Russian when the browser asks for it,
- * English when it asks for anything the editor has no bundle of. The user's choice wins after the first change.
+ * The key of the chosen language in the browser storage.
  */
-const preference = persistedRef<Locale>({
-  key: 'locale',
-  defaultValue: initialLocaleOf(),
-  persistInLocalStorage: true,
-  deserialize: storedLocaleOf,
-})
+const LOCALE_STORAGE_KEY = 'locale'
+
+/**
+ * Reads the language stored in the browser, when the browser has one the editor knows.
+ *
+ * @returns The stored locale, or `undefined` when there is none.
+ */
+function storedLocaleInBrowserOf(): Locale | undefined {
+  try {
+    const raw = localStorage.getItem(LOCALE_STORAGE_KEY)
+
+    if (raw !== null) {
+      return storedLocaleOf(raw)
+    }
+  } catch {
+    // a browser without a usable storage starts from its own language
+  }
+
+  return undefined
+}
+
+/**
+ * Writes the chosen language into the browser storage.
+ *
+ * @param next The language to keep.
+ */
+function storeLocaleInBrowserOf(next: Locale): void {
+  try {
+    localStorage.setItem(LOCALE_STORAGE_KEY, JSON.stringify(next))
+  } catch {
+    // a browser without a usable storage keeps the language of the session
+  }
+}
 
 /**
  * Reads the catalog of a language, from the cache or from its own chunk.
@@ -95,6 +114,10 @@ const preference = persistedRef<Locale>({
  * @returns The messages of the language.
  */
 async function catalogOf(next: Locale): Promise<MessageCatalog> {
+  if (next === 'en') {
+    return englishMessages
+  }
+
   const cached = catalogs.get(next)
 
   if (cached !== undefined) {
@@ -175,13 +198,13 @@ async function activateOf(next: Locale): Promise<void> {
  * is why the call happens before `createApp`, so the first frame does not show message keys while the catalog loads.
  */
 export async function initializeI18n(): Promise<void> {
-  const wanted = preference.value
+  const wanted = storedLocaleInBrowserOf() ?? initialLocaleOf()
 
   try {
     await activateOf(wanted)
   } catch {
     await activateOf(DEFAULT_LOCALE)
-    preference.value = DEFAULT_LOCALE
+    storeLocaleInBrowserOf(DEFAULT_LOCALE)
   }
 }
 
@@ -203,10 +226,10 @@ export async function setLocale(next: Locale): Promise<void> {
 
   try {
     await activateOf(next)
-    preference.value = next
+    storeLocaleInBrowserOf(next)
   } catch {
     await activateOf(DEFAULT_LOCALE)
-    preference.value = DEFAULT_LOCALE
+    storeLocaleInBrowserOf(DEFAULT_LOCALE)
   } finally {
     isLocaleLoading.value = false
   }

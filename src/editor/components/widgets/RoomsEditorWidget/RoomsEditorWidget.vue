@@ -6,6 +6,7 @@ import CodeEditorFooter from '../../codeEditor/CodeEditorFooter.vue'
 import ToggleButton from '../../ToggleButton.vue'
 import RenamePopup from '../../RenamePopup.vue'
 import type { RenamePopupRequest } from '../../renamePopup.ts'
+import { t } from '../../../modules/i18n/i18n.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import {
   currentMapId,
@@ -319,10 +320,10 @@ function onLines(lines: readonly number[]): void {
  */
 const scriptPreviewTooltip = computed<string>(() => {
   if (isScriptPreviewOn.value) {
-    return 'Hide the script preview'
+    return t('roomsEditor.previewHide')
   }
 
-  return 'Show the script preview'
+  return t('roomsEditor.previewShow')
 })
 
 /**
@@ -429,10 +430,13 @@ const hasErrors = computed(() => {
  */
 const footerSummary = computed(() => {
   if (!isReady.value) {
-    return 'Load a level to write a .rooms draft.'
+    return t('roomsEditor.loadLevel')
   }
 
-  return `${statistics.value.lines} lines, ${statistics.value.characters} characters`
+  return t('roomsEditor.footerSummary', {
+    lines: statistics.value.lines,
+    characters: statistics.value.characters,
+  })
 })
 
 /**
@@ -618,7 +622,7 @@ onBeforeUnmount(() => {
       <div v-if="isResettingHistory" class="history-reset-cover" role="status" aria-live="polite">
         <p class="history-reset-message">
           <LoaderCircle class="spinner" :size="16" aria-hidden="true" />
-          Restoring the history…
+          {{ t('roomsEditor.restoring') }}
         </p>
       </div>
     </Teleport>
@@ -638,7 +642,7 @@ onBeforeUnmount(() => {
       :whitespace-visible="isRoomsWhitespaceVisible"
       :disabled="!isReady || isResettingHistory"
       :placeholder="PLACEHOLDER"
-      field-label=".rooms source"
+      :field-label="t('roomsEditor.source')"
       comment-prefix="#"
       host-history
       @update:text="onText"
@@ -652,7 +656,7 @@ onBeforeUnmount(() => {
     the field, the way the magnet of the walkable view sits in the corner of the canvas (2026-12-08, the owner) -->
     <ToggleButton
       class="preview-toggle"
-      label="Visualize script at cursor"
+      :label="t('roomsEditor.visualize')"
       :pressed="isScriptPreviewOn"
       :tooltip="scriptPreviewTooltip"
       :disabled="!isReady"
@@ -666,7 +670,7 @@ onBeforeUnmount(() => {
       :summary="footerSummary"
       :whitespace-visible="isRoomsWhitespaceVisible"
       :partial="hasErrors"
-      whitespace-label="Show whitespace"
+      :whitespace-label="t('diagnostics.whitespace')"
       @toggle-whitespace="toggleWhitespace"
       @go-to="goToProblem"
     >
@@ -675,9 +679,9 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="prettify-source"
-          aria-label="Prettify the .rooms source"
+          :aria-label="t('roomsEditor.prettify')"
           :disabled="!isReady || isResettingHistory"
-          v-tooltip="'Prettify the .rooms source'"
+          v-tooltip="t('roomsEditor.prettify')"
           @click="prettifySource"
         >
           <WandSparkles :size="12" />
@@ -685,7 +689,7 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="reset-source"
-          aria-label="Reset the source of the level"
+          :aria-label="t('roomsEditor.reset')"
           :disabled="!canResetSource"
           v-tooltip="resetTooltip"
           @click="openResetSource"

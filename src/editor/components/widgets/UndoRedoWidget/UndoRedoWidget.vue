@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Redo2, Undo2, UndoDot } from 'lucide-vue-next'
 import { computed } from 'vue'
+import { t } from '../../../modules/i18n/i18n.ts'
 import { history } from '../../../modules/history/history.ts'
 import { redoLastStep, resetHistorySteps, undoLastStep } from '../../../modules/level/edit/editing.ts'
 import { isMacKeyboard } from '../../../modules/keyboard/keyboard.ts'
@@ -38,12 +39,16 @@ if (isMacKeyboard()) {
 /**
  * The label and the tooltip of the undo button: the name of the step and the keys of it.
  */
-const undoLabel = `Undo (${primary}+Z)`
+const undoLabel = computed(() => {
+  return t('undoRedo.undoLabel', { key: primary })
+})
 
 /**
  * The label and the tooltip of the redo button.
  */
-const redoLabel = `Redo (${primary}+Y)`
+const redoLabel = computed(() => {
+  return t('undoRedo.redoLabel', { key: primary })
+})
 
 /**
  * The tooltip of the reset button.
@@ -52,7 +57,9 @@ const redoLabel = `Redo (${primary}+Y)`
  * The reset takes every step back and keeps them: the level is the one of its files again, and the author can walk the
  * steps again with the redo. That is why it is not called a discard.
  */
-const resetTooltip = 'Take every step back'
+const resetTooltip = computed(() => {
+  return t('undoRedo.reset')
+})
 </script>
 
 <template>
@@ -76,7 +83,7 @@ const resetTooltip = 'Take every step back'
       @click="undoLastStep()"
     >
       <Undo2 :size="14" />
-      <span class="label">Undo <KeyHint :text="`${primary}+Z`" /></span>
+      <span class="label">{{ t('undoRedo.undo') }} <KeyHint :text="`${primary}+Z`" /></span>
     </button>
     <button
       class="step"
@@ -87,7 +94,7 @@ const resetTooltip = 'Take every step back'
       @click="redoLastStep()"
     >
       <Redo2 :size="14" />
-      <span class="label">Redo <KeyHint :text="`${primary}+Y`" /></span>
+      <span class="label">{{ t('undoRedo.redo') }} <KeyHint :text="`${primary}+Y`" /></span>
     </button>
   </div>
 </template>

@@ -7,6 +7,7 @@ import {
   type RoomSummary,
 } from '../../../generator/rooms.ts'
 import { formatCount } from '../format.ts'
+import { t as tr } from '../i18n/i18n.ts'
 import { nameOf } from './roomNames.ts'
 
 /**
@@ -86,10 +87,10 @@ export function roomRowsOf(map: ArxMap): RoomRow[] {
  */
 export function faceCountLabelOf(faceCount: number): string {
   if (faceCount === 1) {
-    return '1 face'
+    return tr('ui.modules.rooms.roomList.1Face')
   }
 
-  return `${formatCount(faceCount)} faces`
+  return tr('ui.modules.rooms.roomList.p0Faces', { p0: formatCount(faceCount) })
 }
 
 /**
@@ -105,10 +106,10 @@ export function faceCountLabelOf(faceCount: number): string {
  */
 export function roomSearchTextOf(row: RoomRow): string {
   if (row.room === NO_ROOM) {
-    return 'no room'
+    return tr('ui.modules.rooms.roomList.noRoom')
   }
 
-  return `room ${row.room.toString()} ${nameOf(row.room)}`
+  return tr('ui.modules.rooms.roomList.roomP0P1', { p0: row.room.toString(), p1: nameOf(row.room) })
 }
 
 /**

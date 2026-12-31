@@ -1,6 +1,7 @@
 import { parseJson } from '../../../modules/persistedRef/functions.ts'
 import { WIDGET_KINDS } from '../../../modules/layout/widgetKinds.ts'
 import { persistedRef, type PersistedRef } from '../../../modules/persistedRef/persistedRef.ts'
+import { t as tr } from '../../../modules/i18n/i18n.ts'
 import type { CameraViewMode } from './cameraAlign.ts'
 
 /**
@@ -15,12 +16,42 @@ export type FixedViewModeOption = {
  * The six directions a fixed view can show, in the order of its dropdown.
  */
 export const FIXED_VIEW_MODES: readonly FixedViewModeOption[] = [
-  { id: 'top', label: 'Top' },
-  { id: 'bottom', label: 'Bottom' },
-  { id: 'front', label: 'Front' },
-  { id: 'back', label: 'Back' },
-  { id: 'left', label: 'Left' },
-  { id: 'right', label: 'Right' },
+  {
+    id: 'top',
+    get label(): string {
+      return tr('ui.components.widgets.FixedViewWidget.fixedViewMode.top')
+    },
+  },
+  {
+    id: 'bottom',
+    get label(): string {
+      return tr('ui.components.widgets.FixedViewWidget.fixedViewMode.bottom')
+    },
+  },
+  {
+    id: 'front',
+    get label(): string {
+      return tr('ui.components.widgets.FixedViewWidget.fixedViewMode.front')
+    },
+  },
+  {
+    id: 'back',
+    get label(): string {
+      return tr('ui.components.widgets.FixedViewWidget.fixedViewMode.back')
+    },
+  },
+  {
+    id: 'left',
+    get label(): string {
+      return tr('ui.components.widgets.FixedViewWidget.fixedViewMode.left')
+    },
+  },
+  {
+    id: 'right',
+    get label(): string {
+      return tr('ui.components.widgets.FixedViewWidget.fixedViewMode.right')
+    },
+  },
 ]
 
 /**

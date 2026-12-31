@@ -1,5 +1,6 @@
 import { ArxLightFlags, type ArxColor, type ArxLight } from 'arx-convert/types'
 import { MathUtils } from 'three'
+import { t as tr } from '../../../modules/i18n/i18n.ts'
 
 /**
  * How close two numbers of a light must be to count as the same.
@@ -195,13 +196,27 @@ export function lightSelectionOf(lights: readonly ArxLight[], indices: Iterable<
  * The words of the mismatches, in the order the widget shows them.
  */
 const LIGHT_MISMATCH_LABELS: Record<LightMismatch, string> = {
-  color: 'mismatching colors',
-  intensity: 'mismatching intensities',
-  falloff: 'mismatching falloffs',
-  flags: 'mismatching flags',
-  flicker: 'mismatching flickers',
-  fire: 'mismatching fire fields',
-  flare: 'mismatching flare size',
+  get color(): string {
+    return tr('lightEditor.mismatch.color')
+  },
+  get intensity(): string {
+    return tr('lightEditor.mismatch.intensity')
+  },
+  get falloff(): string {
+    return tr('lightEditor.mismatch.falloff')
+  },
+  get flags(): string {
+    return tr('lightEditor.mismatch.flags')
+  },
+  get flicker(): string {
+    return tr('lightEditor.mismatch.flicker')
+  },
+  get fire(): string {
+    return tr('lightEditor.mismatch.fire')
+  },
+  get flare(): string {
+    return tr('lightEditor.mismatch.flare')
+  },
 }
 
 /**
@@ -216,7 +231,7 @@ export function lightMismatchMessageOf(reasons: readonly LightMismatch[]): strin
     return LIGHT_MISMATCH_LABELS[reason]
   })
 
-  return `Can't edit lights on selection: ${parts.join(', ')}`
+  return tr('ui.components.widgets.LightEditorWidget.lightEditor.canTEditLightsOnSelectionP0', { p0: parts.join(', ') })
 }
 
 /**
@@ -446,14 +461,54 @@ export type LightFlagField = {
  * widget toggles one bit and writes the rest back as they were (TODO 278).
  */
 export const LIGHT_FLAGS: readonly LightFlagField[] = [
-  { bit: ArxLightFlags.SemiDynamic, label: 'Semi-dynamic' },
-  { bit: ArxLightFlags.Extinguishable, label: 'Extinguishable' },
-  { bit: ArxLightFlags.StartExtinguished, label: 'Starts extinguished' },
-  { bit: ArxLightFlags.SpawnFire, label: 'Spawns fire' },
-  { bit: ArxLightFlags.SpawnSmoke, label: 'Spawns smoke' },
-  { bit: ArxLightFlags.Flare, label: 'Flare' },
-  { bit: ArxLightFlags.Fireplace, label: 'Fireplace' },
-  { bit: ArxLightFlags.NoIgnit, label: 'No ignit' },
+  {
+    bit: ArxLightFlags.SemiDynamic,
+    get label(): string {
+      return tr('lightEditor.semiDynamic')
+    },
+  },
+  {
+    bit: ArxLightFlags.Extinguishable,
+    get label(): string {
+      return tr('ui.components.widgets.LightEditorWidget.lightEditor.extinguishable')
+    },
+  },
+  {
+    bit: ArxLightFlags.StartExtinguished,
+    get label(): string {
+      return tr('ui.components.widgets.LightEditorWidget.lightEditor.startsExtinguished')
+    },
+  },
+  {
+    bit: ArxLightFlags.SpawnFire,
+    get label(): string {
+      return tr('ui.components.widgets.LightEditorWidget.lightEditor.spawnsFire')
+    },
+  },
+  {
+    bit: ArxLightFlags.SpawnSmoke,
+    get label(): string {
+      return tr('ui.components.widgets.LightEditorWidget.lightEditor.spawnsSmoke')
+    },
+  },
+  {
+    bit: ArxLightFlags.Flare,
+    get label(): string {
+      return tr('ui.components.widgets.LightEditorWidget.lightEditor.flare')
+    },
+  },
+  {
+    bit: ArxLightFlags.Fireplace,
+    get label(): string {
+      return tr('ui.components.widgets.LightEditorWidget.lightEditor.fireplace')
+    },
+  },
+  {
+    bit: ArxLightFlags.NoIgnit,
+    get label(): string {
+      return tr('ui.components.widgets.LightEditorWidget.lightEditor.noIgnit')
+    },
+  },
 ]
 
 /**
@@ -463,7 +518,12 @@ export const LIGHT_FLAGS: readonly LightFlagField[] = [
  * It is shown with the fire and the smoke: a flag of its own would be a switch a light without a particle has no use
  * of.
  */
-export const COLOR_LEGACY_FLAG: LightFlagField = { bit: ArxLightFlags.ColorLegacy, label: 'Color legacy' }
+export const COLOR_LEGACY_FLAG: LightFlagField = {
+  bit: ArxLightFlags.ColorLegacy,
+  get label(): string {
+    return tr('ui.components.widgets.LightEditorWidget.lightEditor.colorLegacy')
+  },
+}
 
 /**
  * The flag of a flare of one size.
@@ -471,7 +531,12 @@ export const COLOR_LEGACY_FLAG: LightFlagField = { bit: ArxLightFlags.ColorLegac
  * @remarks
  * It is shown with the flare, the same way {@link COLOR_LEGACY_FLAG} is shown with the fire.
  */
-export const FIX_FLARE_SIZE_FLAG: LightFlagField = { bit: ArxLightFlags.FixFlareSize, label: 'Fix flare size' }
+export const FIX_FLARE_SIZE_FLAG: LightFlagField = {
+  bit: ArxLightFlags.FixFlareSize,
+  get label(): string {
+    return tr('ui.components.widgets.LightEditorWidget.lightEditor.fixFlareSize')
+  },
+}
 
 /**
  * Tells whether the widget shows the flicker of a light.

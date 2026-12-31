@@ -1,5 +1,6 @@
 import { shallowRef, type ShallowRef } from 'vue'
 import { formatCount, formatSize } from '../../../modules/format.ts'
+import { t as tr } from '../../../modules/i18n/i18n.ts'
 
 /**
  * The window the frame rate is measured over, in milliseconds.
@@ -255,23 +256,93 @@ export type RenderPerformanceSample = {
 export function renderPerformanceRows(sample?: RenderPerformanceSample): RenderPerformanceRow[] {
   if (sample === undefined) {
     return [
-      { label: 'FPS', value: PENDING_VALUE },
-      { label: 'Frame time', value: PENDING_VALUE },
-      { label: 'Drawn frames', value: PENDING_VALUE },
-      { label: 'Draw calls', value: PENDING_VALUE },
-      { label: 'Triangles', value: PENDING_VALUE },
-      { label: 'Pixel ratio', value: PENDING_VALUE },
-      { label: 'Canvas', value: PENDING_VALUE },
+      {
+        get label(): string {
+          return tr('ui.components.widgets.shared.renderPerformance.fps')
+        },
+        value: PENDING_VALUE,
+      },
+      {
+        get label(): string {
+          return tr('ui.components.widgets.shared.renderPerformance.frameTime')
+        },
+        value: PENDING_VALUE,
+      },
+      {
+        get label(): string {
+          return tr('ui.components.widgets.shared.renderPerformance.drawnFrames')
+        },
+        value: PENDING_VALUE,
+      },
+      {
+        get label(): string {
+          return tr('ui.components.widgets.shared.renderPerformance.drawCalls')
+        },
+        value: PENDING_VALUE,
+      },
+      {
+        get label(): string {
+          return tr('ui.components.widgets.shared.renderPerformance.triangles')
+        },
+        value: PENDING_VALUE,
+      },
+      {
+        get label(): string {
+          return tr('ui.components.widgets.shared.renderPerformance.pixelRatio')
+        },
+        value: PENDING_VALUE,
+      },
+      {
+        get label(): string {
+          return tr('ui.components.widgets.shared.renderPerformance.canvas')
+        },
+        value: PENDING_VALUE,
+      },
     ]
   }
 
   return [
-    { label: 'FPS', value: sample.fps.toFixed(1) },
-    { label: 'Frame time', value: `${sample.frameTimeMs.toFixed(2)} ms` },
-    { label: 'Drawn frames', value: `${sample.drawnPerSecond.toFixed(1)} / s` },
-    { label: 'Draw calls', value: formatCount(sample.counters.calls) },
-    { label: 'Triangles', value: formatCount(sample.counters.triangles) },
-    { label: 'Pixel ratio', value: sample.pixelRatio.toFixed(2) },
-    { label: 'Canvas', value: formatSize(sample.width, sample.height) },
+    {
+      get label(): string {
+        return tr('ui.components.widgets.shared.renderPerformance.fps_2')
+      },
+      value: sample.fps.toFixed(1),
+    },
+    {
+      get label(): string {
+        return tr('ui.components.widgets.shared.renderPerformance.frameTime_2')
+      },
+      value: `${sample.frameTimeMs.toFixed(2)} ms`,
+    },
+    {
+      get label(): string {
+        return tr('ui.components.widgets.shared.renderPerformance.drawnFrames_2')
+      },
+      value: `${sample.drawnPerSecond.toFixed(1)} / s`,
+    },
+    {
+      get label(): string {
+        return tr('ui.components.widgets.shared.renderPerformance.drawCalls_2')
+      },
+      value: formatCount(sample.counters.calls),
+    },
+    {
+      get label(): string {
+        return tr('ui.components.widgets.shared.renderPerformance.triangles_2')
+      },
+      value: formatCount(sample.counters.triangles),
+    },
+    {
+      get label(): string {
+        return tr('ui.components.widgets.shared.renderPerformance.pixelRatio_2')
+      },
+      value: sample.pixelRatio.toFixed(2),
+    },
+    {
+      get label(): string {
+        return tr('ui.components.widgets.shared.renderPerformance.canvas_2')
+      },
+      value: formatSize(sample.width, sample.height),
+    },
   ]
 }

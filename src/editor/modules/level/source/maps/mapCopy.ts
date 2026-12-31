@@ -30,6 +30,7 @@ import {
   type MapEntry,
 } from '../maps.ts'
 import { sourceLevelPathsOf } from '../zipSource.ts'
+import { t } from '../../../i18n/i18n.ts'
 import { addCustomMap, customMapOf, customMaps } from './customMaps.ts'
 
 /**
@@ -46,7 +47,7 @@ import { addCustomMap, customMapOf, customMaps } from './customMaps.ts'
  * @returns The name the new copy takes in the custom list.
  */
 function copyMapNameOf(name: string): string {
-  const prefix = 'Copy of '
+  const prefix = t('maps.copyPrefix')
   const suffix = / \((?<number>\d+)\)$/u
   let base = name
   let fromSource = 0

@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n/i18n.ts'
 import type { KeyComboInput, KeyboardMode } from './functions.ts'
 
 /**
@@ -82,84 +83,108 @@ export type KeyboardAction = {
 export const keyboardActions: readonly KeyboardAction[] = [
   {
     id: 'toggleTransform',
-    label: 'Toggle the transform gizmo',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.toggleTheTransformGizmo')
+    },
     group: 'view',
     keys: [{ code: 'Digit1' }],
     modes: ['editor', 'pointerLocked'],
   },
   {
     id: 'toggleRotate',
-    label: 'Toggle the rotate gizmo',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.toggleTheRotateGizmo')
+    },
     group: 'view',
     keys: [{ code: 'Digit2' }],
     modes: ['editor', 'pointerLocked'],
   },
   {
     id: 'toggleScale',
-    label: 'Toggle the scale gizmo',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.toggleTheScaleGizmo')
+    },
     group: 'view',
     keys: [{ code: 'Digit3' }],
     modes: ['editor', 'pointerLocked'],
   },
   {
     id: 'toggleMesh',
-    label: 'Toggle the mesh',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.toggleTheMesh')
+    },
     group: 'view',
     keys: [{ code: 'KeyM' }],
     modes: ['editor', 'pointerLocked'],
   },
   {
     id: 'toggleWireframe',
-    label: 'Toggle the wireframe',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.toggleTheWireframe')
+    },
     group: 'view',
     keys: [{ code: 'KeyX' }],
     modes: ['editor', 'pointerLocked'],
   },
   {
     id: 'toggleNormals',
-    label: 'Toggle the normals',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.toggleTheNormals')
+    },
     group: 'view',
     keys: [{ code: 'KeyN' }],
     modes: ['editor', 'pointerLocked'],
   },
   {
     id: 'toggleRooms',
-    label: 'Toggle the rooms',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.toggleTheRooms')
+    },
     group: 'view',
     keys: [{ code: 'KeyR' }],
     modes: ['editor', 'pointerLocked'],
   },
   {
     id: 'toggleCameraInfo',
-    label: 'Toggle the camera info',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.toggleTheCameraInfo')
+    },
     group: 'view',
     keys: [],
     modes: ['editor', 'pointerLocked'],
   },
   {
     id: 'togglePortals',
-    label: 'Toggle the portals',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.toggleThePortals')
+    },
     group: 'overlay',
     keys: [{ code: 'KeyP' }],
     modes: ['editor', 'pointerLocked'],
   },
   {
     id: 'toggleTextures',
-    label: 'Toggle the textures',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.toggleTheTextures')
+    },
     group: 'view',
     keys: [{ code: 'KeyT' }],
     modes: ['editor', 'pointerLocked'],
   },
   {
     id: 'toggleLights',
-    label: 'Toggle the lights',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.toggleTheLights')
+    },
     group: 'overlay',
     keys: [{ code: 'KeyL' }],
     modes: ['editor', 'pointerLocked'],
   },
   {
     id: 'toggleHelp',
-    label: 'Toggle the keys',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.toggleTheKeys')
+    },
     group: 'view',
     // the layout presets left the function keys, so F1 opens the key help; it answers in a text field too, where the old
     // H was left to the author's typing
@@ -167,42 +192,54 @@ export const keyboardActions: readonly KeyboardAction[] = [
   },
   {
     id: 'clearSelection',
-    label: 'Clear the selection',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.clearTheSelection')
+    },
     group: 'selection',
     keys: [{ code: 'KeyC' }],
     modes: ['editor', 'pointerLocked'],
   },
   {
     id: 'copySelection',
-    label: 'Copy the selection',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.copyTheSelection')
+    },
     group: 'selection',
     keys: [{ key: 'c', mods: ['primary'] }],
     modes: ['editor', 'pointerLocked'],
   },
   {
     id: 'pasteSelection',
-    label: 'Paste the clipboard',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.pasteTheClipboard')
+    },
     group: 'selection',
     keys: [{ key: 'v', mods: ['primary'] }],
     modes: ['editor', 'pointerLocked'],
   },
   {
     id: 'deleteSelectedPolygons',
-    label: 'Delete the selection',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.deleteTheSelection')
+    },
     group: 'selection',
     keys: [{ code: 'Delete' }],
     modes: ['editor', 'pointerLocked'],
   },
   {
     id: 'createFaceGroup',
-    label: 'Group or ungroup the selection',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.groupOrUngroupTheSelection')
+    },
     group: 'miscellaneous',
     keys: [{ key: 'g', mods: ['primary'] }],
     modes: ['editor', 'pointerLocked'],
   },
   {
     id: 'undo',
-    label: 'Undo',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.undo')
+    },
     group: 'history',
     // the character, not the physical key: on the Hungarian (QWERTZ) layout the key labeled Z sits where a US
     // keyboard has Y, and the user presses the label
@@ -212,7 +249,9 @@ export const keyboardActions: readonly KeyboardAction[] = [
   },
   {
     id: 'redo',
-    label: 'Redo',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.redo')
+    },
     group: 'history',
     // `Ctrl+Y` is what the help shows; `Ctrl+Shift+Z` is the alias every other editor has, so it works too and
     // the help does not promise it
@@ -225,28 +264,36 @@ export const keyboardActions: readonly KeyboardAction[] = [
   },
   {
     id: 'openCameraDialog',
-    label: 'Open the camera dialog',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.openTheCameraDialog')
+    },
     group: 'camera',
     keys: [],
     modes: ['editor'],
   },
   {
     id: 'unlockPointer',
-    label: 'Leave the scene',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.leaveTheScene')
+    },
     group: 'camera',
     keys: [{ code: 'Escape' }],
     modes: ['pointerLocked'],
   },
   {
     id: 'closeDialog',
-    label: 'Close the dialog',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.closeTheDialog')
+    },
     group: 'camera',
     keys: [{ code: 'Escape' }],
     modes: ['dialog', 'typing'],
   },
   {
     id: 'moveForward',
-    label: 'Move forward',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.moveForward')
+    },
     group: 'movement',
     keys: [{ code: 'KeyW' }, { code: 'ArrowUp' }],
     modes: ['pointerLocked'],
@@ -254,7 +301,9 @@ export const keyboardActions: readonly KeyboardAction[] = [
   },
   {
     id: 'moveBackward',
-    label: 'Move backward',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.moveBackward')
+    },
     group: 'movement',
     keys: [{ code: 'KeyS' }, { code: 'ArrowDown' }],
     modes: ['pointerLocked'],
@@ -262,7 +311,9 @@ export const keyboardActions: readonly KeyboardAction[] = [
   },
   {
     id: 'moveLeft',
-    label: 'Move left',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.moveLeft')
+    },
     group: 'movement',
     keys: [{ code: 'KeyA' }, { code: 'ArrowLeft' }],
     modes: ['pointerLocked'],
@@ -270,7 +321,9 @@ export const keyboardActions: readonly KeyboardAction[] = [
   },
   {
     id: 'moveRight',
-    label: 'Move right',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.moveRight')
+    },
     group: 'movement',
     keys: [{ code: 'KeyD' }, { code: 'ArrowRight' }],
     modes: ['pointerLocked'],
@@ -278,7 +331,9 @@ export const keyboardActions: readonly KeyboardAction[] = [
   },
   {
     id: 'moveSlower',
-    label: 'Move slower',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.moveSlower')
+    },
     group: 'movement',
     keys: [{ code: 'ShiftLeft' }, { code: 'ShiftRight' }],
     modes: ['pointerLocked'],
@@ -286,28 +341,36 @@ export const keyboardActions: readonly KeyboardAction[] = [
   },
   {
     id: 'stepPreviousFace',
-    label: 'Previous face of the selection',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.previousFaceOfTheSelection')
+    },
     group: 'selection',
     keys: [{ code: 'Comma' }],
     modes: ['editor', 'pointerLocked'],
   },
   {
     id: 'stepNextFace',
-    label: 'Next face of the selection',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.nextFaceOfTheSelection')
+    },
     group: 'selection',
     keys: [{ code: 'Period' }],
     modes: ['editor', 'pointerLocked'],
   },
   {
     id: 'toggleEntities',
-    label: 'Toggle the entities',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.toggleTheEntities')
+    },
     group: 'overlay',
     keys: [{ code: 'KeyE' }],
     modes: ['editor', 'pointerLocked'],
   },
   {
     id: 'toggleZones',
-    label: 'Toggle the zones',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.toggleTheZones')
+    },
     group: 'overlay',
     // the character, not the physical key: on the Hungarian (QWERTZ) layout the key labeled Z sits where a US
     // keyboard has Y, and the owner presses the label
@@ -316,14 +379,18 @@ export const keyboardActions: readonly KeyboardAction[] = [
   },
   {
     id: 'toggleFogs',
-    label: 'Toggle the fogs',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.toggleTheFogs')
+    },
     group: 'overlay',
     keys: [{ code: 'KeyF' }],
     modes: ['editor', 'pointerLocked'],
   },
   {
     id: 'toggleAnchors',
-    label: 'Toggle the anchors',
+    get label(): string {
+      return tr('ui.modules.keyboard.actions.toggleTheAnchors')
+    },
     group: 'overlay',
     // temporary hotkey (2026-12-21, the owner)
     keys: [{ code: 'KeyO' }],

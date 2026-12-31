@@ -1,4 +1,5 @@
 import { offsetLinesOf } from '../editorText/lines.ts'
+import { t as tr } from '../i18n/i18n.ts'
 import { aslTokensOf, type AslToken } from './tokens.ts'
 
 /**
@@ -505,30 +506,30 @@ export function aslSymbolsOf(text: string): AslSymbols {
  */
 export function describeVariableOf(sigil: string): string {
   if (sigil === '#') {
-    return 'global integer variable'
+    return tr('ui.modules.asl.sourceSymbols.globalIntegerVariable')
   }
 
   if (sigil === '&') {
-    return 'global number variable'
+    return tr('ui.modules.asl.sourceSymbols.globalNumberVariable')
   }
 
   if (sigil === '$') {
-    return 'global string variable'
+    return tr('ui.modules.asl.sourceSymbols.globalStringVariable')
   }
 
   if (sigil === '§') {
-    return 'local integer variable'
+    return tr('ui.modules.asl.sourceSymbols.localIntegerVariable')
   }
 
   if (sigil === '@') {
-    return 'local number variable'
+    return tr('ui.modules.asl.sourceSymbols.localNumberVariable')
   }
 
   if (sigil === '£') {
-    return 'local string variable'
+    return tr('ui.modules.asl.sourceSymbols.localStringVariable')
   }
 
-  return 'system variable'
+  return tr('ui.modules.asl.sourceSymbols.systemVariable')
 }
 
 /**

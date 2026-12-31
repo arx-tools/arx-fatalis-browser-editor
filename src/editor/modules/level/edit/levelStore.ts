@@ -3,6 +3,7 @@ import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import type { LoadingStatus } from '../../../types.ts'
 import { laterOf, progressOfStep, type LoadProgress, type LoadProgressHandler } from '../loadProgress.ts'
 import { loadLevel, loadStarterLevel, type LevelSource } from '../source/levelSource.ts'
+import { t } from '../../i18n/i18n.ts'
 
 /**
  * The configuration of {@link createLevelStore}.
@@ -148,7 +149,7 @@ export function createLevelStore(options: LevelStoreOptions = {}): LevelStore {
       error.value = undefined
       status.value = 'ready'
     } catch (error_) {
-      error.value = messageOf(error_) ?? 'Failed to load the level.'
+      error.value = messageOf(error_) ?? t('levels.loadFailed')
       status.value = 'error'
     }
   }

@@ -16,6 +16,7 @@ import { parseRooms } from '../../../generator/roomsDsl/parse.ts'
 import { ROOMS_FACES, type RoomsFace, type RoomsTexture } from '../../../generator/roomsDsl/types.ts'
 import { bitmapOf, entryOfName, loadBitmap } from '../textures/textureCatalog.ts'
 import { createLevelTexture } from '../level/edit/levelTextures/load.ts'
+import { t as tr } from '../i18n/i18n.ts'
 
 /**
  * The index of every face of the cube in the materials of the box geometry: the order of the geometry is right, left,
@@ -327,7 +328,10 @@ function captionOf(name: string, faces: readonly PreviewFace[]): string {
     return `${face.face}: ${texture}`
   })
 
-  return `The room of the definition ${name}, with the faces ${parts.join(', ')}`
+  return tr('ui.modules.roomsDsl.definitionPreview.theRoomOfTheDefinitionP0WithTheFacesP1', {
+    p0: name,
+    p1: parts.join(', '),
+  })
 }
 
 /**

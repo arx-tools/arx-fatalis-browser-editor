@@ -3,6 +3,7 @@ import { runMetadataStep, type HistoryCommand } from '../history/history.ts'
 import { labelOf } from '../history/records/label.ts'
 import { createSetRoomNameRecord } from '../history/records/rooms.ts'
 import type { HistoryRecord } from '../history/records/types.ts'
+import { t } from '../i18n/i18n.ts'
 import { writeRoomNamesOf } from './roomNamesStorage.ts'
 
 /**
@@ -72,7 +73,7 @@ export function roomNameOf(room: number): string | undefined {
  * @returns The name of the room, or the text of the ones without a name.
  */
 export function nameOf(room: number): string {
-  return roomNameOf(room) ?? UNNAMED_ROOM
+  return roomNameOf(room) ?? t('rooms.unnamed')
 }
 
 /**
@@ -83,7 +84,7 @@ export function nameOf(room: number): string {
  * @returns The name of the room, or its numbered default.
  */
 export function roomDisplayNameOf(room: number): string {
-  return roomNameOf(room) ?? `room ${room}`
+  return roomNameOf(room) ?? t('rooms.room', { room })
 }
 
 /**

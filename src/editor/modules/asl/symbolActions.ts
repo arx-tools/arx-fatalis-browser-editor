@@ -1,5 +1,6 @@
 import type { Extension } from '@codemirror/state'
 import { EditorView, hoverTooltip, keymap } from '@codemirror/view'
+import { t as tr } from '../i18n/i18n.ts'
 import {
   aslSymbolsOf,
   describeVariableOf,
@@ -259,29 +260,29 @@ function popupOf(symbols: AslSymbols, symbol: AslSymbol): HTMLElement {
     if (symbol.sigil === '^') {
       const info = systemVariableOf(symbol.name)
       const type = info?.type ?? systemVariableTypeOf(symbol.name)
-      let description = 'system variable'
+      let description = tr('ui.modules.asl.symbolActions.systemVariable')
 
       if (type !== undefined) {
-        description = `system variable, ${type}`
+        description = tr('ui.modules.asl.symbolActions.systemVariableP0', { p0: type })
       }
 
-      note = info?.description ?? 'The engine resolves this name at runtime.'
+      note = info?.description ?? tr('asl.symbolRuntime')
 
       return symbolPopupOf(wordOf(symbol), description, note)
     }
 
     if (first !== undefined) {
-      note = `First assigned at line ${first.line}.`
+      note = tr('ui.modules.asl.symbolActions.firstAssignedAtLineP0', { p0: first.line })
     }
 
     return symbolPopupOf(wordOf(symbol), describeVariableOf(symbol.sigil), note)
   }
 
   const definition = labelDefinitionOf(symbols, symbol)
-  let note = 'The script has no such label.'
+  let note = tr('ui.modules.asl.symbolActions.theScriptHasNoSuchLabel')
 
   if (definition !== undefined) {
-    note = `Defined at line ${definition.line}.`
+    note = tr('ui.modules.asl.symbolActions.definedAtLineP0', { p0: definition.line })
   }
 
   return symbolPopupOf(symbol.name, 'label', note)

@@ -2,6 +2,7 @@ import type { ArxInteractiveObject, ArxLight, ArxPolygon } from 'arx-convert/typ
 import type { ArxMap } from '../../../generator/ArxMap.ts'
 import { levelStore } from '../level/edit/levelStore.ts'
 import { selectionStore, type SelectionItem } from '../selection/selectionStore.ts'
+import { t } from '../i18n/i18n.ts'
 import { indexMapOf, presentMembers } from './groupDerived.ts'
 import { activeFaceGroups } from './groupState.ts'
 import type { FaceGroup } from './groupTypes.ts'
@@ -555,7 +556,7 @@ export function faceIndicesOfGroup(groupId: number): number[] {
  * @returns The name the new group takes.
  */
 export function nextCopyNameOfGroup(name: string): string {
-  const prefix = `${name} copy `
+  const prefix = t('groups.copyPrefix', { name })
   let next = 1
 
   for (const group of activeFaceGroups.value) {

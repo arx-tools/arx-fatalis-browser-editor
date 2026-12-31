@@ -5,6 +5,7 @@ import KeyHint from '../../KeyHint.vue'
 import SectionTitle from '../../SectionTitle.vue'
 import WidgetHeading from '../../WidgetHeading.vue'
 import TextureGroupList from '../shared/TextureGroupList.vue'
+import { t, tp } from '../../../modules/i18n/i18n.ts'
 import { formatCount } from '../../../modules/format.ts'
 import { mapLabelOf } from '../../../modules/level/source/maps.ts'
 import { isMacKeyboard } from '../../../modules/keyboard/keyboard.ts'
@@ -48,8 +49,13 @@ if (isMacKeyboard()) {
 /**
  * The labels of the copy and the paste buttons: the name of the action and the key of it.
  */
-const copyLabel = `Copy (${primary}+C)`
-const pasteLabel = `Paste (${primary}+V)`
+const copyLabel = computed(() => {
+  return t('clipboard.copyLabel', { key: primary })
+})
+
+const pasteLabel = computed(() => {
+  return t('clipboard.pasteLabel', { key: primary })
+})
 
 /**
  * Whether the selection has something the copy can take: a face, a light or an entity.
@@ -66,24 +72,8 @@ const canCopy = computed<boolean>(() => {
  * The tooltip of the paste button: what a paste does, and where it lands on another level.
  */
 const pasteTooltip = computed<string>(() => {
-  return `Paste the content of the clipboard (${primary}+V); on another level it lands at the player`
+  return t('clipboard.pasteTooltip', { key: primary })
 })
-
-/**
- * The count of the faces of one kind, with the word of it.
- *
- * @param count The number of the faces.
- * @param word The word one face of the kind takes in the singular.
- *
- * @returns The count with the word, plural or not.
- */
-function facesOf(count: number, word = 'face'): string {
-  if (count === 1) {
-    return `${formatCount(count)} ${word}`
-  }
-
-  return `${formatCount(count)} ${word}s`
-}
 
 /**
  * One corner of the box, as the fields of the camera form write the place.
@@ -121,7 +111,11 @@ const sourceLabel = computed<string>(() => {
 const facesLabel = computed<string>(() => {
   const { faceCount, quadCount, triangleCount } = info.value
 
-  return `${facesOf(faceCount)}, ${facesOf(quadCount, 'quad')} and ${facesOf(triangleCount, 'triangle')}`
+  return t('clipboard.facesLabel', {
+    faces: tp('clipboard.faceCount', faceCount, { value: formatCount(faceCount) }),
+    quads: tp('clipboard.quadCount', quadCount, { value: formatCount(quadCount) }),
+    triangles: tp('clipboard.triangleCount', triangleCount, { value: formatCount(triangleCount) }),
+  })
 })
 
 /**
@@ -144,11 +138,9 @@ const boxLabel = computed<string>(() => {
  * The line of the textures: how many of them the faces draw with.
  */
 const textureCountLabel = computed<string>(() => {
-  if (info.value.textureCount === 1) {
-    return '1 texture'
-  }
-
-  return `${formatCount(info.value.textureCount)} textures`
+  return tp('clipboard.textureCount', info.value.textureCount, {
+    value: formatCount(info.value.textureCount),
+  })
 })
 
 /**
@@ -183,8 +175,8 @@ function clear(): void {
         type="button"
         data-action="clear-clipboard"
         :disabled="info.isEmpty"
-        aria-label="Clear the clipboard"
-        v-tooltip="'Empty the clipboard; the faces, lights and entities the level has stay where they are'"
+        :aria-label="t('clipboard.clear')"
+        v-tooltip="t('clipboard.clearTooltip')"
         @click="clear"
       >
         <Trash2 :size="14" aria-hidden="true" />
@@ -199,7 +191,7 @@ function clear(): void {
         @click="copy"
       >
         <Copy :size="14" aria-hidden="true" />
-        <span class="label">Copy <KeyHint :text="`${primary}+C`" /></span>
+        <span class="label">{{ t('clipboard.copy') }} <KeyHint :text="`${primary}+C`" /></span>
       </button>
       <button
         class="step"
@@ -211,34 +203,38 @@ function clear(): void {
         @click="paste"
       >
         <ClipboardPaste :size="14" aria-hidden="true" />
-        <span class="label">Paste <KeyHint :text="`${primary}+V`" /></span>
+        <span class="label">{{ t('clipboard.paste') }} <KeyHint :text="`${primary}+V`" /></span>
       </button>
     </div>
 
-    <p v-if="info.isEmpty" class="empty">The clipboard is empty. Copy a selection with {{ primary }}+C.</p>
+    <p v-if="info.isEmpty" class="empty">
+      {{ t('clipboard.empty', { key: primary }) }}
+    </p>
 
     <template v-else>
       <dl class="info" data-clipboard-info>
-        <dt>Source level</dt>
+        <dt>{{ t('clipboard.sourceLevel') }}</dt>
         <dd data-clipboard-source>{{ sourceLabel }}</dd>
-        <dt>Faces</dt>
+        <dt>{{ t('clipboard.faces') }}</dt>
         <dd data-clipboard-faces>{{ facesLabel }}</dd>
-        <dt>Rooms</dt>
+        <dt>{{ t('clipboard.rooms') }}</dt>
         <dd data-clipboard-rooms>{{ formatCount(info.roomCount) }}</dd>
-        <dt>Lights</dt>
+        <dt>{{ t('clipboard.lights') }}</dt>
         <dd data-clipboard-lights>{{ formatCount(info.lightCount) }}</dd>
-        <dt>Entities</dt>
+        <dt>{{ t('clipboard.entities') }}</dt>
         <dd data-clipboard-entities>{{ formatCount(info.entityCount) }}</dd>
         <template v-if="info.group !== undefined">
-          <dt>Group</dt>
-          <dd data-clipboard-group>{{ info.group.name === '' ? '(no name)' : info.group.name }}</dd>
+          <dt>{{ t('clipboard.group') }}</dt>
+          <dd data-clipboard-group>
+            {{ info.group.name === '' ? t('clipboard.noName') : info.group.name }}
+          </dd>
         </template>
-        <dt>Bounds</dt>
+        <dt>{{ t('clipboard.bounds') }}</dt>
         <dd class="box" data-clipboard-box>{{ boxLabel }}</dd>
       </dl>
 
       <div class="textures" data-clipboard-textures>
-        <SectionTitle :value="textureCountLabel">Textures</SectionTitle>
+        <SectionTitle :value="textureCountLabel">{{ t('clipboard.textures') }}</SectionTitle>
         <TextureGroupList class="groups" :groups="info.groups" />
       </div>
     </template>

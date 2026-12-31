@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { GripVertical, Trash2 } from 'lucide-vue-next'
+import { t } from '../modules/i18n/i18n.ts'
 import { dragWidget } from '../modules/layout/dragDrop.ts'
 import { pickerRows } from '../modules/layout/pickerRows.ts'
 import { useEditorShell } from '../modules/shell/editorShellContext.ts'
@@ -49,10 +50,10 @@ function remove(kind: string): void {
  */
 function removalLabelOf(label: string, count: number): string {
   if (count > 1) {
-    return `Remove all ${label} widgets`
+    return t('widgetPicker.removeAll', { name: label })
   }
 
-  return `Remove the ${label} widget`
+  return t('widgetPicker.removeOne', { name: label })
 }
 
 // if the popup closes while a row is hovered, no pointerleave arrives, so the marks are cleared here
@@ -104,7 +105,12 @@ async function startDrag(event: PointerEvent, kind: string): Promise<void> {
 </script>
 
 <template>
-  <div class="WidgetPicker" :class="{ 'is-dragging': isDragging }" role="menu" aria-label="Add a widget">
+  <div
+    class="WidgetPicker"
+    :class="{ 'is-dragging': isDragging }"
+    role="menu"
+    :aria-label="t('widgetManager.addWidget')"
+  >
     <div v-for="group in groups" :key="group.group" class="group">
       <span class="heading">{{ group.label }}</span>
       <div class="rows">

@@ -1,5 +1,6 @@
 import { getLocalStorage, isQuotaError, type StorageLike } from '../persistedRef/storage.ts'
 import { reportProblem } from '../persistedRef/persistenceProblems.ts'
+import { t as tr } from '../i18n/i18n.ts'
 import type { HistoryRecord } from './records/types.ts'
 
 /**
@@ -429,7 +430,11 @@ export function writeStoredHistory(id: string, history: StoredHistory, storage?:
       try {
         target.setItem(KEY_PREFIX + id, JSON.stringify(value))
       } catch {
-        reportProblem('mapHistory', 'localStorage', 'The history could not be saved: the storage is full.')
+        reportProblem(
+          'mapHistory',
+          'localStorage',
+          tr('ui.modules.history.mapHistoryStorage.theHistoryCouldNotBeSavedTheStorageIsFull'),
+        )
       }
 
       rememberInIndex(target, id)
@@ -437,7 +442,11 @@ export function writeStoredHistory(id: string, history: StoredHistory, storage?:
       return
     }
 
-    reportProblem('mapHistory', 'localStorage', 'The history could not be saved: the storage is blocked.')
+    reportProblem(
+      'mapHistory',
+      'localStorage',
+      tr('ui.modules.history.mapHistoryStorage.theHistoryCouldNotBeSavedTheStorageIsBlocked'),
+    )
 
     return
   }

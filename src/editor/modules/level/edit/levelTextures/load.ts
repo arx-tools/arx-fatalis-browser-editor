@@ -15,6 +15,7 @@ import { BLANK_LEVEL_TEXTURE, GENERATOR_ASSETS } from '../../../../../generator/
 import { hasGameFlatColor, registerFlatColor } from '../../../../../generator/flatColors.ts'
 import { averageColorOfImage, decodeTextureBitmap } from '../../../textures/image.ts'
 import { openArchive, type Archive, type ArchiveEntry } from '../../source/archive.ts'
+import { t as tr } from '../../../i18n/i18n.ts'
 
 /**
  * The extensions of the image files a zip may carry.
@@ -343,7 +344,9 @@ export async function loadMissingTexture(): Promise<Texture> {
   const url = GENERATOR_ASSETS[BLANK_LEVEL_TEXTURE]
 
   if (url === undefined) {
-    throw new Error(`The generator has no file for ${BLANK_LEVEL_TEXTURE}.`)
+    throw new Error(
+      tr('ui.modules.level.edit.levelTextures.load.theGeneratorHasNoFileForP0', { p0: BLANK_LEVEL_TEXTURE }),
+    )
   }
 
   const image = new Image()

@@ -7,6 +7,7 @@ import { repaintLevelView } from '../level/edit/levelTextures.ts'
 import { writeBakedColors } from '../level/edit/levelTextures/bakedColors.ts'
 import { MAP_GROUP_PREFIXES, mapEntryOf, mapGroups as mapEntries } from '../level/source/maps.ts'
 import { selectionStore } from '../selection/selectionStore.ts'
+import { t as tr } from '../i18n/i18n.ts'
 import { activeFaceGroups, presentEntities, presentLights, presentPolygons, storedGroups } from './groupState.ts'
 import type { FaceGroup, FaceGroupRow, PresentGroupMembers } from './groupTypes.ts'
 import {
@@ -123,7 +124,7 @@ export function withoutOverlapsOf(groups: readonly FaceGroup[], present: Present
  */
 function displayNameOf(group: FaceGroup): string {
   if (group.name === '') {
-    return `group ${group.id.toString()}`
+    return tr('ui.modules.groups.groupDerived.groupP0', { p0: group.id.toString() })
   }
 
   return group.name

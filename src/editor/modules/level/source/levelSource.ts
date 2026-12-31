@@ -5,6 +5,7 @@ import { getUrlAdapter, readUrlValue, type UrlAdapter } from '../../persistedRef
 import { createBlankLevelFiles, FLAT_PRESET, type NewLevelPreset } from '../blankLevel.ts'
 import { announceProgress, progressOfStep, type LoadProgressHandler } from '../loadProgress.ts'
 import { levelSeed } from '../seed.ts'
+import { t as tr } from '../../i18n/i18n.ts'
 import { dataDirFromUrl, hasDataDir, readDataFile } from './dataDir.ts'
 import { createZipUrlLevelSource } from './zipSource.ts'
 
@@ -123,7 +124,7 @@ async function levelFilesOfDataDir(
   }
 
   if (dlf === undefined || fts === undefined || llf === undefined) {
-    throw new Error(`The data directory has no complete level ${level}.`)
+    throw new Error(tr('ui.modules.level.source.levelSource.theDataDirectoryHasNoCompleteLevelP0', { p0: level }))
   }
 
   return { dlf, fts, llf }
@@ -153,7 +154,9 @@ export async function fetchDataDirLevelFiles(
   const files = await levelFilesOfDataDir(level, fetchImpl, dataDir)
 
   if (files === undefined) {
-    throw new Error(`The data directory ${dataDir} has no level ${level}.`)
+    throw new Error(
+      tr('ui.modules.level.source.levelSource.theDataDirectoryP0HasNoLevelP1', { p0: dataDir, p1: level }),
+    )
   }
 
   return files
@@ -202,7 +205,9 @@ export function createOriginalLevelSource(
   const dataDir = dataDirFromUrl(url)
 
   return {
-    label: `Level ${level}`,
+    get label(): string {
+      return tr('ui.modules.level.source.levelSource.levelP0', { p0: level })
+    },
     level,
     load: async (fetchImpl: typeof fetch = fetch): Promise<LevelFiles> => {
       // the folder picked in the header and the remembered handle come first, then the data directory of the url: a
@@ -216,12 +221,16 @@ export function createOriginalLevelSource(
       // a data directory the editor has (the picked folder, or the folder of the url) that does not hold the level is
       // a level the editor can not open, and the view says so
       if (dataDir !== undefined || hasDataDir()) {
-        throw new Error(`The data directory has no level ${level}.`)
+        throw new Error(tr('ui.modules.level.source.levelSource.theDataDirectoryHasNoLevelP0', { p0: level }))
       }
 
       // no data directory at all: the level of the game has no source, and the notice over the editor asks for the
       // folder (2026-11-12, the owner)
-      throw new Error('The level of the game needs the Arx data dir: set the folder of the game, and the level opens.')
+      throw new Error(
+        tr(
+          'ui.modules.level.source.levelSource.theLevelOfTheGameNeedsTheArxDataDirSetTheFolderOfTheGameAndTheLevelOpe',
+        ),
+      )
     },
   }
 }
@@ -233,7 +242,9 @@ export function createOriginalLevelSource(
  */
 export function createBlankLevelSource(preset?: NewLevelPreset): LevelSource {
   return {
-    label: 'Blank level',
+    get label(): string {
+      return tr('ui.modules.level.source.levelSource.blankLevel')
+    },
     load: (): LevelFiles => {
       return createBlankLevelFiles(preset)
     },

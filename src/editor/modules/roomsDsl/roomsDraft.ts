@@ -1,5 +1,6 @@
 import { reportProblem } from '../persistedRef/persistenceProblems.ts'
 import { checkStorage, getLocalStorage, type StorageLike } from '../persistedRef/storage.ts'
+import { t as tr } from '../i18n/i18n.ts'
 
 /**
  * The prefix of the key of one `.rooms` draft.
@@ -87,7 +88,11 @@ export function readRoomsDraft(
       }
     }
   } catch {
-    reportProblem(PROBLEM_KEY, 'localStorage', 'the browser storage can not be read, the .rooms draft stays here')
+    reportProblem(
+      PROBLEM_KEY,
+      'localStorage',
+      tr('ui.modules.roomsDsl.roomsDraft.theBrowserStorageCanNotBeReadTheRoomsDraftStaysHere'),
+    )
 
     return ''
   }
@@ -139,7 +144,11 @@ export function dropRoomsDraftOfMap(
       target.removeItem(key)
     }
   } catch {
-    reportProblem(PROBLEM_KEY, 'localStorage', 'the browser storage can not be read, the .rooms draft stays here')
+    reportProblem(
+      PROBLEM_KEY,
+      'localStorage',
+      tr('ui.modules.roomsDsl.roomsDraft.theBrowserStorageCanNotBeReadTheRoomsDraftStaysHere_2'),
+    )
   }
 }
 
@@ -163,7 +172,11 @@ export function writeRoomsDraft(
   storage: StorageLike | undefined = getLocalStorage(undefined),
 ): void {
   if (storage === undefined) {
-    reportProblem(PROBLEM_KEY, 'localStorage', 'the browser storage is not available, the .rooms draft stays here')
+    reportProblem(
+      PROBLEM_KEY,
+      'localStorage',
+      tr('ui.modules.roomsDsl.roomsDraft.theBrowserStorageIsNotAvailableTheRoomsDraftStaysHere'),
+    )
 
     return
   }
@@ -179,7 +192,11 @@ export function writeRoomsDraft(
 
     storage.setItem(roomsDraftKeyOf(levelFingerprint, mapId), text)
   } catch {
-    reportProblem(PROBLEM_KEY, 'localStorage', 'the browser storage is full, the .rooms draft is not kept')
+    reportProblem(
+      PROBLEM_KEY,
+      'localStorage',
+      tr('ui.modules.roomsDsl.roomsDraft.theBrowserStorageIsFullTheRoomsDraftIsNotKept'),
+    )
   }
 }
 

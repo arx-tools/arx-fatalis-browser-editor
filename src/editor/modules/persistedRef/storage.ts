@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n/i18n.ts'
 import { reportProblem } from './persistenceProblems.ts'
 
 /**
@@ -94,9 +95,17 @@ export function checkStorage(key: string, storage: StorageLike): void {
   const state = probeStorage(storage)
 
   if (state === 'blocked') {
-    reportProblem(key, 'localStorage', 'the web storage is blocked, the values stay in memory')
+    reportProblem(
+      key,
+      'localStorage',
+      tr('ui.modules.persistedRef.storage.theWebStorageIsBlockedTheValuesStayInMemory'),
+    )
   } else if (state === 'full') {
-    reportProblem(key, 'localStorage', 'the web storage is full, the new values are not persisted')
+    reportProblem(
+      key,
+      'localStorage',
+      tr('ui.modules.persistedRef.storage.theWebStorageIsFullTheNewValuesAreNotPersisted'),
+    )
   }
 }
 

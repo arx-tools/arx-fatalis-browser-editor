@@ -2,6 +2,7 @@ import type { TripleOf } from 'arx-convert/utils'
 import { isGameAngleInRange, type CameraPose } from '../../../../components/widgets/camera/cameraPose.ts'
 import { reportProblem } from '../../../persistedRef/persistenceProblems.ts'
 import { getLocalStorage, type StorageLike } from '../../../persistedRef/storage.ts'
+import { t as tr } from '../../../i18n/i18n.ts'
 import { storedMapId } from './mapId.ts'
 
 /**
@@ -277,7 +278,11 @@ export function writeMapPoses(poses: StoredPoses, storage?: StorageLike): void {
   try {
     target.setItem(MAP_POSES_KEY, JSON.stringify(next))
   } catch {
-    reportProblem('mapPoses', 'localStorage', 'The camera poses could not be saved: the storage is full.')
+    reportProblem(
+      'mapPoses',
+      'localStorage',
+      tr('ui.modules.level.source.maps.mapPoses.theCameraPosesCouldNotBeSavedTheStorageIsFull'),
+    )
   }
 }
 
@@ -303,7 +308,11 @@ export function dropMapPosesOf(id: string, storage?: StorageLike): void {
   try {
     target.setItem(MAP_POSES_KEY, JSON.stringify(kept))
   } catch {
-    reportProblem('mapPoses', 'localStorage', 'The camera poses could not be saved: the storage is full.')
+    reportProblem(
+      'mapPoses',
+      'localStorage',
+      tr('ui.modules.level.source.maps.mapPoses.theCameraPosesCouldNotBeSavedTheStorageIsFull_2'),
+    )
   }
 }
 

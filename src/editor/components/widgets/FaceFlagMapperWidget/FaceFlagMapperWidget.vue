@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { ArxPolygonFlags, type ArxPolygon } from 'arx-convert/types'
 import { blendModeOf, POLYGON_BLEND_MODES, type PolygonBlendMode } from '../../../../generator/polygons.ts'
+import { t } from '../../../modules/i18n/i18n.ts'
 import { commandOf } from '../../../modules/history/commands.ts'
 import { createSetBlendRecord, createSetFlagsRecord } from '../../../modules/history/records/faceAppearance.ts'
 import { createMergeTrianglesRecord } from '../../../modules/history/records/mergeTriangles.ts'
@@ -245,20 +246,20 @@ const mergeResult = computed<
  */
 const mergeHint = computed<string>(() => {
   if (selectedPolygons.value.length !== 2) {
-    return 'Select exactly two triangles to merge them into a quad.'
+    return t('faceFlag.selectTwo')
   }
 
   const merge = mergeResult.value
 
   if (merge === undefined) {
-    return 'Select exactly two triangles to merge them into a quad.'
+    return t('faceFlag.selectTwo')
   }
 
   if ('reason' in merge.result) {
     return merge.result.reason
   }
 
-  return 'The two triangles share an edge and form a quad.'
+  return t('faceFlag.mergeSuccess')
 })
 
 /**
@@ -299,14 +300,14 @@ function mergeSelected(): void {
     <div class="content">
       <div class="appearance">
         <label class="blend">
-          <span>Blend</span>
+          <span>{{ t('faceFlag.blend') }}</span>
           <select
             :value="blendState"
             :disabled="selectedPolygons.length === 0"
-            aria-label="Blend mode"
+            :aria-label="t('faceFlag.blendMode')"
             @change="onChangeBlend"
           >
-            <option v-if="blendState === 'mixed'" value="mixed">Mixed</option>
+            <option v-if="blendState === 'mixed'" value="mixed">{{ t('faceFlag.mixed') }}</option>
             <option v-for="mode in POLYGON_BLEND_MODES" :key="mode" :value="mode">{{ mode }}</option>
           </select>
         </label>
@@ -328,7 +329,7 @@ function mergeSelected(): void {
 
       <div class="merge">
         <button class="merge-button" type="button" :disabled="!canMerge" @click="mergeSelected">
-          Merge triangles to quad
+          {{ t('faceFlag.merge') }}
         </button>
         <p class="merge-hint">{{ mergeHint }}</p>
       </div>

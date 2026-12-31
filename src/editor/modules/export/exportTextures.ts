@@ -1,4 +1,5 @@
 import { GENERATOR_ASSETS } from '../../../generator/assets.ts'
+import { t as tr } from '../i18n/i18n.ts'
 
 /**
  * The folder the game reads the textures of a level from, in the data directory.
@@ -94,7 +95,9 @@ async function readAssetOf(url: string): Promise<ArrayBuffer> {
   const response = await fetch(url)
 
   if (!response.ok) {
-    throw new Error(`The texture could not be read: ${url} (${response.status})`)
+    throw new Error(
+      tr('ui.modules.export.exportTextures.theTextureCouldNotBeReadP0P1', { p0: url, p1: response.status }),
+    )
   }
 
   return await response.arrayBuffer()

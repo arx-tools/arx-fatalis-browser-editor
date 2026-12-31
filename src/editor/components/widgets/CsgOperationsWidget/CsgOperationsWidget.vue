@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch, type Component } from 'vue'
 import { ArrowLeftRight, Blend, SquaresExclude, SquaresIntersect, SquaresSubtract } from 'lucide-vue-next'
+import { t, tp } from '../../../modules/i18n/i18n.ts'
 import type { CsgOperation } from '../../../../generator/csg/csg.ts'
 import { levelRevision } from '../../../modules/level/edit/editing.ts'
 import { applyCsgOf, csgPairErrorOf, csgVolumeOfFaces, type CsgVolume } from '../../../modules/level/edit/csgEdit.ts'
@@ -20,32 +21,34 @@ type CsgOperationButton = {
 /**
  * The four operations of the widget, in the order of the Inkscape path menu the owner showed.
  */
-const operations: readonly CsgOperationButton[] = [
-  {
-    operation: 'union',
-    label: 'Union',
-    tooltip: 'Keep both volumes, without the faces inside the other',
-    icon: Blend,
-  },
-  {
-    operation: 'subtract',
-    label: 'Difference',
-    tooltip: 'Subtract volume B from volume A',
-    icon: SquaresSubtract,
-  },
-  {
-    operation: 'intersect',
-    label: 'Intersection',
-    tooltip: 'Keep only the part both volumes share',
-    icon: SquaresIntersect,
-  },
-  {
-    operation: 'exclusion',
-    label: 'Exclusion',
-    tooltip: 'Keep the parts only one of the volumes has',
-    icon: SquaresExclude,
-  },
-]
+const operations = computed<readonly CsgOperationButton[]>(() => {
+  return [
+    {
+      operation: 'union',
+      label: t('csg.union'),
+      tooltip: t('csg.unionTooltip'),
+      icon: Blend,
+    },
+    {
+      operation: 'subtract',
+      label: t('csg.difference'),
+      tooltip: t('csg.differenceTooltip'),
+      icon: SquaresSubtract,
+    },
+    {
+      operation: 'intersect',
+      label: t('csg.intersection'),
+      tooltip: t('csg.intersectionTooltip'),
+      icon: SquaresIntersect,
+    },
+    {
+      operation: 'exclusion',
+      label: t('csg.exclusion'),
+      tooltip: t('csg.exclusionTooltip'),
+      icon: SquaresExclude,
+    },
+  ]
+})
 
 /**
  * The two captured volumes of the widget.
@@ -79,14 +82,10 @@ const canApply = computed(() => {
  */
 function volumeLabelOf(volume: CsgVolume | undefined): string {
   if (volume === undefined) {
-    return 'No volume'
+    return t('csg.noVolume')
   }
 
-  if (volume.faceCount === 1) {
-    return 'Closed, 1 face'
-  }
-
-  return `Closed, ${volume.faceCount} faces`
+  return tp('csg.closed', volume.faceCount)
 }
 
 /**
@@ -117,7 +116,7 @@ function capture(slot: 'a' | 'b'): void {
   const map = levelStore.map.value
 
   if (map === undefined) {
-    message.value = 'Open a level first.'
+    message.value = t('csg.openLevelFirst')
 
     return
   }
@@ -213,30 +212,30 @@ watch([levelRevision, levelStore.map], (): void => {
   <div class="CsgOperationsWidget">
     <div class="slots">
       <div class="slot">
-        <span class="letter" aria-hidden="true">A</span>
+        <span class="letter" aria-hidden="true">{{ t('csg.volumeA') }}</span>
         <span class="state" :class="{ 'is-empty': volumeA === undefined }" data-slot="a">{{ labelA }}</span>
         <button
           class="set"
           type="button"
-          aria-label="Use the selected faces as volume A"
-          v-tooltip="'Use the selected faces as volume A'"
+          :aria-label="t('csg.useFacesA')"
+          v-tooltip="t('csg.useFacesA')"
           @click="capture('a')"
         >
-          Set A
+          {{ t('csg.setA') }}
         </button>
       </div>
 
       <div class="slot">
-        <span class="letter" aria-hidden="true">B</span>
+        <span class="letter" aria-hidden="true">{{ t('csg.volumeB') }}</span>
         <span class="state" :class="{ 'is-empty': volumeB === undefined }" data-slot="b">{{ labelB }}</span>
         <button
           class="set"
           type="button"
-          aria-label="Use the selected faces as volume B"
-          v-tooltip="'Use the selected faces as volume B'"
+          :aria-label="t('csg.useFacesB')"
+          v-tooltip="t('csg.useFacesB')"
           @click="capture('b')"
         >
-          Set B
+          {{ t('csg.setB') }}
         </button>
       </div>
 
@@ -244,16 +243,16 @@ watch([levelRevision, levelStore.map], (): void => {
         class="swap"
         type="button"
         :disabled="!canApply"
-        aria-label="Swap volumes A and B"
-        v-tooltip="'Swap volumes A and B'"
+        :aria-label="t('csg.swapVolumes')"
+        v-tooltip="t('csg.swapVolumes')"
         @click="swap"
       >
         <ArrowLeftRight :size="14" aria-hidden="true" />
-        <span>Swap</span>
+        <span>{{ t('csg.swap') }}</span>
       </button>
     </div>
 
-    <div class="operations" role="group" aria-label="CSG operations">
+    <div class="operations" role="group" :aria-label="t('csg.operations')">
       <button
         v-for="item of operations"
         :key="item.operation"

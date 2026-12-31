@@ -12,6 +12,7 @@ import {
 } from '@codemirror/view'
 import { bitmapOf, entryOfName, loadBitmap, textureCatalog } from '../textures/textureCatalog.ts'
 import type { TextureEntry } from '../textures/textureEntry.ts'
+import { t } from '../i18n/i18n.ts'
 import type { RoomsCompletionChoice } from './completionChoices.ts'
 import { hideTexturePreview, showTexturePreviewOf } from './texturePreview.ts'
 import { textureTokensOf, type TextureToken } from './textureTokens.ts'
@@ -158,7 +159,7 @@ class TextureThumbnailWidget extends WidgetType {
 
     button.type = 'button'
     button.className = 'rooms-texture-thumb'
-    button.setAttribute('aria-label', `Pick the texture of ${this.token.name}`)
+    button.setAttribute('aria-label', t('textures.pickOf', { name: this.token.name }))
 
     if (entry === undefined) {
       // the mark of a missing texture is a `?` of the style of the button: a text node would stand in the text of the
@@ -178,7 +179,7 @@ class TextureThumbnailWidget extends WidgetType {
           showTexturePreviewOf(
             fallback,
             button.getBoundingClientRect(),
-            'Texture not loaded in the editor, substituting it with jorge-[stone].jpg',
+            t('textures.previewMissing', { name: 'jorge-[stone].jpg' }),
           )
         }
 

@@ -8,6 +8,7 @@ import {
   type ViewUpdate,
 } from '@codemirror/view'
 import { foldedRanges } from '@codemirror/language'
+import { t } from '../i18n/i18n.ts'
 import { hideDefinitionPreview, showDefinitionPreviewOf } from './definitionPreview.ts'
 import { roomsSymbolsOf, type RoomsSymbol } from './sourceSymbols.ts'
 
@@ -81,7 +82,7 @@ class DefinePreviewIcon extends WidgetType {
 
     button.type = 'button'
     button.className = 'rooms-define-preview-icon'
-    button.setAttribute('aria-label', `Preview the room of the definition ${this.name}`)
+    button.setAttribute('aria-label', t('roomsDsl.previewRoom', { name: this.name }))
     svg.setAttribute('viewBox', '0 0 24 24')
     svg.setAttribute('width', '14')
     svg.setAttribute('height', '14')

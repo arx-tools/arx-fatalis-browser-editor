@@ -5,6 +5,7 @@ import { createGroupOf } from '../groups/groupCommands.ts'
 import { groupOfSelection, nextCopyNameOfGroup } from '../groups/groupQueries.ts'
 import { commandOf } from '../history/commands.ts'
 import { createPasteFacesRecord } from '../history/records/faces.ts'
+import { t } from '../i18n/i18n.ts'
 import type { PasteAsset, TextureReference } from '../history/records/types.ts'
 import { onKeyboardAction } from '../keyboard/keyboard.ts'
 import { base64OfBytes } from '../level/assets/assetFiles.ts'
@@ -93,11 +94,6 @@ export type ClipboardContent = {
     readonly name: string
   }
 }
-
-/**
- * What a texture the clipboard holds is called when the source level has no name for it.
- */
-const NO_TEXTURE = '(no texture)'
 
 /**
  * The clipboard before the first copy: it holds no face, and it comes from no level.
@@ -304,7 +300,7 @@ function texturesOf(content: ClipboardContent): readonly ClipboardTexture[] {
 
   return [...counts]
     .map(([id, count]) => {
-      return { count, name: content.textureNames.get(id) ?? NO_TEXTURE }
+      return { count, name: content.textureNames.get(id) ?? t('textures.noTexture') }
     })
     .toSorted((one, other) => {
       if (one.count !== other.count) {

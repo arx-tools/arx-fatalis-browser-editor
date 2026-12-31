@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { CopyPlus, Eye, EyeOff, Plus, ScanSearch, Trash2 } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
+import { t } from '../../../modules/i18n/i18n.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
 import { crosshairPlacementOf } from '../../../modules/crosshair/crosshairPlacement.ts'
@@ -66,10 +67,10 @@ const lights = computed<boolean>({
  */
 const lightsTooltip = computed<string>(() => {
   if (lights.value) {
-    return 'Hide the light markers (hotkey: L)'
+    return t('lights.tooltipHide')
   }
 
-  return 'Show the light markers (hotkey: L)'
+  return t('lights.tooltipShow')
 })
 
 /**
@@ -85,13 +86,15 @@ const shape = shallowRef<'all' | LightMarkerShape>('all')
 /**
  * The shapes of the filter, in the order the marker draws them.
  */
-const shapes: ReadonlyArray<{ value: 'all' | LightMarkerShape; label: string }> = [
-  { value: 'all', label: 'All shapes' },
-  { value: 'star', label: lightShapeLabelOf('star') },
-  { value: 'bulb', label: lightShapeLabelOf('bulb') },
-  { value: 'flame', label: lightShapeLabelOf('flame') },
-  { value: 'flameCrossed', label: lightShapeLabelOf('flameCrossed') },
-]
+const shapes = computed<ReadonlyArray<{ value: 'all' | LightMarkerShape; label: string }>>(() => {
+  return [
+    { value: 'all', label: t('lights.allShapes') },
+    { value: 'star', label: lightShapeLabelOf('star') },
+    { value: 'bulb', label: lightShapeLabelOf('bulb') },
+    { value: 'flame', label: lightShapeLabelOf('flame') },
+    { value: 'flameCrossed', label: lightShapeLabelOf('flameCrossed') },
+  ]
+})
 
 /**
  * The lights of the level, as the list reads them.
@@ -639,14 +642,14 @@ function jumpTo(row: LightRow): void {
   <div class="LightInspectorWidget">
     <WidgetHeading :label="props.label">
       <template #actions>
-        <span class="total">Total: {{ rows.length }}</span>
-        <IconButton class="add-light" label="Add a light" tooltip="Add a light at the crosshair" @click="createLight">
+        <span class="total">{{ t('lights.total', { count: rows.length }) }}</span>
+        <IconButton class="add-light" :label="t('lights.add')" :tooltip="t('lights.addTooltip')" @click="createLight">
           <Plus :size="14" />
         </IconButton>
         <ToggleButton
           class="light-markers"
           :pressed="lights"
-          label="Light markers"
+          :label="t('lights.markers')"
           :tooltip="lightsTooltip"
           @update:pressed="lights = $event"
         >
@@ -654,7 +657,7 @@ function jumpTo(row: LightRow): void {
         </ToggleButton>
         <IconButton
           class="delete"
-          label="Delete the selected lights"
+          :label="t('lights.deleteSelected')"
           :disabled="selectedCount === 0"
           @click="deleteSelectedLights"
         >
@@ -662,10 +665,12 @@ function jumpTo(row: LightRow): void {
         </IconButton>
       </template>
     </WidgetHeading>
-    <p v-if="selectedCount > 0" class="selection">{{ selectedCount }} selected</p>
+    <p v-if="selectedCount > 0" class="selection">
+      {{ t('lights.selected', { count: selectedCount }) }}
+    </p>
     <div class="filters">
-      <SearchField v-model="query" placeholder="Search lights" label="Search lights" />
-      <select v-model="shape" class="shape-filter" aria-label="Filter the lights by shape">
+      <SearchField v-model="query" :placeholder="t('lights.search')" :label="t('lights.search')" />
+      <select v-model="shape" class="shape-filter" :aria-label="t('lights.filterShape')">
         <option v-for="entry in shapes" :key="entry.value" :value="entry.value">{{ entry.label }}</option>
       </select>
     </div>
@@ -700,15 +705,25 @@ function jumpTo(row: LightRow): void {
             <span class="shape" v-tooltip="`${lightShapeLabelOf(row.shape)} · ${lightPositionLabelOf(row.position)}`">
               {{ lightShapeLabelOf(row.shape) }}
             </span>
-            <RowActionButton class="copy" :label="`Duplicate light ${row.index}`" muted @click.stop="copyLight(row)">
+            <RowActionButton
+              class="copy"
+              :label="t('lights.duplicateOf', { index: row.index })"
+              muted
+              @click.stop="copyLight(row)"
+            >
               <CopyPlus :size="14" />
             </RowActionButton>
-            <RowActionButton class="jump" :label="`Jump to light ${row.index}`" muted @click.stop="jumpTo(row)">
+            <RowActionButton
+              class="jump"
+              :label="t('lights.jumpTo', { index: row.index })"
+              muted
+              @click.stop="jumpTo(row)"
+            >
               <ScanSearch :size="14" />
             </RowActionButton>
             <RowActionButton
               class="row-delete"
-              :label="`Delete light ${row.index}`"
+              :label="t('lights.deleteOf', { index: row.index })"
               muted
               danger
               @click.stop="deleteLight(row)"
@@ -725,8 +740,8 @@ function jumpTo(row: LightRow): void {
         </template>
       </template>
     </ul>
-    <EmptyMessage v-if="rows.length > 0 && shown.length === 0">No light matches the search.</EmptyMessage>
-    <EmptyMessage v-else-if="rows.length === 0">The level has no lights.</EmptyMessage>
+    <EmptyMessage v-if="rows.length > 0 && shown.length === 0">{{ t('lights.emptySearch') }}</EmptyMessage>
+    <EmptyMessage v-else-if="rows.length === 0">{{ t('lights.empty') }}</EmptyMessage>
   </div>
 </template>
 

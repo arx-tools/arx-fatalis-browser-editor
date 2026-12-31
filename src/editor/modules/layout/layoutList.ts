@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n/i18n.ts'
 import { factoryPresets } from './layoutPresets.ts'
 
 /**
@@ -28,7 +29,9 @@ export type LayoutList = readonly LayoutItem[]
  */
 export const FALLBACK_LAYOUT_ITEM: LayoutItem = {
   id: 'layout-blank',
-  label: 'Blank',
+  get label(): string {
+    return tr('ui.modules.layout.layoutList.blank')
+  },
   custom: true,
 }
 
@@ -92,7 +95,13 @@ export function addBlankLayout(list: LayoutList): { list: LayoutList; item: Layo
     index = index + 1
   }
 
-  const item: LayoutItem = { id: `layout-${index}`, label: `Layout ${index}`, custom: true }
+  const item: LayoutItem = {
+    id: `layout-${index}`,
+    get label(): string {
+      return tr('ui.modules.layout.layoutList.layoutP0', { p0: index })
+    },
+    custom: true,
+  }
 
   return { list: [...list, item], item }
 }

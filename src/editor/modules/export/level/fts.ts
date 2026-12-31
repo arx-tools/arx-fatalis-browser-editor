@@ -2,6 +2,7 @@ import type { ArxFTS, ArxPolygon } from 'arx-convert/types'
 import { getCellCoords, MAP_DEPTH_IN_CELLS, MAP_WIDTH_IN_CELLS } from 'arx-convert/utils'
 import { roomCentersOf, roomDistancesOf } from '../../../../generator/roomDistances.ts'
 import { roomRenumberingOf } from '../../../../generator/rooms.ts'
+import { t as tr } from '../../i18n/i18n.ts'
 
 /**
  * How wide the square of a map is, in the units of the game.
@@ -71,7 +72,12 @@ function assertInMapOf(polygons: readonly ArxPolygon[]): void {
     const z = ((a?.z ?? 0) + (b?.z ?? 0) + (c?.z ?? 0)) / 3
 
     throw new Error(
-      `The face ${index} is outside the map: its middle is at x ${x.toFixed(0)}, z ${z.toFixed(0)}, and the map holds 0 to ${MAP_SIZE}. Move it back, or undo the step that moved it.`,
+      tr('ui.modules.export.level.fts.theFaceP0IsOutsideTheMapItsMiddleIsAtXP1ZP2AndTheMapHolds0ToP3MoveItBa', {
+        p0: index,
+        p1: x.toFixed(0),
+        p2: z.toFixed(0),
+        p3: MAP_SIZE,
+      }),
     )
   }
 }
@@ -100,7 +106,7 @@ function assertInMapOf(polygons: readonly ArxPolygon[]): void {
  */
 export function buildExportFts(fts: ArxFTS, polygons: readonly ArxPolygon[]): ArxFTS {
   if (polygons.length === 0) {
-    throw new Error('The level has no polygon left, there is nothing to export.')
+    throw new Error(tr('ui.modules.export.level.fts.theLevelHasNoPolygonLeftThereIsNothingToExport'))
   }
 
   assertInMapOf(polygons)

@@ -1,4 +1,5 @@
 import JSZip from 'jszip'
+import { t as tr } from '../../i18n/i18n.ts'
 import { TEXTURE_EXTENSIONS } from './dataDir/url.ts'
 
 /**
@@ -655,7 +656,7 @@ export async function openArchive(data: ArrayBuffer): Promise<Archive> {
     }
 
     if (format === 'unknown') {
-      throw new Error('The file is not a supported archive.')
+      throw new Error(tr('ui.modules.level.source.archive.theFileIsNotASupportedArchive'))
     }
 
     return await libArchiveArchiveOf(data)

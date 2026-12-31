@@ -1,5 +1,6 @@
 import { reportProblem } from '../persistedRef/persistenceProblems.ts'
 import { checkStorage, getLocalStorage, type StorageLike } from '../persistedRef/storage.ts'
+import { t as tr } from '../i18n/i18n.ts'
 
 /**
  * The prefix of the key of the history of one script.
@@ -368,7 +369,7 @@ export function createScriptHistoryStore(
       try {
         raw = storage.getItem(key)
       } catch {
-        report('the browser storage can not be read, the histories of the scripts stay here')
+        report(tr('ui.modules.asl.scriptHistory.theBrowserStorageCanNotBeReadTheHistoriesOfTheScriptsStayHere'))
 
         return undefined
       }
@@ -377,7 +378,7 @@ export function createScriptHistoryStore(
     },
     writeOf(key: string, history: ScriptHistory): void {
       if (storage === undefined) {
-        report('the browser storage is not available, the histories of the scripts stay here')
+        report(tr('ui.modules.asl.scriptHistory.theBrowserStorageIsNotAvailableTheHistoriesOfTheScriptsStayHere'))
 
         return
       }
@@ -385,7 +386,7 @@ export function createScriptHistoryStore(
       try {
         storage.setItem(key, JSON.stringify(trimmedHistoryOf(history)))
       } catch {
-        report('the browser storage is full, the history of the script is not kept')
+        report(tr('ui.modules.asl.scriptHistory.theBrowserStorageIsFullTheHistoryOfTheScriptIsNotKept'))
       }
     },
     forgetOf(key: string): void {
@@ -396,7 +397,7 @@ export function createScriptHistoryStore(
       try {
         storage.removeItem(key)
       } catch {
-        report('the browser storage can not be written, the history of the script is not forgotten')
+        report(tr('ui.modules.asl.scriptHistory.theBrowserStorageCanNotBeWrittenTheHistoryOfTheScriptIsNotForgotten'))
       }
     },
   }

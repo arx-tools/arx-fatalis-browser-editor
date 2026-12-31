@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { Eye, EyeOff } from 'lucide-vue-next'
+import { t } from '../../../modules/i18n/i18n.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { textureKeyOf, textureSelectionStore } from '../../../modules/selection/textureSelectionStore.ts'
@@ -101,10 +102,10 @@ const selected = computed(() => {
  */
 const texturesVisibilityLabel = computed<string>(() => {
   if (isTexturesVisible.value) {
-    return 'Hide textures'
+    return t('textures.hide')
   }
 
-  return 'Show textures'
+  return t('textures.show')
 })
 
 /**
@@ -112,10 +113,10 @@ const texturesVisibilityLabel = computed<string>(() => {
  */
 const texturesVisibilityTooltip = computed<string>(() => {
   if (isTexturesVisible.value) {
-    return 'Hide the textures (hotkey: T)'
+    return t('textures.hideHotkey')
   }
 
-  return 'Show the textures (hotkey: T)'
+  return t('textures.showHotkey')
 })
 
 /**
@@ -332,7 +333,7 @@ onMounted(() => {
  */
 const materials = computed(() => {
   return [
-    { value: 'all' as const, label: 'All materials' },
+    { value: 'all' as const, label: t('textures.allMaterials') },
     ...TEXTURE_MATERIALS.map((name) => {
       return { value: name, label: materialFilterLabelOf(name) }
     }),
@@ -375,10 +376,10 @@ watch(
  * @returns The line a hover shows.
  */
 function titleOf(entry: TextureEntry): string {
-  let where = 'Custom'
+  let where = t('textures.sourceCustom')
 
   if (entry.source === 'arx') {
-    where = 'Arx Fatalis'
+    where = t('textures.sourceArx')
   }
 
   return `${entry.name}: ${materialLabelOf(materialOf(entry.name))}, ${where}`
@@ -471,7 +472,9 @@ async function onDrop(event: DragEvent): Promise<void> {
   >
     <WidgetHeading :label="props.label">
       <template #actions>
-        <span class="total">Total: {{ textureCatalog.entries.value.length }}</span>
+        <span class="total">
+          {{ t('textures.total', { count: textureCatalog.entries.value.length }) }}
+        </span>
         <ToggleButton
           class="textures-visibility"
           :pressed="isTexturesVisible"
@@ -484,14 +487,14 @@ async function onDrop(event: DragEvent): Promise<void> {
       </template>
     </WidgetHeading>
 
-    <p class="info">Click to replace textures on selected faces.</p>
+    <p class="info">{{ t('textures.info') }}</p>
 
     <div class="filters">
-      <SearchField v-model="query" placeholder="Search textures" label="Search textures" />
-      <select v-model="material" aria-label="Filter by material">
+      <SearchField v-model="query" :placeholder="t('textures.search')" :label="t('textures.search')" />
+      <select v-model="material" :aria-label="t('textures.filterMaterial')">
         <option v-for="option in materials" :key="option.value" :value="option.value">{{ option.label }}</option>
       </select>
-      <select v-model="group" aria-label="Filter by source">
+      <select v-model="group" :aria-label="t('textures.filterSource')">
         <option v-for="option in TEXTURE_GROUPS" :key="option.value" :value="option.value">{{ option.label }}</option>
       </select>
     </div>
@@ -519,14 +522,14 @@ async function onDrop(event: DragEvent): Promise<void> {
     </div>
 
     <EmptyMessage v-if="shown.total === 0 && textureCatalog.entries.value.length > 0">
-      No texture matches the search.
+      {{ t('textures.emptySearch') }}
     </EmptyMessage>
-    <EmptyMessage v-else-if="textureCatalog.entries.value.length === 0">The level has no textures.</EmptyMessage>
+    <EmptyMessage v-else-if="textureCatalog.entries.value.length === 0">{{ t('textures.empty') }}</EmptyMessage>
 
     <Pager :page="shown.page" :page-count="shown.pageCount" @go="page = $event" />
 
     <div v-if="isDropTarget" class="drop-zone">
-      <span>Drop textures here</span>
+      <span>{{ t('textures.dropHere') }}</span>
     </div>
   </div>
 </template>

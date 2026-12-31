@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch
 import { Magnet, Move3d, Rotate3d, Scale3d } from 'lucide-vue-next'
 import { PerspectiveCamera, Raycaster, type Group, type Mesh, type Vector3 } from 'three'
 import Crosshair from '../../Crosshair.vue'
+import { t } from '../../../modules/i18n/i18n.ts'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { registerDynamicLightsView } from '../../../modules/level/edit/dynamicLights.ts'
 import { registerParticlesView } from '../../../modules/particles/controller.ts'
@@ -153,7 +154,7 @@ const rotationSnapLabel = computed<string>(() => {
  * The tooltip of the rotation step switch.
  */
 const rotationSnapTooltip = computed<string>(() => {
-  return `Rotation snaps every ${rotationSnapLabel.value} (click or hold Shift)`
+  return t('view.rotationSnapTooltip', { step: rotationSnapLabel.value })
 })
 
 /**
@@ -1296,12 +1297,12 @@ onBeforeUnmount(() => {
     <!-- the tools of the view, in the top right corner: the edit modes, with the snap of the transform under the
          translate and the rotation step under the rotate -->
     <div class="view-tools">
-      <div class="mode-switcher" role="group" aria-label="Edit mode">
+      <div class="mode-switcher" role="group" :aria-label="t('view.editMode')">
         <ToggleButton
           class="mode-toggle tool-toggle"
           :pressed="transformVisible"
-          label="Transform"
-          tooltip="Transform (hotkey: 1)"
+          :label="t('view.transform')"
+          :tooltip="t('view.transformTooltip')"
           tooltip-placement="left"
           @update:pressed="transformVisible = $event"
         >
@@ -1310,8 +1311,8 @@ onBeforeUnmount(() => {
         <ToggleButton
           class="mode-toggle tool-toggle"
           :pressed="rotateVisible"
-          label="Rotate"
-          tooltip="Rotate (hotkey: 2)"
+          :label="t('view.rotate')"
+          :tooltip="t('view.rotateTooltip')"
           tooltip-placement="left"
           @update:pressed="rotateVisible = $event"
         >
@@ -1320,8 +1321,8 @@ onBeforeUnmount(() => {
         <ToggleButton
           class="mode-toggle tool-toggle"
           :pressed="scaleVisible"
-          label="Scale"
-          tooltip="Scale (hotkey: 3)"
+          :label="t('view.scale')"
+          :tooltip="t('view.scaleTooltip')"
           tooltip-placement="left"
           @update:pressed="scaleVisible = $event"
         >
@@ -1332,7 +1333,7 @@ onBeforeUnmount(() => {
         v-if="transformVisible"
         class="snap-toggle tool-toggle"
         :pressed="snapActive"
-        label="Snap the selection"
+        :label="t('view.snapSelection')"
         :tooltip="snapTooltip"
         tooltip-placement="left"
         :data-shifted="snapModifierHeld"
@@ -1344,7 +1345,7 @@ onBeforeUnmount(() => {
         v-if="rotateVisible"
         class="rotation-snap-toggle tool-toggle"
         :pressed="rotationSnapCoarseActive"
-        label="Rotation snap step"
+        :label="t('view.rotationSnapStep')"
         :tooltip="rotationSnapTooltip"
         tooltip-placement="left"
         :data-shifted="snapModifierHeld"

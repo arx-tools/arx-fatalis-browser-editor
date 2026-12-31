@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Magnet, Power } from 'lucide-vue-next'
+import { t } from '../../../modules/i18n/i18n.ts'
 import FieldLabel from '../../FieldLabel.vue'
 import TreeBranch from '../../TreeBranch.vue'
 import NumberField from '../../NumberField.vue'
@@ -70,10 +71,10 @@ const plane = computed<boolean>({
  */
 const snappingTooltip = computed<string>(() => {
   if (enabled.value) {
-    return 'Turn the snapping off'
+    return t('tools.snappingOff')
   }
 
-  return 'Turn the snapping on'
+  return t('tools.snappingOn')
 })
 
 /**
@@ -151,10 +152,10 @@ function onThresholdBlur(): void {
 
 <template>
   <div class="EditSettingsWidget">
-    <FieldLabel class="field" inline label="Translate snapping (hotkey: Shift)">
+    <FieldLabel class="field" inline :label="t('tools.translateSnappingHotkey')">
       <ToggleButton
         :pressed="enabled"
-        label="Translate snapping"
+        :label="t('tools.translateSnapping')"
         :tooltip="snappingTooltip"
         @update:pressed="enabled = $event"
       >
@@ -162,14 +163,14 @@ function onThresholdBlur(): void {
       </ToggleButton>
     </FieldLabel>
 
-    <FieldLabel class="field" inline label="Snap to vertex" :class="{ 'is-disabled': !enabled }">
+    <FieldLabel class="field" inline :label="t('tools.vertex')" :class="{ 'is-disabled': !enabled }">
       <template #leading>
         <TreeBranch arm-side="right" />
       </template>
       <ToggleButton
         :pressed="vertex"
-        label="Snap to vertex"
-        tooltip="Snap a corner to a vertex of the level"
+        :label="t('tools.vertex')"
+        :tooltip="t('tools.vertexTooltip')"
         :disabled="!enabled"
         @update:pressed="vertex = $event"
       >
@@ -177,14 +178,14 @@ function onThresholdBlur(): void {
       </ToggleButton>
     </FieldLabel>
 
-    <FieldLabel class="field" inline label="Snap to edge" :class="{ 'is-disabled': !enabled }">
+    <FieldLabel class="field" inline :label="t('tools.edge')" :class="{ 'is-disabled': !enabled }">
       <template #leading>
         <TreeBranch arm-side="right" />
       </template>
       <ToggleButton
         :pressed="edge"
-        label="Snap to edge"
-        tooltip="Rail the edge of the selection on an edge of the level"
+        :label="t('tools.edge')"
+        :tooltip="t('tools.edgeTooltip')"
         :disabled="!enabled"
         @update:pressed="edge = $event"
       >
@@ -192,14 +193,14 @@ function onThresholdBlur(): void {
       </ToggleButton>
     </FieldLabel>
 
-    <FieldLabel class="field" inline label="Snap to face" :class="{ 'is-disabled': !enabled }">
+    <FieldLabel class="field" inline :label="t('tools.face')" :class="{ 'is-disabled': !enabled }">
       <template #leading>
         <TreeBranch last arm-side="right" />
       </template>
       <ToggleButton
         :pressed="plane"
-        label="Snap to face"
-        tooltip="Land a corner on the plane of a face of the level"
+        :label="t('tools.face')"
+        :tooltip="t('tools.faceTooltip')"
         :disabled="!enabled"
         @update:pressed="plane = $event"
       >
@@ -207,21 +208,21 @@ function onThresholdBlur(): void {
       </ToggleButton>
     </FieldLabel>
 
-    <FieldLabel class="field" inline label="Threshold" for="snap-threshold">
+    <FieldLabel class="field" inline :label="t('tools.threshold')" for="snap-threshold">
       <div class="row">
         <NumberField
           id="snap-threshold"
           :model-value="thresholdText"
           class="threshold"
-          label="Snap threshold in pixels"
+          :label="t('tools.thresholdAria')"
           inputmode="numeric"
           step
-          v-tooltip="'How far a snap may take the selection, in pixels'"
+          v-tooltip="t('tools.thresholdTooltip')"
           @update:model-value="onThresholdInput"
           @blur="onThresholdBlur"
           @step="stepThreshold"
         />
-        <span class="unit">px</span>
+        <span class="unit">{{ t('tools.px') }}</span>
       </div>
     </FieldLabel>
   </div>

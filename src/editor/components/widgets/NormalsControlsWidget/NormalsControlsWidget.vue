@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Eye, EyeOff } from 'lucide-vue-next'
+import { t } from '../../../modules/i18n/i18n.ts'
 import FieldLabel from '../../FieldLabel.vue'
 import TreeBranch from '../../TreeBranch.vue'
 import ToggleButton from '../../ToggleButton.vue'
@@ -16,10 +17,10 @@ import { faceNormalsVisible, vertexNormalsVisible } from '../shared/normalsOverl
  */
 const powerTooltip = computed<string>(() => {
   if (isNormalsVisible.value) {
-    return 'Hide the normals (hotkey: N)'
+    return t('tools.hideNormals')
   }
 
-  return 'Show the normals (hotkey: N)'
+  return t('tools.showNormals')
 })
 
 /**
@@ -27,10 +28,10 @@ const powerTooltip = computed<string>(() => {
  */
 const vertexTooltip = computed<string>(() => {
   if (vertexNormalsVisible.value) {
-    return 'Hide the vertex normals'
+    return t('tools.hideVertexNormals')
   }
 
-  return 'Show the vertex normals'
+  return t('tools.showVertexNormals')
 })
 
 /**
@@ -38,10 +39,10 @@ const vertexTooltip = computed<string>(() => {
  */
 const faceTooltip = computed<string>(() => {
   if (faceNormalsVisible.value) {
-    return 'Hide the face normals'
+    return t('tools.hideFaceNormals')
   }
 
-  return 'Show the face normals'
+  return t('tools.showFaceNormals')
 })
 
 /**
@@ -75,8 +76,13 @@ function setFace(value: boolean): void {
 <template>
   <div class="NormalsWidget">
     <!-- the switch of the layer: the `N` flips the same ref, so the key help's eye and this button are one switch -->
-    <FieldLabel class="field" inline label="Normals (hotkey: N)">
-      <ToggleButton :pressed="isNormalsVisible" label="Normals" :tooltip="powerTooltip" @update:pressed="setVisible">
+    <FieldLabel class="field" inline :label="t('tools.normalsHotkey')">
+      <ToggleButton
+        :pressed="isNormalsVisible"
+        :label="t('tools.normals')"
+        :tooltip="powerTooltip"
+        @update:pressed="setVisible"
+      >
         <component :is="isNormalsVisible ? Eye : EyeOff" :size="14" aria-hidden="true" />
       </ToggleButton>
     </FieldLabel>
@@ -84,13 +90,13 @@ function setFace(value: boolean): void {
     <!-- the two layers: independent switches, the way the snap types are, so the author can show either or both. Both
     off is a state of its own: the switch of the normals is on, and nothing is drawn. The buttons wait while the
     normals are off -->
-    <FieldLabel class="field" inline label="Vertex normals" :class="{ 'is-disabled': !isNormalsVisible }">
+    <FieldLabel class="field" inline :label="t('tools.vertexNormals')" :class="{ 'is-disabled': !isNormalsVisible }">
       <template #leading>
         <TreeBranch arm-side="right" />
       </template>
       <ToggleButton
         :pressed="vertexNormalsVisible"
-        label="Vertex normals"
+        :label="t('tools.vertexNormals')"
         :tooltip="vertexTooltip"
         :disabled="!isNormalsVisible"
         @update:pressed="setVertex"
@@ -99,13 +105,13 @@ function setFace(value: boolean): void {
       </ToggleButton>
     </FieldLabel>
 
-    <FieldLabel class="field" inline label="Face normals" :class="{ 'is-disabled': !isNormalsVisible }">
+    <FieldLabel class="field" inline :label="t('tools.faceNormals')" :class="{ 'is-disabled': !isNormalsVisible }">
       <template #leading>
         <TreeBranch last arm-side="right" />
       </template>
       <ToggleButton
         :pressed="faceNormalsVisible"
-        label="Face normals"
+        :label="t('tools.faceNormals')"
         :tooltip="faceTooltip"
         :disabled="!isNormalsVisible"
         @update:pressed="setFace"

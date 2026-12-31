@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n/i18n.ts'
 import { materialOf, textureKindOf, type TextureMaterial } from './material.ts'
 import type { TextureEntry } from './textureEntry.ts'
 
@@ -16,10 +17,30 @@ export type TextureGroup = 'arx-items' | 'arx-materials' | 'custom'
  * The groups of the filter, in the order the widget shows them.
  */
 export const TEXTURE_GROUPS: ReadonlyArray<{ readonly value: TextureGroup | 'all'; readonly label: string }> = [
-  { value: 'all', label: 'All sources' },
-  { value: 'arx-materials', label: 'Arx Fatalis materials' },
-  { value: 'arx-items', label: 'Arx Fatalis items' },
-  { value: 'custom', label: 'Custom' },
+  {
+    value: 'all',
+    get label(): string {
+      return tr('ui.modules.textures.search.allSources')
+    },
+  },
+  {
+    value: 'arx-materials',
+    get label(): string {
+      return tr('ui.modules.textures.search.arxFatalisMaterials')
+    },
+  },
+  {
+    value: 'arx-items',
+    get label(): string {
+      return tr('ui.modules.textures.search.arxFatalisItems')
+    },
+  },
+  {
+    value: 'custom',
+    get label(): string {
+      return tr('ui.modules.textures.search.custom')
+    },
+  },
 ]
 
 /**

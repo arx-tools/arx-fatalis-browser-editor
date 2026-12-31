@@ -1154,7 +1154,7 @@ function dropSelectionToFloor(): void {
     const floor = floorBelow(mesh, spawn.position)
 
     if (floor === undefined) {
-      missing.push('the player')
+      missing.push(t('entities.thePlayer'))
     } else {
       records = [...records, createSetSpawnRecord(spawn, { position: { ...spawn.position, y: floor }, yaw: spawn.yaw })]
     }

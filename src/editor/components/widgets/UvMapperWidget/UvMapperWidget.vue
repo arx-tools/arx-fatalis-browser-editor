@@ -9,6 +9,7 @@ import {
   SquareCenterlineDashedHorizontal,
   SquareCenterlineDashedVertical,
 } from 'lucide-vue-next'
+import { t } from '../../../modules/i18n/i18n.ts'
 import { commandOf } from '../../../modules/history/commands.ts'
 import { createSetUvRecord } from '../../../modules/history/records/textures.ts'
 import { bumpLevelRevision, levelRevision, runStep } from '../../../modules/level/edit/editing.ts'
@@ -35,7 +36,7 @@ const props = defineProps<{
 /**
  * The line of the widget when it has no face to edit: what the user has to do, or why the selection can not be edited.
  */
-const hint = shallowRef('Select one face to edit its texture coordinates.')
+const hint = shallowRef(t('uv.selectOneFace'))
 
 /**
  * The stage: the box the square is centered in.
@@ -78,7 +79,7 @@ const pictureMissing = shallowRef(false)
  */
 const notice = computed(() => {
   if (shown.value !== undefined && pictureMissing.value) {
-    return 'The texture of this face is not loaded.'
+    return t('uv.textureMissing')
   }
 
   return hint.value
@@ -240,7 +241,7 @@ function refresh(): void {
   const indices = [...selectionStore.faces.value]
 
   if (map === undefined) {
-    showMessage('Select one face to edit its texture coordinates.', undefined)
+    showMessage(t('uv.selectOneFace'), undefined)
 
     return
   }
@@ -254,7 +255,7 @@ function refresh(): void {
   })
 
   if (selection.kind === 'empty') {
-    showMessage('Select one face to edit its texture coordinates.', undefined)
+    showMessage(t('uv.selectOneFace'), undefined)
 
     return
   }
@@ -268,7 +269,7 @@ function refresh(): void {
   const polygon = map.polygons[selection.faces[0] ?? -1]
 
   if (polygon === undefined) {
-    showMessage('Select one face to edit its texture coordinates.', undefined)
+    showMessage(t('uv.selectOneFace'), undefined)
 
     return
   }
@@ -630,7 +631,7 @@ watch(
     <WidgetHeading :label="props.label" :selection="selectionName">
       <template #actions>
         <span v-if="shown !== undefined && shown.indices.length > 1" class="faces">
-          {{ shown.indices.length }} faces
+          {{ t('uv.faces', { count: shown.indices.length }) }}
         </span>
         <span class="zoom">{{ zoomLabel }}</span>
       </template>
@@ -661,7 +662,7 @@ watch(
             :class="{ 'is-dragged': dragged === handle.index, 'is-active': active === handle.index }"
             type="button"
             :data-corner="handle.index"
-            :aria-label="`Corner ${cornerNameOf(handle.index)}`"
+            :aria-label="t('uv.corner', { corner: cornerNameOf(handle.index) })"
             :style="{ left: `${handle.x}px`, top: `${handle.y}px` }"
             @pointerdown="onPointerDown(handle.index, $event)"
             @pointermove="onPointerMove"
@@ -684,7 +685,7 @@ watch(
           :data-corner="activeCornerNumber"
           aria-haspopup="listbox"
           :aria-expanded="cornerListOpen"
-          aria-label="Corner to edit"
+          :aria-label="t('uv.cornerEditAria')"
           :disabled="shown === undefined"
           @click="toggleCornerList()"
           @keydown.down.prevent="openCornerList()"
@@ -693,7 +694,13 @@ watch(
           {{ cornerNameOf(activeCornerNumber) }}
           <ChevronDown :size="10" />
         </button>
-        <div v-if="cornerListOpen" ref="cornerList" class="corner-list" role="listbox" aria-label="Corners to edit">
+        <div
+          v-if="cornerListOpen"
+          ref="cornerList"
+          class="corner-list"
+          role="listbox"
+          :aria-label="t('uv.cornersEditAria')"
+        >
           <button
             v-for="(_, index) in corners"
             :key="index"
@@ -711,11 +718,11 @@ watch(
         </div>
       </div>
       <label class="field">
-        <span class="axis">U</span>
+        <span class="axis">{{ t('uv.u') }}</span>
         <NumberField
           :model-value="fieldU"
           :invalid="invalidU"
-          label="U of the corner"
+          :label="t('uv.uLabel')"
           :disabled="shown === undefined"
           @update:model-value="onUvFieldValue('u', $event)"
           @focus="onFieldFocus()"
@@ -724,11 +731,11 @@ watch(
         />
       </label>
       <label class="field">
-        <span class="axis">V</span>
+        <span class="axis">{{ t('uv.v') }}</span>
         <NumberField
           :model-value="fieldV"
           :invalid="invalidV"
-          label="V of the corner"
+          :label="t('uv.vLabel')"
           :disabled="shown === undefined"
           @update:model-value="onUvFieldValue('v', $event)"
           @focus="onFieldFocus()"
@@ -737,34 +744,29 @@ watch(
         />
       </label>
       <div v-if="shown !== undefined" class="turns">
-        <ToolButton class="turn" label="Rotate counter-clockwise" @click="onTurn('rotate-ccw')">
+        <ToolButton class="turn" :label="t('uv.rotateCcw')" @click="onTurn('rotate-ccw')">
           <RotateCcw :size="14" />
         </ToolButton>
-        <ToolButton class="turn" label="Rotate clockwise" @click="onTurn('rotate-cw')">
+        <ToolButton class="turn" :label="t('uv.rotateCw')" @click="onTurn('rotate-cw')">
           <RotateCw :size="14" />
         </ToolButton>
-        <ToolButton class="turn" label="Flip horizontally" @click="onTurn('flip-h')">
+        <ToolButton class="turn" :label="t('uv.flipH')" @click="onTurn('flip-h')">
           <SquareCenterlineDashedHorizontal :size="14" />
         </ToolButton>
-        <ToolButton class="turn" label="Flip vertically" @click="onTurn('flip-v')">
+        <ToolButton class="turn" :label="t('uv.flipV')" @click="onTurn('flip-v')">
           <SquareCenterlineDashedVertical :size="14" />
         </ToolButton>
         <!-- the two buttons of the quad: a face that draws a quarter of its texture, and one that draws all of it -->
         <ToolButton
           class="turn"
-          label="Lay the corners in a quarter of the texture"
-          tooltip="Lay the corners in a quarter of the texture (the next quarter on every click)"
+          :label="t('uv.quarter')"
+          :tooltip="t('uv.quarterTooltip')"
           :disabled="!isQuad"
           @click="onQuarter"
         >
           <LayoutGrid :size="14" />
         </ToolButton>
-        <ToolButton
-          class="turn"
-          label="Stretch the corners to the whole texture"
-          :disabled="!isQuad"
-          @click="onMaximize"
-        >
+        <ToolButton class="turn" :label="t('uv.maximize')" :disabled="!isQuad" @click="onMaximize">
           <Maximize :size="14" />
         </ToolButton>
       </div>

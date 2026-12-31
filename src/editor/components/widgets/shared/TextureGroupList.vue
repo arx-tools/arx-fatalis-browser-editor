@@ -3,6 +3,7 @@ import { watch } from 'vue'
 import SectionTitle from '../../SectionTitle.vue'
 import TextureThumb from '../../TextureThumb.vue'
 import { formatCount } from '../../../modules/format.ts'
+import { tp } from '../../../modules/i18n/i18n.ts'
 import { entryOfName, loadPictures } from '../../../modules/textures/textureCatalog.ts'
 import type { TextureListGroup } from '../../../modules/textures/textureGroups.ts'
 
@@ -33,11 +34,7 @@ const props = defineProps<{
  * @returns The count with the word, plural or not.
  */
 function facesLabelOf(faces: number): string {
-  if (faces === 1) {
-    return '1 face'
-  }
-
-  return `${formatCount(faces)} faces`
+  return tp('textures.faceCount', faces, { value: formatCount(faces) })
 }
 
 /**

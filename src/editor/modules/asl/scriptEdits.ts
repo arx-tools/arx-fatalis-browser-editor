@@ -1,6 +1,7 @@
 import { shallowRef, type ShallowRef } from 'vue'
 import { reportProblem } from '../persistedRef/persistenceProblems.ts'
 import { checkStorage, getLocalStorage, type StorageLike } from '../persistedRef/storage.ts'
+import { t as tr } from '../i18n/i18n.ts'
 import { aslLinesOf, type AslToken } from './tokens.ts'
 
 /**
@@ -259,7 +260,7 @@ function loadedKeysOf(storage: StorageLike | undefined): { readonly keys: Set<st
     reportProblem(
       PROBLEM_KEY,
       'localStorage',
-      'the browser storage can not be read, the edits of the scripts stay here',
+      tr('ui.modules.asl.scriptEdits.theBrowserStorageCanNotBeReadTheEditsOfTheScriptsStayHere'),
     )
 
     return { keys: new Set(), pruned: false }
@@ -423,7 +424,7 @@ export function createScriptEditStore(storage: StorageLike | undefined = getLoca
     try {
       storage.setItem(EDITED_SCRIPTS_KEY, JSON.stringify([...editedKeys.value]))
     } catch {
-      report('the browser storage is full, the list of the edited scripts is not kept')
+      report(tr('ui.modules.asl.scriptEdits.theBrowserStorageIsFullTheListOfTheEditedScriptsIsNotKept'))
     }
   }
 
@@ -480,7 +481,7 @@ export function createScriptEditStore(storage: StorageLike | undefined = getLoca
     try {
       raw = storage.getItem(key)
     } catch {
-      report('the browser storage can not be read, the edits of the scripts stay here')
+      report(tr('ui.modules.asl.scriptEdits.theBrowserStorageCanNotBeReadTheEditsOfTheScriptsStayHere_2'))
 
       return undefined
     }
@@ -507,7 +508,7 @@ export function createScriptEditStore(storage: StorageLike | undefined = getLoca
    */
   function writeOf(key: string, edit: ScriptEdit): void {
     if (storage === undefined) {
-      report('the browser storage is not available, the edits of the scripts stay here')
+      report(tr('ui.modules.asl.scriptEdits.theBrowserStorageIsNotAvailableTheEditsOfTheScriptsStayHere'))
 
       return
     }
@@ -515,7 +516,7 @@ export function createScriptEditStore(storage: StorageLike | undefined = getLoca
     try {
       storage.setItem(key, JSON.stringify(edit))
     } catch {
-      report('the browser storage is full, the edit of the script is not kept')
+      report(tr('ui.modules.asl.scriptEdits.theBrowserStorageIsFullTheEditOfTheScriptIsNotKept'))
 
       return
     }
@@ -533,7 +534,7 @@ export function createScriptEditStore(storage: StorageLike | undefined = getLoca
       try {
         storage.removeItem(key)
       } catch {
-        report('the browser storage can not be written, the edit of the script is not forgotten')
+        report(tr('ui.modules.asl.scriptEdits.theBrowserStorageCanNotBeWrittenTheEditOfTheScriptIsNotForgotten'))
       }
     }
 

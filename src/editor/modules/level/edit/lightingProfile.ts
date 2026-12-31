@@ -3,6 +3,7 @@ import type { LightingOptions } from '../../../../generator/lighting.ts'
 import type { LightingCalculatorMode } from '../../../../generator/types.ts'
 import { parseJson } from '../../persistedRef/functions.ts'
 import { persistedRef } from '../../persistedRef/persistedRef.ts'
+import { t as tr } from '../../i18n/i18n.ts'
 
 /**
  * The profiles the lighting widget offers.
@@ -25,10 +26,30 @@ export type LightingProfile = Extract<LightingCalculatorMode, 'Arx' | 'Realistic
  */
 export const LIGHTING_PROFILES: ReadonlyArray<{ readonly value: LightingProfile; readonly label: string }> =
   Object.freeze([
-    Object.freeze({ value: 'Arx', label: 'Arx' }),
-    Object.freeze({ value: 'Realistic', label: 'Realistic' }),
-    Object.freeze({ value: 'Flat', label: 'Flat' }),
-    Object.freeze({ value: 'TextureRainbow', label: 'Texture Rainbow' }),
+    Object.freeze({
+      value: 'Arx',
+      get label(): string {
+        return tr('ui.modules.level.edit.lightingProfile.arx')
+      },
+    }),
+    Object.freeze({
+      value: 'Realistic',
+      get label(): string {
+        return tr('ui.modules.level.edit.lightingProfile.realistic')
+      },
+    }),
+    Object.freeze({
+      value: 'Flat',
+      get label(): string {
+        return tr('ui.modules.level.edit.lightingProfile.flat')
+      },
+    }),
+    Object.freeze({
+      value: 'TextureRainbow',
+      get label(): string {
+        return tr('ui.modules.level.edit.lightingProfile.textureRainbow')
+      },
+    }),
   ])
 
 /**
@@ -223,11 +244,11 @@ export function paletteKeyOf(
   flatNormals: boolean,
 ): string {
   if (profile === 'Flat') {
-    return `Flat:${flatLight.toFixed(1)}`
+    return tr('ui.modules.level.edit.lightingProfile.flatP0', { p0: flatLight.toFixed(1) })
   }
 
   if (profile === 'TextureRainbow') {
-    return `TextureRainbow:${rainbowLight.toFixed(1)}`
+    return tr('ui.modules.level.edit.lightingProfile.texturerainbowP0', { p0: rainbowLight.toFixed(1) })
   }
 
   if (flatNormals) {

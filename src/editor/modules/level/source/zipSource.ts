@@ -7,6 +7,7 @@ import {
 } from '../../editorFiles.ts'
 import type { StoredRoomNames } from '../../rooms/roomNamesStorage.ts'
 import { MANIFEST_NAME, manifestOf, type LevelManifest } from '../../../../generator/manifest.ts'
+import { t as tr } from '../../i18n/i18n.ts'
 import {
   EDITOR_FOLDER,
   editorSettingsOfValue,
@@ -279,7 +280,7 @@ async function bytesOfEntryOf(archive: Archive, entry: ArchiveEntry): Promise<Ar
   const bytes = await archive.readByPath(entry.path)
 
   if (bytes === undefined) {
-    throw new Error(`The archive has no ${entry.path}.`)
+    throw new Error(tr('ui.modules.level.source.zipSource.theArchiveHasNoP0', { p0: entry.path }))
   }
 
   return bytes
@@ -313,7 +314,7 @@ async function levelFilesOf(
   const scene = candidates.get('fts')?.[0]
 
   if (scene === undefined) {
-    throw new Error(`The archive ${label} has no .fts file: it is not a level of Arx.`)
+    throw new Error(tr('ui.modules.level.source.zipSource.theArchiveP0HasNoFtsFileItIsNotALevelOfArx', { p0: label }))
   }
 
   // the folder of the scene is the name of the level: the generator writes `levels/<level>/fast.fts` and
@@ -323,11 +324,15 @@ async function levelFilesOf(
   const llf = pick(candidates.get('llf') ?? [], name)
 
   if (dlf === undefined) {
-    throw new Error(`The archive ${label} has no .dlf file: a level needs a .dlf, an .fts and an .llf.`)
+    throw new Error(
+      tr('ui.modules.level.source.zipSource.theArchiveP0HasNoDlfFileALevelNeedsADlfAnFtsAndAnLlf', { p0: label }),
+    )
   }
 
   if (llf === undefined) {
-    throw new Error(`The archive ${label} has no .llf file: a level needs a .dlf, an .fts and an .llf.`)
+    throw new Error(
+      tr('ui.modules.level.source.zipSource.theArchiveP0HasNoLlfFileALevelNeedsADlfAnFtsAndAnLlf', { p0: label }),
+    )
   }
 
   const [dlfData, ftsData, llfData] = await Promise.all([
@@ -471,7 +476,7 @@ export async function readLevelFromZip(data: ArrayBuffer, label: string): Promis
   try {
     archive = await openArchive(data)
   } catch {
-    throw new Error(`The file ${label} is not a supported archive.`)
+    throw new Error(tr('ui.modules.level.source.zipSource.theFileP0IsNotASupportedArchive', { p0: label }))
   }
 
   try {
@@ -678,14 +683,22 @@ export function zipFetchUrl(value: string, isDev: boolean): string {
 
   if (local === undefined) {
     if (filePath !== undefined) {
-      throw new Error(`The editor can not read ${value}: a file of the disk needs its development server.`)
+      throw new Error(
+        tr('ui.modules.level.source.zipSource.theEditorCanNotReadP0AFileOfTheDiskNeedsItsDevelopmentServer', {
+          p0: value,
+        }),
+      )
     }
 
     return value
   }
 
   if (!isDev) {
-    throw new Error(`The editor can not read ${local}: a file of the disk needs its development server.`)
+    throw new Error(
+      tr('ui.modules.level.source.zipSource.theEditorCanNotReadP0AFileOfTheDiskNeedsItsDevelopmentServer_2', {
+        p0: local,
+      }),
+    )
   }
 
   return `${LOCAL_ZIP_ROUTE}?path=${encodeURIComponent(local)}`
@@ -760,7 +773,13 @@ export function createZipUrlLevelSource(url: string, isDev = IS_DEVELOPMENT): Zi
       const response = await fetchImpl(zipFetchUrl(url, isDev))
 
       if (!response.ok) {
-        throw new Error(`Failed to download ${url}: ${response.status} ${response.statusText}`)
+        throw new Error(
+          tr('ui.modules.level.source.zipSource.failedToDownloadP0P1P2', {
+            p0: url,
+            p1: response.status,
+            p2: response.statusText,
+          }),
+        )
       }
 
       data = await response.arrayBuffer()

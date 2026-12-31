@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { X } from 'lucide-vue-next'
 import { computed, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { t } from '../../../modules/i18n/i18n.ts'
 import { materialFilterLabelOf, TEXTURE_MATERIALS, type TextureMaterial } from '../../../modules/textures/material.ts'
 import { ANY_TEXTURE, TEXTURE_GROUPS, type TextureFilter, type TextureGroup } from '../../../modules/textures/search.ts'
 import { loadPictures, stemOf, textureCatalog } from '../../../modules/textures/textureCatalog.ts'
@@ -233,7 +234,7 @@ function onKeydown(event: KeyboardEvent): void {
  */
 const materials = computed(() => {
   return [
-    { value: 'all' as const, label: 'All materials' },
+    { value: 'all' as const, label: t('textures.allMaterials') },
     ...TEXTURE_MATERIALS.map((name) => {
       return { value: name, label: materialFilterLabelOf(name) }
     }),
@@ -297,21 +298,28 @@ onMounted(() => {
 </script>
 
 <template>
-  <div ref="root" class="TexturePicker" role="dialog" aria-label="Pick a texture" tabindex="-1" @keydown="onKeydown">
+  <div
+    ref="root"
+    class="TexturePicker"
+    role="dialog"
+    :aria-label="t('textures.pick')"
+    tabindex="-1"
+    @keydown="onKeydown"
+  >
     <div class="head">
-      <span class="title">Pick a texture</span>
-      <button type="button" class="close" aria-label="Close" @click="emit('close')">
+      <span class="title">{{ t('textures.pick') }}</span>
+      <button type="button" class="close" :aria-label="t('textures.close')" @click="emit('close')">
         <X :size="14" />
       </button>
     </div>
     <div class="filters">
       <div ref="searchBox" class="search">
-        <SearchField v-model="query" placeholder="Search textures" label="Search textures" />
+        <SearchField v-model="query" :placeholder="t('textures.search')" :label="t('textures.search')" />
       </div>
-      <select v-model="material" aria-label="Filter by material">
+      <select v-model="material" :aria-label="t('textures.filterMaterial')">
         <option v-for="option in materials" :key="option.value" :value="option.value">{{ option.label }}</option>
       </select>
-      <select v-model="group" aria-label="Filter by source">
+      <select v-model="group" :aria-label="t('textures.filterSource')">
         <option v-for="option in TEXTURE_GROUPS" :key="option.value" :value="option.value">{{ option.label }}</option>
       </select>
     </div>
@@ -332,9 +340,9 @@ onMounted(() => {
       </div>
     </div>
     <EmptyMessage v-if="shown.total === 0 && textureCatalog.entries.value.length > 0">
-      No texture matches the search.
+      {{ t('textures.emptySearch') }}
     </EmptyMessage>
-    <EmptyMessage v-else-if="textureCatalog.entries.value.length === 0">The level has no textures.</EmptyMessage>
+    <EmptyMessage v-else-if="textureCatalog.entries.value.length === 0">{{ t('textures.empty') }}</EmptyMessage>
     <Pager :page="shown.page" :page-count="shown.pageCount" @go="goPage" />
   </div>
 </template>

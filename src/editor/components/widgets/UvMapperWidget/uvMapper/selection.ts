@@ -1,5 +1,6 @@
 import type { ArxPolygon } from 'arx-convert/types'
 import type { FaceUv } from '../../../../../generator/arxMap/uvs.ts'
+import { t as tr } from '../../../../modules/i18n/i18n.ts'
 import { sameUvs, uvsOf } from './geometry.ts'
 import type { UvMismatch, UvPoint, UvSelection, UvSelectionInput } from './types.ts'
 
@@ -104,13 +105,13 @@ export function uvSelectionOf(input: UvSelectionInput): UvSelection {
 export function mismatchMessageOf(reasons: readonly UvMismatch[]): string {
   const parts = reasons.map((reason) => {
     if (reason === 'textures') {
-      return 'mismatching textures'
+      return tr('ui.components.widgets.UvMapperWidget.uvMapper.selection.mismatchingTextures')
     }
 
-    return 'mismatching UV mapping'
+    return tr('ui.components.widgets.UvMapperWidget.uvMapper.selection.mismatchingUvMapping')
   })
 
-  return `Can't edit UV on selection: ${parts.join(', ')}`
+  return tr('ui.components.widgets.UvMapperWidget.uvMapper.selection.canTEditUvOnSelectionP0', { p0: parts.join(', ') })
 }
 
 /**

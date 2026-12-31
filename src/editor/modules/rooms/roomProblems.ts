@@ -1,6 +1,7 @@
 import type { ArxMap } from '../../../generator/ArxMap.ts'
 import { roomSummaryOf } from '../../../generator/rooms.ts'
 import { formatCount } from '../format.ts'
+import { t as tr } from '../i18n/i18n.ts'
 
 /**
  * How serious a problem of the level is.
@@ -50,14 +51,20 @@ export function roomProblemsOf(map: ArxMap): RoomProblem[] {
   if (lost > 0) {
     problems.push({
       kind: 'warning',
-      text: `${formatCount(lost)} faces have no room: the game never draws them.`,
+      get text(): string {
+        return tr('ui.modules.rooms.roomProblems.p0FacesHaveNoRoomTheGameNeverDrawsThem', { p0: formatCount(lost) })
+      },
     })
   }
 
   if (rooms.length === 1) {
     problems.push({
       kind: 'info',
-      text: 'One room: an open level does not need more. Keep in mind, that players can reach through walls with this setup.',
+      get text(): string {
+        return tr(
+          'ui.modules.rooms.roomProblems.oneRoomAnOpenLevelDoesNotNeedMoreKeepInMindThatPlayersCanReachThroughW',
+        )
+      },
     })
   }
 
@@ -80,7 +87,11 @@ export function roomProblemsOf(map: ArxMap): RoomProblem[] {
     if (alone.length > 0) {
       problems.push({
         kind: 'warning',
-        text: `room ${alone.join(', ')} has no portals: the game draws it only while the player is in it.`,
+        get text(): string {
+          return tr('ui.modules.rooms.roomProblems.roomP0HasNoPortalsTheGameDrawsItOnlyWhileThePlayerIsInIt', {
+            p0: alone.join(', '),
+          })
+        },
       })
     }
   }

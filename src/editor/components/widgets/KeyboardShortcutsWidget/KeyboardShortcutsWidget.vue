@@ -11,6 +11,7 @@ import ToggleButton from '../../ToggleButton.vue'
 import TreeBranch from '../../TreeBranch.vue'
 import { editModeSwitches } from '../shared/editModes.ts'
 import { viewSwitches } from '../shared/levelDisplay.ts'
+import { t } from '../../../modules/i18n/i18n.ts'
 import { helpSections, switchNames, type HelpKey, type HelpRow, type HelpToggle } from './helpRows.ts'
 
 /**
@@ -113,10 +114,10 @@ function isButtonEnabled(button: 'redo' | 'undo'): boolean {
  */
 function buttonLabel(button: 'redo' | 'undo'): string {
   if (button === 'undo') {
-    return 'Undo'
+    return t('undoRedo.undo')
   }
 
-  return 'Redo'
+  return t('undoRedo.redo')
 }
 
 /**
@@ -148,10 +149,10 @@ function runHistory(button: 'redo' | 'undo'): void {
  */
 function buttonTitle(toggle: HelpToggle): string {
   if (isOn(toggle)) {
-    return `Hide ${switchNames[toggle]}`
+    return t('help.hideSwitch', { name: switchNames[toggle] })
   }
 
-  return `Show ${switchNames[toggle]}`
+  return t('help.showSwitch', { name: switchNames[toggle] })
 }
 
 /**
@@ -213,7 +214,7 @@ function toggleTitle(row: HelpRow): string {
   }
 
   if (!isToggleEnabled(row)) {
-    return `${switchNames[row.parent ?? row.toggle]} is off`
+    return t('help.switchOff', { name: switchNames[row.parent ?? row.toggle] })
   }
 
   return buttonTitle(row.toggle)

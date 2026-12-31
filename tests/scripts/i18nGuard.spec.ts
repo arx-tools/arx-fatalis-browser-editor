@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { PENDING_I18N_FILES, hardcodedUiTextsOf, hardcodedUiTextsOfSource } from '../../scripts/i18nGuard.ts'
+import {
+  PENDING_I18N_FILES,
+  hardcodedUiTextsOf,
+  hardcodedUiTextsOfScripts,
+  hardcodedUiTextsOfSource,
+  hardcodedUiTextsOfTypeScript,
+} from '../../scripts/i18nGuard.ts'
 
 void describe('hardcodedUiTextsOfSource', () => {
   void it('finds static text, fixed UI attributes and literal directives, but not dynamic text', () => {
@@ -49,5 +55,37 @@ void describe('the Vue i18n guard', () => {
       }),
       [],
     )
+  })
+})
+
+void describe('hardcodedUiTextsOfTypeScript', () => {
+  void it('finds UI shaped string literals and leaves technical strings alone', () => {
+    const source = `
+      const label = 'A hardcoded label'
+      const technical = 'rgba(255, 0, 0, 1)'
+      function messageOf(): string {
+        return 'A hardcoded message'
+      }
+      throw new Error('A hardcoded error')
+      report('A hardcoded report')
+    `
+
+    const hits = hardcodedUiTextsOfTypeScript(source, 'example.ts')
+    const texts = hits.map((hit) => {
+      return hit.text
+    })
+
+    assert.deepStrictEqual(texts.toSorted(), [
+      'A hardcoded error',
+      'A hardcoded label',
+      'A hardcoded message',
+      'A hardcoded report',
+    ])
+  })
+})
+
+void describe('the TypeScript i18n guard', () => {
+  void it('has no hardcoded UI text outside the reference documentation', async () => {
+    assert.deepStrictEqual(await hardcodedUiTextsOfScripts(), [])
   })
 })

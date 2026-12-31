@@ -14,6 +14,7 @@ import { pickFaceGroup, selectedGroups } from '../../../modules/groups/groupSele
 import { activeFaceGroups, groupsOnAnotherVersion } from '../../../modules/groups/groupState.ts'
 import type { FaceGroupRow } from '../../../modules/groups/groupTypes.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
+import { t } from '../../../modules/i18n/i18n.ts'
 import { currentMapId } from '../../../modules/level/source/maps.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import IconButton from '../../IconButton.vue'
@@ -84,18 +85,18 @@ const canCreateGroup = computed<boolean>(() => {
  */
 const groupAddTooltip = computed<string>(() => {
   if (selected.value === 0) {
-    return "Nothing is selected, can't create a group."
+    return t('groups.addTooltipNothing')
   }
 
   if (hasLockedSelection.value) {
-    return "The selection holds a group, can't create another group."
+    return t('groups.addTooltipLocked')
   }
 
   if (!hasGroupableItem.value) {
-    return 'The player is not part of a group, select faces, lights or entities.'
+    return t('groups.addTooltipNoGroupable')
   }
 
-  return 'Group the selected items. (Ctrl+G)'
+  return t('groups.addTooltipReady')
 })
 
 /**
@@ -103,10 +104,10 @@ const groupAddTooltip = computed<string>(() => {
  */
 const selectionLabel = computed<string>(() => {
   if (selected.value === 0) {
-    return 'No items are selected'
+    return t('groups.noSelection')
   }
 
-  return `${selected.value} item(s) selected`
+  return t('groups.selected', { count: selected.value })
 })
 
 /**
@@ -322,10 +323,10 @@ function toggleVisibility(row: FaceGroupRow): void {
  */
 function visibilityTooltip(row: FaceGroupRow): string {
   if (row.visible) {
-    return 'Hide the group. Affects the export.'
+    return t('groups.visibilityHide')
   }
 
-  return 'Show the group. Affects the export.'
+  return t('groups.visibilityShow')
 }
 
 /**
@@ -345,7 +346,7 @@ function removeGroup(row: FaceGroupRow): void {
  * @returns What the next click does, and the other way to take the group apart.
  */
 function deleteTooltipOf(row: FaceGroupRow): string {
-  return `Delete ${row.label}. You can also ungroup elements of a group by selecting it and pressing Ctrl+G.`
+  return t('groups.deleteTooltip', { name: row.label })
 }
 </script>
 
@@ -353,10 +354,10 @@ function deleteTooltipOf(row: FaceGroupRow): string {
   <div class="GroupInspectorWidget">
     <WidgetHeading :label="props.label">
       <template #actions>
-        <span class="total">Total: {{ rows.length }}</span>
+        <span class="total">{{ t('groups.total', { count: rows.length }) }}</span>
         <IconButton
           class="group-add"
-          label="Group the selected items"
+          :label="t('groups.add')"
           :tooltip="groupAddTooltip"
           :disabled="!canCreateGroup"
           @click="createGroup"
@@ -367,7 +368,7 @@ function deleteTooltipOf(row: FaceGroupRow): string {
     </WidgetHeading>
     <p class="selection">{{ selectionLabel }}</p>
     <p v-if="groupsOnAnotherVersion" class="version-note" role="status">
-      Groups of another version of this level are kept, and not shown.
+      {{ t('groups.otherVersion') }}
     </p>
     <ul ref="groupList" class="groups" tabindex="0" @pointerdown="focusList">
       <li
@@ -380,7 +381,7 @@ function deleteTooltipOf(row: FaceGroupRow): string {
       >
         <div class="line" @click="pickAfterClick(row, $event)" @dblclick="startRenameFromRow(row.id)">
           <RowActionButton
-            :label="row.visible ? `Hide ${row.label}` : `Show ${row.label}`"
+            :label="row.visible ? t('groups.hide', { name: row.label }) : t('groups.show', { name: row.label })"
             :tooltip="visibilityTooltip(row)"
             :pressed="row.visible"
             @click.stop="toggleVisibility(row)"
@@ -390,7 +391,11 @@ function deleteTooltipOf(row: FaceGroupRow): string {
           </RowActionButton>
           <RowActionButton
             class="group-expand"
-            :label="isExpandedOf(row) ? `Hide the elements of ${row.label}` : `Show the elements of ${row.label}`"
+            :label="
+              isExpandedOf(row)
+                ? t('groups.hideElementsOf', { name: row.label })
+                : t('groups.showElementsOf', { name: row.label })
+            "
             :aria-expanded="isExpandedOf(row)"
             @click.stop="toggleExpandedOf(row)"
             @dblclick.stop
@@ -401,20 +406,30 @@ function deleteTooltipOf(row: FaceGroupRow): string {
             v-if="renaming === row.id"
             v-model="draft"
             :placeholder="row.label"
-            :label="`The name of group ${row.label}`"
+            :label="t('groups.nameOf', { name: row.label })"
             @commit="commitRename"
             @cancel="cancelRename"
           />
           <span v-else class="name" v-tooltip="row.label">{{ row.label }}</span>
           <span class="count">{{ groupCountLabelOf(row) }}</span>
-          <RowActionButton :label="`Jump to ${row.label}`" muted @click.stop="jumpTo(row)" @dblclick.stop>
+          <RowActionButton
+            :label="t('groups.jumpTo', { name: row.label })"
+            muted
+            @click.stop="jumpTo(row)"
+            @dblclick.stop
+          >
             <ScanSearch :size="14" />
           </RowActionButton>
-          <RowActionButton :label="`Rename ${row.label}`" muted @click.stop="startRenameFromRow(row.id)" @dblclick.stop>
+          <RowActionButton
+            :label="t('groups.renameOf', { name: row.label })"
+            muted
+            @click.stop="startRenameFromRow(row.id)"
+            @dblclick.stop
+          >
             <Pencil :size="14" />
           </RowActionButton>
           <RowActionButton
-            :label="`Delete ${row.label}`"
+            :label="t('groups.deleteOf', { name: row.label })"
             :tooltip="deleteTooltipOf(row)"
             muted
             danger

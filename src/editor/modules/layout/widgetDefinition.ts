@@ -1,4 +1,5 @@
 import type { Widget } from '@lumino/widgets'
+import { t as tr } from '../i18n/i18n.ts'
 
 /**
  * The kind of every widget the shell created, so the layout can be saved and the picker can tell
@@ -39,9 +40,24 @@ export type WidgetGroupDescription = {
  * The categories of the picker, in the order the popup shows them.
  */
 export const widgetGroups: readonly WidgetGroupDescription[] = [
-  { id: 'rendering', label: 'Rendering' },
-  { id: 'controls', label: 'Controls' },
-  { id: 'info', label: 'Info' },
+  {
+    id: 'rendering',
+    get label(): string {
+      return tr('ui.modules.layout.widgetDefinition.rendering')
+    },
+  },
+  {
+    id: 'controls',
+    get label(): string {
+      return tr('ui.modules.layout.widgetDefinition.controls')
+    },
+  },
+  {
+    id: 'info',
+    get label(): string {
+      return tr('ui.modules.layout.widgetDefinition.info')
+    },
+  },
 ]
 
 /**

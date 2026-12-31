@@ -1,4 +1,5 @@
 import { inject, provide, shallowRef, type InjectionKey, type ShallowRef } from 'vue'
+import { t as tr } from '../i18n/i18n.ts'
 import type { EditorShell } from './createEditorShell.ts'
 
 /**
@@ -38,7 +39,7 @@ export function useEditorShell(): EditorShellRef {
   const shell = inject(editorShellKey)
 
   if (shell === undefined) {
-    throw new Error('The editor shell is not provided above this component.')
+    throw new Error(tr('ui.modules.shell.editorShellContext.theEditorShellIsNotProvidedAboveThisComponent'))
   }
 
   return shell

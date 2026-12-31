@@ -2,6 +2,7 @@
 import type { ArxColor } from 'arx-convert/types'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ColorSwatch from '../../ColorSwatch.vue'
+import { t } from '../../../modules/i18n/i18n.ts'
 import { colorOfHsl, hslOfColor, type LightHsl } from './lightEditor.ts'
 
 /**
@@ -121,42 +122,42 @@ function setPart(part: 'h' | 's' | 'l', value: number): void {
     </div>
     <div ref="slidersElement" class="sliders">
       <label class="part">
-        <span class="name">H</span>
+        <span class="name">{{ t('lightColor.hueShort') }}</span>
         <input
           type="range"
           min="0"
           max="360"
           step="1"
           :value="hsl.h"
-          aria-label="Hue"
+          :aria-label="t('lightColor.hue')"
           @input="setPart('h', numberOfEvent($event))"
           @change="emit('change')"
         />
         <span class="value">{{ hsl.h }}</span>
       </label>
       <label class="part">
-        <span class="name">S</span>
+        <span class="name">{{ t('lightColor.saturationShort') }}</span>
         <input
           type="range"
           min="0"
           max="100"
           step="1"
           :value="hsl.s"
-          aria-label="Saturation"
+          :aria-label="t('lightColor.saturation')"
           @input="setPart('s', numberOfEvent($event))"
           @change="emit('change')"
         />
         <span class="value">{{ hsl.s }}</span>
       </label>
       <label class="part">
-        <span class="name">L</span>
+        <span class="name">{{ t('lightColor.lightnessShort') }}</span>
         <input
           type="range"
           min="0"
           max="100"
           step="1"
           :value="hsl.l"
-          aria-label="Lightness"
+          :aria-label="t('lightColor.lightness')"
           @input="setPart('l', numberOfEvent($event))"
           @change="emit('change')"
         />

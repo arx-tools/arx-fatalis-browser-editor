@@ -1,8 +1,8 @@
 # Editor interface i18n
 
 The editor uses its own typed message module. There is no runtime i18n dependency: the English catalog is the source of
-the key types, every other language is a partial catalog with an English fallback per missing key, and every locale is
-loaded as a separate chunk.
+the key types, every other language is a partial catalog with an English fallback per missing key; the English source
+is always in the bundle and every other locale is loaded as a separate chunk.
 
 ## Files
 
@@ -16,8 +16,8 @@ loaded as a separate chunk.
 | `components/LanguageSelect.vue` | the header language selector                                                                                  |
 
 `src/editor/main.ts` awaits `initializeI18n()` before mounting the app, so the first frame has the selected language,
-the document language and the title. The English chunk and the chosen language chunk are loaded then; the other
-locale chunks are loaded only when the selector changes language.
+the document language and the title. The chosen language chunk is loaded then; the other locale chunks are loaded only
+when the selector changes language.
 
 ## Adding a language
 
@@ -56,16 +56,19 @@ for the English source; `MessageKey` is inferred from it, so a new key added the
   falls back to English. Russian (TODO 555) adds `one`, `few`, `many` and `other` under the same base. Do not hardcode
   English plural rules in components.
 - **What is not translated:** ASL commands and operands, file formats and extensions, technical names of the editor,
-  user-authored map/room/entity names, and console diagnostics. The game content itself belongs to TODO 465, not this
-  module.
+  user-authored map/room/entity names, console diagnostics, and the long ASL/.rooms reference documentation tables
+  (`commandDocs.ts`, `systemVariables.ts`, `completionChoices.ts`). Those reference texts are listed in
+  `REFERENCE_I18N_FILES` and can get their own translation round later. The game content itself belongs to TODO 465, not
+  this module.
 - **Translation process:** the catalog is the hand-off unit for a translator or an AI draft. A new language needs a
   human/community review before it is called complete; TODO 555 tracks the Russian review.
 
 ## Persistence and document
 
-The locale is stored in `localStorage` under `locale` through `persistedRef`. Without a stored value, the first
-supported browser language wins and anything else falls back to English. Changing language updates `<html lang>` and
-`document.title` from `app.title`; the title is part of the catalog on purpose.
+The locale is stored in `localStorage` under `locale` as JSON, without the persisted-ref module, so the message layer
+has no dependency on the persistence layer. Without a stored value, the first supported browser language wins and
+anything else falls back to English. Changing language updates `<html lang>` and `document.title` from `app.title`; the
+title is part of the catalog on purpose.
 
 ## Tests
 
@@ -77,9 +80,11 @@ supported browser language wins and anything else falls back to English. Changin
 ## Guard and translation report
 
 - `scripts/i18nGuard.ts` scans every `.vue` file under `src/editor` and finds static text, fixed user-facing attributes
-  (`label`, `aria-label`, `placeholder`, `title`, `tooltip`, `alt`, ...) and quoted literal directives.
-  `PENDING_I18N_FILES` lists the files whose text still waits for its slice of TODO 554. A slice removes the files it
-  extracted; after that a new hardcoded, user-facing text in those files fails `tests/scripts/i18nGuard.spec.ts`.
+  (`label`, `aria-label`, `placeholder`, `title`, `tooltip`, `alt`, ...) and quoted literal directives. The pending list
+  is empty after TODO 554: a new hardcoded UI text in a template fails the guard test.
+- The same guard scans the TypeScript modules and the script blocks of the Vue files for UI-shaped labels, messages,
+  returns, throws and user-facing call arguments. The long reference documentation files are the only exception
+  (`REFERENCE_I18N_FILES`); the guard fails on a new hardcoded UI text outside them.
 - `npm run i18n:report` compares every catalog with the English source and lists the missing and obsolete keys for the
   translator, without failing while another language is still partial (TODO 555).
 

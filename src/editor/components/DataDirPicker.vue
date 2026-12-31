@@ -402,7 +402,7 @@ async function loadDir(event: Event): Promise<void> {
   }
 
   const files: DataDirFile[] = []
-  let name = 'the data dir'
+  let name = t('dataDir.defaultName')
 
   for (const file of chosen) {
     // the relative path starts with the folder the user picked: the data dir itself is the root of a path

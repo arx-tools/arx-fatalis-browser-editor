@@ -1,5 +1,6 @@
 import type { CodeDiagnostic } from '../editorText/diagnostics.ts'
 import type { ScriptAssetReference } from '../level/entities/interactiveModel/scriptAssets.ts'
+import { t as tr } from '../i18n/i18n.ts'
 
 /**
  * The asset source the diagnostic reads.
@@ -59,10 +60,12 @@ export async function scriptAssetDiagnosticsOf(
       continue
     }
 
-    let message = `Missing ${reference.kind} "${reference.name}".`
+    let message = tr('ui.modules.asl.scriptAssetDiagnostics.missingP0P1', { p0: reference.kind, p1: reference.name })
 
     if (!source.hasDataDir) {
-      message = `${message} The data directory is not loaded, so this may be a built-in asset.`
+      message = tr('ui.modules.asl.scriptAssetDiagnostics.p0TheDataDirectoryIsNotLoadedSoThisMayBeABuiltInAsset', {
+        p0: message,
+      })
     }
 
     let severity: CodeDiagnostic['severity'] = 'warning'

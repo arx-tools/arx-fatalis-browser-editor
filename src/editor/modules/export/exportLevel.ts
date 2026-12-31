@@ -41,6 +41,7 @@ import {
 } from '../level/source/editorSettings.ts'
 import type { LevelFiles } from '../level/source/levelSource.ts'
 import { packLevelFile, packWholeFile } from '../level/source/packedFile.ts'
+import { t as tr } from '../i18n/i18n.ts'
 import { buildExportDlf } from './level/dlf.ts'
 import { applyGeneratedAnchors } from './level/anchors.ts'
 import { buildExportFts, cellOrderedPolygonsOf } from './level/fts.ts'
@@ -202,7 +203,11 @@ function exportedPolygonsOf(map: ArxMap, options: ExportOptions): ExportedPolygo
   // (2026-10-31, 2026-11-26, the owner)
   if (spawnOutsideMapOf(feet)) {
     throw new Error(
-      `The player stands outside the map: its feet are at x ${feet.x.toFixed(0)}, z ${feet.z.toFixed(0)}, and the map holds 0 to ${MAP_SIZE}. The game loads the player there, so the level would open without one. Move the player back to the map.`,
+      tr('ui.modules.export.exportLevel.thePlayerStandsOutsideTheMapItsFeetAreAtXP0ZP1AndTheMapHolds0ToP2TheGa', {
+        p0: feet.x.toFixed(0),
+        p1: feet.z.toFixed(0),
+        p2: MAP_SIZE,
+      }),
     )
   }
 

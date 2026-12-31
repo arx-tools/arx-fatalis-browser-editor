@@ -1,4 +1,5 @@
 import { CanvasTexture, FrontSide, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three'
+import { t as tr } from '../../../i18n/i18n.ts'
 
 /**
  * The width and the height of the sign, in the units of the level.
@@ -81,7 +82,7 @@ export function createMissingModel(canvas: HTMLCanvasElement = document.createEl
   const context = canvas.getContext('2d')
 
   if (context === null) {
-    throw new Error('The sign of a missing model needs a 2D canvas.')
+    throw new Error(tr('ui.modules.level.entities.interactiveModel.missingModel.theSignOfAMissingModelNeedsA2dCanvas'))
   }
 
   drawMissingModel(context)

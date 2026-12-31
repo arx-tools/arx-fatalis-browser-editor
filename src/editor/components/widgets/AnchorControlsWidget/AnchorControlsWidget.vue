@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Eye, EyeOff, LoaderCircle } from 'lucide-vue-next'
+import { t } from '../../../modules/i18n/i18n.ts'
 import FieldLabel from '../../FieldLabel.vue'
 import TreeBranch from '../../TreeBranch.vue'
 import ToggleButton from '../../ToggleButton.vue'
@@ -14,8 +15,12 @@ import {
 import { anchorGraphError, isAnchorGraphComputing } from '../../../modules/anchors/anchorGraphStore.ts'
 
 // Temporary hotkey (2026-12-21, the owner): the label names it until the overlay has its final shortcut.
-const anchorsLabel = 'Anchors'
-const anchorsFieldLabel = 'Anchors (hotkey: O)'
+const anchorsLabel = computed(() => {
+  return t('tools.anchors')
+})
+const anchorsFieldLabel = computed(() => {
+  return t('tools.anchorsHotkey')
+})
 
 /**
  * The selected mode as a writable computed, so the select and the stored preference stay one value.
@@ -34,10 +39,10 @@ const mode = computed<AnchorMode>({
  */
 const visibilityTooltip = computed<string>(() => {
   if (isAnchorsVisible.value) {
-    return 'Hide the anchors (hotkey: O)'
+    return t('tools.hideAnchors')
   }
 
-  return 'Show the anchors (hotkey: O)'
+  return t('tools.showAnchors')
 })
 
 /**
@@ -54,10 +59,10 @@ function setVisible(value: boolean): void {
  */
 const ticksTooltip = computed<string>(() => {
   if (isAnchorTicksVisible.value) {
-    return 'Hide the vertical anchor ticks'
+    return t('tools.hideTicks')
   }
 
-  return 'Show the vertical anchor ticks'
+  return t('tools.showTicks')
 })
 
 /**
@@ -88,7 +93,7 @@ function setTicksVisible(value: boolean): void {
       <FieldLabel
         class="field ticks-field"
         inline
-        label="Ticks"
+        :label="t('tools.ticks')"
         for="anchor-ticks"
         :class="{ 'is-disabled': !isAnchorsVisible }"
       >
@@ -98,7 +103,7 @@ function setTicksVisible(value: boolean): void {
         <ToggleButton
           id="anchor-ticks"
           :pressed="isAnchorTicksVisible"
-          label="Ticks"
+          :label="t('tools.ticks')"
           :tooltip="ticksTooltip"
           :disabled="!isAnchorsVisible"
           @update:pressed="setTicksVisible"
@@ -109,9 +114,9 @@ function setTicksVisible(value: boolean): void {
     </div>
 
     <div class="mode-group">
-      <FieldLabel class="field mode-field" inline label="Mode" for="anchor-mode">
+      <FieldLabel class="field mode-field" inline :label="t('tools.mode')" for="anchor-mode">
         <div class="row">
-          <select id="anchor-mode" v-model="mode" aria-label="Anchor mode">
+          <select id="anchor-mode" v-model="mode" :aria-label="t('tools.anchorMode')">
             <option v-for="option in ANCHOR_MODES" :key="option.id" :value="option.id">{{ option.label }}</option>
           </select>
           <LoaderCircle
@@ -119,7 +124,7 @@ function setTicksVisible(value: boolean): void {
             class="spin"
             :size="14"
             aria-hidden="true"
-            v-tooltip="'Generating anchors'"
+            v-tooltip="t('tools.generatingAnchors')"
           />
         </div>
       </FieldLabel>

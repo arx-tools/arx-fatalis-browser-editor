@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { UndoDot } from 'lucide-vue-next'
+import { t } from '../../../modules/i18n/i18n.ts'
 import Button from '../../Button.vue'
 import Modal from '../../Modal.vue'
 
@@ -20,13 +21,13 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <Modal title="Reset the source" @close="emit('close')">
+  <Modal :title="t('roomsEditor.resetTitle')" @close="emit('close')">
     <div class="reset-dialog">
       <p>{{ explanation }}</p>
-      <p>The steps of the level can not be taken back after that.</p>
+      <p>{{ t('roomsEditor.resetMessage') }}</p>
     </div>
     <template #actions>
-      <Button label="Reset the source" @click="emit('reset')">
+      <Button :label="t('roomsEditor.resetTitle')" @click="emit('reset')">
         <UndoDot :size="14" />
       </Button>
     </template>

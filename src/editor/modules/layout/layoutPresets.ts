@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n/i18n.ts'
 import { emptyLayout, type ChildSize, type LayoutNode } from './layoutNode.ts'
 import { WIDGET_KINDS } from './widgetKinds.ts'
 
@@ -512,14 +513,62 @@ export const customLayout: LayoutNode = emptyLayout
  * browser stores the active layout and its history under.
  */
 export const factoryPresets: readonly FactoryPreset[] = [
-  { id: 'viewer', label: 'Viewer', layout: viewerLayout },
-  { id: 'editor', label: 'Editor', layout: editorLayout },
-  { id: 'painter', label: 'Painter', layout: painterLayout },
-  { id: 'rooms', label: 'Rooms', layout: roomsLayout },
-  { id: 'lighter', label: 'Lighter', layout: lighterLayout },
-  { id: 'entities', label: 'Entities', layout: entitiesLayout },
-  { id: 'rooms-editor', label: '.rooms Editor', layout: roomsEditorLayout },
-  { id: 'custom', label: 'Blank', layout: customLayout },
+  {
+    id: 'viewer',
+    get label(): string {
+      return tr('ui.modules.layout.layoutPresets.viewer')
+    },
+    layout: viewerLayout,
+  },
+  {
+    id: 'editor',
+    get label(): string {
+      return tr('ui.modules.layout.layoutPresets.editor')
+    },
+    layout: editorLayout,
+  },
+  {
+    id: 'painter',
+    get label(): string {
+      return tr('ui.modules.layout.layoutPresets.painter')
+    },
+    layout: painterLayout,
+  },
+  {
+    id: 'rooms',
+    get label(): string {
+      return tr('ui.modules.layout.layoutPresets.rooms')
+    },
+    layout: roomsLayout,
+  },
+  {
+    id: 'lighter',
+    get label(): string {
+      return tr('ui.modules.layout.layoutPresets.lighter')
+    },
+    layout: lighterLayout,
+  },
+  {
+    id: 'entities',
+    get label(): string {
+      return tr('ui.modules.layout.layoutPresets.entities')
+    },
+    layout: entitiesLayout,
+  },
+  {
+    id: 'rooms-editor',
+    get label(): string {
+      return tr('ui.modules.layout.layoutPresets.roomsEditor')
+    },
+    layout: roomsEditorLayout,
+  },
+  {
+    id: 'custom',
+    get label(): string {
+      return tr('ui.modules.layout.layoutPresets.blank')
+    },
+    layout: customLayout,
+  },
 ]
 
 /**

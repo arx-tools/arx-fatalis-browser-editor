@@ -1,4 +1,5 @@
 import { ref, watch, type Ref } from 'vue'
+import { t as tr } from '../i18n/i18n.ts'
 import { deepEquals, parseJson } from './functions.ts'
 import { clearPersistenceProblems, reportProblem } from './persistenceProblems.ts'
 import { checkStorage, clearStorageProbes, getLocalStorage, type StorageLike } from './storage.ts'
@@ -183,7 +184,11 @@ function createRuntime<T>(
   const throttle = options.throttle ?? 0
 
   if (wantsStorage && targetStorage === undefined) {
-    reportProblem(options.key, 'localStorage', 'the web storage is not available, the value stays in memory')
+    reportProblem(
+      options.key,
+      'localStorage',
+      tr('ui.modules.persistedRef.persistedRef.theWebStorageIsNotAvailableTheValueStaysInMemory'),
+    )
   }
 
   if (targetStorage !== undefined) {
@@ -191,11 +196,19 @@ function createRuntime<T>(
   }
 
   if (wantsUrl && targetUrl === undefined) {
-    reportProblem(options.key, 'url', 'the page url is not available, the value stays in memory')
+    reportProblem(
+      options.key,
+      'url',
+      tr('ui.modules.persistedRef.persistedRef.thePageUrlIsNotAvailableTheValueStaysInMemory'),
+    )
   }
 
   if (debounce > 0 && throttle > 0) {
-    reportProblem(options.key, 'url', 'throttle and debounce are both set, the debounce is used')
+    reportProblem(
+      options.key,
+      'url',
+      tr('ui.modules.persistedRef.persistedRef.throttleAndDebounceAreBothSetTheDebounceIsUsed'),
+    )
   }
 
   let delay = throttle
@@ -299,7 +312,11 @@ function hydrate<T>(options: PersistedRefOptions<T>, runtime: PersistedRefRuntim
     try {
       raw = runtime.targetStorage.getItem(options.key)
     } catch {
-      reportProblem(options.key, 'localStorage', 'the web storage can not be read, the value stays in memory')
+      reportProblem(
+        options.key,
+        'localStorage',
+        tr('ui.modules.persistedRef.persistedRef.theWebStorageCanNotBeReadTheValueStaysInMemory'),
+      )
     }
 
     if (raw !== null) {
@@ -333,7 +350,11 @@ function writeValue<T>(options: PersistedRefOptions<T>, runtime: PersistedRefRun
         runtime.targetStorage.setItem(options.key, runtime.encodeStorage(value))
       }
     } catch {
-      reportProblem(options.key, 'localStorage', 'the web storage can not be written, the value stays in memory')
+      reportProblem(
+        options.key,
+        'localStorage',
+        tr('ui.modules.persistedRef.persistedRef.theWebStorageCanNotBeWrittenTheValueStaysInMemory'),
+      )
     }
   }
 

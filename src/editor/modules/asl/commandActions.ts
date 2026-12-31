@@ -1,6 +1,7 @@
 import type { Completion, CompletionContext, CompletionResult, CompletionSource } from '@codemirror/autocomplete'
 import type { Extension } from '@codemirror/state'
 import { hoverTooltip } from '@codemirror/view'
+import { t } from '../i18n/i18n.ts'
 import { ASL_COMMANDS } from './commands.ts'
 import {
   COMMAND_WIKI_URL,
@@ -266,7 +267,7 @@ function operandChoicesOf(command: string, position: number, prefix: string): As
     const subcommands = commandSubcommandsOf(command)
 
     if (subcommands.length > 0) {
-      return choicesOf(subcommands, prefix, 'subcommand', `${command} subcommand`)
+      return choicesOf(subcommands, prefix, 'subcommand', `${command} ${t('asl.commandSubcommand')}`)
     }
   }
 
@@ -520,7 +521,7 @@ function commandPopupOf(word: string, summary: string | undefined): HTMLElement 
   line.className = 'asl-symbol-popup-value'
   namePart.textContent = word
   line.append(namePart)
-  line.append(document.createTextNode(' — command'))
+  line.append(document.createTextNode(`: ${t('asl.commandKind')}`))
   dom.append(line)
 
   if (summary !== undefined) {
@@ -536,7 +537,7 @@ function commandPopupOf(word: string, summary: string | undefined): HTMLElement 
 
   linkLine.className = 'asl-command-popup-link-line'
   link.href = COMMAND_WIKI_URL
-  link.textContent = 'Command catalogue'
+  link.textContent = t('asl.commandCatalogue')
   link.target = '_blank'
   link.rel = 'noopener noreferrer'
   linkLine.append(link)

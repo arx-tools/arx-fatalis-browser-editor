@@ -1,6 +1,7 @@
 import { CanvasTexture, Group, Sprite, SpriteMaterial, type Texture } from 'three'
 import type { ArxLight } from 'arx-convert/types'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
+import { t as tr } from '../../../modules/i18n/i18n.ts'
 import { lightMarkerSizeOf } from './lightMarkers.ts'
 
 /**
@@ -69,7 +70,7 @@ export function createRingTexture(
   const context = canvas.getContext('2d')
 
   if (context === null) {
-    throw new Error('The light selection needs a 2D canvas.')
+    throw new Error(tr('ui.components.widgets.shared.lightSelectionOverlay.theLightSelectionNeedsA2dCanvas'))
   }
 
   const center = RING_TEXTURE_SIZE / 2

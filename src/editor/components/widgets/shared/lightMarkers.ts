@@ -17,6 +17,7 @@ import { ArxLightFlags, type ArxLight } from 'arx-convert/types'
 import { isDynamicLightsVisible, isStaticLightsVisible } from '../../../modules/level/edit/dynamicLights.ts'
 import { lightingProfile, readsPalette } from '../../../modules/level/edit/lightingProfile.ts'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
+import { t as tr } from '../../../modules/i18n/i18n.ts'
 
 /**
  * How much of a light's `fallStart` a marker takes, in world units.
@@ -191,7 +192,7 @@ function markerCanvasOf(): { canvas: HTMLCanvasElement; context: CanvasRendering
   const context = canvas.getContext('2d')
 
   if (context === null) {
-    throw new Error('The light marker needs a 2D canvas.')
+    throw new Error(tr('ui.components.widgets.shared.lightMarkers.theLightMarkerNeedsA2dCanvas'))
   }
 
   return { canvas, context }

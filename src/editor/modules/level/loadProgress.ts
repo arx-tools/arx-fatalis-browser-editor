@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n/i18n.ts'
 /**
  * A step of a level load: how far it is, and what the machine works on.
  *
@@ -36,17 +37,72 @@ export type LoadProgressHandler = (progress: LoadProgress) => void
  * level is, so the words do not tell a level of the game from a blank one before the level arrives.
  */
 export const LOAD_STEPS = {
-  start: { percent: 0, label: 'Preparing the level…' },
-  source: { percent: 1, label: 'Reading the level files…' },
-  description: { percent: 3, label: 'Unpacking the description…' },
-  scene: { percent: 6, label: 'Unpacking the scene…' },
-  lighting: { percent: 26, label: 'Unpacking the lighting…' },
-  build: { percent: 30, label: 'Building the level…' },
-  textures: { percent: 40, label: 'Reading the textures…' },
-  paint: { percent: 55, label: 'Painting the level…' },
-  bake: { percent: 56, label: 'Baking the lights…' },
-  baked: { percent: 95, label: 'Applying the light…' },
-  done: { percent: 100, label: 'Opening the level…' },
+  start: {
+    percent: 0,
+    get label(): string {
+      return tr('ui.modules.level.loadProgress.preparingTheLevel')
+    },
+  },
+  source: {
+    percent: 1,
+    get label(): string {
+      return tr('ui.modules.level.loadProgress.readingTheLevelFiles')
+    },
+  },
+  description: {
+    percent: 3,
+    get label(): string {
+      return tr('ui.modules.level.loadProgress.unpackingTheDescription')
+    },
+  },
+  scene: {
+    percent: 6,
+    get label(): string {
+      return tr('ui.modules.level.loadProgress.unpackingTheScene')
+    },
+  },
+  lighting: {
+    percent: 26,
+    get label(): string {
+      return tr('ui.modules.level.loadProgress.unpackingTheLighting')
+    },
+  },
+  build: {
+    percent: 30,
+    get label(): string {
+      return tr('ui.modules.level.loadProgress.buildingTheLevel')
+    },
+  },
+  textures: {
+    percent: 40,
+    get label(): string {
+      return tr('ui.modules.level.loadProgress.readingTheTextures')
+    },
+  },
+  paint: {
+    percent: 55,
+    get label(): string {
+      return tr('ui.modules.level.loadProgress.paintingTheLevel')
+    },
+  },
+  bake: {
+    percent: 56,
+    get label(): string {
+      return tr('ui.modules.level.loadProgress.bakingTheLights')
+    },
+  },
+  baked: {
+    percent: 95,
+    get label(): string {
+      return tr('ui.modules.level.loadProgress.applyingTheLight')
+    },
+  },
+  done: {
+    percent: 100,
+    get label(): string {
+      return tr('ui.modules.level.loadProgress.openingTheLevel')
+    },
+  },
 } as const
 
 /**

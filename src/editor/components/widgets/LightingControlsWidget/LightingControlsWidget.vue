@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Eye, EyeOff, LoaderCircle, Power } from 'lucide-vue-next'
 import { computed } from 'vue'
+import { t } from '../../../modules/i18n/i18n.ts'
 import FieldLabel from '../../FieldLabel.vue'
 import TreeBranch from '../../TreeBranch.vue'
 import ToggleButton from '../../ToggleButton.vue'
@@ -75,10 +76,10 @@ const luminosityFieldId = computed<string>(() => {
  */
 const luminosityLabel = computed<string>(() => {
   if (isRainbow.value) {
-    return 'Texture Rainbow luminosity'
+    return t('lighting.textureRainbowLuminosity')
   }
 
-  return 'Flat luminosity'
+  return t('lighting.flatLuminosity')
 })
 
 /**
@@ -152,10 +153,10 @@ const flatNormalShading = computed<boolean>({
  */
 const flatNormalsTooltip = computed<string>(() => {
   if (flatNormalShading.value) {
-    return 'Bake the light with the smooth corner normals. Affects the export.'
+    return t('lighting.smoothNormals')
   }
 
-  return 'Bake the light with the flat face normals. Affects the export.'
+  return t('lighting.flatNormals')
 })
 
 /**
@@ -183,10 +184,10 @@ const dynamicLights = computed<boolean>({
  */
 const staticLightsTooltip = computed<string>(() => {
   if (staticLights.value) {
-    return 'Turn the static lights off. Affects the export.'
+    return t('lighting.staticOff')
   }
 
-  return 'Turn the static lights on. Affects the export.'
+  return t('lighting.staticOn')
 })
 
 /**
@@ -198,10 +199,10 @@ const staticLightsTooltip = computed<string>(() => {
  */
 const dynamicLightsTooltip = computed<string>(() => {
   if (dynamicLights.value) {
-    return 'Turn the dynamic lights off. Affects the export.'
+    return t('lighting.dynamicOff')
   }
 
-  return 'Turn the dynamic lights on. Affects the export.'
+  return t('lighting.dynamicOn')
 })
 
 /**
@@ -229,18 +230,18 @@ const particles = computed<boolean>({
  */
 const particlesTooltip = computed<string>(() => {
   if (particles.value) {
-    return 'Hide the particles'
+    return t('lighting.hideParticles')
   }
 
-  return 'Show the particles'
+  return t('lighting.showParticles')
 })
 </script>
 
 <template>
   <div class="LightingControlsWidget">
-    <FieldLabel class="field" inline label="Lighting Profile" for="lighting-profile">
+    <FieldLabel class="field" inline :label="t('lighting.profile')" for="lighting-profile">
       <div class="row">
-        <select id="lighting-profile" v-model="profile" aria-label="Lighting profile">
+        <select id="lighting-profile" v-model="profile" :aria-label="t('lighting.profileAria')">
           <option v-for="option in LIGHTING_PROFILES" :key="option.value" :value="option.value">
             {{ option.label }}
           </option>
@@ -250,12 +251,18 @@ const particlesTooltip = computed<string>(() => {
           :class="{ 'is-baking': isBakingLighting }"
           :size="14"
           aria-hidden="true"
-          v-tooltip="'Baking the light'"
+          v-tooltip="t('lighting.baking')"
         />
       </div>
     </FieldLabel>
 
-    <FieldLabel v-if="showsLuminosity" class="field flat-field" inline label="Luminosity" :for="luminosityFieldId">
+    <FieldLabel
+      v-if="showsLuminosity"
+      class="field flat-field"
+      inline
+      :label="t('lighting.luminosity')"
+      :for="luminosityFieldId"
+    >
       <template #leading>
         <TreeBranch arm-side="right" />
       </template>
@@ -274,7 +281,7 @@ const particlesTooltip = computed<string>(() => {
       </div>
     </FieldLabel>
 
-    <FieldLabel v-if="showsStaticSwitch" class="field" inline label="Static lights" for="static-lights">
+    <FieldLabel v-if="showsStaticSwitch" class="field" inline :label="t('lighting.static')" for="static-lights">
       <template #leading>
         <TreeBranch arm-side="right" />
       </template>
@@ -282,7 +289,7 @@ const particlesTooltip = computed<string>(() => {
         <ToggleButton
           id="static-lights"
           :pressed="staticLights"
-          label="Static lights"
+          :label="t('lighting.static')"
           :tooltip="staticLightsTooltip"
           @update:pressed="staticLights = $event"
         >
@@ -291,7 +298,7 @@ const particlesTooltip = computed<string>(() => {
       </div>
     </FieldLabel>
 
-    <FieldLabel class="field" inline label="Dynamic lights" for="dynamic-lights">
+    <FieldLabel class="field" inline :label="t('lighting.dynamic')" for="dynamic-lights">
       <template #leading>
         <TreeBranch :last="!showsStaticSwitch" arm-side="right" />
       </template>
@@ -299,7 +306,7 @@ const particlesTooltip = computed<string>(() => {
         <ToggleButton
           id="dynamic-lights"
           :pressed="dynamicLights"
-          label="Dynamic lights"
+          :label="t('lighting.dynamic')"
           :tooltip="dynamicLightsTooltip"
           @update:pressed="dynamicLights = $event"
         >
@@ -308,7 +315,13 @@ const particlesTooltip = computed<string>(() => {
       </div>
     </FieldLabel>
 
-    <FieldLabel class="field" inline label="Particles" for="particles" :class="{ 'is-disabled': !dynamicLights }">
+    <FieldLabel
+      class="field"
+      inline
+      :label="t('lighting.particles')"
+      for="particles"
+      :class="{ 'is-disabled': !dynamicLights }"
+    >
       <template #leading>
         <TreeBranch v-if="showsStaticSwitch" :arm="false" arm-side="right" />
         <span v-else class="nested-indent" aria-hidden="true"></span>
@@ -319,7 +332,7 @@ const particlesTooltip = computed<string>(() => {
           id="particles"
           :pressed="particles"
           :disabled="!dynamicLights"
-          label="Particles"
+          :label="t('lighting.particles')"
           :tooltip="particlesTooltip"
           @update:pressed="particles = $event"
         >
@@ -328,7 +341,7 @@ const particlesTooltip = computed<string>(() => {
       </div>
     </FieldLabel>
 
-    <FieldLabel v-if="showsStaticSwitch" class="field" inline label="Flat shading" for="flat-normals">
+    <FieldLabel v-if="showsStaticSwitch" class="field" inline :label="t('lighting.flat')" for="flat-normals">
       <template #leading>
         <TreeBranch last arm-side="right" />
       </template>
@@ -336,7 +349,7 @@ const particlesTooltip = computed<string>(() => {
         <ToggleButton
           id="flat-normals"
           :pressed="flatNormalShading"
-          label="Flat shading"
+          :label="t('lighting.flat')"
           :tooltip="flatNormalsTooltip"
           @update:pressed="flatNormalShading = $event"
         >

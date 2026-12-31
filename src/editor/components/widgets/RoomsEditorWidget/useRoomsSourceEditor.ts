@@ -40,6 +40,7 @@ import {
 } from '../../../modules/roomsDsl/sourceHistory.ts'
 import { bytesOf, entryOfName } from '../../../modules/textures/textureCatalog.ts'
 import { textureTokensOf } from '../../../modules/roomsDsl/textureTokens.ts'
+import { t as tr } from '../../../modules/i18n/i18n.ts'
 
 /**
  * The editor of the field, as much as the source logic reads and writes of it.
@@ -588,7 +589,7 @@ export function useRoomsSourceEditor(context: RoomsSourceEditorContext): RoomsSo
           return
         }
 
-        rebuildError.value = 'The level could not be rebuilt.'
+        rebuildError.value = tr('roomsEditor.rebuildFailed')
       })
       .finally(() => {
         applying = false
@@ -803,14 +804,18 @@ export function useRoomsSourceEditor(context: RoomsSourceEditorContext): RoomsSo
    */
   const resetTooltip = computed(() => {
     if (!canResetSource.value) {
-      return 'There is nothing to reset'
+      return tr('ui.components.widgets.RoomsEditorWidget.useRoomsSourceEditor.thereIsNothingToReset')
     }
 
     if (hasLevelSource.value) {
-      return 'Reset to the source of the level, and drop the undo history'
+      return tr(
+        'ui.components.widgets.RoomsEditorWidget.useRoomsSourceEditor.resetToTheSourceOfTheLevelAndDropTheUndoHistory',
+      )
     }
 
-    return 'Reset to the level of its files, and drop the undo history'
+    return tr(
+      'ui.components.widgets.RoomsEditorWidget.useRoomsSourceEditor.resetToTheLevelOfItsFilesAndDropTheUndoHistory',
+    )
   })
 
   /**
@@ -818,10 +823,14 @@ export function useRoomsSourceEditor(context: RoomsSourceEditorContext): RoomsSo
    */
   const resetExplanation = computed(() => {
     if (hasLevelSource.value) {
-      return 'The source goes back to the source the level was built from (the source of the blank level), the draft of the level goes, and the undo history of the level goes with it.'
+      return tr(
+        'ui.components.widgets.RoomsEditorWidget.useRoomsSourceEditor.theSourceGoesBackToTheSourceTheLevelWasBuiltFromTheSourceOfTheBlankLev',
+      )
     }
 
-    return 'The source goes back to the level of its files: the .rooms text goes, the draft of the level goes, and the undo history of the level goes with it.'
+    return tr(
+      'ui.components.widgets.RoomsEditorWidget.useRoomsSourceEditor.theSourceGoesBackToTheLevelOfItsFilesTheRoomsTextGoesTheDraftOfTheLeve',
+    )
   })
 
   /**

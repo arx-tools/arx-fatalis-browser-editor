@@ -27,6 +27,7 @@ import View3DWidget from './components/widgets/View3DWidget/View3DWidget.vue'
 import { WIDGET_KINDS } from './modules/layout/widgetKinds.ts'
 import { VueWidget } from './modules/vueWidget/VueWidget.ts'
 import type { WidgetDefinition } from './modules/layout/widgetDefinition.ts'
+import { t as tr } from './modules/i18n/i18n.ts'
 
 /**
  * One fixed view of the level.
@@ -48,7 +49,9 @@ import type { WidgetDefinition } from './modules/layout/widgetDefinition.ts'
 export const widgetDefinitions: readonly WidgetDefinition[] = [
   {
     kind: WIDGET_KINDS.view3d,
-    label: '3D View',
+    get label(): string {
+      return tr('ui.widgetDefinitions.3dView')
+    },
     group: 'rendering',
     create: (): Widget => {
       return new VueWidget(View3DWidget)
@@ -56,7 +59,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.fixedView,
-    label: 'Fixed View',
+    get label(): string {
+      return tr('ui.widgetDefinitions.fixedView')
+    },
     group: 'rendering',
     create: (_label, instance): Widget => {
       return new VueWidget(FixedViewWidget, { instance })
@@ -64,7 +69,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.minimap,
-    label: 'Minimap Controls',
+    get label(): string {
+      return tr('ui.widgetDefinitions.minimapControls')
+    },
     group: 'controls',
     create: (): Widget => {
       return new VueWidget(MinimapWidget)
@@ -72,7 +79,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.cameraControls,
-    label: 'Camera Controls',
+    get label(): string {
+      return tr('ui.widgetDefinitions.cameraControls')
+    },
     contentSized: true,
     group: 'controls',
     create: (): Widget => {
@@ -81,7 +90,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.lightingControls,
-    label: 'Global Lighting Controls',
+    get label(): string {
+      return tr('ui.widgetDefinitions.globalLightingControls')
+    },
     contentSized: true,
     group: 'controls',
     create: (): Widget => {
@@ -90,7 +101,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.editSettings,
-    label: 'Translate Snapping Controls',
+    get label(): string {
+      return tr('ui.widgetDefinitions.translateSnappingControls')
+    },
     contentSized: true,
     group: 'controls',
     create: (): Widget => {
@@ -99,7 +112,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.csgOperations,
-    label: 'CSG Operations',
+    get label(): string {
+      return tr('ui.widgetDefinitions.csgOperations')
+    },
     contentSized: true,
     group: 'controls',
     create: (): Widget => {
@@ -108,7 +123,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.normalsControls,
-    label: 'Normals Controls',
+    get label(): string {
+      return tr('ui.widgetDefinitions.normalsControls')
+    },
     contentSized: true,
     group: 'controls',
     create: (): Widget => {
@@ -117,7 +134,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.undoRedo,
-    label: 'Undo and Redo',
+    get label(): string {
+      return tr('ui.widgetDefinitions.undoAndRedo')
+    },
     contentSized: true,
     group: 'controls',
     create: (): Widget => {
@@ -126,7 +145,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.roomInspector,
-    label: 'Room Inspector',
+    get label(): string {
+      return tr('ui.widgetDefinitions.roomInspector')
+    },
     contentSized: true,
     group: 'info',
     create: (label): Widget => {
@@ -135,7 +156,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.roomsEditor,
-    label: '.rooms Editor',
+    get label(): string {
+      return tr('ui.widgetDefinitions.roomsEditor')
+    },
     group: 'controls',
     create: (): Widget => {
       return new VueWidget(RoomsEditorWidget)
@@ -143,7 +166,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.entityList,
-    label: 'Entity Inspector',
+    get label(): string {
+      return tr('ui.widgetDefinitions.entityInspector')
+    },
     contentSized: true,
     group: 'info',
     create: (label): Widget => {
@@ -152,7 +177,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.groupInspector,
-    label: 'Group Inspector',
+    get label(): string {
+      return tr('ui.widgetDefinitions.groupInspector')
+    },
     contentSized: true,
     group: 'info',
     create: (label): Widget => {
@@ -161,7 +188,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.anchorControls,
-    label: 'Anchor Controls',
+    get label(): string {
+      return tr('ui.widgetDefinitions.anchorControls')
+    },
     contentSized: true,
     group: 'controls',
     create: (label): Widget => {
@@ -170,7 +199,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.mapStatistics,
-    label: 'Map Statistics',
+    get label(): string {
+      return tr('ui.widgetDefinitions.mapStatistics')
+    },
     contentSized: true,
     group: 'info',
     create: (label): Widget => {
@@ -179,7 +210,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.polygonInspector,
-    label: 'Polygon Inspector',
+    get label(): string {
+      return tr('ui.widgetDefinitions.polygonInspector')
+    },
     contentSized: true,
     group: 'info',
     create: (label): Widget => {
@@ -188,7 +221,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.textures,
-    label: 'Texture Inspector',
+    get label(): string {
+      return tr('ui.widgetDefinitions.textureInspector')
+    },
     group: 'info',
     create: (label): Widget => {
       return new VueWidget(TextureMapperWidget, { label })
@@ -196,7 +231,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.selectionInspector,
-    label: 'Selection Inspector',
+    get label(): string {
+      return tr('ui.widgetDefinitions.selectionInspector')
+    },
     group: 'info',
     create: (label): Widget => {
       return new VueWidget(SelectionInspectorWidget, { label })
@@ -204,7 +241,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.faceFlagMapper,
-    label: 'Face Flag Mapper',
+    get label(): string {
+      return tr('ui.widgetDefinitions.faceFlagMapper')
+    },
     group: 'controls',
     create: (label): Widget => {
       return new VueWidget(FaceFlagMapperWidget, { label })
@@ -212,7 +251,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.clipboard,
-    label: 'Clipboard',
+    get label(): string {
+      return tr('ui.widgetDefinitions.clipboard')
+    },
     group: 'info',
     create: (label): Widget => {
       return new VueWidget(ClipboardWidget, { label })
@@ -220,7 +261,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.lightInspector,
-    label: 'Light Inspector',
+    get label(): string {
+      return tr('ui.widgetDefinitions.lightInspector')
+    },
     group: 'info',
     create: (label): Widget => {
       return new VueWidget(LightInspectorWidget, { label })
@@ -228,7 +271,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.lightEditor,
-    label: 'Light Editor',
+    get label(): string {
+      return tr('ui.widgetDefinitions.lightEditor')
+    },
     group: 'controls',
     create: (label): Widget => {
       return new VueWidget(LightEditorWidget, { label })
@@ -236,7 +281,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.uvMapper,
-    label: 'UV Mapper',
+    get label(): string {
+      return tr('ui.widgetDefinitions.uvMapper')
+    },
     group: 'controls',
     create: (label): Widget => {
       return new VueWidget(UvMapperWidget, { label })
@@ -244,7 +291,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.keyboardShortcuts,
-    label: 'Keyboard Shortcuts',
+    get label(): string {
+      return tr('ui.widgetDefinitions.keyboardShortcuts')
+    },
     contentSized: true,
     group: 'info',
     create: (label): Widget => {
@@ -253,7 +302,9 @@ export const widgetDefinitions: readonly WidgetDefinition[] = [
   },
   {
     kind: WIDGET_KINDS.renderPerformance,
-    label: 'Render Performance',
+    get label(): string {
+      return tr('ui.widgetDefinitions.renderPerformance')
+    },
     contentSized: true,
     group: 'info',
     create: (label): Widget => {

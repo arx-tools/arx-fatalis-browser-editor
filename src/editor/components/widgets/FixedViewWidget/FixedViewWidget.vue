@@ -4,6 +4,7 @@ import { OrthographicCamera, Vector2 } from 'three'
 import type { ArxPolygon } from 'arx-convert/types'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
+import { t } from '../../../modules/i18n/i18n.ts'
 import { isAnchorTicksVisible, isAnchorsVisible } from '../../../modules/anchors/anchorMode.ts'
 import { anchorGraphState } from '../../../modules/anchors/anchorGraphStore.ts'
 import { levelRevision } from '../../../modules/level/edit/editing.ts'
@@ -676,7 +677,7 @@ onBeforeUnmount(() => {
       <polygon points="5.5,1 10,15 1,15" />
     </svg>
     <div class="direction">
-      <select v-model="direction" aria-label="The direction of the fixed view" @wheel.stop>
+      <select v-model="direction" :aria-label="t('fixedView.direction')" @wheel.stop>
         <option v-for="option in FIXED_VIEW_MODES" :key="option.id" :value="option.id">{{ option.label }}</option>
       </select>
     </div>

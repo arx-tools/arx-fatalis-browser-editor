@@ -1,4 +1,5 @@
 import type { ArxPolygon } from 'arx-convert/types'
+import { t } from '../../../modules/i18n/i18n.ts'
 import type { TextureGroup } from '../../../modules/textures/search.ts'
 
 /**
@@ -12,18 +13,21 @@ import type { TextureGroup } from '../../../modules/textures/search.ts'
 export type SelectionTextureSource = TextureGroup | 'missing'
 
 /**
- * The name a face without a texture container shows as.
- */
-const NO_TEXTURE = '(no texture)'
-
-/**
  * The caption of the groups, in the order the widget shows them.
  */
 const GROUP_LABELS: Readonly<Record<SelectionTextureSource, string>> = {
-  'arx-materials': 'Arx Fatalis materials',
-  'arx-items': 'Arx Fatalis items',
-  custom: 'Custom',
-  missing: 'Missing',
+  get 'arx-materials'(): string {
+    return t('textures.groupArxMaterials')
+  },
+  get 'arx-items'(): string {
+    return t('textures.groupArxItems')
+  },
+  get custom(): string {
+    return t('textures.sourceCustom')
+  },
+  get missing(): string {
+    return t('textures.groupMissing')
+  },
 }
 
 /**
@@ -158,7 +162,7 @@ export function selectionSummaryOf(input: SelectionInput): SelectionSummary {
     count = count + 1
 
     const known = textureNameOf(polygon.textureContainerId)
-    const name = known ?? NO_TEXTURE
+    const name = known ?? t('textures.noTexture')
     let source: SelectionTextureSource = 'missing'
 
     if (known !== undefined) {

@@ -1,5 +1,6 @@
 import { roundToNDecimals } from '../../../modules/numbers.ts'
 import type { CameraPose } from '../camera/cameraPose.ts'
+import { t as tr } from '../../../modules/i18n/i18n.ts'
 
 /**
  * The name of one field of the camera form.
@@ -42,8 +43,18 @@ export type CameraFieldGroup = {
  * The groups of the form, in the order the form shows them.
  */
 export const cameraFieldGroups: readonly CameraFieldGroup[] = [
-  { label: 'Position', fields: ['x', 'y', 'z'] },
-  { label: 'Rotation', fields: ['pitch', 'yaw', 'roll'] },
+  {
+    get label(): string {
+      return tr('ui.components.widgets.CameraControlsWidget.cameraFields.position')
+    },
+    fields: ['x', 'y', 'z'],
+  },
+  {
+    get label(): string {
+      return tr('ui.components.widgets.CameraControlsWidget.cameraFields.rotation')
+    },
+    fields: ['pitch', 'yaw', 'roll'],
+  },
 ]
 
 /**

@@ -7,6 +7,7 @@ import {
   type GeneratedAnchor,
 } from '../../../generator/anchor-generator.js'
 import type { AnchorWorkerRequest, AnchorWorkerResponse } from '../../../generator/anchor-worker.ts'
+import { t as tr } from '../i18n/i18n.ts'
 
 /**
  * A generated anchor graph, in the shape the FTS export and the overlay read.
@@ -91,7 +92,11 @@ function assertValidAnchorGraph(graph: GeneratedAnchorGraph): void {
   const problems = validateAnchors(graph)
 
   if (problems.length > 0) {
-    throw new Error(`The generated anchor graph is invalid: ${problems.slice(0, 3).join(', ')}`)
+    throw new Error(
+      tr('ui.modules.anchors.generatorClient.theGeneratedAnchorGraphIsInvalidP0', {
+        p0: problems.slice(0, 3).join(', '),
+      }),
+    )
   }
 }
 
@@ -169,14 +174,14 @@ export async function generateAnchorGraph(
         if (error instanceof Error) {
           reject(error)
         } else {
-          reject(new Error('The generated anchor graph could not be validated.'))
+          reject(new Error(tr('tools.anchorInvalid')))
         }
       }
     })
 
     worker.addEventListener('error', (event) => {
       worker.terminate()
-      let message = 'The anchor worker failed.'
+      let message = tr('ui.modules.anchors.generatorClient.theAnchorWorkerFailed')
 
       if (event.message !== '') {
         message = event.message

@@ -7,6 +7,7 @@ import {
 } from '../history/records/roomsSource.ts'
 import type { HistoryRecord } from '../history/records/types.ts'
 import type { FoldMark } from '../editorText/foldBlocks.ts'
+import { t as tr } from '../i18n/i18n.ts'
 
 /**
  * The applier of a step of the source of the `.rooms` editor: it applies a change to the source on the screen, and runs
@@ -173,7 +174,9 @@ export function roomsSourceCommandOf(record: HistoryRecord): HistoryCommand | un
   }
 
   return {
-    label: 'Edit the .rooms source',
+    get label(): string {
+      return tr('ui.modules.roomsDsl.sourceHistory.editTheRoomsSource')
+    },
     record,
     // the source is metadata of the level: the rebuild replaces every polygon, and the step of the text is not one of
     // the faces (a rebuild keeps it, see `History.dropLevelSteps`)

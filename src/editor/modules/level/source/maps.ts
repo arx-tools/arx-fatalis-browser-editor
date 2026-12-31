@@ -35,6 +35,7 @@ import { loadRoomNamesOf } from '../../rooms/roomNamesStart.ts'
 import { readRoomsDraft, writeRoomsDraft } from '../../roomsDsl/roomsDraft.ts'
 import { rebuildLevelFromRooms } from '../../roomsDsl/liveRooms.ts'
 import type { LevelManifest } from '../../../../generator/manifest.ts'
+import { t as tr } from '../../i18n/i18n.ts'
 import type { EditorSettings } from './editorSettings.ts'
 import { clearDataDirScan, readDataFile, scanLevelNumbers } from './dataDir.ts'
 import { currentMapId, DEFAULT_MAP_ID, MAP_PARAMETER, mapSlugOf, rememberMapId } from './maps/mapId.ts'
@@ -165,8 +166,20 @@ export type MapGroupEntry = {
  * under the `<optgroup>` of its group and the header puts the `Blank:` before the chosen one (2026-11-06).
  */
 const BLANK_PRESETS: ReadonlyArray<{ id: string; label: string; preset: NewLevelPreset }> = [
-  { id: 'minimal', label: 'Minimal', preset: MINIMAL_PRESET },
-  { id: 'flat', label: 'Flat Plane', preset: FLAT_PRESET },
+  {
+    id: 'minimal',
+    get label(): string {
+      return tr('ui.modules.level.source.maps.minimal')
+    },
+    preset: MINIMAL_PRESET,
+  },
+  {
+    id: 'flat',
+    get label(): string {
+      return tr('ui.modules.level.source.maps.flatPlane')
+    },
+    preset: FLAT_PRESET,
+  },
 ]
 
 /**
@@ -681,16 +694,41 @@ export const mapGroups = computed<MapGroupEntry[]>(() => {
   const arx: MapEntry[] = arxLevels.value.map((level) => {
     const id = `arx:${level}`
 
-    return { id, group: 'arx', label: `Level ${level}`, edited: edited.has(id) }
+    return {
+      id,
+      group: 'arx',
+      get label(): string {
+        return tr('ui.modules.level.source.maps.levelP0', { p0: level })
+      },
+      edited: edited.has(id),
+    }
   })
   const custom: MapEntry[] = customMaps.value.map((entry) => {
     return { id: entry.id, group: 'custom', label: entry.name, edited: edited.has(entry.id) }
   })
 
   const groups: MapGroupEntry[] = [
-    { group: 'blank', label: 'Blank maps', entries: blanks },
-    { group: 'arx', label: 'Original Arx levels', entries: arx },
-    { group: 'custom', label: 'Custom maps', entries: custom },
+    {
+      group: 'blank',
+      get label(): string {
+        return tr('ui.modules.level.source.maps.blankMaps')
+      },
+      entries: blanks,
+    },
+    {
+      group: 'arx',
+      get label(): string {
+        return tr('ui.modules.level.source.maps.originalArxLevels')
+      },
+      entries: arx,
+    },
+    {
+      group: 'custom',
+      get label(): string {
+        return tr('ui.modules.level.source.maps.customMaps')
+      },
+      entries: custom,
+    },
   ]
 
   return groups.filter((group) => {
@@ -750,7 +788,7 @@ export function missingDataDirMapOf(
     return undefined
   }
 
-  return `Level ${requested.slice('arx:'.length)}`
+  return tr('ui.modules.level.source.maps.levelP0_2', { p0: requested.slice('arx:'.length) })
 }
 
 /**

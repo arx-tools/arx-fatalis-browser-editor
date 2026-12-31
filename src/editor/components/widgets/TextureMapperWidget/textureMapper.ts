@@ -2,6 +2,7 @@ import { formatCount } from '../../../modules/format.ts'
 import { filteredEntries, type TextureFilter } from '../../../modules/textures/search.ts'
 import { stemOf } from '../../../modules/textures/textureCatalog.ts'
 import type { TextureEntry } from '../../../modules/textures/textureEntry.ts'
+import { t as tr } from '../../../modules/i18n/i18n.ts'
 
 /**
  * How many textures a page of the list holds.
@@ -123,9 +124,16 @@ export function texturePageOf(
     from = 0
   } else if (from === to) {
     // one texture is a page of one: a range of the same number twice reads worse than the count
-    label = `${formatCount(from)} of ${formatCount(filtered.length)}`
+    label = tr('ui.components.widgets.TextureMapperWidget.textureMapper.p0OfP1', {
+      p0: formatCount(from),
+      p1: formatCount(filtered.length),
+    })
   } else {
-    label = `${formatCount(from)}-${formatCount(to)} of ${formatCount(filtered.length)}`
+    label = tr('ui.components.widgets.TextureMapperWidget.textureMapper.p0P1OfP2', {
+      p0: formatCount(from),
+      p1: formatCount(to),
+      p2: formatCount(filtered.length),
+    })
   }
 
   return { entries: shown, page: current, pageCount, total: filtered.length, from, to, label }

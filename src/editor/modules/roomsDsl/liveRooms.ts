@@ -16,6 +16,7 @@ import { repaintLevelTextures, repaintLevelView } from '../level/edit/levelTextu
 import { writeBakedColors } from '../level/edit/levelTextures/bakedColors.ts'
 import { selectRoom } from '../rooms/roomStore.ts'
 import { selectionStore } from '../selection/selectionStore.ts'
+import { t as tr } from '../i18n/i18n.ts'
 
 /**
  * The side of a square the faces of a source are cut into, in the units of the game.
@@ -155,7 +156,7 @@ function messageOf(error: unknown): string {
     return error.message
   }
 
-  return 'The source of the level could not be built.'
+  return tr('ui.modules.roomsDsl.liveRooms.theSourceOfTheLevelCouldNotBeBuilt')
 }
 
 /**

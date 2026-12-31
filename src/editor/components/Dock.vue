@@ -28,7 +28,7 @@ onMounted(() => {
   const element = host.value
 
   if (element === null) {
-    throw new Error('The dock has no host element.')
+    throw new Error(t('dock.noHost'))
   }
 
   shell.value = createEditorShell(element, widgetDefinitions, mountWidgetOverlay)

@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n/i18n.ts'
 import { TEXTURE_GROUPS, type TextureGroup } from './search.ts'
 import { textureGroupOfName } from './textureCatalog.ts'
 
@@ -74,7 +75,7 @@ export type TextureListGroup = {
  */
 export function textureListLabelOf(source: TextureListSource): string {
   if (source === 'missing') {
-    return 'Missing'
+    return tr('ui.modules.textures.textureGroups.missing')
   }
 
   for (const group of TEXTURE_GROUPS) {

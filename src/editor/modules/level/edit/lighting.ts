@@ -3,6 +3,7 @@ import { shallowRef, watch, type ShallowRef } from 'vue'
 import { bakeLlfColorsInChunks } from '../../../../generator/lighting.ts'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { announceProgress, bakeProgress, progressOfStep, type LoadProgressHandler } from '../loadProgress.ts'
+import { t as tr } from '../../i18n/i18n.ts'
 import { writeBakedColors } from './levelTextures/bakedColors.ts'
 import { lightingCacheVersion } from './lightingCache.ts'
 import { setFlatLight } from './lightingFlat.ts'
@@ -225,7 +226,7 @@ export async function bakeLighting(): Promise<void> {
 
   // the timing of the bake, in the console of the browser: the realistic profile is the one with the shadows, and the
   // owner watches it there (2026-11-27)
-  const label = `bakeLighting (${lightingProfile.value})`
+  const label = tr('ui.modules.level.edit.lighting.bakelightingP0', { p0: lightingProfile.value })
 
   console.time(label)
 

@@ -1,3 +1,4 @@
+import { t as tr } from '../../../i18n/i18n.ts'
 /**
  * The url and the path of the data directory of the game.
  *
@@ -103,14 +104,22 @@ export function dataFileUrl(dataDir: string, path: string, isDev = IS_DEVELOPMEN
 
   if (local === undefined) {
     if (filePath !== undefined) {
-      throw new Error(`The editor can not read ${dataDir}: a folder of the disk needs its development server.`)
+      throw new Error(
+        tr('ui.modules.level.source.dataDir.url.theEditorCanNotReadP0AFolderOfTheDiskNeedsItsDevelopmentServer', {
+          p0: dataDir,
+        }),
+      )
     }
 
     return `${dataDir.replaceAll(/\/$/gu, '')}/${path}`
   }
 
   if (!isDev) {
-    throw new Error(`The editor can not read ${local}: a folder of the disk needs its development server.`)
+    throw new Error(
+      tr('ui.modules.level.source.dataDir.url.theEditorCanNotReadP0AFolderOfTheDiskNeedsItsDevelopmentServer_2', {
+        p0: local,
+      }),
+    )
   }
 
   return `${LOCAL_DATA_ROUTE}?root=${encodeURIComponent(local)}&path=${encodeURIComponent(path)}`

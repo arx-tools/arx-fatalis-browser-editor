@@ -1,4 +1,5 @@
 import { computed } from 'vue'
+import { t } from '../../../modules/i18n/i18n.ts'
 import { WIDGET_KINDS } from '../../../modules/layout/widgetKinds.ts'
 import { widgetPresence } from '../../../modules/layout/widgetPresence.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
@@ -24,10 +25,10 @@ export const snapActive = computed(() => {
  */
 export const snapTooltip = computed<string>(() => {
   if (snapActive.value) {
-    return 'Turn the snap off (click or hold Shift)'
+    return t('view.snapOff')
   }
 
-  return 'Turn the snap on (click or hold Shift)'
+  return t('view.snapOn')
 })
 
 /**
@@ -49,7 +50,7 @@ export function toggleMagnet(): void {
  */
 export const status = computed(() => {
   if (levelStore.status.value === 'error') {
-    return levelStore.error.value ?? 'Failed to load the level.'
+    return levelStore.error.value ?? t('view.loadFailed')
   }
 
   // the wait of a load is the cover of the app (`LoadingOverlay`), with the words over it: the widget stays clean
@@ -87,8 +88,8 @@ export const hud = computed(() => {
   }
 
   return [
-    `position  ${pose.position.x.toFixed(2)}  ${pose.position.y.toFixed(2)}  ${pose.position.z.toFixed(2)}`,
-    `rotation  ${pose.angle.pitch.toFixed(2)}  ${pose.angle.yaw.toFixed(2)}  0.00`,
+    `${t('view.hudPosition')}  ${pose.position.x.toFixed(2)}  ${pose.position.y.toFixed(2)}  ${pose.position.z.toFixed(2)}`,
+    `${t('view.hudRotation')}  ${pose.angle.pitch.toFixed(2)}  ${pose.angle.yaw.toFixed(2)}  0.00`,
   ].join('\n')
 })
 
@@ -114,8 +115,8 @@ export const roomReadout = computed(() => {
   const name = roomNameOf(room)
 
   if (name === undefined) {
-    return `room ${room}`
+    return t('view.hudRoom', { room })
   }
 
-  return `room ${room} · ${name}`
+  return t('view.hudRoomWithName', { room, name })
 })

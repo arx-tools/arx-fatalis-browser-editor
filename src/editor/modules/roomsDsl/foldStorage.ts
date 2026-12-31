@@ -1,6 +1,7 @@
 import type { FoldMark } from '../editorText/foldBlocks.ts'
 import { reportProblem } from '../persistedRef/persistenceProblems.ts'
 import { getLocalStorage, type StorageLike } from '../persistedRef/storage.ts'
+import { t as tr } from '../i18n/i18n.ts'
 
 /**
  * The prefix of the key of the folds of one `.rooms` source.
@@ -69,7 +70,11 @@ export function readRoomsFolds(
   try {
     raw = storage.getItem(roomsFoldsKeyOf(levelFingerprint))
   } catch {
-    reportProblem(PROBLEM_KEY, 'localStorage', 'the browser storage can not be read, the folds of the source are lost')
+    reportProblem(
+      PROBLEM_KEY,
+      'localStorage',
+      tr('ui.modules.roomsDsl.foldStorage.theBrowserStorageCanNotBeReadTheFoldsOfTheSourceAreLost'),
+    )
 
     return []
   }
@@ -111,7 +116,7 @@ export function writeRoomsFolds(
     reportProblem(
       PROBLEM_KEY,
       'localStorage',
-      'the browser storage is not available, the folds of the source are not kept',
+      tr('ui.modules.roomsDsl.foldStorage.theBrowserStorageIsNotAvailableTheFoldsOfTheSourceAreNotKept'),
     )
 
     return
@@ -126,6 +131,10 @@ export function writeRoomsFolds(
 
     storage.setItem(roomsFoldsKeyOf(levelFingerprint), JSON.stringify(folds))
   } catch {
-    reportProblem(PROBLEM_KEY, 'localStorage', 'the browser storage is full, the folds of the source are not kept')
+    reportProblem(
+      PROBLEM_KEY,
+      'localStorage',
+      tr('ui.modules.roomsDsl.foldStorage.theBrowserStorageIsFullTheFoldsOfTheSourceAreNotKept'),
+    )
   }
 }

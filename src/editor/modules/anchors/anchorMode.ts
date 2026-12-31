@@ -2,6 +2,7 @@ import { computed } from 'vue'
 import type { AnchorGeneratorOptions } from '../../../generator/anchor-generator.js'
 import { currentMapId } from '../level/source/maps/mapId.ts'
 import { persistedRef } from '../persistedRef/persistedRef.ts'
+import { t as tr } from '../i18n/i18n.ts'
 
 /**
  * What the editor writes into the anchor graph of an exported level.
@@ -37,12 +38,16 @@ export type AnchorModeOption = {
 export const ANCHOR_MODES: readonly AnchorModeOption[] = [
   {
     id: 'original',
-    label: 'Keep original anchors',
+    get label(): string {
+      return tr('ui.modules.anchors.anchorMode.keepOriginalAnchors')
+    },
     generatorOptions: undefined,
   },
   {
     id: 'keep-all',
-    label: 'Generate anchors',
+    get label(): string {
+      return tr('ui.modules.anchors.anchorMode.generateAnchors')
+    },
     generatorOptions: {
       dropUnreachableComponents: false,
       dropIsolated: false,

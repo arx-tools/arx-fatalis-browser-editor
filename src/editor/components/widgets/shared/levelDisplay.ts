@@ -20,6 +20,21 @@ export const isWireframeVisible = persistedRef<boolean>({
 })
 
 /**
+ * Whether the wireframe of the level shows the export tile grid.
+ *
+ * @remarks
+ * The export grid is the child of the wireframe: it only says which lines the wireframe draws, so it has no effect while
+ * the wireframe is off. With the grid on, the lines follow the baked polygons (the tile grid the export writes); with it
+ * off, the lines of the model faces of a `.rooms` source show the large faces before the bake. The switch belongs to the
+ * `.rooms` editor, and has no keyboard shortcut of its own.
+ */
+export const isExportGridVisible = persistedRef<boolean>({
+  key: 'exportGridVisible',
+  defaultValue: false,
+  persistInLocalStorage: true,
+})
+
+/**
  * Whether the mesh of the level is drawn.
  *
  * @remarks
@@ -201,6 +216,7 @@ export const viewSwitches = {
   mesh: { ref: isMeshVisible, defaultValue: true },
   textures: { ref: isTexturesVisible, defaultValue: true },
   wireframe: { ref: isWireframeVisible, defaultValue: false },
+  exportGrid: { ref: isExportGridVisible, defaultValue: false },
   roomColors: { ref: isRoomColorsVisible, defaultValue: false },
   portals: { ref: isPortalsVisible, defaultValue: false },
   zones: { ref: isZonesVisible, defaultValue: false },

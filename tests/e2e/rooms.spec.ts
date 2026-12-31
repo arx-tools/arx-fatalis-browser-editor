@@ -8,6 +8,7 @@ import {
   lockPointer,
   nextFrames,
   screenshotDifference,
+  seedExportGrid,
   seedLayout,
   selectionCount,
   statOf,
@@ -100,6 +101,7 @@ test('one face selected does not pick its room', async ({ page, browserName }) =
   test.setTimeout(120_000)
 
   await seedLayout(page, roomsLayout)
+  await seedExportGrid(page, true)
   // the pose is in the url: the crosshair looks down on a face of the plane (the rooms layout has no camera form)
   await page.goto('/?map=blank-flat&position=6000,-170,6000&rotation=60,180,0')
   await waitForLevel(page)

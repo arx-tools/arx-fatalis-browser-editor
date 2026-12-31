@@ -98,6 +98,28 @@ export async function seedLayout(page: Page, layout: LayoutNode): Promise<void> 
 }
 
 /**
+ * Seeds the export grid of the view for the next navigation.
+ *
+ * @remarks
+ * The export grid is a view preference in the storage: a test that wants the tile selection instead of the model face
+ * of a `.rooms` source asks for the grid before the page opens. It has to follow {@link seedLayout}, because the layout
+ * of the test clears the storage first.
+ *
+ * @param page The page to prepare.
+ * @param visible Whether the grid view is on.
+ */
+export async function seedExportGrid(page: Page, visible: boolean): Promise<void> {
+  await page.addInitScript((value: boolean) => {
+    if (value) {
+      localStorage.setItem('exportGridVisible', 'true')
+      return
+    }
+
+    localStorage.setItem('exportGridVisible', 'false')
+  }, visible)
+}
+
+/**
  * Seeds the profile of the lighting the editor opens with.
  *
  * @remarks

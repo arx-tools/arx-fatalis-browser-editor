@@ -1618,3 +1618,32 @@ room add 300 300 300 room
     t.assert.strictEqual(level.polygons.length, 9)
   })
 })
+
+void describe('the model faces before the bake', () => {
+  void it('keeps the six faces of an 800 cube as six model quads and bakes them into 384 tiles', (t: TestContext) => {
+    const level = levelOf(`define room {
+  floor custom floor.jpg
+  wall custom wall.jpg
+  ceiling custom ceiling.jpg
+}
+
+room add 800 800 800 room
+`)
+
+    t.assert.strictEqual(level.modelPolygons.length, 6)
+    t.assert.strictEqual(level.polygons.length, 6 * 8 * 8)
+    t.assert.ok(
+      level.modelPolygons.every((polygon) => {
+        return polygon.area === 800 * 800
+      }),
+    )
+  })
+
+  void it('keeps the flat plane as one model face and bakes its 121 tiles', (t: TestContext) => {
+    const level = levelOf(FLAT_SOURCE)
+
+    t.assert.strictEqual(level.modelPolygons.length, 1)
+    t.assert.strictEqual(level.modelPolygons[0]?.area, 1100 * 1100)
+    t.assert.strictEqual(level.polygons.length, 11 * 11)
+  })
+})

@@ -42,7 +42,13 @@ import {
 } from '../../../modules/selection/selectionStore.ts'
 import { openEntityScriptsOf, openPlayerScripts } from '../../../modules/entities/entityScriptDialog.ts'
 import { entityModelHitAt } from '../../../modules/level/entities/entityModels.ts'
-import { isEntitiesVisible, isLevelPickable, isLightsVisible, isRoomColorsVisible } from '../shared/levelDisplay.ts'
+import {
+  isEntitiesVisible,
+  isExportGridVisible,
+  isLevelPickable,
+  isLightsVisible,
+  isRoomColorsVisible,
+} from '../shared/levelDisplay.ts'
 import type { ViewScene } from '../shared/viewScene.ts'
 import { lightMarkerHitAt } from '../shared/lightMarkers.ts'
 import { worldPositionToGame } from '../camera/cameraPose.ts'
@@ -84,6 +90,53 @@ function facePolygonsOfGroup(level: ArxMap, groupId: number): ArxPolygon[] {
   }
 
   return polygons
+}
+
+/**
+ * Reads the baked faces that the model face of a clicked tile covers.
+ *
+ * @remarks
+ * The model view shows the large faces of the source; a click on a tile of one takes the whole face, the same way the
+ * phantom cursor outlines it. Once the face is split (or the export grid is on), the tile is its own face and the
+ * click stays on it. A point on a boundary of two model faces goes to the face of the first tile.
+ *
+ * @param level The level of the view.
+ * @param index The baked face the pick met.
+ *
+ * @returns The face indices of the model face, or `undefined` when the click stays on the baked face.
+ */
+function modelFaceIndicesOf(level: ArxMap, index: number): readonly number[] | undefined {
+  if (isExportGridVisible.value) {
+    return undefined
+  }
+
+  const tile = level.polygons[index]
+
+  if (tile === undefined) {
+    return undefined
+  }
+
+  const model = level.modelFaceOf(tile)
+
+  if (model === undefined || model === tile) {
+    return undefined
+  }
+
+  const indices: number[] = []
+
+  for (const member of level.bakedPolygonsOfModelFaceOf(model)) {
+    const memberIndex = level.polygons.indexOf(member)
+
+    if (memberIndex !== -1) {
+      indices.push(memberIndex)
+    }
+  }
+
+  if (indices.length === 0) {
+    return undefined
+  }
+
+  return indices
 }
 
 /**
@@ -159,7 +212,15 @@ function faceCursorOf(
   if (hit === undefined) {
     crosshairStore.set(undefined)
   } else {
-    crosshairStore.set(hit.polygon, worldPositionToGame(hit.point, level.scenePosition))
+    const point = worldPositionToGame(hit.point, level.scenePosition)
+
+    crosshairStore.set(hit.polygon, point)
+
+    // the model preview shows the large faces of the source: the phantom outlines the face the author sees, not the
+    // baked tile under the point. The grid view keeps the tile of the level.
+    if (polygon !== undefined && !isExportGridVisible.value) {
+      polygon = level.modelPolygonOf(polygon, point) ?? polygon
+    }
   }
 
   let cursor: ArxPolygon[] = []
@@ -460,8 +521,10 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       return
     }
 
-    // a face of a group is locked: the pencil takes the whole group in, or takes it out, in one piece
-    const faces = faceIndicesWithGroupsOf([sweep.index])
+    // a face of a group is locked: the pencil takes the whole group in, or takes it out, in one piece; the model view
+    // takes the whole model face of the tile, the way the phantom of the crosshair outlines it
+    const picked = modelFaceIndicesOf(level, sweep.index) ?? [sweep.index]
+    const faces = faceIndicesWithGroupsOf(picked)
     const polygons = faces.flatMap((face) => {
       const member = level.polygons[face]
 

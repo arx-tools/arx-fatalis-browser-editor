@@ -268,5 +268,6 @@ export function createBlankLevelFiles(preset: NewLevelPreset = DEFAULT_NEW_LEVEL
     dlf: packLevelFile(description, getHeaderSize(description, 'dlf').total),
     fts: packLevelFile(scene, getHeaderSize(scene, 'fts').total),
     llf: packWholeFile(lighting),
+    modelPolygons: level.modelPolygons,
   }
 }

@@ -280,6 +280,17 @@ function contentLabelOf(record: ContentRecord): string {
       return tr('ui.modules.history.records.label.deleteTheSelection')
     }
 
+    const first = record.records[0]
+
+    if (first?.kind === 'subdivideFaces' && record.records.length > 1) {
+      const edit = record.records.at(-1)
+
+      if (edit !== undefined) {
+        // eslint-disable-next-line no-use-before-define -- the dispatcher reads the label of the edit that the split joined
+        return labelOf(edit)
+      }
+    }
+
     return tr('ui.modules.history.records.label.transformTheSelection')
   }
 
@@ -425,6 +436,9 @@ const LABELERS: { [Kind in HistoryRecord['kind']]?: LabelerOf<Kind> } = {
     return tr('ui.modules.history.records.label.setTextureOnP0FaceS', { p0: record.faces.length })
   },
   setUv: uvLabelOf,
+  subdivideFaces: (record) => {
+    return tr('history.subdivideFaces', { p0: record.faces.length })
+  },
   translateFaces: faceStepLabelOf,
 }
 

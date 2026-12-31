@@ -5,6 +5,7 @@ import { isQuad } from 'arx-convert/utils'
 import { getBVHExtremes } from 'three-mesh-bvh'
 import { BufferAttribute, Quaternion, Raycaster, Triangle, Vector3 } from 'three'
 import { createBlankLevelFiles, FLAT_PRESET } from '../../src/editor/modules/level/blankLevel.ts'
+import { compileRooms } from '../../src/generator/roomsDsl/compile.ts'
 import { ArxMap, MIN_SCALE_FACTOR } from '../../src/generator/ArxMap.ts'
 import { clearRegisteredFlatColors, registerFlatColor, wireframeLineColorOf } from '../../src/generator/flatColors.ts'
 import { arxVector3toVector3 } from '../../src/generator/meshes.ts'
@@ -38,6 +39,50 @@ function scaledAround(value: number, pivot: number, factor: number): number {
 }
 
 void describe('ArxMap', () => {
+  void describe('the model wireframe of a source', () => {
+    void it('draws the model faces when the export grid is off', () => {
+      const map = flatMap()
+      const level = compileRooms(FLAT_PRESET.source, {
+        origin: map.scenePosition,
+        tileSize: 100,
+        tiledUvs: 'per-square',
+      })
+
+      map.setModelPolygons(level.modelPolygons)
+
+      assert.equal(map.wireframeGeometryFor(true), map.wireframeGeometry)
+      assert.equal(map.wireframeGeometryFor(false), map.modelWireframeGeometry)
+      assert.ok(
+        map.modelWireframeGeometry.getAttribute('position').count <
+          map.wireframeGeometry.getAttribute('position').count,
+      )
+
+      const tile = map.polygons[0]
+      assert.notStrictEqual(tile, undefined)
+
+      if (tile === undefined) {
+        return
+      }
+
+      const point = {
+        x:
+          tile.vertices.reduce((sum, vertex) => {
+            return sum + vertex.x
+          }, 0) / 4,
+        y:
+          tile.vertices.reduce((sum, vertex) => {
+            return sum + vertex.y
+          }, 0) / 4,
+        z:
+          tile.vertices.reduce((sum, vertex) => {
+            return sum + vertex.z
+          }, 0) / 4,
+      }
+
+      assert.equal(map.modelPolygonOf(tile, point)?.area, 1100 * 1100)
+    })
+  })
+
   void describe('the palette of the lighting', () => {
     void it('takes a block of colors of a big import, without running out of the argument stack', () => {
       const map = flatMap()

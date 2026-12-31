@@ -54,6 +54,13 @@ void describe('createBlankLevelFiles', () => {
     assert.ok(files.llf.byteLength > 0)
   })
 
+  void it('carries the model face of the source before the bake', () => {
+    const files = createBlankLevelFiles(FLAT_PRESET)
+
+    assert.strictEqual(files.modelPolygons?.length, 1)
+    assert.strictEqual(files.modelPolygons?.[0]?.area, 1100 * 1100)
+  })
+
   void it('makes a level of one quad', () => {
     const map = blankMap()
 

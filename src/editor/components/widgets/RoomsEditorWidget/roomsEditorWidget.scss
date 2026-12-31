@@ -25,16 +25,24 @@
   // the eye of the mark: a small switch over the corner of the field, so the pointer finds it without a row of its own.
   // The switch has a plate of its own: it stands over the text, and the guides of the field showed through the
   // transparent button (2026-12-10, the owner)
-  .preview-toggle {
+  .preview-toggle,
+  .export-grid-toggle {
     position: absolute;
     top: 8px;
-    right: 12px;
     z-index: 1;
     background: $surface-app;
 
     &:hover {
       background: $surface-panel;
     }
+  }
+
+  .preview-toggle {
+    right: 12px;
+  }
+
+  .export-grid-toggle {
+    right: 44px;
   }
 
   // the name the caret stands on: its other places take a light box, the one under the caret a step stronger, the way

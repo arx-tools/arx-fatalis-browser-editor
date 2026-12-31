@@ -141,6 +141,16 @@ export type RoomsLineElement =
  * The polygons, the lights and the textures of a level built from a `.rooms` document.
  */
 export type RoomsLevel = {
+  /**
+   * The faces of the surface before the tile grid of the bake.
+   *
+   * @remarks
+   * The baked {@link polygons} cut every piece of the surface into squares of the tile size. These are the same pieces
+   * before that cut: one polygon per piece of a face, with the room, the texture and the flags of the piece. A room of
+   * 800 by 800 by 800 has six of them and 384 baked quads; the preview and TODO 208 can read the model without the
+   * grid of the export.
+   */
+  readonly modelPolygons: readonly ArxPolygon[]
   readonly polygons: readonly ArxPolygon[]
   readonly lights: readonly ArxLight[]
   readonly textureContainers: readonly ArxTextureContainer[]
@@ -1105,6 +1115,50 @@ type RoomsPieceParts = {
 }
 
 /**
+ * Builds the polygon of a whole piece before the tile grid cuts it.
+ *
+ * @remarks
+ * The model face is the rectangle of the piece as one quad. It carries the texture of the piece, its room and its flags,
+ * and the uv of the face over the whole rectangle: the tiled texture repeats on the face the way the baked squares do.
+ * The piece is not repaired for T-junctions or cut into tiles here: that is the work of the bake.
+ *
+ * @param piece The piece of the surface.
+ * @param parts How the faces are cut, and where their textures go.
+ *
+ * @returns The polygon of the piece.
+ */
+function modelPolygonOf(piece: SlicePiece, parts: RoomsPieceParts): ArxPolygon {
+  const { face } = piece
+  const frame: RoomsFrame = {
+    corner: face.corner,
+    uAxis: face.uAxis,
+    vAxis: face.vAxis,
+    windUFirst: face.windUFirst,
+  }
+  const factors: RoomsUvFactors = { u: face.uFactor, v: face.vFactor }
+  const textureContainerId = textureContainerIdOf(parts.containers, face.filename)
+  let flags = ArxPolygonFlags.Quad | ArxPolygonFlags.Tiled
+
+  if (face.stretched) {
+    flags = ArxPolygonFlags.Quad
+  }
+
+  const corners = cornersOf(frame, { u0: piece.u0, v0: piece.v0, u1: piece.u1, v1: piece.v1 })
+
+  return {
+    vertices: verticesOf(corners, factors),
+    textureContainerId,
+    norm: piece.normal,
+    norm2: piece.normal,
+    normals: [piece.normal, piece.normal, piece.normal, piece.normal],
+    transval: 0,
+    area: (piece.u1 - piece.u0) * (piece.v1 - piece.v0),
+    flags,
+    room: piece.room,
+  }
+}
+
+/**
  * Builds the polygons of a piece of the surface of a level.
  *
  * @remarks
@@ -1603,9 +1657,12 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
   // through the CSG, so the wall between them and the floor under the overlap do not stay (2026-12-07, TODO 206)
   // the surface of the level: the air of the rooms minus the cuts, read plane by plane (TODO 436)
   const surface = sliceRoomsOf(rooms, cuts, options.planes)
+  const modelPolygons: ArxPolygon[] = []
   const surfacePolygons: ArxPolygon[] = []
 
   for (const piece of surface.pieces) {
+    modelPolygons.push(modelPolygonOf(piece, { tileSize, tiledUvs, containers }))
+
     for (const polygon of piecePolygonsOf(piece, { tileSize, tiledUvs, containers })) {
       surfacePolygons.push(polygon)
     }
@@ -1629,6 +1686,7 @@ export function buildRoomsLevel(document: RoomsDocument, options: RoomsLevelOpti
   }
 
   return {
+    modelPolygons,
     polygons,
     lights,
     textureContainers: [...containers].map(([filename, id]) => {

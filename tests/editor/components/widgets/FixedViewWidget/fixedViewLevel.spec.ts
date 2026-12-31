@@ -21,6 +21,7 @@ type Switches = {
   portals: boolean
   zones: boolean
   wireframe: boolean
+  exportGrid: boolean
   lit: ReadonlySet<number>
   active: ReadonlySet<number>
   renaming: number | undefined
@@ -75,6 +76,7 @@ function levelOf(over: Partial<Switches> = {}): { level: FixedViewLevel; scene: 
     portals: true,
     zones: false,
     wireframe: false,
+    exportGrid: true,
     lit: new Set(),
     active: new Set(),
     renaming: undefined,
@@ -104,6 +106,9 @@ function levelOf(over: Partial<Switches> = {}): { level: FixedViewLevel; scene: 
     },
     isWireframeVisible: (): boolean => {
       return switches.wireframe
+    },
+    isExportGridVisible: (): boolean => {
+      return switches.exportGrid
     },
     hoverRooms: (): ReadonlySet<number> => {
       return switches.lit

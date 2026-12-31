@@ -21,6 +21,7 @@ import {
   isNormalsVisible,
   showHiddenEntities,
   isWireframeVisible,
+  isExportGridVisible,
   isZonesVisible,
   isFogsVisible,
 } from '../shared/levelDisplay.ts'
@@ -150,7 +151,7 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
 
   // the wireframe is a switch: the view puts it over the mesh only while it is on, and every line takes the color of
   // the flat color of the texture of its face
-  const wireframe = attachWireframe(view.scene, map.wireframeGeometry, {
+  const wireframe = attachWireframe(view.scene, map.wireframeGeometryFor(isExportGridVisible.value), {
     colored: true,
     gray: WIREFRAME_WITHOUT_MESH,
   })

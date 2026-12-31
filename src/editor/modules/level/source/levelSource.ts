@@ -1,3 +1,4 @@
+import type { ArxPolygon } from 'arx-convert/types'
 import { ArxMap } from '../../../../generator/ArxMap.ts'
 import { Settings } from '../../../../generator/Settings.ts'
 import { type LevelFileBuffers, unpackArxFile } from '../../../../generator/files.ts'
@@ -29,6 +30,14 @@ export type LevelFiles = {
    * The lighting: the lights and their colors.
    */
   readonly llf: ArrayBuffer
+  /**
+   * The model faces of a level built from a `.rooms` source, before the bake of the tile grid.
+   *
+   * @remarks
+   * A source that knows its model gives the faces along with the files, so the preview of the editor can show the large
+   * faces of the source before the tile grid: a blank level gives them; a loaded level has no source model here.
+   */
+  readonly modelPolygons?: readonly ArxPolygon[]
 }
 
 /**
@@ -311,6 +320,10 @@ export async function loadLevel(
   // level it comes from), so this stays the one place to build it
   const settings = new Settings({ seed: levelSeed.value })
   const map = new ArxMap(files.dlf, files.fts, files.llf, { settings, unpacked })
+
+  if (files.modelPolygons !== undefined) {
+    map.setModelPolygons(files.modelPolygons)
+  }
 
   // the level made its own seed when it had none: the ref writes it in the url, so the level comes back
   levelSeed.value = map.settings.seed

@@ -250,6 +250,20 @@ void describe('attachWireframe', () => {
     assert.equal(material.depthWrite, true)
   })
 
+  void it('swaps the geometry of the lines for the model preview', () => {
+    const scene = new Scene()
+    const baked = new BufferGeometry()
+    const model = new BufferGeometry()
+    const wireframe = attachWireframe(scene, baked)
+
+    wireframe.setVisible(true)
+    wireframe.setGeometry(model)
+
+    const [lines] = scene.children as Array<LineSegments<BufferGeometry, Material>>
+
+    assert.equal(lines.geometry, model)
+  })
+
   void it('frees its material on dispose, and leaves the geometry of the map alone', () => {
     const scene = new Scene()
     const geometry = new BufferGeometry()

@@ -5,6 +5,7 @@ import { history, metadataCommandOf, type HistoryCommand } from '../../history/h
 import { historyOfMap, rememberMapHistory, type HistorySnapshot } from '../../history/mapHistory.ts'
 import { dropStoredHistory, readStoredHistory } from '../../history/mapHistoryStorage.ts'
 import { commandOf } from '../../history/commands.ts'
+import { createCompositeRecord } from '../../history/records/composite.ts'
 import { createDeleteSelectionRecord } from '../../history/records/deleteSelection.ts'
 import { createDeleteEntitiesRecord } from '../../history/records/entities.ts'
 import { createDeleteFacesRecord } from '../../history/records/faces.ts'
@@ -33,6 +34,7 @@ import { touchLights } from './lightEditing.ts'
 import { touchEntities } from './entityEditing.ts'
 import { requestShadowBake } from './shadowBake.ts'
 import { levelStore } from './levelStore.ts'
+import { subdivideFacesRecordOfCommandOf } from './modelSplit.ts'
 
 /**
  * How long a history action waits before another one can change the level, in milliseconds.
@@ -499,7 +501,23 @@ function withRevision(command: HistoryCommand): HistoryCommand {
  * @param command The step to run.
  */
 export function runStep(command: HistoryCommand): void {
-  history.run(withRevision(command))
+  const map = levelStore.map.value
+  let step = command
+
+  if (map !== undefined) {
+    const splitRecord = subdivideFacesRecordOfCommandOf(map, command.record)
+
+    if (splitRecord !== undefined) {
+      const compositeRecord = createCompositeRecord([splitRecord, command.record])
+      const compositeCommand = commandOf(compositeRecord, map)
+
+      if (compositeCommand !== undefined) {
+        step = compositeCommand
+      }
+    }
+  }
+
+  history.run(withRevision(step))
 }
 
 /**

@@ -106,6 +106,9 @@ export const switchNames: Record<HelpToggle, string> = {
   get wireframe(): string {
     return tr('help.switch.wireframe')
   },
+  get exportGrid(): string {
+    return tr('help.switch.exportGrid')
+  },
   get roomColors(): string {
     return tr('help.switch.roomColors')
   },

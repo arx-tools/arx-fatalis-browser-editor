@@ -32,6 +32,7 @@ import {
 import { deleteLightsCommandOf, insertLightsCommandOf, lightCommandOf } from './commands/lights.ts'
 import { csgFacesCommandOf, importMeshCommandOf, pasteFacesCommandOf } from './commands/meshes.ts'
 import { deleteRoomsCommandOf, roomCommandOf } from './commands/rooms.ts'
+import { subdivideFacesCommandOf } from './commands/subdivision.ts'
 
 /**
  * Builds the command of a record: the step a replay runs.
@@ -76,6 +77,10 @@ export function commandOf(record: HistoryRecord, level: MutableLevel): HistoryCo
 
   if (record.kind === 'mergeTriangles') {
     return mergeTrianglesCommandOf(record, level)
+  }
+
+  if (record.kind === 'subdivideFaces') {
+    return subdivideFacesCommandOf(record, level)
   }
 
   if (record.kind === 'setRoom') {

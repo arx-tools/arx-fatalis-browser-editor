@@ -8,6 +8,7 @@ import {
   lockPointer,
   readPose,
   screenshotDifference,
+  seedExportGrid,
   seedLayout,
   selectionCount,
   waitForLevel,
@@ -290,6 +291,7 @@ test('the edit modes are exclusive, and the keys and the eyes flip them', async 
 
 test('the view switches the edit modes, and each snap sits under its mode', async ({ page }) => {
   await seedLayout(page, layoutWithTheKeys())
+  await seedExportGrid(page, true)
   await page.goto('/?map=blank-flat')
   await waitForLevel(page)
 

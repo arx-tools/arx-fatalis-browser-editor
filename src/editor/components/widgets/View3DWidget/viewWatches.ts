@@ -43,6 +43,7 @@ import {
   isRoomColorsVisible,
   showHiddenEntities,
   isWireframeVisible,
+  isExportGridVisible,
 } from '../shared/levelDisplay.ts'
 import { updateLightMarkers, type LightMarkerTextures } from '../shared/lightMarkers.ts'
 import type { LevelWireframe } from '../shared/levelScene.ts'
@@ -159,8 +160,15 @@ function entityOutlineStatesOf(host: ViewWatchesHost, models: Group | undefined,
  * @returns The stops of the watches, for the unmount of the widget.
  */
 export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
-  const stopWireframe = watch(isWireframeVisible, (visible) => {
-    host.wireframe()?.setVisible(visible)
+  const stopWireframe = watch([isWireframeVisible, isExportGridVisible, levelRevision], () => {
+    const map = host.loadedMap()
+    const wireframe = host.wireframe()
+
+    if (map !== undefined && wireframe !== undefined) {
+      wireframe.setGeometry(map.wireframeGeometryFor(isExportGridVisible.value))
+      wireframe.setVisible(isWireframeVisible.value)
+    }
+
     host.loop().requestRender()
   })
 

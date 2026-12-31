@@ -26,6 +26,7 @@ import {
   isZonesVisible,
   isFogsVisible,
   isWireframeVisible,
+  isExportGridVisible,
 } from '../shared/levelDisplay.ts'
 import { activeFaceGroups } from '../../../modules/groups/groupState.ts'
 import { inGroupOf, selectedGroupPolygons } from '../../../modules/groups/groupSelection.ts'
@@ -342,6 +343,9 @@ onMounted(() => {
     isWireframeVisible: () => {
       return isWireframeVisible.value
     },
+    isExportGridVisible: () => {
+      return isExportGridVisible.value
+    },
     hoverRooms: () => {
       return hoverRooms.value
     },
@@ -429,11 +433,18 @@ const stopWatchingWireframe = watch(isWireframeVisible, (visible) => {
   requestRender()
 })
 
+// the export grid is the child of the wireframe: it chooses the baked tile grid or the model faces of a source
+const stopWatchingWireframeGrid = watch(isExportGridVisible, (exportGrid) => {
+  level?.setWireframeGrid(exportGrid)
+  requestRender()
+})
+
 // an edit changes the polygons, but not the objects this view holds: the level refills its geometry in place,
 // so the mesh and the wireframe of the scene already draw the new faces. What an edit does need is a frame:
 // the views draw on demand, so without this the canvas would keep the picture of the level before the edit.
 const stopWatchingEdit = watch(levelRevision, () => {
   level?.repaintRooms()
+  level?.setWireframeGrid(isExportGridVisible.value)
 
   const current = levelStore.map.value
 
@@ -592,6 +603,7 @@ onBeforeUnmount(() => {
     stopWatchingMode,
     stopWatchingCamera,
     stopWatchingWireframe,
+    stopWatchingWireframeGrid,
     stopWatchingMesh,
     stopWatchingPortals,
     stopWatchingZones,

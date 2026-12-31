@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
-import { Eye, EyeOff, LoaderCircle, UndoDot, WandSparkles } from 'lucide-vue-next'
+import { Eye, EyeOff, Grid3x3, LoaderCircle, UndoDot, WandSparkles } from 'lucide-vue-next'
 import CodeMirrorEditor from '../../codeEditor/CodeMirrorEditor.vue'
 import CodeEditorFooter from '../../codeEditor/CodeEditorFooter.vue'
 import ToggleButton from '../../ToggleButton.vue'
@@ -16,7 +16,9 @@ import {
 } from '../../../modules/level/source/maps.ts'
 import { DIAGNOSTIC_LANE_WIDTH, type CodeDiagnostic } from '../../../modules/editorText/diagnostics.ts'
 import { isRoomsWhitespaceVisible } from '../../../modules/roomsDsl/editorPrefs.ts'
-import { selectionStore } from '../../../modules/selection/selectionStore.ts'
+import { isExportGridVisible, isWireframeVisible } from '../shared/levelDisplay.ts'
+import { selectionStore, SPAWN_ITEM, type SelectionItem } from '../../../modules/selection/selectionStore.ts'
+import { expandFacesToModelFacesOf } from '../../../modules/selection/modelFaceExpansion.ts'
 import { highlightRooms } from '../../../modules/roomsDsl/highlight.ts'
 import {
   clearScriptPreview,
@@ -327,12 +329,69 @@ const scriptPreviewTooltip = computed<string>(() => {
 })
 
 /**
+ * The tooltip of the export-grid switch: what the next click does.
+ */
+const exportGridTooltip = computed<string>(() => {
+  if (isExportGridVisible.value) {
+    return t('roomsEditor.exportGridHide')
+  }
+
+  return t('roomsEditor.exportGridShow')
+})
+
+/**
  * Switches the mark of the lines of the caret.
  *
  * @param value Whether the views show the element of the line.
  */
 function toggleScriptPreview(value: boolean): void {
   isScriptPreviewOn.value = value
+}
+
+/**
+ * Turns the export grid of the wireframe on or off.
+ *
+ * @param value Whether the wireframe shows the polygon boundaries of the baked mesh.
+ */
+function toggleExportGrid(value: boolean): void {
+  isExportGridVisible.value = value
+
+  if (value) {
+    return
+  }
+
+  const map = levelStore.map.value
+  let expanded: ReadonlySet<number> | undefined
+
+  if (map !== undefined) {
+    expanded = expandFacesToModelFacesOf(map, selectionStore.faces.value)
+  }
+
+  if (expanded === undefined) {
+    return
+  }
+
+  let spawnItems: SelectionItem[] = []
+
+  if (selectionStore.spawn.value) {
+    spawnItems = [SPAWN_ITEM]
+  }
+
+  const items: SelectionItem[] = [
+    ...Array.from(selectionStore.lights.value, (light) => {
+      return { index: light, kind: 'light' as const }
+    }),
+    ...Array.from(selectionStore.entities.value, (entity) => {
+      return { index: entity, kind: 'entity' as const }
+    }),
+    ...spawnItems,
+    ...Array.from(expanded, (face) => {
+      return { index: face, kind: 'face' as const }
+    }),
+  ]
+
+  // the toggle is a view change: only the faces of the selection change, the other kinds stay as they are
+  selectionStore.selectMany(items, 'replace')
 }
 
 /**
@@ -654,6 +713,16 @@ onBeforeUnmount(() => {
     />
     <!-- the switch of the mark of the line of the caret: a reading aid of the source, off by default, in the corner of
     the field, the way the magnet of the walkable view sits in the corner of the canvas (2026-12-08, the owner) -->
+    <ToggleButton
+      class="export-grid-toggle"
+      :label="t('roomsEditor.exportGrid')"
+      :pressed="isExportGridVisible"
+      :tooltip="exportGridTooltip"
+      :disabled="!isReady || !isWireframeVisible"
+      @update:pressed="toggleExportGrid"
+    >
+      <Grid3x3 :size="15" aria-hidden="true" />
+    </ToggleButton>
     <ToggleButton
       class="preview-toggle"
       :label="t('roomsEditor.visualize')"

@@ -208,6 +208,12 @@ export type LevelWireframe = {
    */
   readonly setVisible: (visible: boolean) => void
   /**
+   * Replaces the geometry of the lines, between the baked wireframe and the model wireframe of a source.
+   *
+   * @param geometry The geometry to draw; a geometry the lines already hold is left in place.
+   */
+  readonly setGeometry: (geometry: BufferGeometry) => void
+  /**
    * Draws the lines in the color of the faces (the flat color of their textures) or in the plain gray.
    *
    * @param colored Whether the lines should read the color of the faces.
@@ -284,6 +290,13 @@ export function attachWireframe(
       } else {
         scene.remove(lines)
       }
+    },
+    setGeometry: (next: BufferGeometry): void => {
+      if (next === lines.geometry) {
+        return
+      }
+
+      lines.geometry = next
     },
     setColored: (colored: boolean): void => {
       if (coloredMaterial === undefined) {

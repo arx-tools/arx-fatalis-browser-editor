@@ -5,6 +5,7 @@ import {
   editorUrlForLevel,
   layoutWithTheKeys,
   lockPointer,
+  seedExportGrid,
   seedLayout,
   statOf,
   waitForLevel,
@@ -151,6 +152,7 @@ test('a new room of the blank flat plane gets its portals at once', async ({ pag
 
   // the rooms preset holds the statistics, the selection and the room inspector
   await seedLayout(page, roomsLayout)
+  await seedExportGrid(page, true)
   await page.goto('/?map=blank-flat&position=6000,-180,6000&rotation=35,180,0')
   await waitForLevel(page)
 

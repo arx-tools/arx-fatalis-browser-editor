@@ -75,6 +75,31 @@ export type SetBlendRecord = {
 }
 
 /**
+ * The step that permanently splits model faces into their baked tiles.
+ *
+ * @remarks
+ * The preview toggle of the `.rooms` editor is not a step; the first edit of a baked tile makes the split permanent.
+ * The step is part of the same composite as that edit: the split runs before the edit and the undo reverts the edit
+ * first, then puts the large model faces back.
+ */
+export type SubdivideFacesRecord = {
+  readonly version: number
+  readonly kind: 'subdivideFaces'
+  /**
+   * The model faces that were split, by their index in {@link before}.
+   */
+  readonly faces: readonly number[]
+  /**
+   * The model faces of the level before the split.
+   */
+  readonly before: readonly ArxPolygon[]
+  /**
+   * The model faces of the level after the split, with the baked tiles in the place of the large faces.
+   */
+  readonly after: readonly ArxPolygon[]
+}
+
+/**
  * The step that merges two triangles into one quad.
  */
 export type MergeTrianglesRecord = {

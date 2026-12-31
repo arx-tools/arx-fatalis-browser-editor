@@ -6,6 +6,7 @@ import {
   layoutWithTheKeys,
   lockPointer,
   readPose,
+  seedExportGrid,
   seedLayout,
   selectionCount,
   statOf,
@@ -407,6 +408,7 @@ test('a step of the history survives a reload', async ({ page, browserName }) =>
   // the blank level: it is there without a folder, and it is the same file on every load, so the stored steps may come
   // back on it (a level of the network has no value in the list to load again)
   await seedLayout(page, layoutWithTheKeys())
+  await seedExportGrid(page, true)
   await page.goto('/?map=blank-flat')
   await waitForLevel(page)
 
@@ -465,6 +467,7 @@ test('the steps taken back are still the redo after a reload', async ({ page, br
   // the blank level: it is there without a folder, and it is the same file on every load, so the stored steps may come
   // back on it (a level of the network has no value in the list to load again)
   await seedLayout(page, layoutWithTheKeys())
+  await seedExportGrid(page, true)
   await page.goto('/?map=blank-flat')
   await waitForLevel(page)
 

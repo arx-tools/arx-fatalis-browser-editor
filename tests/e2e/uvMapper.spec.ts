@@ -4,6 +4,7 @@ import {
   editorUrlForLevel,
   lockPointer,
   readPose,
+  seedExportGrid,
   seedLayout,
   selectionCount,
   uvLayout,
@@ -33,6 +34,7 @@ test('a corner dragged on the texture moves the uv of the face, and the undo tak
   test.setTimeout(120_000)
 
   await seedLayout(page, uvLayout())
+  await seedExportGrid(page, true)
   await page.goto('/?map=blank-flat')
 
   const view = page.locator('[data-widget-kind="3d-view"] canvas').first()
@@ -505,6 +507,7 @@ test('a selection of faces with other uv shows the texture, and the message in t
   test.setTimeout(120_000)
 
   await seedLayout(page, uvLayout())
+  await seedExportGrid(page, true)
   await page.goto('/?map=blank-flat')
 
   const view = page.locator('[data-widget-kind="3d-view"] canvas').first()

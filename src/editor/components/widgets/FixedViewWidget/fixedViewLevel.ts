@@ -95,6 +95,12 @@ export type FixedViewLevelOptions = {
    */
   readonly isWireframeVisible: () => boolean
   /**
+   * Whether the wireframe shows the export tile grid.
+   *
+   * @returns True while the grid of the baked polygons is drawn instead of the model faces.
+   */
+  readonly isExportGridVisible: () => boolean
+  /**
    * The rooms the room map keeps at full color: the hover of the room inspector and the room of the crosshair.
    *
    * @returns The rooms of the hover.
@@ -231,6 +237,12 @@ export type FixedViewLevel = {
    * @param visible Whether the lines should be drawn.
    */
   readonly setWireframeVisible: (visible: boolean) => void
+  /**
+   * Shows the baked tile grid or the model faces of a `.rooms` source in the wireframe.
+   *
+   * @param exportGrid Whether the grid of the baked polygons is drawn.
+   */
+  readonly setWireframeGrid: (exportGrid: boolean) => void
   /**
    * Reads the portals of a level again.
    *
@@ -440,7 +452,7 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
     setMeshVisible(options.isMeshVisible())
 
     // the small views draw the same wireframe as the walkable one, from the same geometry
-    wireframe = attachWireframe(options.scene, next.wireframeGeometry)
+    wireframe = attachWireframe(options.scene, next.wireframeGeometryFor(options.isExportGridVisible()))
     wireframe.setVisible(options.isWireframeVisible())
 
     // the portal outline, in the space of the same meshes
@@ -562,6 +574,13 @@ export function createFixedViewLevel(options: FixedViewLevelOptions): FixedViewL
     setMeshVisible,
     setWireframeVisible: (visible: boolean): void => {
       wireframe?.setVisible(visible)
+    },
+    setWireframeGrid: (exportGrid: boolean): void => {
+      if (map === undefined || wireframe === undefined) {
+        return
+      }
+
+      wireframe.setGeometry(map.wireframeGeometryFor(exportGrid))
     },
     setPortals: (next: ArxMap): void => {
       portalLines?.setPortals(next.fts.portals, arxVector3toVector3(next.scenePosition))

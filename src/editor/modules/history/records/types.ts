@@ -27,6 +27,7 @@ import type {
   SetBlendRecord,
   SetFlagsRecord,
   SetUvRecord,
+  SubdivideFacesRecord,
   TranslateFacesRecord,
 } from './types/faces.ts'
 import type { CsgFacesRecord, ImportMeshRecord, PasteFacesRecord, SetTextureRecord } from './types/meshes.ts'
@@ -65,6 +66,7 @@ export type {
   SetBlendRecord,
   SetFlagsRecord,
   SetUvRecord,
+  SubdivideFacesRecord,
   TranslateFacesRecord,
 } from './types/faces.ts'
 
@@ -159,6 +161,7 @@ export type HistoryRecord =
   | ImportMeshRecord
   | InsertLightsRecord
   | MergeTrianglesRecord
+  | SubdivideFacesRecord
   | PasteFacesRecord
   | RenameFaceGroupRecord
   | RoomsSourceRecord
@@ -220,6 +223,20 @@ export type MutableLevel = {
    * Every polygon of the level, in the order of the mesh, with the operations that change them.
    */
   readonly polygons: MutablePolygons
+  /**
+   * The model face list of a `.rooms` source, when the level has one.
+   *
+   * @remarks
+   * The preview of the source shows the large model faces; the edit step commits a split of one of them, and the
+   * history command writes the before and after lists here. A level without a source has no model faces.
+   */
+  readonly modelPolygons?: readonly ArxPolygon[]
+  /**
+   * Writes the model face list of the level, when it has one.
+   *
+   * @param polygons The model faces to keep; `undefined` or an empty list leaves no model faces.
+   */
+  setModelPolygons?: (polygons: readonly ArxPolygon[] | undefined) => void
   /**
    * The lighting of the level: the palette the faces read their color from.
    */

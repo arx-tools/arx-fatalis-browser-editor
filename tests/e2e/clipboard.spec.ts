@@ -5,6 +5,7 @@ import {
   layoutWithSelectionInspector,
   lockPointer,
   readPose,
+  seedExportGrid,
   seedLayout,
   selectionCount,
   statOf,
@@ -30,6 +31,7 @@ test('the copied face pastes at its place, is selected, and the undo takes it ba
 
   // the preset with the camera form (the aim goes back after the lock), the statistics and the Clipboard Inspector
   await seedLayout(page, layoutWithClipboard())
+  await seedExportGrid(page, true)
   await page.goto('/?map=blank-flat&position=6000,-180,6000&rotation=35,180,0')
 
   const view = page.locator('[data-widget-kind="3d-view"] canvas').first()
@@ -177,6 +179,7 @@ test('a face copied on another level pastes at the spawn of the target', async (
   test.setTimeout(120_000)
 
   await seedLayout(page, layoutWithClipboard())
+  await seedExportGrid(page, true)
   await page.goto('/?map=blank-flat&position=6000,-180,6000&rotation=35,180,0')
 
   const view = page.locator('[data-widget-kind="3d-view"] canvas').first()
@@ -331,6 +334,7 @@ test('a selected text of the page is what Ctrl+C copies, not the faces', async (
 
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await seedLayout(page, layoutWithSelectionInspector())
+  await seedExportGrid(page, true)
   await page.goto('/?map=blank-flat&position=6000,-180,6000&rotation=35,180,0')
 
   const view = page.locator('[data-widget-kind="3d-view"] canvas').first()

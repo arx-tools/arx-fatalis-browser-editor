@@ -119,6 +119,126 @@ export type ArxMapOptions = {
 }
 
 /**
+ * The dot product of two vectors.
+ *
+ * @param one The first vector.
+ * @param other The second vector.
+ *
+ * @returns The sum of the products of their components.
+ */
+function dotProductOf(one: ArxVector3, other: ArxVector3): number {
+  const xx = one.x * other.x
+  const yy = one.y * other.y
+  const zz = one.z * other.z
+
+  return xx + yy + zz
+}
+
+/**
+ * Tells whether a baked polygon can belong to a model face.
+ *
+ * @param model The face of the source model.
+ * @param tile The baked polygon.
+ *
+ * @returns True when the room, the texture and the normal of the two match.
+ */
+function sameFaceOf(model: ArxPolygon, tile: ArxPolygon): boolean {
+  if (model.room !== tile.room || model.textureContainerId !== tile.textureContainerId) {
+    return false
+  }
+
+  return dotProductOf(model.norm, tile.norm) > 0.99
+}
+
+/**
+ * The centre of a polygon, as the average of its corners.
+ *
+ * @param polygon The polygon to read.
+ *
+ * @returns The centre of its corners.
+ */
+function centreOfPolygonOf(polygon: ArxPolygon): ArxVector3 {
+  const { vertices } = polygon
+  const count = vertices.length
+  let x = 0
+  let y = 0
+  let z = 0
+
+  for (const vertex of vertices) {
+    x = x + vertex.x
+    y = y + vertex.y
+    z = z + vertex.z
+  }
+
+  return { x: x / count, y: y / count, z: z / count }
+}
+
+/**
+ * Tells whether a point is in a triangle of the game's space.
+ *
+ * @param point The point to test, in the coordinates of the level.
+ * @param first The first corner.
+ * @param second The second corner.
+ * @param third The third corner.
+ *
+ * @returns True when the point is inside the triangle or on one of its edges.
+ */
+function pointInTriangleOf(point: ArxVector3, first: ArxVector3, second: ArxVector3, third: ArxVector3): boolean {
+  const firstEdge = { x: second.x - first.x, y: second.y - first.y, z: second.z - first.z }
+  const secondEdge = { x: third.x - first.x, y: third.y - first.y, z: third.z - first.z }
+  const toPoint = { x: point.x - first.x, y: point.y - first.y, z: point.z - first.z }
+  const dot00 = dotProductOf(firstEdge, firstEdge)
+  const dot01 = dotProductOf(firstEdge, secondEdge)
+  const dot02 = dotProductOf(firstEdge, toPoint)
+  const dot11 = dotProductOf(secondEdge, secondEdge)
+  const dot12 = dotProductOf(secondEdge, toPoint)
+  const denominatorPart = dot00 * dot11
+  const dot01Square = dot01 * dot01
+  const denominator = denominatorPart - dot01Square
+
+  if (Math.abs(denominator) <= 1e-9) {
+    return false
+  }
+
+  const secondTop = dot11 * dot02
+  const secondBottom = dot01 * dot12
+  const thirdTop = dot00 * dot12
+  const thirdBottom = dot01 * dot02
+  const secondWeight = (secondTop - secondBottom) / denominator
+  const thirdWeight = (thirdTop - thirdBottom) / denominator
+  const edgeLimit = 1 + 1e-6
+  const weightLimit = -1e-6
+
+  return secondWeight >= weightLimit && thirdWeight >= weightLimit && secondWeight + thirdWeight <= edgeLimit
+}
+
+/**
+ * Tells whether a point is in a model face.
+ *
+ * @param polygon The model face.
+ * @param point The point to test, in the coordinates of the level.
+ *
+ * @returns True when the point is in one of the triangles of the face.
+ */
+function faceContainsPointOf(polygon: ArxPolygon, point: ArxVector3): boolean {
+  const [first, second, third, fourth] = polygon.vertices
+
+  if (first === undefined || second === undefined || third === undefined) {
+    return false
+  }
+
+  if (pointInTriangleOf(point, first, second, third)) {
+    return true
+  }
+
+  if (fourth !== undefined && isQuad(polygon)) {
+    return pointInTriangleOf(point, third, second, fourth)
+  }
+
+  return false
+}
+
+/**
  * A level of the game: its three parsed files and the meshes built from them.
  *
  * @remarks
@@ -173,6 +293,17 @@ export class ArxMap {
    * a view puts a `LineSegments` over this geometry into its scene.
    */
   wireframeGeometry: BufferGeometry
+
+  /**
+   * The wireframe of the model faces of a `.rooms` source, before the tile grid of the bake.
+   *
+   * @remarks
+   * The level of a source is built in two layers: the model faces, one per piece of the surface, and the baked polygons
+   * cut into tile-sized squares. The edits, the picking, the lighting and the export always read the baked polygons; the
+   * wireframe can show the model faces for the preview of the source. The geometry is empty for a level that is not
+   * built from a source.
+   */
+  readonly modelWireframeGeometry: BufferGeometry
 
   /**
    * The polygons the mesh was built from, in the order of its triangles.
@@ -318,6 +449,25 @@ export class ArxMap {
    * The vertex index of {@link vertexToPolygons}, until the polygons change.
    */
   private vertexPolygons: ReadonlyMap<string, readonly number[]> | undefined
+
+  /**
+   * Whether the level carries the wireframe of its model faces.
+   */
+  private hasModelWireframe = false
+
+  /**
+   * The model faces the model wireframe was built from.
+   */
+  private modelWireframePolygons: readonly ArxPolygon[] = []
+
+  /**
+   * The model face of every baked polygon, by the polygon's identity.
+   *
+   * @remarks
+   * The split of a model face is triggered by an edit of a baked polygon, and the polygon object is the one the edit
+   * names: the map keeps the link by identity so a moved or edited polygon still finds its model face.
+   */
+  private modelFaceOfPolygon = new WeakMap<ArxPolygon, ArxPolygon>()
 
   /**
    * The polygons a group of the author hid from the view.
@@ -469,6 +619,7 @@ export class ArxMap {
 
     this.visiblePolygons = this.polygons
     this.wireframeGeometry = new BufferGeometry()
+    this.modelWireframeGeometry = new BufferGeometry()
     this.triangleToPolygon = triangleToPolygonMap(polygons)
 
     this.figures = {
@@ -925,6 +1076,142 @@ export class ArxMap {
   }
 
   /**
+   * Sets the model face polygons of a `.rooms` source for the wireframe preview.
+   *
+   * @remarks
+   * The model faces are the pieces of the surface before the tile grid of the bake: the preview can draw their
+   * boundaries while the level itself stays the baked polygons. The light of the lines follows the texture of a face,
+   * the same way the baked wireframe does. Passing `undefined` or an empty list leaves no model wireframe on the map.
+   *
+   * @param polygons The model faces of the source, in the coordinates of the level.
+   */
+  setModelPolygons(polygons: readonly ArxPolygon[] | undefined): void {
+    const offset = arxVector3toVector3(this.fts.header.mScenePosition)
+
+    if (polygons === undefined || polygons.length === 0) {
+      this.hasModelWireframe = false
+      this.modelWireframePolygons = []
+      this.modelFaceOfPolygon = new WeakMap<ArxPolygon, ArxPolygon>()
+      refillFromGeometry(
+        this.modelWireframeGeometry,
+        arxPolygonsToWireframeGeometry([], offset, (polygon) => {
+          return this.wireframeColorOf(polygon)
+        }),
+      )
+      return
+    }
+
+    this.hasModelWireframe = true
+    this.modelWireframePolygons = polygons
+    this.modelFaceOfPolygon = new WeakMap<ArxPolygon, ArxPolygon>()
+
+    for (const model of polygons) {
+      for (const tile of this.polygons) {
+        if (this.modelFaceOfPolygon.has(tile) || !sameFaceOf(model, tile)) {
+          continue
+        }
+
+        if (faceContainsPointOf(model, centreOfPolygonOf(tile))) {
+          this.modelFaceOfPolygon.set(tile, model)
+        }
+      }
+    }
+
+    refillFromGeometry(
+      this.modelWireframeGeometry,
+      arxPolygonsToWireframeGeometry(polygons, offset, (polygon) => {
+        return this.wireframeColorOf(polygon)
+      }),
+    )
+  }
+
+  /**
+   * Reads the wireframe of the level: the baked polygons, or the model faces when the preview asks for them.
+   *
+   * @param exportGrid Whether the baked tile grid is shown. When it is off and the level has a model, the model faces
+   * are the lines; otherwise the baked polygons are.
+   *
+   * @returns The geometry of the wireframe to draw.
+   */
+  wireframeGeometryFor(exportGrid: boolean): BufferGeometry {
+    if (!exportGrid && this.hasModelWireframe) {
+      return this.modelWireframeGeometry
+    }
+
+    return this.wireframeGeometry
+  }
+
+  /**
+   * Reads the model face that covers a point of a baked face.
+   *
+   * @remarks
+   * The crosshair of the `.rooms` preview outlines the large face of the source when the export grid is off, not the
+   * tile of the baked mesh under the point. The model face has the room, the texture and the normal of the baked face;
+   * the point of the ray decides which piece of a cut surface it is, and a point on the edge counts as inside the face.
+   *
+   * @param reference The baked face the ray met.
+   * @param point The point of the ray, in the coordinates of the level.
+   *
+   * @returns The model face, or `undefined` when the level carries no model face for the point.
+   */
+  modelPolygonOf(reference: ArxPolygon, point: ArxVector3): ArxPolygon | undefined {
+    const mapped = this.modelFaceOfPolygon.get(reference)
+
+    if (mapped !== undefined) {
+      return mapped
+    }
+
+    for (const model of this.modelWireframePolygons) {
+      if (model.room !== reference.room || model.textureContainerId !== reference.textureContainerId) {
+        continue
+      }
+
+      const dot = dotProductOf(model.norm, reference.norm)
+
+      if (dot < 0.99 || !faceContainsPointOf(model, point)) {
+        continue
+      }
+
+      return model
+    }
+
+    return undefined
+  }
+
+  /**
+   * Reads the model faces of the level.
+   *
+   * @returns The model faces, or an empty list when the level has no source model.
+   */
+  get modelPolygons(): readonly ArxPolygon[] {
+    return this.modelWireframePolygons
+  }
+
+  /**
+   * Reads the model face a baked polygon belongs to.
+   *
+   * @param polygon The baked polygon.
+   *
+   * @returns Its model face, or `undefined` when no model face covers it.
+   */
+  modelFaceOf(polygon: ArxPolygon): ArxPolygon | undefined {
+    return this.modelFaceOfPolygon.get(polygon)
+  }
+
+  /**
+   * Reads the baked polygons of a model face.
+   *
+   * @param model The face whose baked polygons are read.
+   *
+   * @returns The baked polygons whose model face is the given one.
+   */
+  bakedPolygonsOfModelFaceOf(model: ArxPolygon): readonly ArxPolygon[] {
+    return this.polygons.filter((polygon) => {
+      return this.modelFaceOfPolygon.get(polygon) === model
+    })
+  }
+
+  /**
    * Writes the color of every vertex of the wireframe again, from the flat color of the texture of its polygon.
    *
    * @remarks
@@ -937,15 +1224,21 @@ export class ArxMap {
    * the lines of those faces take the color of the texture on the screen.
    */
   refreshWireframeColors(): void {
-    if (this.wireframeGeometry.getAttribute('color') === undefined) {
-      return
+    if (this.wireframeGeometry.getAttribute('color') !== undefined) {
+      const colors = wireframeColorsOf(this.polygons, (polygon) => {
+        return this.wireframeColorOf(polygon)
+      })
+
+      this.wireframeGeometry.setAttribute('color', new BufferAttribute(colors, 3))
     }
 
-    const colors = wireframeColorsOf(this.polygons, (polygon) => {
-      return this.wireframeColorOf(polygon)
-    })
+    if (this.modelWireframeGeometry.getAttribute('color') !== undefined) {
+      const colors = wireframeColorsOf(this.modelWireframePolygons, (polygon) => {
+        return this.wireframeColorOf(polygon)
+      })
 
-    this.wireframeGeometry.setAttribute('color', new BufferAttribute(colors, 3))
+      this.modelWireframeGeometry.setAttribute('color', new BufferAttribute(colors, 3))
+    }
   }
 
   /**

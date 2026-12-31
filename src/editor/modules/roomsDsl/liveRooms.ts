@@ -614,13 +614,15 @@ export async function rebuildLevelFromRooms(
   // the containers of the level stay, and the textures of the source take the id of the level's container of the same
   // name, or go after them: a face carries the id of its container, so the two sides have to agree
   const remap = new Map<number, number>()
-  const { polygons: levelPolygons, textureContainers: levelContainers } = level
+  const { modelPolygons: levelModelPolygons, polygons: levelPolygons, textureContainers: levelContainers } = level
   let containers: readonly ArxTextureContainer[] = levelContainers
+  let modelPolygons: readonly ArxPolygon[] = levelModelPolygons
   let sourcePolygons: readonly ArxPolygon[] = levelPolygons
   let polygons: readonly ArxPolygon[] = levelPolygons
 
   if (additive) {
     containers = mergedContainersOf(level.textureContainers, map.fts.textureContainers, remap)
+    modelPolygons = remappedPolygonsOf(level.modelPolygons, remap)
     sourcePolygons = remappedPolygonsOf(level.polygons, remap)
     polygons = [...basePolygons, ...sourcePolygons]
   }
@@ -635,6 +637,7 @@ export async function rebuildLevelFromRooms(
   replaceLightsOf(map, level, sourceLights, { additive, baseLights })
 
   map.replaceTextureContainers(containers)
+  map.setModelPolygons(modelPolygons)
 
   // the portals of the level stay, and the portals of the source go after them: the rooms of the source are the ones
   // after the base's, so a portal of the source names two rooms of the level (2026-12-08, 2026-12-13, the owners)

@@ -105,7 +105,7 @@ test('the header stays on one row without overlap at 1631, 1000 and 900 px', asy
 
   for (const width of [1631, 1000, 900]) {
     await page.setViewportSize({ width, height: 850 })
-    await expect(page.getByText('Arx Fatalis Browser Editor')).toBeVisible()
+    await expect(page.getByText('Arx Fatalis Editor')).toBeVisible()
 
     const header = await boxOf(page.locator('header.EditorHeader'))
     const levels = await boxOf(page.locator('header .levels'))

@@ -35,7 +35,7 @@ test('the shell opens with the default layout', async ({ page }) => {
   await page.goto('/')
 
   // the header is the sign that the shell mounted at all
-  await expect(page.getByText('Arx Fatalis Browser Editor')).toBeVisible()
+  await expect(page.getByText('Arx Fatalis Editor')).toBeVisible()
 
   // the default layout is the viewer: the walkable view, the plan and the numbers of the renderer beside it, the
   // minimap under them and the keys on the left

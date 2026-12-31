@@ -29,6 +29,7 @@ const build = ` (${EDITOR_INFO.commit}, ${EDITOR_INFO.builtAt})`
   <header class="EditorHeader">
     <div class="brand">
       <span class="title">{{ t('app.title') }}</span>
+      <LanguageSelect />
       <span class="version"
         >{{ version }}<span class="build">{{ build }}</span></span
       >
@@ -67,7 +68,6 @@ const build = ` (${EDITOR_INFO.commit}, ${EDITOR_INFO.builtAt})`
       <ExportMap />
     </div>
 
-    <LanguageSelect />
     <WidgetManager />
   </header>
 </template>
@@ -110,8 +110,8 @@ const build = ` (${EDITOR_INFO.commit}, ${EDITOR_INFO.builtAt})`
   .brand {
     display: flex;
     flex: 1;
-    align-items: baseline;
-    gap: 8px;
+    align-items: center;
+    gap: 6px;
     min-width: 0;
 
     .title {
@@ -141,8 +141,7 @@ const build = ` (${EDITOR_INFO.commit}, ${EDITOR_INFO.builtAt})`
       color: $text-subtle;
       text-decoration: none;
 
-      // the brand is a baseline aligned row, and a replaced element has its bottom edge on that baseline:
-      // centering this one on the line puts the mark level with the text instead of riding above it
+      // the mark sits on the centre of the brand row, the same line as the version and the title
       align-self: center;
 
       &:hover {

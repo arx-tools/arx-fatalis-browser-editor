@@ -18,7 +18,7 @@ test('F1 opens the keys as a popup, and the dialog closes the ways the other dia
 
   const dialog = page.locator('.Modal .dialog[aria-label="Keyboard Shortcuts"]')
 
-  await expect(page.getByText('Arx Fatalis Browser Editor')).toBeVisible()
+  await expect(page.getByText('Arx Fatalis Editor')).toBeVisible()
   await expect(dialog).toHaveCount(0)
 
   // the old `H` no longer opens the help

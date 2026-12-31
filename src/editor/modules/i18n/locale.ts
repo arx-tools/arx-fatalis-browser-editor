@@ -1,7 +1,7 @@
 /**
  * The languages the editor interface can speak.
  */
-export const LOCALES = ['en', 'ru'] as const
+export const LOCALES = ['en', 'ru', 'hu'] as const
 
 /**
  * The language of the interface.
@@ -19,6 +19,7 @@ export const DEFAULT_LOCALE: Locale = 'en'
 export const LOCALE_LABELS: Readonly<Record<Locale, string>> = {
   en: 'English',
   ru: 'Русский',
+  hu: 'Magyar',
 }
 
 /**

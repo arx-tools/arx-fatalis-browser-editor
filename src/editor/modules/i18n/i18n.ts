@@ -21,6 +21,9 @@ const catalogLoaders: Record<Exclude<Locale, 'en'>, CatalogLoader> = {
   ru: async () => {
     return await import('./messages/ru.ts')
   },
+  hu: async () => {
+    return await import('./messages/hu.ts')
+  },
 }
 
 /**
@@ -169,6 +172,11 @@ function applyDocumentOf(next: Locale): void {
 
   document.documentElement.lang = next
   document.title = t('app.title')
+
+  // the tab carries the version too; the header keeps the brand title alone
+  if (typeof EDITOR_INFO !== 'undefined') {
+    document.title = `${document.title} v${EDITOR_INFO.version}`
+  }
 }
 
 /**

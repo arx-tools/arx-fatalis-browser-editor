@@ -1,4 +1,4 @@
-# Arx Fatalis Browser Editor
+# Arx Fatalis Editor
 
 A browser based editor for the levels of Arx Fatalis, running at
 https://arx-tools.github.io/editor/

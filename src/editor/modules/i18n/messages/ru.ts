@@ -11,7 +11,6 @@ const messages = {
   'app.title': 'Редактор Arx Fatalis',
   'header.sourceTooltip': 'Открыть проект на GitHub',
   'header.supportLabel': 'Поддержать проект на GitHub Sponsors',
-  'header.supportText': 'Не ненавидь, поддержи!',
   'language.label': 'Язык',
 } satisfies Partial<Record<MessageKey, string>>
 

@@ -2,7 +2,7 @@
  * The English messages of the editor interface: the source catalog and the fallback of every other language.
  */
 const messages = {
-  'app.title': 'Arx Fatalis Browser Editor',
+  'app.title': 'Arx Fatalis Editor',
   'header.sourceLabel': 'The source of the editor on GitHub',
   'header.sourceTooltip': 'Visit the project on GitHub',
   'header.supportLabel': 'Support the project on GitHub Sponsors',

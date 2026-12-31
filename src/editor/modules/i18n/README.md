@@ -13,6 +13,7 @@ is always in the bundle and every other locale is loaded as a separate chunk.
 | `translator.ts`                 | interpolation and the English-key fallback                                                                    |
 | `messages/en.ts`                | the English source catalog and the `MessageKey` type                                                          |
 | `messages/ru.ts`                | the Russian catalog; currently the TODO 553 sample slice, the full text comes in TODO 555                     |
+| `messages/hu.ts`                | the Hungarian sample slice; the full translation is TODO 564                                                  |
 | `components/LanguageSelect.vue` | the header language selector                                                                                  |
 
 `src/editor/main.ts` awaits `initializeI18n()` before mounting the app, so the first frame has the selected language,
@@ -49,14 +50,19 @@ for the English source; `MessageKey` is inferred from it, so a new key added the
   makes a missing parameter visible in tests and in review.
 - English is the fallback of every missing key, and also of a hole a language does not translate. Do not copy English
   into a catalog just to fill a key; the fallback is the mechanism.
-- The sample slice uses the header title, source/support labels and the language selector label. Russian keeps the source
-  link label untranslated on purpose as the fallback example.
+- The sample slices use the header title, source/support labels and the language selector label. Russian keeps the
+  source link label untranslated on purpose as the fallback example; Hungarian is the first slice of TODO 564.
+- The language selector is a small custom listbox beside the brand title: the trigger is the flag of the current
+  language, and the list shows every option with its flag (`flag-icons`) and its native name. English uses the United
+  States flag, because the source catalog is American English.
 - **Plural numbers:** use `tp('base', count, params)` for a plural message. The English catalog has the base keys
   `<base>.one` and `<base>.other`; `tp` chooses the form with `Intl.PluralRules` of the language on the screen and
   falls back to English. Russian (TODO 555) adds `one`, `few`, `many` and `other` under the same base. Do not hardcode
   English plural rules in components.
-- **What is not translated:** ASL commands and operands, file formats and extensions, technical names of the editor,
-  user-authored map/room/entity names, console diagnostics, and the long ASL/.rooms reference documentation tables
+- **What is not translated:** the support call to action (`header.supportText`, "Don't hate, donate!") stays English for
+  now: a literal translation does not carry the English wordplay, so it needs its own localized call to action instead.
+  ASL commands and operands, file formats and extensions, technical names of the editor, user-authored
+  map/room/entity names, console diagnostics, and the long ASL/.rooms reference documentation tables
   (`commandDocs.ts`, `systemVariables.ts`, `completionChoices.ts`). Those reference texts are listed in
   `REFERENCE_I18N_FILES` and can get their own translation round later. The game content itself belongs to TODO 465, not
   this module.

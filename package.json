@@ -48,6 +48,7 @@
     "arx-convert": "^15.1.0",
     "arx-header-size": "^3.3.0",
     "color-rgba": "^3.0.0",
+    "flag-icons": "^7.10.0",
     "floating-vue": "^5.4.0",
     "jszip": "^3.10.1",
     "libarchive.js": "^2.0.2",

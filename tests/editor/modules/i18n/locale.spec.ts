@@ -7,20 +7,21 @@ void describe('localeOfLanguageTagOf', () => {
     assert.strictEqual(localeOfLanguageTagOf('ru-RU'), 'ru')
     assert.strictEqual(localeOfLanguageTagOf('en-US'), 'en')
     assert.strictEqual(localeOfLanguageTagOf('en_GB'), 'en')
+    assert.strictEqual(localeOfLanguageTagOf('de-DE'), undefined)
   })
 
   void it('has no locale for a language without a catalog', () => {
-    assert.strictEqual(localeOfLanguageTagOf('hu-HU'), undefined)
+    assert.strictEqual(localeOfLanguageTagOf('hu-HU'), 'hu')
   })
 })
 
 void describe('initialLocaleOf', () => {
   void it('takes the first supported browser language', () => {
-    assert.strictEqual(initialLocaleOf(['hu-HU', 'ru-RU', 'en-US']), 'ru')
+    assert.strictEqual(initialLocaleOf(['hu-HU', 'ru-RU', 'en-US']), 'hu')
   })
 
   void it('falls back to English when the browser asks for none of the supported languages', () => {
-    assert.strictEqual(initialLocaleOf(['hu-HU']), 'en')
+    assert.strictEqual(initialLocaleOf(['de-DE']), 'en')
     assert.strictEqual(initialLocaleOf([]), 'en')
   })
 })

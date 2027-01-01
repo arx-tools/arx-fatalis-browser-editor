@@ -146,6 +146,70 @@ test('one face selected does not pick its room', async ({ page, browserName }) =
 })
 
 /**
+ * A room whose every face the view selected reads as selected in the list, and the list scrolls to its row.
+ *
+ * @remarks
+ * The room map is on, so the double click of the walkable view takes the whole room under the crosshair. That is a
+ * face selection, not a pick of the list; the row still has to show the room as selected, because the author can not
+ * read the whole selection from the view. A long list also follows the selected row, as it follows the room under the
+ * crosshair.
+ */
+test('a room selected whole in the view reads as selected and the list scrolls to it', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'the pointer lock of the walkable view needs chromium here')
+  test.setTimeout(120_000)
+
+  await seedLayout(page, roomsLayout)
+  await page.goto(editorUrlForLevel(12))
+
+  await waitForLevel(page)
+
+  const roomInspector = page.locator('[data-widget-kind="room-inspector"]')
+  const list = roomInspector.locator('.rooms')
+  const view = page.locator('[data-widget-kind="3d-view"] canvas').first()
+
+  await expect(roomInspector.locator('li.room.is-hovered')).toHaveCount(1)
+
+  // the list starts at the top again: the double click of the room has to scroll it to the selected row
+  await list.evaluate((element) => {
+    element.scrollTop = 0
+  })
+
+  await roomInspector.getByRole('button', { name: 'Show the rooms' }).click()
+
+  await lockPointer(page, view)
+  await clickCrosshair(view, { clicks: 2 })
+
+  await expect
+    .poll(async () => {
+      return await selectionCount(page)
+    })
+    .toBeGreaterThan(1)
+
+  await expect(roomInspector.locator('li.room.is-selected')).toHaveCount(1)
+
+  await expect
+    .poll(async () => {
+      return await roomInspector.evaluate((widget) => {
+        const rooms = widget.querySelector<HTMLElement>('.rooms')
+        const row = widget.querySelector<HTMLElement>('li.room.is-selected')
+
+        if (rooms === null || row === null) {
+          return false
+        }
+
+        const listBox = rooms.getBoundingClientRect()
+        const rowBox = row.getBoundingClientRect()
+
+        return rooms.scrollTop > 0 && rowBox.top >= listBox.top && rowBox.bottom <= listBox.bottom
+      })
+    })
+    .toBe(true)
+})
+
+/**
  * The room inspector makes a room of the selection, and the undo takes the faces back (TODO 162, from the room mapper).
  *
  * @remarks
@@ -437,6 +501,45 @@ test('the room under the crosshair is written on the view while the map is on', 
   await roomInspector.getByRole('button', { name: 'Hide the rooms' }).click()
 
   await expect(readout).toHaveCount(0)
+})
+
+/**
+ * A long room list follows the room under the crosshair, so the current row stays in the box.
+ *
+ * @remarks
+ * Level 12 has 42 rooms; its crosshair room is near the end of the list, below the first screen. The row is washed and
+ * the list scrolls to it, so the author reads the current room in the inspector and not only in the readout of the view.
+ */
+test('the room inspector scrolls to the room under the crosshair', async ({ page }) => {
+  test.setTimeout(120_000)
+
+  await seedLayout(page, roomsLayout)
+  await page.goto(editorUrlForLevel(12))
+
+  await waitForLevel(page)
+
+  const roomInspector = page.locator('[data-widget-kind="room-inspector"]')
+  const washed = roomInspector.locator('li.room.is-hovered')
+
+  await expect(washed).toHaveCount(1)
+
+  await expect
+    .poll(async () => {
+      return await roomInspector.evaluate((widget) => {
+        const list = widget.querySelector<HTMLElement>('.rooms')
+        const row = widget.querySelector<HTMLElement>('li.room.is-hovered')
+
+        if (list === null || row === null) {
+          return false
+        }
+
+        const listBox = list.getBoundingClientRect()
+        const rowBox = row.getBoundingClientRect()
+
+        return list.scrollTop > 0 && rowBox.top >= listBox.top && rowBox.bottom <= listBox.bottom
+      })
+    })
+    .toBe(true)
 })
 
 /**

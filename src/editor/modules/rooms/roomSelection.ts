@@ -1,4 +1,6 @@
 import { watch } from 'vue'
+import type { ArxPolygon } from 'arx-convert/types'
+import { logicalFacesOf } from '../level/edit/modelFaceView.ts'
 import type { ArxMap } from '../../../generator/ArxMap.ts'
 import { selectionStore, type SelectionMode } from '../selection/selectionStore.ts'
 import { levelStore } from '../level/edit/levelStore.ts'
@@ -40,6 +42,63 @@ export function roomsOfFaces(map: ArxMap, faces: ReadonlySet<number>): Set<numbe
     const room = map.polygons[face]?.room
 
     if (room !== undefined) {
+      rooms.add(room)
+    }
+  }
+
+  return rooms
+}
+
+/**
+ * Reads the rooms whose every face is in the selection.
+ *
+ * @remarks
+ * A double click of the view with the room map on selects the whole room of the face, and that selection is not a pick
+ * of the room: the room map and the tint still paint only the picked rooms. The row of the list still has to say that
+ * the room is fully selected, so it reads the faces the selection holds, in the same large-face view the list counts
+ * them. A face without a room is left out: that row is not a room.
+ *
+ * @param map The level.
+ * @param faces The indices of the selected faces.
+ * @param showModelFaces Whether the large model faces are the counted faces.
+ *
+ * @returns The ids of the rooms whose every face is selected.
+ */
+export function fullySelectedRoomsOf(map: ArxMap, faces: ReadonlySet<number>, showModelFaces = false): Set<number> {
+  const total = new Map<number, number>()
+
+  for (const face of logicalFacesOf(map, map.polygons, showModelFaces)) {
+    if (face.room < 0) {
+      continue
+    }
+
+    total.set(face.room, (total.get(face.room) ?? 0) + 1)
+  }
+
+  const selectedPolygons: ArxPolygon[] = []
+
+  for (const index of faces) {
+    const polygon = map.polygons[index]
+
+    if (polygon !== undefined) {
+      selectedPolygons.push(polygon)
+    }
+  }
+
+  const selected = new Map<number, number>()
+
+  for (const face of logicalFacesOf(map, selectedPolygons, showModelFaces)) {
+    if (face.room < 0) {
+      continue
+    }
+
+    selected.set(face.room, (selected.get(face.room) ?? 0) + 1)
+  }
+
+  const rooms = new Set<number>()
+
+  for (const [room, count] of total) {
+    if (count > 0 && selected.get(room) === count) {
       rooms.add(room)
     }
   }

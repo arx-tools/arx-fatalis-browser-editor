@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 import {
   facesOfRoom,
+  fullySelectedRoomsOf,
   isPickOfSelection,
   pickRoom,
   roomsOfFaces,
@@ -101,6 +102,61 @@ void describe('roomsOfFaces', () => {
 
   void it('skips a face the level does not have', () => {
     assert.deepEqual(roomsOfFaces(mapOf(), new Set([99_999])), new Set())
+  })
+})
+
+void describe('fullySelectedRoomsOf', () => {
+  void it('reads the room when every face of it is in the selection', () => {
+    const map = mapOf()
+    const all = new Set(
+      map.polygons.map((_polygon, index) => {
+        return index
+      }),
+    )
+
+    assert.deepEqual(fullySelectedRoomsOf(map, all), new Set([1]))
+  })
+
+  void it('does not read a room from a part of its faces', () => {
+    const map = mapOf()
+
+    assert.deepEqual(fullySelectedRoomsOf(map, new Set([0, 1])), new Set())
+  })
+
+  void it('reads each room whole in a selection across rooms', () => {
+    const map = twoRoomMap()
+    const roomTwo = new Set(facesOfRoom(map, 2))
+    const both = new Set([...roomTwo, ...facesOfRoom(map, 1)])
+
+    assert.deepEqual(fullySelectedRoomsOf(map, roomTwo), new Set([2]))
+    assert.deepEqual(fullySelectedRoomsOf(map, both), new Set([1, 2]))
+  })
+
+  void it('leaves the faces without a room out', () => {
+    const map = mapOf()
+
+    if (map.polygons[0] !== undefined) {
+      map.polygons[0].room = -1
+    }
+
+    const all = new Set(
+      map.polygons.map((_polygon, index) => {
+        return index
+      }),
+    )
+
+    assert.deepEqual(fullySelectedRoomsOf(map, all), new Set([1]))
+    assert.deepEqual(fullySelectedRoomsOf(map, new Set([0])), new Set())
+  })
+
+  void it('counts an unsplit model face as the whole face in the large face view', () => {
+    const files = createBlankLevelFiles(FLAT_PRESET)
+    const map = new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })
+
+    map.setModelPolygons(files.modelPolygons)
+
+    assert.deepEqual(fullySelectedRoomsOf(map, new Set([0]), true), new Set([1]))
+    assert.deepEqual(fullySelectedRoomsOf(map, new Set([0])), new Set())
   })
 })
 

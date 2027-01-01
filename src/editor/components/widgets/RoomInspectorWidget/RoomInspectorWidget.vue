@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Check, Eye, EyeOff, Pencil, Trash2 } from 'lucide-vue-next'
-import { computed, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import { t } from '../../../modules/i18n/i18n.ts'
 import { levelRevision } from '../../../modules/level/edit/editing.ts'
 import { isExportGridVisible, logicalFacesOf } from '../../../modules/level/edit/modelFaceView.ts'
@@ -21,7 +21,7 @@ import {
   roomNamesOnAnotherVersion,
 } from '../../../modules/rooms/roomNames.ts'
 import { portalRevision } from '../../../modules/rooms/portalSync.ts'
-import { pickRoom, roomsOfFaces } from '../../../modules/rooms/roomSelection.ts'
+import { fullySelectedRoomsOf, pickRoom, roomsOfFaces } from '../../../modules/rooms/roomSelection.ts'
 import {
   clearRoomHover,
   hoveredRoom,
@@ -44,6 +44,7 @@ import { isMeshVisible, isRoomColorsVisible, toggleRoomColors } from '../shared/
 import InlineNameInput from '../shared/InlineNameInput.vue'
 import { useDelayedRowClick } from '../shared/useDelayedClick.ts'
 import { useInlineRename } from '../shared/useInlineRename.ts'
+import { revealRowIn } from '../shared/revealRow.ts'
 import { roomProblemsOf, type RoomProblem } from '../../../modules/rooms/roomProblems.ts'
 
 const props = defineProps<{
@@ -146,6 +147,43 @@ const shown = computed(() => {
   return filteredRoomRows(rows.value, query.value)
 })
 
+/**
+ * The rooms whose every face is selected, so the row can read as selected even when the view selected the room instead
+ * of the list picking it.
+ */
+const fullySelectedRooms = computed(() => {
+  const map = levelStore.map.value
+
+  if (map === undefined) {
+    return new Set<number>()
+  }
+
+  return fullySelectedRoomsOf(map, selectionStore.faces.value, !isExportGridVisible.value)
+})
+
+/**
+ * The single fully selected room, when the selection fills exactly one room.
+ */
+const filledRoom = computed(() => {
+  if (fullySelectedRooms.value.size !== 1) {
+    return undefined
+  }
+
+  const [only] = fullySelectedRooms.value
+
+  return only
+})
+
+/**
+ * The room the list follows: a fully selected room wins over the room under the crosshair.
+ */
+const followedRoom = computed(() => {
+  return filledRoom.value ?? currentRoom.value
+})
+
+/**
+ * How many faces are selected.
+ */
 /**
  * How many faces are selected.
  */
@@ -433,6 +471,60 @@ const { renaming, draft, startRename, commitRename, cancelRename } = useInlineRe
   },
 })
 
+/**
+ * Scrolls the list to the row of the room the inspector follows.
+ *
+ * @remarks
+ * The row of the current room is washed in the list, and a fully selected room reads as selected, but a long list can
+ * keep the row out of the box: the author reads the room from the readout of the view or selects it in the view, so the
+ * list follows it. The scroll is on the list itself, like the reveal of a picked light and centers the row; a row the
+ * search hides is left alone.
+ */
+async function revealFollowedRoom(): Promise<void> {
+  const room = followedRoom.value
+
+  if (room === undefined) {
+    return
+  }
+
+  await nextTick()
+
+  const list = roomsList.value
+
+  if (list === null) {
+    return
+  }
+
+  const row =
+    [...list.querySelectorAll<HTMLElement>(':scope li.room')].find((candidate) => {
+      return candidate.dataset.room === room.toString()
+    }) ?? null
+
+  revealRowIn(list, row)
+}
+
+watch(currentRoom, () => {
+  revealFollowedRoom().catch(() => {
+    // the reveal is a scroll of a widget: a box that went away takes it with it
+  })
+})
+
+// a room selected whole in the view is not a pick of the list: the row still follows its own selection
+watch(filledRoom, () => {
+  revealFollowedRoom().catch(() => {
+    // the reveal is a scroll of a widget: a box that went away takes it with it
+  })
+})
+
+onMounted(() => {
+  // a widget that arrives with the crosshair already in a room shows its row
+  requestAnimationFrame(() => {
+    revealFollowedRoom().catch(() => {
+      // the reveal is a scroll of a widget: a box that went away takes it with it
+    })
+  })
+})
+
 const rowClick = useDelayedRowClick()
 
 // the picked room is an id of a level: another level has other ids, so neither the pick, the hover nor the rename
@@ -575,7 +667,7 @@ function removeRowRoom(room: number): void {
         class="room"
         :data-room="row.room"
         :class="{
-          'is-selected': selectedRooms.has(row.room),
+          'is-selected': selectedRooms.has(row.room) || fullySelectedRooms.has(row.room),
           'is-hovered': row.room === currentRoom || row.room === hoveredRoom,
         }"
         @click="pickAfterClick(row.room, $event)"

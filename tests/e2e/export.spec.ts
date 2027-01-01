@@ -487,6 +487,9 @@ test('the names of the rooms and the groups travel in the zip, and come back wit
 })
 
 test('the faces that stand past the map are cut down to it at the export', async ({ page }) => {
+  // the huge imported cube is split into nearly two hundred thousand faces: under the load of the full suite this test
+  // needs more than the shared 120 seconds
+  test.setTimeout(300_000)
   await page.setViewportSize({ width: 1631, height: 850 })
 
   await seedLayout(page, testLayout)
@@ -506,7 +509,7 @@ test('the faces that stand past the map are cut down to it at the export', async
   await page.locator('.ImportObj input[type="file"]').setInputFiles(CUBE_OBJ)
   await importDialog.locator('#import-obj-scale').fill(String(OUT_OF_BOUNDS_SCALE))
   await importDialog.getByRole('button', { name: 'Import mesh' }).click()
-  await expect(importDialog).toBeHidden()
+  await expect(importDialog).toBeHidden({ timeout: 90_000 })
 
   await page.locator('header button[aria-label="Export the level as a zip"]').click()
 

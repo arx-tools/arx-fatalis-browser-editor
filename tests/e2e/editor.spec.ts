@@ -173,6 +173,26 @@ test('the camera ignores the last mouse move of the pointer lock', async ({ page
 
   expect(turned.yaw).not.toBe(before.yaw)
 
+  // the browser delivers the Escape keydown before the lock goes: the mouse look is already off when the warp arrives
+  await view.evaluate(() => {
+    globalThis.document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }),
+    )
+
+    const movement = new MouseEvent('mousemove', { bubbles: true, cancelable: true })
+
+    Object.defineProperties(movement, {
+      movementX: { value: -11 },
+      movementY: { value: 219 },
+    })
+    globalThis.document.dispatchEvent(movement)
+  })
+  await page.waitForTimeout(300)
+
+  const escaped = await readPose(page)
+
+  expect([escaped.pitch, escaped.yaw]).toEqual([turned.pitch, turned.yaw])
+
   await view.evaluate(() => {
     globalThis.document.exitPointerLock()
 
@@ -189,4 +209,45 @@ test('the camera ignores the last mouse move of the pointer lock', async ({ page
   const after = await readPose(page)
 
   expect([after.pitch, after.yaw]).toEqual([turned.pitch, turned.yaw])
+})
+
+/**
+ * Firefox does not deliver Escape while the pointer is locked: its warp mousemove arrives before the
+ * `pointerlockchange`, while the lock still names the canvas. The unlock has to roll that movement back.
+ */
+test('the camera rolls back the mouse move that arrives before the lock exit', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'the pointer lock of the walkable view needs chromium here')
+  test.setTimeout(120_000)
+
+  await seedLayout(page, layoutWithSelectionInspector())
+  await page.goto('/?map=blank-flat')
+
+  const view = page.locator('[data-widget-kind="3d-view"] canvas').first()
+
+  await expect(view).toBeVisible()
+  await waitForLevel(page)
+
+  const spawn = await readPose(page)
+
+  await lockPointer(page, view)
+  await writePose(page, spawn)
+  await page.waitForTimeout(200)
+
+  const before = await readPose(page)
+
+  await view.evaluate(() => {
+    const movement = new MouseEvent('mousemove', { bubbles: true, cancelable: true })
+
+    Object.defineProperties(movement, {
+      movementX: { value: -11 },
+      movementY: { value: 219 },
+    })
+    globalThis.document.dispatchEvent(movement)
+    globalThis.document.exitPointerLock()
+  })
+  await page.waitForTimeout(300)
+
+  const after = await readPose(page)
+
+  expect([after.pitch, after.yaw]).toEqual([before.pitch, before.yaw])
 })

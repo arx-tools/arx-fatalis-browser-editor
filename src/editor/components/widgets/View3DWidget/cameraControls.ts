@@ -1,5 +1,5 @@
 import type { ArxVector3 } from 'arx-convert/types'
-import { Euler, MathUtils, Vector3, type PerspectiveCamera } from 'three'
+import { Euler, MathUtils, Vector3, type PerspectiveCamera, type Quaternion } from 'three'
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js'
 import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
 import type { Player } from '../../../../generator/Player.ts'
@@ -86,6 +86,8 @@ export class CameraControls {
   private readonly eventWindow: Window | null
   private readonly facing = new Vector3()
   private readonly direction = new Vector3()
+  private lastMove: { readonly quaternion: Quaternion } | undefined
+  private lastMoveAt = 0
 
   /**
    * Sets up the pointer lock and puts the camera to its starting pose.
@@ -99,6 +101,8 @@ export class CameraControls {
 
     options.canvas.addEventListener('click', this.handleCanvasClick)
     this.eventWindow?.addEventListener('mousemove', this.handleWindowMouseMove, { capture: true })
+    this.eventWindow?.addEventListener('keydown', this.handleWindowKeyDown, { capture: true })
+    this.eventWindow?.addEventListener('pointerlockchange', this.handleWindowPointerlockChange, { capture: true })
     this.controls.addEventListener('change', this.handleCameraChange)
     this.controls.addEventListener('lock', this.handleLock)
     this.controls.addEventListener('unlock', this.handleUnlock)
@@ -230,6 +234,8 @@ export class CameraControls {
   dispose(): void {
     this.options.canvas.removeEventListener('click', this.handleCanvasClick)
     this.eventWindow?.removeEventListener('mousemove', this.handleWindowMouseMove, { capture: true })
+    this.eventWindow?.removeEventListener('keydown', this.handleWindowKeyDown, { capture: true })
+    this.eventWindow?.removeEventListener('pointerlockchange', this.handleWindowPointerlockChange, { capture: true })
     this.controls.removeEventListener('change', this.handleCameraChange)
     this.controls.removeEventListener('lock', this.handleLock)
     this.controls.removeEventListener('unlock', this.handleUnlock)
@@ -317,18 +323,61 @@ export class CameraControls {
   }
 
   /**
-   * Turns the pointer look off when the browser has already let the pointer go.
+   * Turns the pointer look off before the browser releases the lock on Escape.
    *
    * @remarks
-   * The browser removes the pointer lock before it sends `pointerlockchange`, and Firefox can send one more mousemove
-   * in that gap with the warp of the freed cursor. Three's `PointerLockControls` still has `isLocked` true until the
-   * change event, so it would turn the camera with that last movement; this capture listener turns its mouse look off
-   * first, and the camera keeps the pose the lock ended on. The next lock turns the look on again.
+   * The browser delivers the Escape keydown before it removes the pointer lock, and the warp of the freed cursor can
+   * arrive before the `pointerlockchange` event: the capture listener turns the mouse look off in time, so the camera
+   * stays at the pose the lock ended on. The next lock turns the look on again.
+   *
+   * @param event The key that was pressed.
+   */
+  private readonly handleWindowKeyDown = (event: KeyboardEvent): void => {
+    if (event.code === 'Escape' && this.controls.isLocked) {
+      this.controls.enabled = false
+    }
+  }
+
+  /**
+   * Rolls back the mouse movement that arrives just before the pointer lock ends.
+   *
+   * @remarks
+   * Firefox does not deliver the Escape keydown while the pointer is locked, and its last warp mousemove can arrive
+   * before `pointerlockchange`, while `pointerLockElement` still names the canvas and the controls still think they are
+   * locked. The move is remembered before three's handler changes the camera; the capture pointerlockchange listener
+   * puts the pose back before the unlock event, so the camera keeps the pose the lock ended on. A move older than this
+   * window is an ordinary look and stays.
    */
   private readonly handleWindowMouseMove = (): void => {
+    if (this.controls.isLocked) {
+      this.lastMove = { quaternion: this.options.camera.quaternion.clone() }
+      this.lastMoveAt = performance.now()
+    }
+
     if (this.controls.isLocked && this.options.canvas.ownerDocument.pointerLockElement !== this.options.canvas) {
       this.controls.enabled = false
     }
+  }
+
+  /**
+   * Restores the pose before the last mouse move when the lock ends right after it.
+   *
+   * @remarks
+   * The listener runs in the capture phase, before three's own pointerlockchange handler unlocks the controls. The
+   * pose is stored again, so the readout and the url keep the position the camera really ends on.
+   */
+  private readonly handleWindowPointerlockChange = (): void => {
+    if (
+      this.controls.isLocked &&
+      this.options.canvas.ownerDocument.pointerLockElement !== this.options.canvas &&
+      this.lastMove !== undefined &&
+      performance.now() - this.lastMoveAt <= 100
+    ) {
+      this.options.camera.quaternion.copy(this.lastMove.quaternion)
+      this.storePose()
+    }
+
+    this.lastMove = undefined
   }
 
   /**
@@ -345,6 +394,7 @@ export class CameraControls {
    * Tells the keyboard module that the pointer is free again.
    */
   private readonly handleUnlock = (): void => {
+    this.lastMove = undefined
     setPointerLocked(false)
     this.storePose()
     this.options.onLockChange?.(false)

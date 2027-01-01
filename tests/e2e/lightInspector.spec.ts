@@ -283,6 +283,29 @@ test('a level of hundreds of lights draws a window of the list, and reaches the 
  * The light is the last one of the level, so its row is under the fold of the small inspector of the editor layout: the
  * reveal scrolls the list, not just opens the section.
  */
+test('the row of the pointer reads as hovered, and the hover leaves with the pointer', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 850 })
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.lightInspector }))
+  await page.goto(editorUrl())
+  await waitForLevel(page)
+  await waitForLayoutSettled(page)
+
+  const inspector = page.locator('[data-widget-kind="light-inspector"]')
+  const row = inspector.locator('.light').first()
+
+  await expect(row).toBeVisible()
+  await expect(row).not.toHaveClass(/is-hovered/u)
+  await expect(row).not.toHaveClass(/is-selected/u)
+
+  await row.hover()
+
+  await expect(row).toHaveClass(/is-hovered/u)
+
+  await page.mouse.move(2, 2)
+
+  await expect(row).not.toHaveClass(/is-hovered/u)
+})
+
 test('a pick from another widget opens the section of the light and scrolls to the row', async ({ page }) => {
   test.setTimeout(120_000)
 

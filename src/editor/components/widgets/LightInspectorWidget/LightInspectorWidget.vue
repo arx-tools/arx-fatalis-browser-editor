@@ -12,6 +12,7 @@ import { addLightAt, duplicateLightsAt } from '../../../modules/level/edit/light
 import { nextFrame } from '../../../modules/nextFrame.ts'
 import { isLightsVisible } from '../shared/levelDisplay.ts'
 import { selectionModeOf, selectionStore } from '../../../modules/selection/selectionStore.ts'
+import { hoveredLightOf, lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
 import type { LightMarkerShape } from '../shared/lightMarkers.ts'
 import { createRevealGate, revealRowIn } from '../shared/revealRow.ts'
 import { useOpenSections } from '../shared/useOpenSections.ts'
@@ -500,6 +501,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  lightHoverStore.setInspector(undefined)
   resizeObserver?.disconnect()
   resizeObserver = undefined
 
@@ -569,6 +571,26 @@ function pick(index: number, event: MouseEvent): void {
  */
 function isSelected(index: number): boolean {
   return selectionStore.lights.value.has(index)
+}
+
+/**
+ * Tells whether the view or the inspector hovers a light.
+ *
+ * @param index The index of the light in `map.lights`.
+ *
+ * @returns True when the row is the hover of the view or of the inspector.
+ */
+function isHovered(index: number): boolean {
+  return hoveredLightOf(lightHoverStore) === index
+}
+
+/**
+ * Lights the row of the pointer in the inspector, and clears it when the pointer leaves.
+ *
+ * @param index The index of the light in `map.lights`, or `undefined` for no row.
+ */
+function hoverRow(index: number | undefined): void {
+  lightHoverStore.setInspector(index)
 }
 
 /**
@@ -696,9 +718,15 @@ function jumpTo(row: LightRow): void {
             v-for="row in view.visible"
             :key="row.index"
             class="light"
-            :class="{ 'is-selected': isSelected(row.index), 'is-striped': row.index % 2 === 1 }"
+            :class="{
+              'is-selected': isSelected(row.index),
+              'is-striped': row.index % 2 === 1,
+              'is-hovered': isHovered(row.index),
+            }"
             :data-light-index="row.index"
             @click="pick(row.index, $event)"
+            @mouseenter="hoverRow(row.index)"
+            @mouseleave="hoverRow(undefined)"
           >
             <ColorSwatch :color="row.color" :radius="3" border="line" />
             <span class="index">{{ lightIndexLabelOf(row.index) }}</span>
@@ -844,7 +872,8 @@ function jumpTo(row: LightRow): void {
         background: rgba($text-strong, 0.03);
       }
 
-      &:hover {
+      &:hover,
+      &.is-hovered {
         background: $surface-panel;
       }
 

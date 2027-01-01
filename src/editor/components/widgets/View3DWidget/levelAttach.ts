@@ -7,7 +7,7 @@ import { isPlayerHovered } from '../../../modules/level/entities/playerSpawn.ts'
 import { disposeModelGroups } from '../../../modules/level/entities/interactiveModel/views.ts'
 import { zipFilesWithAssetsOf } from '../../../modules/level/assets/assetFiles.ts'
 import { zipFilesOf, type ZipFiles } from '../../../modules/level/source/zipFiles.ts'
-import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
+import { hoveredLightOf, lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
 import { entityHoverStore } from '../../../modules/selection/entityHoverStore.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { isScriptPreviewOn, scriptPreview } from '../../../modules/roomsDsl/scriptPreview.ts'
@@ -206,7 +206,7 @@ export function attachLevel(map: ArxMap, context: LevelContext): LevelHandles {
   const lightSelection = createLightSelectionOverlay()
 
   lightSelection.group.visible = isLightsVisible.value
-  lightSelection.update(map.lights, selectionStore.lights.value, lightHoverStore.light.value)
+  lightSelection.update(map.lights, selectionStore.lights.value, hoveredLightOf(lightHoverStore))
   view.scene.add(lightSelection.group)
 
   // the entities of the DLF: the outline of the picked and of the selected model, in the frame of the canvas. The

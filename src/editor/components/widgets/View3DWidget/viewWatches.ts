@@ -27,7 +27,7 @@ import { fallEndSphereVisible, fallStartSphereVisible } from '../../../modules/l
 import { portalRevision } from '../../../modules/rooms/portalSync.ts'
 import { roomRevision } from '../../../modules/rooms/roomRevision.ts'
 import { hoveredRoom, litRooms, renamingRoom } from '../../../modules/rooms/roomStore.ts'
-import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
+import { hoveredLightOf, lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
 import { isPlayerHovered } from '../../../modules/level/entities/playerSpawn.ts'
 import { entityHoverStore } from '../../../modules/selection/entityHoverStore.ts'
 import { isScriptPreviewOn, scriptPreview } from '../../../modules/roomsDsl/scriptPreview.ts'
@@ -236,6 +236,7 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
       lightsRevision,
       selectionStore.lights,
       lightHoverStore.light,
+      lightHoverStore.inspector,
       isStaticLightsVisible,
       isDynamicLightsVisible,
       lightingProfile,
@@ -268,7 +269,7 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
         let hoveredGroup: ReadonlySet<number> | undefined
 
         if (groupHover === undefined) {
-          hoveredLight = lightHoverStore.light.value
+          hoveredLight = hoveredLightOf(lightHoverStore)
         } else {
           hoveredGroup = new Set(groupHover.lights)
         }

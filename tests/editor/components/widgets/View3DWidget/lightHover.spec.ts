@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, describe, it } from 'node:test'
+import { watch } from 'vue'
 import { PerspectiveCamera, Scene, Texture } from 'three'
 import type { ArxLight, ArxPolygon } from 'arx-convert/types'
 import type { ArxMap } from '../../../../../src/generator/ArxMap.ts'
@@ -77,6 +78,7 @@ function texturesOf(): LightMarkerTextures {
 beforeEach(() => {
   crosshairStore.set(undefined)
   lightHoverStore.set(undefined)
+  lightHoverStore.setInspector(undefined)
   selectionStore.clear()
 
   // the markers are the target of the pick only while the Lights switch shows them
@@ -130,11 +132,23 @@ void describe('useSelectionDrag.pickUnderCrosshair', () => {
 
     crosshairStore.set(5)
 
+    const changes: Array<number | undefined> = []
+    const stop = watch(
+      lightHoverStore.light,
+      (value) => {
+        changes.push(value)
+      },
+      { flush: 'sync' },
+    )
+
     drag.pickUnderCrosshair()
+    drag.pickUnderCrosshair()
+    stop()
 
     assert.equal(lightHoverStore.light.value, 0)
+    assert.deepEqual(changes, [0])
     assert.equal(crosshairStore.polygon.value, undefined)
-    assert.deepEqual(calls, [[]])
+    assert.deepEqual(calls, [[], []])
 
     for (const texture of Object.values(textures)) {
       texture.dispose()

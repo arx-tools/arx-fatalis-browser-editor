@@ -141,9 +141,12 @@ function modelFaceIndicesOf(level: ArxMap, index: number): readonly number[] | u
 
 /**
  * Clears the hover stores of the crosshair targets.
+ *
+ * @remarks
+ * The light hover is written by {@link hoverTargetOf} after the pick: clearing it here and writing the same light
+ * back on the next line would wake the Light Inspector on every frame the crosshair rests on a marker.
  */
 function clearCrosshairTargetsOf(): void {
-  lightHoverStore.set(undefined)
   entityHoverStore.set(undefined)
   isPlayerHovered.value = false
   hoveredViewGroup.value = undefined
@@ -162,6 +165,8 @@ function hoverTargetOf(pick: ObjectPick | undefined): number | undefined {
 
     return faceGroupOfLight(pick.index)?.id
   }
+
+  lightHoverStore.set(undefined)
 
   if (pick?.kind === 'entity') {
     entityHoverStore.set(pick.index)
@@ -854,6 +859,7 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
       const listGroup = hoveredFaceGroup.value
 
       if (listGroup !== undefined) {
+        lightHoverStore.set(undefined)
         paint.setCursor(facePolygonsOfGroup(level, listGroup), mode)
 
         return

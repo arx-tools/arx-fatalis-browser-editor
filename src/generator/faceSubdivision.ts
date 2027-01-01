@@ -1,5 +1,6 @@
 import { ArxPolygonFlags, type ArxPolygon, type ArxVector3, type ArxVertex } from 'arx-convert/types'
 import { getCellCoords, isQuad } from 'arx-convert/utils'
+import { playerCollisionProblemFaceIndicesOf } from './playerCollision.ts'
 
 /**
  * The side of the FTS cell a face has to fit into, in the units of the game.
@@ -31,10 +32,15 @@ type Corner = {
 }
 
 /**
- * The plane of the FTS grid a face is split along.
+ * One of the axes a face can be split along.
  */
-type CellPlane = {
-  readonly axis: 'x' | 'z'
+type SplitAxis = 'x' | 'y' | 'z'
+
+/**
+ * The plane a face is split along.
+ */
+type SplitPlane = {
+  readonly axis: SplitAxis
   readonly limit: number
 }
 
@@ -42,7 +48,7 @@ type CellPlane = {
  * One side of an FTS cell boundary to clip a face to.
  */
 type ClipOptions = {
-  readonly axis: 'x' | 'z'
+  readonly axis: SplitAxis
   readonly limit: number
   readonly keepBelow: boolean
   readonly fallback: ArxVector3
@@ -58,6 +64,21 @@ type ClipOptions = {
  */
 function distanceOf(one: ArxVertex, other: ArxVertex): number {
   return Math.hypot(one.x - other.x, one.y - other.y, one.z - other.z)
+}
+
+/**
+ * Reads the corners of a face without the unused fourth corner of a triangle.
+ *
+ * @param polygon The face to read.
+ *
+ * @returns Its three or four corners.
+ */
+function cornersOf(polygon: ArxPolygon): ArxVertex[] {
+  if (isQuad(polygon)) {
+    return polygon.vertices.slice(0, 4)
+  }
+
+  return polygon.vertices.slice(0, 3)
 }
 
 /**
@@ -154,11 +175,12 @@ export function triangleFitsIntoSquareOf(
  * @returns True when every corner of the face lies in the FTS cell of the face.
  */
 export function isFaceInOneCellOf(polygon: ArxPolygon): boolean {
+  const vertices = cornersOf(polygon)
   const [cellX, cellY] = getCellCoords(polygon.vertices)
-  const xs = polygon.vertices.map((vertex) => {
+  const xs = vertices.map((vertex) => {
     return vertex.x
   })
-  const zs = polygon.vertices.map((vertex) => {
+  const zs = vertices.map((vertex) => {
     return vertex.z
   })
   const leftEdge = cellX * MAX_FACE_SIDE
@@ -372,7 +394,7 @@ function cornerAtOf(one: Corner, other: Corner, share: number, fallback: ArxVect
       z: one.vertex.z + deltaZ,
       u: one.vertex.u + deltaU,
       v: one.vertex.v + deltaV,
-      llfColorIdx: 0,
+      llfColorIdx: one.vertex.llfColorIdx,
     },
     normal: unit,
   }
@@ -425,26 +447,26 @@ function clipCornersOf(corners: readonly Corner[], options: ClipOptions): Corner
   const { axis, limit, keepBelow, fallback } = options
   const kept: Corner[] = []
 
-  function insideOf(corner: Corner): boolean {
-    let coordinate = corner.vertex.z
-
+  function coordinateOf(corner: Corner): number {
     if (axis === 'x') {
-      coordinate = corner.vertex.x
+      return corner.vertex.x
     }
+
+    if (axis === 'y') {
+      return corner.vertex.y
+    }
+
+    return corner.vertex.z
+  }
+
+  function insideOf(corner: Corner): boolean {
+    const coordinate = coordinateOf(corner)
 
     if (keepBelow) {
       return coordinate <= limit + EPSILON
     }
 
     return coordinate >= limit - EPSILON
-  }
-
-  function coordinateOf(corner: Corner): number {
-    if (axis === 'x') {
-      return corner.vertex.x
-    }
-
-    return corner.vertex.z
   }
 
   for (const [index, current] of corners.entries()) {
@@ -551,12 +573,13 @@ function facesOfPerimeterOf(polygon: ArxPolygon, corners: readonly Corner[]): Ar
  *
  * @returns The cell plane, or `undefined` when the face has no corner outside its cell.
  */
-function cellPlaneOf(polygon: ArxPolygon): CellPlane | undefined {
+function cellPlaneOf(polygon: ArxPolygon): SplitPlane | undefined {
+  const vertices = cornersOf(polygon)
   const [cellX, cellY] = getCellCoords(polygon.vertices)
-  const xs = polygon.vertices.map((vertex) => {
+  const xs = vertices.map((vertex) => {
     return vertex.x
   })
-  const zs = polygon.vertices.map((vertex) => {
+  const zs = vertices.map((vertex) => {
     return vertex.z
   })
   const minX = Math.min(...xs)
@@ -588,6 +611,109 @@ function cellPlaneOf(polygon: ArxPolygon): CellPlane | undefined {
 }
 
 /**
+ * Reads a plane through the middle of the longest side of a face's box.
+ *
+ * @param polygon The face to read.
+ *
+ * @returns The plane, or `undefined` for a degenerate face.
+ */
+function centerPlaneOf(polygon: ArxPolygon): SplitPlane | undefined {
+  const vertices = cornersOf(polygon)
+
+  if (vertices.length < 3) {
+    return undefined
+  }
+
+  let minX = Number.POSITIVE_INFINITY
+  let maxX = Number.NEGATIVE_INFINITY
+  let minY = Number.POSITIVE_INFINITY
+  let maxY = Number.NEGATIVE_INFINITY
+  let minZ = Number.POSITIVE_INFINITY
+  let maxZ = Number.NEGATIVE_INFINITY
+
+  for (const vertex of vertices) {
+    minX = Math.min(minX, vertex.x)
+    maxX = Math.max(maxX, vertex.x)
+    minY = Math.min(minY, vertex.y)
+    maxY = Math.max(maxY, vertex.y)
+    minZ = Math.min(minZ, vertex.z)
+    maxZ = Math.max(maxZ, vertex.z)
+  }
+
+  const spans: ReadonlyArray<{ readonly axis: SplitAxis; readonly min: number; readonly max: number }> = [
+    { axis: 'x', min: minX, max: maxX },
+    { axis: 'y', min: minY, max: maxY },
+    { axis: 'z', min: minZ, max: maxZ },
+  ]
+  let widest = spans[0]
+
+  for (const span of spans) {
+    if (widest === undefined || span.max - span.min > widest.max - widest.min) {
+      widest = span
+    }
+  }
+
+  if (widest === undefined || widest.max - widest.min <= EPSILON) {
+    return undefined
+  }
+
+  return { axis: widest.axis, limit: (widest.min + widest.max) / 2 }
+}
+
+/**
+ * Cuts a face along one plane.
+ *
+ * @param polygon The face to cut.
+ * @param plane The plane to cut at.
+ *
+ * @returns The faces of the two sides, or an empty list when the plane does not cut through it.
+ */
+function piecesAtPlaneOf(polygon: ArxPolygon, plane: SplitPlane): ArxPolygon[] {
+  const corners = perimeterCornersOf(polygon)
+  const below = clipCornersOf(corners, {
+    axis: plane.axis,
+    limit: plane.limit,
+    keepBelow: true,
+    fallback: polygon.norm,
+  })
+  const above = clipCornersOf(corners, {
+    axis: plane.axis,
+    limit: plane.limit,
+    keepBelow: false,
+    fallback: polygon.norm,
+  })
+
+  if (below.length < 3 || above.length < 3) {
+    return []
+  }
+
+  return [...facesOfPerimeterOf(polygon, below), ...facesOfPerimeterOf(polygon, above)]
+}
+
+/**
+ * Cuts a face through the middle of its longest side.
+ *
+ * @param polygon The face to cut.
+ *
+ * @returns The two sides, or the face itself when it can not be cut.
+ */
+function splitPolygonAtCenterOf(polygon: ArxPolygon): ArxPolygon[] {
+  const plane = centerPlaneOf(polygon)
+
+  if (plane === undefined) {
+    return [polygon]
+  }
+
+  const pieces = piecesAtPlaneOf(polygon, plane)
+
+  if (pieces.length > 1) {
+    return pieces
+  }
+
+  return [polygon]
+}
+
+/**
  * Subdivides a face along the cell boundaries of the FTS grid.
  *
  * @remarks
@@ -612,26 +738,12 @@ export function subdividePolygonOf(polygon: ArxPolygon, depth = 0): ArxPolygon[]
     return [polygon]
   }
 
-  const corners = perimeterCornersOf(polygon)
-  const below = clipCornersOf(corners, {
-    axis: plane.axis,
-    limit: plane.limit,
-    keepBelow: true,
-    fallback: polygon.norm,
-  })
-  const above = clipCornersOf(corners, {
-    axis: plane.axis,
-    limit: plane.limit,
-    keepBelow: false,
-    fallback: polygon.norm,
-  })
+  const pieces = piecesAtPlaneOf(polygon, plane)
+  const result: ArxPolygon[] = []
 
-  if (below.length < 3 || above.length < 3) {
+  if (pieces.length === 0) {
     return [polygon]
   }
-
-  const pieces = [...facesOfPerimeterOf(polygon, below), ...facesOfPerimeterOf(polygon, above)]
-  const result: ArxPolygon[] = []
 
   for (const piece of pieces) {
     result.push(...subdividePolygonOf(piece, depth + 1))
@@ -641,17 +753,62 @@ export function subdividePolygonOf(polygon: ArxPolygon, depth = 0): ArxPolygon[]
 }
 
 /**
- * Subdivides every face of a list into FTS cell-aligned pieces.
+ * How many splitting passes the player collision probe gets before it leaves the remaining faces.
+ */
+const MAX_PROBLEM_SPLIT_PASSES = 8
+
+/**
+ * Subdivides the faces the player collision probe still misses.
+ *
+ * @remarks
+ * A face is cut along the FTS cell boundaries when the player cylinder misses an interior point of it, and the probe
+ * runs again on the pieces. A face that is already in one cell is left in place: the cell boundary can not split it,
+ * and the player probe does not find such a face on the original levels. The cut does not move the geometry, so the
+ * texture, the room, the flags and the lighting keep their meaning.
  *
  * @param polygons The faces to walk.
  *
- * @returns The faces in the same order, with every face that crosses a cell boundary replaced by its pieces.
+ * @returns The faces in the same order, with every face the player cylinder misses replaced by its cell-aligned pieces.
  */
 export function subdivideLargePolygonsOf(polygons: readonly ArxPolygon[]): ArxPolygon[] {
-  const result: ArxPolygon[] = []
+  let result = [...polygons]
 
-  for (const polygon of polygons) {
-    result.push(...subdividePolygonOf(polygon))
+  for (let pass = 0; pass < MAX_PROBLEM_SPLIT_PASSES; pass = pass + 1) {
+    const problems = playerCollisionProblemFaceIndicesOf(result)
+
+    if (problems.size === 0) {
+      break
+    }
+
+    const next: ArxPolygon[] = []
+    let changed = false
+
+    for (const [index, polygon] of result.entries()) {
+      if (!problems.has(index)) {
+        next.push(polygon)
+        continue
+      }
+
+      let pieces = subdividePolygonOf(polygon)
+
+      if (pieces.length === 1) {
+        pieces = splitPolygonAtCenterOf(polygon)
+      }
+
+      if (pieces.length === 1) {
+        next.push(polygon)
+        continue
+      }
+
+      next.push(...pieces)
+      changed = true
+    }
+
+    if (!changed) {
+      break
+    }
+
+    result = next
   }
 
   return result

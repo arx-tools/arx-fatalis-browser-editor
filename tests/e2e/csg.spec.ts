@@ -94,7 +94,7 @@ async function openWithSource(page: Page, source: string, faces: number): Promis
 test.setTimeout(120_000)
 
 test('an open selection is refused as a volume, and the operations wait for two closed ones', async ({ page }) => {
-  await openWithSource(page, OPEN_SOURCE, 18)
+  await openWithSource(page, OPEN_SOURCE, 2)
 
   await roomRows(page).nth(0).click()
   await expect(roomRows(page).nth(0)).toHaveClass(/is-selected/u)
@@ -107,7 +107,7 @@ test('an open selection is refused as a volume, and the operations wait for two 
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(18)
+    .toBe(2)
 })
 
 test('subtracts one closed room from the other, and the undo puts both back', async ({ page }) => {

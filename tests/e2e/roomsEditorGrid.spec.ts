@@ -3,7 +3,7 @@ import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
 import { testLayout } from '../support/layouts.ts'
 import { renameKinds, seedLayout, waitForLevel } from './support/editor.ts'
 
-test('the export grid switch is a child of the wireframe', async ({ page }) => {
+test('the large face subdivision switch is always available', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 900 })
 
   await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.polygonInspector]: WIDGET_KINDS.roomsEditor }))
@@ -11,15 +11,20 @@ test('the export grid switch is a child of the wireframe', async ({ page }) => {
   await waitForLevel(page)
 
   const toggle = page.locator('[data-widget-kind="rooms-editor"] button[aria-label="Export grid"]')
+  const tooltip = page.locator('.v-popper--theme-tooltip .v-popper__inner:visible')
 
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
-  await expect(toggle).toBeDisabled()
-
-  // the grid is the child of the wireframe: X brings the wireframe in, and the grid is only effective with it
-  await page.keyboard.press('x')
   await expect(toggle).toBeEnabled()
+
+  await toggle.hover()
+  await expect(tooltip).toContainText('Turn on large face subdivision.')
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+
+  await page.mouse.move(2, 2)
+  await toggle.hover()
+  await expect(tooltip).toContainText('Turn off large face subdivision.')
+
   await expect
     .poll(async () => {
       return await page.evaluate(() => {
@@ -31,6 +36,7 @@ test('the export grid switch is a child of the wireframe', async ({ page }) => {
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
 
+  // the switch is a view preference of its own now: the wireframe key does not disable it
   await page.keyboard.press('x')
-  await expect(toggle).toBeDisabled()
+  await expect(toggle).toBeEnabled()
 })

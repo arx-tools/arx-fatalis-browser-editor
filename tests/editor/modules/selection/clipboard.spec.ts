@@ -103,6 +103,22 @@ void describe('clipboardInfoOf', () => {
     assert.equal(info.isEmpty, false)
   })
 
+  void it('counts a copied model face once when the large face view is on', () => {
+    const content: ClipboardContent = {
+      ...clipboardOf([polygonOf(), polygonOf(), polygonOf({ textureContainerId: 2 })]),
+      modelFaces: [{ faceIndices: [0, 1], polygon: polygonOf({ area: 200 }) }],
+    }
+
+    const raw = clipboardInfoOf(content)
+    const counted = clipboardInfoOf(content, undefined, true)
+
+    assert.equal(raw.faceCount, 3)
+    assert.equal(raw.quadCount, 3)
+    assert.equal(counted.faceCount, 2)
+    assert.equal(counted.quadCount, 2)
+    assert.equal(counted.triangleCount, 0)
+  })
+
   void it('lists the textures with the faces they draw, the most faces first', () => {
     const textures = new Map([
       [1, '[stone]_wall.bmp'],
@@ -320,6 +336,30 @@ void describe('crossLevelPasteOf', () => {
     assert.equal(polygon.vertices[0]?.x, 0)
     assert.deepEqual(light.position, { x: 1, y: 2, z: 3 })
     assert.deepEqual(entity.position, { x: 4, y: 5, z: 6 })
+  })
+
+  void it('moves the copied model face with the faces and maps its texture', () => {
+    const content: ClipboardContent = {
+      ...clipboardOf([polygonOf({ textureContainerId: 1 })], new Map([[1, 'wood.bmp']])),
+      modelFaces: [{ faceIndices: [0], polygon: polygonOf({ area: 200, textureContainerId: 1 }) }],
+      sourceScenePosition: { x: 1000, y: 0, z: 1000 },
+    }
+    const pasted = crossLevelPasteOf(content, {
+      nextTextureContainerId: (): number => {
+        return 50
+      },
+      scenePosition: { x: 2000, y: 0, z: 2000 },
+      spawn: { x: 10, y: 0, z: 20 },
+      textureContainerIdOfName: (): number | undefined => {
+        return undefined
+      },
+    })
+
+    assert.equal(pasted.modelFaces.length, 1)
+    assert.deepEqual(pasted.modelFaces[0]?.faceIndices, [0])
+    assert.equal(pasted.modelFaces[0]?.polygon.textureContainerId, 50)
+    assert.equal(pasted.modelFaces[0]?.polygon.vertices[0]?.x, pasted.polygons[0]?.vertices[0]?.x)
+    assert.equal(pasted.modelFaces[0]?.polygon.vertices[0]?.z, pasted.polygons[0]?.vertices[0]?.z)
   })
 
   void it('uses the target id of a texture it already has, and adds the missing ones', () => {

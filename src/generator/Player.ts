@@ -13,6 +13,24 @@ import type { ArxDLF, ArxRotation, ArxVector3 } from 'arx-convert/types'
 export const PLAYER_EYE_HEIGHT = 170
 
 /**
+ * The radius of the player's collision cylinder, in the game's units.
+ *
+ * @remarks
+ * The engine's `Player::baseRadius()` is 52. The player collision is a vertical cylinder of this radius and the
+ * {@link PLAYER_COLLISION_HEIGHT} below; the collision probe uses both when it checks a face.
+ */
+export const PLAYER_COLLISION_RADIUS = 52
+
+/**
+ * The height of the player's collision cylinder, in the game's units.
+ *
+ * @remarks
+ * The game's Y axis points down, so the cylinder height is negative: it reaches 170 units up from the base. This is
+ * the same 170 as {@link PLAYER_EYE_HEIGHT} and the engine's `Player::baseHeight()`.
+ */
+export const PLAYER_COLLISION_HEIGHT = -PLAYER_EYE_HEIGHT
+
+/**
  * How tall the model of the player is, in the game's units.
  *
  * @remarks

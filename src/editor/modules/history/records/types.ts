@@ -70,7 +70,13 @@ export type {
   TranslateFacesRecord,
 } from './types/faces.ts'
 
-export type { CsgFacesRecord, ImportMeshRecord, PasteFacesRecord, SetTextureRecord } from './types/meshes.ts'
+export type {
+  CsgFacesRecord,
+  ImportMeshRecord,
+  PasteFacesRecord,
+  PasteModelFace,
+  SetTextureRecord,
+} from './types/meshes.ts'
 
 export type {
   CreateFaceGroupRecord,
@@ -237,6 +243,17 @@ export type MutableLevel = {
    * @param polygons The model faces to keep; `undefined` or an empty list leaves no model faces.
    */
   setModelPolygons?: (polygons: readonly ArxPolygon[] | undefined) => void
+  /**
+   * Maps baked polygons to a model face explicitly, when the geometry alone is not enough.
+   *
+   * @remarks
+   * A pasted model face may stand on the very geometry of the face it was copied from: the geometry lookup then gives
+   * the old face the tiles. The paste command maps its own tiles by hand, so the copies keep their own model face.
+   *
+   * @param polygons The baked polygons to map.
+   * @param model The model face they belong to.
+   */
+  assignModelFaceOf?: (polygons: readonly ArxPolygon[], model: ArxPolygon) => void
   /**
    * The lighting of the level: the palette the faces read their color from.
    */

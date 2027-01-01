@@ -1227,7 +1227,7 @@ test('the source of a level of the files survives a map switch', async ({ page }
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(121)
+    .toBe(1)
   await expect(page.locator('[data-widget-kind="rooms-editor"] .reset-source')).toBeDisabled()
 
   // the level of the files is back: its own geometry stays, and the source adds to it once
@@ -1280,7 +1280,7 @@ test('the source of a level of the files survives a map switch without the rooms
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(121)
+    .toBe(1)
 
   await maps.selectOption('arx:8')
 

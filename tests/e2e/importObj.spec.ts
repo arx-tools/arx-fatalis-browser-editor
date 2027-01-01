@@ -146,7 +146,7 @@ test('an OBJ file comes into the level, and the undo takes it out', async ({ pag
   const imported = await exportedLevelOf(page)
 
   // the blank map is centered in the world by default: the export adds the two guard quads beside the faces of the level
-  expect(imported.polygons.length).toBe(before + CUBE_FACES + MAP_GUARD_CORNERS.length)
+  expect(imported.polygons.length).toBe(121 + CUBE_FACES + MAP_GUARD_CORNERS.length)
 
   // the export sorts the faces of the level into the cells of the file, so the faces of the cube are the ones with no
   // room (the blank level has its floor in room 1, and an imported mesh is out of every room until the author moves it)

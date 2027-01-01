@@ -106,6 +106,15 @@ export type SelectionInput = {
    */
   readonly polygons: readonly ArxPolygon[]
   /**
+   * The face the selection inspector counts a selected polygon as, when the large face subdivision is off.
+   *
+   * @remarks
+   * A large face of the `.rooms` source covers many baked tiles, and the selection holds those tiles. When the
+   * subdivision is off, the tiles of one large face are one face in the inspector. A polygon without a model face
+   * stays its own face.
+   */
+  readonly faceOf?: (polygon: ArxPolygon) => ArxPolygon | undefined
+  /**
    * The name of the texture of a container, or `undefined` when the level has no container with the id.
    */
   readonly textureNameOf: (textureContainerId: number) => string | undefined
@@ -148,8 +157,9 @@ function countOf(counts: Map<string, SelectedTexture>, name: string): void {
  * @returns The rows and the groups of the widget.
  */
 export function selectionSummaryOf(input: SelectionInput): SelectionSummary {
-  const { faces, polygons, textureNameOf, groupOfName } = input
+  const { faces, polygons, faceOf, textureNameOf, groupOfName } = input
   const counts = new Map<SelectionTextureSource, Map<string, SelectedTexture>>()
+  const counted = new Set<ArxPolygon>()
   let count = 0
 
   for (const index of faces) {
@@ -159,9 +169,16 @@ export function selectionSummaryOf(input: SelectionInput): SelectionSummary {
       continue
     }
 
+    const face = faceOf?.(polygon) ?? polygon
+
+    if (counted.has(face)) {
+      continue
+    }
+
+    counted.add(face)
     count = count + 1
 
-    const known = textureNameOf(polygon.textureContainerId)
+    const known = textureNameOf(face.textureContainerId)
     const name = known ?? t('textures.noTexture')
     let source: SelectionTextureSource = 'missing'
 

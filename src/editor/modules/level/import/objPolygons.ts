@@ -1,5 +1,6 @@
 import { ArxPolygonFlags, type ArxPolygon, type ArxVertex, type ArxVector3 } from 'arx-convert/types'
 import { Quaternion, Vector3 } from 'three'
+import { subdivideLargePolygonsOf } from '../../../../generator/faceSubdivision.ts'
 
 /**
  * The flags a face of an imported mesh gets: both sides draw.
@@ -639,5 +640,5 @@ export function polygonsOfObj(raw: string, options: ObjImportOptions): ArxPolygo
     }
   }
 
-  return polygons
+  return subdivideLargePolygonsOf(polygons)
 }

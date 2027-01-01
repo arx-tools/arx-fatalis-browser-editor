@@ -1,7 +1,6 @@
 import { DLF, FTS, LLF } from 'arx-convert'
 import type { ArxDLF, ArxFTS, ArxLLF } from 'arx-convert/types'
 import { getHeaderSize } from 'arx-header-size'
-import { BLANK_LEVEL_TEXTURE } from '../../../generator/assets.ts'
 import type { RoomsLevel } from '../../../generator/roomsDsl/build.ts'
 import { compileRooms } from '../../../generator/roomsDsl/compile.ts'
 import type { LevelFiles } from './source/levelSource.ts'
@@ -74,13 +73,13 @@ export type NewLevelPreset = {
  *
  * @remarks
  * The three faces other than the floor are `off`: a blank level is a place to build in, and the open sides are what
- * makes it a plane instead of a room. The texture is the generator's own one, the same the old generator puts under a
- * new map: a level made from nothing has no file of the game to point at, and the generator carries the file.
+ * makes it a plane instead of a room. The floor is left out of the block and the parser gives it its default texture,
+ * the generator's own one, the same the old generator puts under a new map: a level made from nothing has no file of the
+ * game to point at, and the generator carries the file.
  */
 const PLANE_DEFINITION = `define plane {
   ceiling off
   wall off
-  floor custom ${BLANK_LEVEL_TEXTURE}
 }`
 
 /**

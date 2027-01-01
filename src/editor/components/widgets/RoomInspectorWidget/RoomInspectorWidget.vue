@@ -3,6 +3,7 @@ import { Check, Eye, EyeOff, Pencil, Trash2 } from 'lucide-vue-next'
 import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 import { t } from '../../../modules/i18n/i18n.ts'
 import { levelRevision } from '../../../modules/level/edit/editing.ts'
+import { isExportGridVisible, logicalFacesOf } from '../../../modules/level/edit/modelFaceView.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import {
   faceCountLabelOf,
@@ -149,7 +150,23 @@ const shown = computed(() => {
  * How many faces are selected.
  */
 const selected = computed(() => {
-  return selectionStore.faces.value.size
+  const map = levelStore.map.value
+
+  if (map === undefined) {
+    return selectionStore.faces.value.size
+  }
+
+  const polygons = []
+
+  for (const index of selectionStore.faces.value) {
+    const polygon = map.polygons[index]
+
+    if (polygon !== undefined) {
+      polygons.push(polygon)
+    }
+  }
+
+  return logicalFacesOf(map, polygons, !isExportGridVisible.value).length
 })
 
 /**
@@ -333,8 +350,8 @@ function rebuild(): void {
     return
   }
 
-  rows.value = roomRowsOf(map)
-  problems.value = roomProblemsOf(map)
+  rows.value = roomRowsOf(map, !isExportGridVisible.value)
+  problems.value = roomProblemsOf(map, !isExportGridVisible.value)
   selectionRooms.value = roomsOfFaces(map, selectionStore.faces.value)
 
   const picked = moveTarget.value
@@ -356,6 +373,9 @@ watch(
     portalRevision,
     (): ReadonlySet<number> => {
       return selectionStore.faces.value
+    },
+    (): boolean => {
+      return isExportGridVisible.value
     },
   ],
   () => {

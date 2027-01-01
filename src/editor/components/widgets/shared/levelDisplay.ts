@@ -2,7 +2,10 @@ import { computed, type ComputedRef, type ShallowRef } from 'vue'
 import { isAnchorsVisible } from '../../../modules/anchors/anchorMode.ts'
 import { onKeyboardAction, onKeyboardToggle, startKeyboard } from '../../../modules/keyboard/keyboard.ts'
 import { isTexturesVisible, setTexturesVisible } from '../../../modules/level/edit/levelTextures.ts'
+import { isExportGridVisible } from '../../../modules/level/edit/modelFaceView.ts'
 import { persistedRef } from '../../../modules/persistedRef/persistedRef.ts'
+
+export { isExportGridVisible } from '../../../modules/level/edit/modelFaceView.ts'
 
 /**
  * Whether the wireframe of the level is drawn over the mesh.
@@ -15,21 +18,6 @@ import { persistedRef } from '../../../modules/persistedRef/persistedRef.ts'
  */
 export const isWireframeVisible = persistedRef<boolean>({
   key: 'wireframeVisible',
-  defaultValue: false,
-  persistInLocalStorage: true,
-})
-
-/**
- * Whether the wireframe of the level shows the export tile grid.
- *
- * @remarks
- * The export grid is the child of the wireframe: it only says which lines the wireframe draws, so it has no effect while
- * the wireframe is off. With the grid on, the lines follow the baked polygons (the tile grid the export writes); with it
- * off, the lines of the model faces of a `.rooms` source show the large faces before the bake. The switch belongs to the
- * `.rooms` editor, and has no keyboard shortcut of its own.
- */
-export const isExportGridVisible = persistedRef<boolean>({
-  key: 'exportGridVisible',
   defaultValue: false,
   persistInLocalStorage: true,
 })

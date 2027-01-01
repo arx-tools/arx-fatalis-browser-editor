@@ -191,7 +191,7 @@ test('the dots of a fixed view follow the switches after a second level', async 
       },
       { timeout: 30_000 },
     )
-    .toBe(121)
+    .toBe(1)
 
   await page.keyboard.press('l')
 

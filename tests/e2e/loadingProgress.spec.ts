@@ -233,7 +233,7 @@ test('the black curtain covers only the view, under the compass and the camera r
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(121)
+    .toBe(1)
   await waitForLevel(page)
   expect(
     await page.evaluate(() => {

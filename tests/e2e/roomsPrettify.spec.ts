@@ -40,7 +40,7 @@ test('the prettify button formats the source as one step, and the undo takes it 
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(25)
+    .toBe(1)
 
   const undo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]')
   const redo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Redo"]')
@@ -65,7 +65,7 @@ test('the prettify button formats the source as one step, and the undo takes it 
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(25)
+    .toBe(1)
 
   await undo.click()
   await expect

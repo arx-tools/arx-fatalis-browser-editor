@@ -7,6 +7,7 @@ import {
   type RoomSummary,
 } from '../../../generator/rooms.ts'
 import { formatCount } from '../format.ts'
+import { logicalFacesOf } from '../level/edit/modelFaceView.ts'
 import { t as tr } from '../i18n/i18n.ts'
 import { nameOf } from './roomNames.ts'
 
@@ -47,23 +48,25 @@ export type RoomRow = RoomSummary & {
  * the level. The faces no room holds come first, under {@link NO_ROOM}, so the list can pick them like a room.
  *
  * @param map The level to read.
+ * @param showModelFaces Whether the large model faces are the counted faces.
  *
  * @returns One row for every room the level uses, in the order of their ids, the faces without a room first.
  */
-export function roomRowsOf(map: ArxMap): RoomRow[] {
+export function roomRowsOf(map: ArxMap, showModelFaces = false): RoomRow[] {
+  const polygons = logicalFacesOf(map, map.polygons, showModelFaces)
   const rooms = roomIdsOf(
-    map.polygons.map((polygon) => {
+    polygons.map((polygon) => {
       return polygon.room
     }),
   )
   const coloring = roomColoringForLevel(rooms)
-  const rows = roomSummaryOf(map.polygons).map((summary) => {
+  const rows = roomSummaryOf(polygons).map((summary) => {
     return {
       ...summary,
       color: roomPaletteOf(summary.room, coloring) ?? UNKNOWN_COLOR,
     }
   })
-  const lost = map.polygons.filter((polygon) => {
+  const lost = polygons.filter((polygon) => {
     return polygon.room < 0
   }).length
 

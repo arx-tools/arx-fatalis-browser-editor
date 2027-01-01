@@ -2,9 +2,10 @@
 import { shallowRef, watch } from 'vue'
 import { levelRevision } from '../../../modules/level/edit/editing.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
+import { isExportGridVisible } from '../../../modules/level/edit/modelFaceView.ts'
 import { portalRevision } from '../../../modules/rooms/portalSync.ts'
 import WidgetHeading from '../../WidgetHeading.vue'
-import { mapStatisticsRows } from './mapStatistics.ts'
+import { mapStatisticsRowsOfViewOf } from './mapStatistics.ts'
 
 const props = defineProps<{
   readonly label: string
@@ -20,7 +21,7 @@ const props = defineProps<{
  * The counts of the faces are worked out **once**, when the mesh is built, and an edit changes them in place: the
  * revision of the level is the signal that they moved, so a delete and an undo both land on the widget.
  */
-const rows = shallowRef(mapStatisticsRows(levelStore.map.value))
+const rows = shallowRef(mapStatisticsRowsOfViewOf(levelStore.map.value, !isExportGridVisible.value))
 
 watch(
   [
@@ -33,9 +34,12 @@ watch(
     (): number => {
       return portalRevision.value
     },
+    (): boolean => {
+      return isExportGridVisible.value
+    },
   ],
   () => {
-    rows.value = mapStatisticsRows(levelStore.map.value)
+    rows.value = mapStatisticsRowsOfViewOf(levelStore.map.value, !isExportGridVisible.value)
   },
   { immediate: true },
 )

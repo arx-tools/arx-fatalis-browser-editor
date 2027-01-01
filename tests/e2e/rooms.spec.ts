@@ -32,7 +32,7 @@ test('a room of the list selects its faces, and a second click clears both', asy
   await seedLayout(page, roomsLayout)
   await page.goto('/?map=blank-flat')
 
-  const faces = await waitForLevel(page)
+  await waitForLevel(page)
 
   const roomInspector = page.locator('[data-widget-kind="room-inspector"]')
   const selectionInspector = page.locator('[data-widget-kind="selection-inspector"]')
@@ -67,8 +67,8 @@ test('a room of the list selects its faces, and a second click clears both', asy
 
   // the pick is the selection of the faces of the room, and the row shows it
   await expect(row).toHaveClass(/is-selected/u)
-  // the blank plane has a hundred and some faces, so the count has no grouping to write
-  expect(await selectedOf('Face Indices')).toBe(String(faces))
+  // the blank plane is one large face of the source, so with the subdivision off the selection counts one face
+  expect(await selectedOf('Face Indices')).toBe('1')
 
   // the pick does not turn the room map on: the switch of the map stays as the author left it
   const showRooms = roomInspector.getByRole('button', { name: 'Show the rooms' })
@@ -859,8 +859,10 @@ test('the trash takes a room out, and the faces stay', async ({ page }) => {
   await seedLayout(page, roomsLayout)
   await page.goto('/?map=blank-flat')
 
-  const faces = await waitForLevel(page)
+  await waitForLevel(page)
 
+  // the flat plane is 121 baked tiles: the room edit splits the model face into them
+  const tiles = 121
   const rows = page.locator('[data-widget-kind="room-inspector"] li.room')
 
   await expect(rows).toHaveCount(1)
@@ -882,8 +884,8 @@ test('the trash takes a room out, and the faces stay', async ({ page }) => {
   // the dummy row of the faces no room holds is the only one left, and it holds every face of the level
   await expect(rows).toHaveCount(1)
   await expect(rows.first()).toContainText('no room')
-  await expect(rows.first()).toContainText(`${String(faces)} faces`)
-  expect(await statOf(page, 'Total faces')).toBe(faces)
+  await expect(rows.first()).toContainText(`${String(tiles)} faces`)
+  expect(await statOf(page, 'Total faces')).toBe(tiles)
 })
 
 /**

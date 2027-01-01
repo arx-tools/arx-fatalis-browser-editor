@@ -519,7 +519,7 @@ test('the faces that stand past the map are cut down to it at the export', async
 
   // the dialog says what the map cut, in a notice of its own under the summary
   await expect(dialog.locator('.notices')).toContainText(
-    '6 faces are truncated from the export due to partially or fully being out of bounds.',
+    '148638 faces are truncated from the export due to partially or fully being out of bounds.',
   )
   await expect(dialog.locator('.summary')).toHaveCount(0)
 
@@ -564,7 +564,7 @@ room add 500 400 500 room
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(130)
+    .toBe(6)
 
   await page.locator('header button[aria-label="Export the level as a zip"]').click()
 

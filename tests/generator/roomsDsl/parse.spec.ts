@@ -9,7 +9,6 @@ const FLAT_SOURCE = `# the plane of the blank level
 define plane {
   ceiling off
   wall off
-  floor custom jorge-[stone].jpg
 }
 
 room add 1100 500 1100 plane
@@ -55,8 +54,8 @@ void describe('parseRooms', () => {
     })
 
     t.assert.deepStrictEqual(document.operations, [
-      { type: 'room', size: { x: 1100, y: 500, z: 1100 }, definition: 'plane', alignments: [], line: 8 },
-      { type: 'light', brightness: 1, line: 9 },
+      { type: 'room', size: { x: 1100, y: 500, z: 1100 }, definition: 'plane', alignments: [], line: 7 },
+      { type: 'light', brightness: 1, line: 8 },
     ])
   })
 

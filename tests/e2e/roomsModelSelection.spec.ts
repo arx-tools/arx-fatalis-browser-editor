@@ -44,7 +44,7 @@ test('a click in the model view takes the whole model face', async ({ page, brow
     .poll(async () => {
       return await selectionCount(page)
     })
-    .toBe(121)
+    .toBe(1)
 })
 
 /**
@@ -97,5 +97,5 @@ test('turning the export grid off expands a tile selection to the model face', a
     .poll(async () => {
       return await selectionCount(page)
     })
-    .toBe(121)
+    .toBe(1)
 })

@@ -2,6 +2,7 @@ import type { ArxColor, ArxPolygon, ArxVertex } from 'arx-convert/types'
 import { isQuad } from 'arx-convert/utils'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
 import { CsgError, csgOf, type CsgOperation } from '../../../../generator/csg/csg.ts'
+import { subdivideLargePolygonsOf } from '../../../../generator/faceSubdivision.ts'
 import { isClosedVolume, positionKeyOf, signedVolumeOf } from '../../../../generator/csg/volume.ts'
 import { commandOf } from '../../history/commands.ts'
 import { createCsgFacesRecord } from '../../history/records/csg.ts'
@@ -478,6 +479,8 @@ export function applyCsgOf(
       },
     }
   }
+
+  result = subdivideLargePolygonsOf(result)
 
   const colors = csgColorsOf(result, [...first.volume.polygons, ...second.volume.polygons], map.llf.colors)
   const record = createCsgFacesRecord(operation, [...first.volume.faces, ...second.volume.faces], result, colors)

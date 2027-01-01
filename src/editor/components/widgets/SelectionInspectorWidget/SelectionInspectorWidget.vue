@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, reactive, shallowRef, watch } from 'vue'
+import type { ArxPolygon } from 'arx-convert/types'
 import { t, tp } from '../../../modules/i18n/i18n.ts'
 import { formatCount } from '../../../modules/format.ts'
 import { levelRevision } from '../../../modules/level/edit/editing.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
+import { isExportGridVisible } from '../shared/levelDisplay.ts'
 import { lightIndexLabelOf } from '../../../modules/level/edit/lightEditing.ts'
 import { lightRowsOf, lightSectionsOf } from '../LightInspectorWidget/lightInspector.ts'
 import { ENTITY_CATEGORIES, entityRowsOf } from '../../../modules/level/entities/entityRows.ts'
@@ -54,9 +56,18 @@ function summaryOfLevel(): SelectionSummary {
     })
   }
 
+  const showModelFaces = !isExportGridVisible.value && map.modelPolygons.length > 0
+
   return selectionSummaryOf({
     faces,
     polygons: map.polygons,
+    faceOf: (polygon) => {
+      if (!showModelFaces) {
+        return undefined
+      }
+
+      return map.modelFaceOf(polygon)
+    },
     textureNameOf: (textureContainerId) => {
       return map.textureNameOf(textureContainerId)
     },
@@ -96,12 +107,37 @@ const openRows = reactive(new Set<InspectorKind>(['textures']))
  */
 const selectedFaces = computed<number[]>(() => {
   const map = levelStore.map.value
-  const polygons = map?.polygons
 
-  return [...selectionStore.faces.value]
-    .filter((index) => {
-      return polygons === undefined || polygons[index] !== undefined
+  if (map === undefined) {
+    return [...selectionStore.faces.value].toSorted((first, second) => {
+      return first - second
     })
+  }
+
+  const showModelFaces = !isExportGridVisible.value && map.modelPolygons.length > 0
+  const logical = new Map<ArxPolygon, number>()
+
+  for (const index of selectionStore.faces.value) {
+    const polygon = map.polygons[index]
+
+    if (polygon === undefined) {
+      continue
+    }
+
+    let face = polygon
+
+    if (showModelFaces) {
+      face = map.modelFaceOf(polygon) ?? polygon
+    }
+
+    if (!logical.has(face)) {
+      logical.set(face, index)
+    }
+  }
+
+  return logical
+    .values()
+    .toArray()
     .toSorted((first, second) => {
       return first - second
     })
@@ -323,6 +359,9 @@ watch(
     },
     (): unknown => {
       return levelStore.map.value
+    },
+    (): boolean => {
+      return isExportGridVisible.value
     },
   ],
   () => {

@@ -174,6 +174,65 @@ test('the copied face pastes at its place, is selected, and the undo takes it ba
     .toBe(faces + 2)
 })
 
+test('a copied large face stays one face in the clipboard and after the paste', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'the pointer lock of the walkable view needs chromium here')
+  test.setTimeout(120_000)
+
+  await seedLayout(page, layoutWithClipboard())
+  await page.goto('/?map=blank-flat&position=6000,-180,6000&rotation=35,180,0')
+
+  const view = page.locator('[data-widget-kind="3d-view"] canvas').first()
+
+  await expect(view).toBeVisible()
+  await waitForLevel(page)
+
+  await lockPointer(page, view)
+  await clickCrosshair(view)
+
+  await expect
+    .poll(async () => {
+      return await selectionCount(page)
+    })
+    .toBe(1)
+
+  await page.keyboard.press('Control+c')
+
+  // the clipboard holds the model face of the copy, not its baked tiles
+  const clipboard = page.locator('[data-widget-kind="clipboard"]')
+
+  await expect(clipboard.locator('[data-clipboard-faces]')).toHaveText('1 face, 1 quad and 0 triangles')
+  await expect(clipboard.locator('[data-clipboard-textures] .count')).toHaveText('1')
+
+  await page.keyboard.press('Control+v')
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(2)
+  await expect
+    .poll(async () => {
+      return await selectionCount(page)
+    })
+    .toBe(1)
+
+  await page.keyboard.press('Control+z')
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(1)
+
+  await page.keyboard.press('Control+y')
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(2)
+})
+
 test('a face copied on another level pastes at the spawn of the target', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'the pointer lock of the walkable view needs chromium here')
   test.setTimeout(120_000)

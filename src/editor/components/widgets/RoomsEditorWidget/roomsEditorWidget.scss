@@ -9,7 +9,8 @@
   --code-font-size: 12px;
   --code-line-height: 1.5;
   --code-field-margin: 0;
-  --code-padding: 8px 10px 8px 4px;
+  --code-padding: 8px 10px 8px 0;
+  --code-gutter-inset: 4px;
   --code-gutter-padding: 8px 6px 8px 8px;
   --code-gutter-color: #{$syntax-gutter};
   --code-gutter-background: #{$surface-app};

@@ -220,6 +220,8 @@ export function pasteFacesCommandOf(record: PasteFacesRecord, level: MutableLeve
   let lightCount = 0
   let entityStart = 0
   let entityCount = 0
+  let modelFacesBefore: readonly ArxPolygon[] | undefined
+  let modelFacesChanged = false
 
   /**
    * How many light indices the paste put at the end of the LLF.
@@ -267,6 +269,45 @@ export function pasteFacesCommandOf(record: PasteFacesRecord, level: MutableLeve
       inserted = faces.inserted
       appended = faces.appended
 
+      // a copy of whole model faces keeps them: the large face of the copy covers its pasted tiles again. The geometry
+      // lookup can not tell a face from its copy standing on the same surface, so the copied tiles are mapped to their
+      // own model face after the list is set (a copied face is in no room, the way its tiles are)
+      const modelFaces = record.modelFaces ?? []
+
+      if (modelFaces.length > 0 && level.setModelPolygons !== undefined) {
+        modelFacesBefore = level.modelPolygons
+        modelFacesChanged = true
+        const copies = modelFaces.map((model) => {
+          const copy = structuredClone(model.polygon)
+
+          copy.room = NO_ROOM
+
+          return copy
+        })
+
+        level.setModelPolygons([...(modelFacesBefore ?? []), ...copies])
+
+        for (const [position, model] of copies.entries()) {
+          const source = modelFaces[position]
+
+          if (source === undefined || level.assignModelFaceOf === undefined) {
+            continue
+          }
+
+          const tiles: ArxPolygon[] = []
+
+          for (const index of source.faceIndices) {
+            const tile = inserted[index]
+
+            if (tile !== undefined) {
+              tiles.push(tile)
+            }
+          }
+
+          level.assignModelFaceOf(tiles, model)
+        }
+      }
+
       // the lights and the entities go to the end of their own lists, the way the faces do: the indices of the level stay
       // where they are, and the pasted copies are the last ones of each list (TODO 372). The copies are made again from
       // the record, so a later edit of a pasted light or entity moves the level, not the clipboard.
@@ -294,6 +335,11 @@ export function pasteFacesCommandOf(record: PasteFacesRecord, level: MutableLeve
       level.removeLights(pastedLightIndices())
       level.polygons.remove(inserted)
       level.removeLightingColors(appended)
+
+      if (modelFacesChanged) {
+        level.setModelPolygons?.(modelFacesBefore)
+        modelFacesChanged = false
+      }
 
       for (const texture of record.textures ?? []) {
         level.removeTextureContainer(texture.id)

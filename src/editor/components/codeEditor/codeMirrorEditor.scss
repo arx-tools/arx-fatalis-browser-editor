@@ -37,8 +37,12 @@
     padding: 0;
   }
 
-  // the numbers of the lines: the column of the gutter, in the look of the field
+  // the numbers of the lines: the column of the gutter, in the look of the field. The inset the text kept from the
+  // gutter used to be the left padding of the content: a selection that starts at a line start then began at the text,
+  // and the selected line break drew a small separate piece at the start of the next line. The inset now sits before
+  // the content, so the selection covers the whole line and the break leaves no mark
   :deep(.cm-gutters) {
+    padding-right: var(--code-gutter-inset, 0);
     color: var(--code-gutter-color, #{$syntax-gutter});
     background: var(--code-gutter-background, #{$surface-app});
     border-right: var(--code-gutter-border, 1px solid #{$border-dark});

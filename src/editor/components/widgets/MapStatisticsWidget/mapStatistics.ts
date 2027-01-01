@@ -1,4 +1,5 @@
-import type { MapStatistics } from '../../../../generator/ArxMap.ts'
+import type { ArxMap, MapStatistics } from '../../../../generator/ArxMap.ts'
+import { logicalFaceStatisticsOf } from '../../../modules/level/edit/modelFaceView.ts'
 import { formatCount } from '../../../modules/format.ts'
 import { t as tr } from '../../../modules/i18n/i18n.ts'
 
@@ -135,4 +136,33 @@ export function mapStatisticsRows(
       value: formatCount(statistics.portalCount),
     },
   ]
+}
+
+/**
+ * Builds the rows of the statistics widget from the level and the current large-face view.
+ *
+ * @remarks
+ * With the large face subdivision off, the baked tiles of a model face count as one face here, the same way they do in
+ * the selection inspector, the room inspector and the group inspector. The other numbers of the level stay the ones of
+ * the mesh.
+ *
+ * @param map The level of the loaded map, or `undefined` while it is loading.
+ * @param showModelFaces Whether the large model faces are the counted faces.
+ *
+ * @returns The rows, in the order the widget shows them.
+ */
+export function mapStatisticsRowsOfViewOf(map: ArxMap | undefined, showModelFaces: boolean): StatisticsRow[] {
+  if (map === undefined) {
+    return mapStatisticsRows(undefined)
+  }
+
+  const faces = logicalFaceStatisticsOf(map, showModelFaces)
+
+  return mapStatisticsRows({
+    statistics: {
+      ...map.statistics,
+      ...faces,
+    },
+    roomCount: map.roomCount,
+  })
 }

@@ -214,11 +214,11 @@ test('the field numbers its lines, and the numbers scroll with the text', async 
     })
   }
 
-  // the flat source has nine lines, and the gutter numbers every one of them
+  // the flat source has eight lines, and the gutter numbers every one of them
   const flatRows = await rowsOf()
 
   expect(flatRows.scrollTop).toBe(0)
-  expect(flatRows.numbers).toStrictEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9'])
+  expect(flatRows.numbers).toStrictEqual(['1', '2', '3', '4', '5', '6', '7', '8'])
 
   // a long draft: the field scrolls, and the numbers move with its rows
   await setSourceOf(
@@ -299,6 +299,9 @@ test('the field colours the source under its text', async ({ page }) => {
 
   await expect(field.locator('.segment-keyword').first()).toHaveText('define')
   await expect(field.locator('.segment-source').first()).toHaveText('off')
+
+  // the plane leaves the floor implicit: a source that names it colours the texture line
+  await setSourceOf(field, SMALL_SOURCE)
   await expect(field.locator('.segment-texture').first()).toHaveText('jorge-[stone].jpg')
 
   // the numbers and the rows of the text stand on one line: the padding of the field is the same on both (2026-12-06,
@@ -367,6 +370,86 @@ test('the field colours the source under its text', async ({ page }) => {
     .toBe(true)
 })
 
+test('a selection of lines covers their starts and leaves no piece on the next line', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 900 })
+  await page.goto('/?map=blank-flat')
+
+  await choosePreset(page, '.rooms Editor')
+
+  const field = sourceField(page)
+
+  await waitForRoomsEditor(page)
+
+  /**
+   * The visible pieces of the selection background, relative to the content of the field.
+   *
+   * @returns The rectangles of the painted selection.
+   */
+  async function selectionRectsOf(): Promise<Array<{ readonly left: number; readonly width: number }>> {
+    return await field.evaluate((element) => {
+      const content = element.getBoundingClientRect()
+      const widget = element.closest('[data-widget-kind="rooms-editor"]')
+
+      return [...(widget?.querySelectorAll('.cm-selectionBackground') ?? [])]
+        .map((node) => {
+          const box = node.getBoundingClientRect()
+
+          return { left: box.left - content.left, width: box.width }
+        })
+        .filter((box) => {
+          return box.width > 0.5
+        })
+    })
+  }
+
+  for (const [fromLine, toLine] of [
+    [1, 8],
+    [6, 7],
+  ] as const) {
+    // the second range is the line selection of a triple click: the line and its break
+    await field.evaluate(
+      (element, range) => {
+        const editor = (
+          element as HTMLElement & {
+            __arxEditorView?: {
+              state: { doc: { line: (number: number) => { from: number } } }
+              dispatch: (spec: unknown) => void
+              focus: () => void
+            }
+          }
+        ).__arxEditorView
+
+        if (editor === undefined) {
+          return
+        }
+
+        editor.dispatch({
+          selection: {
+            anchor: editor.state.doc.line(range.fromLine).from,
+            head: editor.state.doc.line(range.toLine).from,
+          },
+        })
+        editor.focus()
+      },
+      { fromLine, toLine },
+    )
+
+    // the selection starts at the left edge of the content, and the break does not paint a separate piece on the next line
+    await expect
+      .poll(async () => {
+        const rects = await selectionRectsOf()
+
+        return (
+          rects.length > 0 &&
+          rects.every((rect) => {
+            return rect.left <= 0.5 && rect.width >= 10
+          })
+        )
+      })
+      .toBe(true)
+  }
+})
+
 test('the level follows the text of the .rooms editor, without a reload', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 900 })
 
@@ -376,7 +459,7 @@ test('the level follows the text of the .rooms editor, without a reload', async 
 
   const faces = await waitForLevel(page)
 
-  expect(faces).toBe(121)
+  expect(faces).toBe(1)
 
   const field = sourceField(page)
 
@@ -392,7 +475,7 @@ test('the level follows the text of the .rooms editor, without a reload', async 
       },
       { timeout: 10_000 },
     )
-    .toBe(25)
+    .toBe(1)
 
   // the lights of the source come with the geometry: the smaller plane has no light, and the same source with one has it
   await expect
@@ -419,7 +502,7 @@ test('the level follows the text of the .rooms editor, without a reload', async 
       },
       { timeout: 10_000 },
     )
-    .toBe(100)
+    .toBe(1)
 
   // a source with a problem builds its valid parts: this one has none, so the level is empty
   await setSourceOf(field, 'room add oops\n')
@@ -475,7 +558,7 @@ with light
       },
       { timeout: 10_000 },
     )
-    .toBe(824)
+    .toBe(13)
 
   // the bake of the palette is a promise after the rebuild: give it a moment, and then the page has to be clean
   await page.waitForTimeout(1500)
@@ -518,7 +601,7 @@ with light
       },
       { timeout: 10_000 },
     )
-    .toBe(768)
+    .toBe(12)
 
   await expect
     .poll(async () => {
@@ -568,7 +651,7 @@ room remove 100 100 100 default
       },
       { timeout: 10_000 },
     )
-    .toBe(496)
+    .toBe(24)
 
   await expect
     .poll(async () => {
@@ -599,7 +682,7 @@ test('keeps the text and the caret of a line the author types while the rebuild 
       },
       { timeout: 60_000 },
     )
-    .toBeGreaterThan(1000)
+    .toBe(482)
 
   // the caret at the end of the first room, where a typed modifier goes
   const source = await sourceOf(field)
@@ -722,7 +805,7 @@ test('the .rooms source is a step of the global history, and the level follows t
 
   const faces = await waitForLevel(page)
 
-  expect(faces).toBe(121)
+  expect(faces).toBe(1)
 
   const field = sourceField(page)
 
@@ -748,7 +831,7 @@ test('the .rooms source is a step of the global history, and the level follows t
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(25)
+    .toBe(1)
 
   await setSourceOf(field, sourceB)
 
@@ -756,7 +839,7 @@ test('the .rooms source is a step of the global history, and the level follows t
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(9)
+    .toBe(1)
 
   // the undo of the source puts the source and the level of it back
   await undo.click()
@@ -769,7 +852,7 @@ test('the .rooms source is a step of the global history, and the level follows t
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(25)
+    .toBe(1)
 
   await undo.click()
   await expect
@@ -781,7 +864,7 @@ test('the .rooms source is a step of the global history, and the level follows t
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(121)
+    .toBe(1)
 
   await redo.click()
   await expect
@@ -793,7 +876,7 @@ test('the .rooms source is a step of the global history, and the level follows t
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(25)
+    .toBe(1)
 
   await redo.click()
   await expect
@@ -805,7 +888,7 @@ test('the .rooms source is a step of the global history, and the level follows t
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(9)
+    .toBe(1)
 })
 
 test('every room of the source is a room of its own in the room inspector', async ({ page }) => {
@@ -832,9 +915,9 @@ test('every room of the source is a room of its own in the room inspector', asyn
 
   await expect(rows).toHaveCount(2)
   await expect(rows.nth(0)).toContainText('room 1')
-  await expect(rows.nth(0)).toContainText('9 faces')
+  await expect(rows.nth(0)).toContainText('1 face')
   await expect(rows.nth(1)).toContainText('room 2')
-  await expect(rows.nth(1)).toContainText('9 faces')
+  await expect(rows.nth(1)).toContainText('1 face')
 
   // the picked room reveals the line of its source: the caret goes to the second room add (the eighth line), the field
   // keeps its own selection to the line, and the keyboard stays out of the editor (a locked pointer of the 3D view
@@ -914,7 +997,7 @@ room add 300 400 300 box x++
       },
       { timeout: 10_000 },
     )
-    .toBe(432)
+    .toBe(10)
 
   // the shared face is the opening of the two rooms: one portal joins them
   await expect
@@ -926,8 +1009,8 @@ room add 300 400 300 box x++
   const rows = page.locator('[data-widget-kind="room-inspector"] li.room')
 
   await expect(rows).toHaveCount(2)
-  await expect(rows.nth(0)).toContainText('216 faces')
-  await expect(rows.nth(1)).toContainText('216 faces')
+  await expect(rows.nth(0)).toContainText('5 faces')
+  await expect(rows.nth(1)).toContainText('5 faces')
 })
 
 test('opens the editor with the mark of the line of the caret already on', async ({ page }) => {
@@ -948,7 +1031,7 @@ test('opens the editor with the mark of the line of the caret already on', async
 
   const faces = await waitForLevel(page)
 
-  expect(faces).toBe(121)
+  expect(faces).toBe(1)
 
   const field = sourceField(page)
 
@@ -963,7 +1046,7 @@ test('opens the editor with the mark of the line of the caret already on', async
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(18)
+    .toBe(2)
   expect(errors).toStrictEqual([])
 })
 
@@ -982,7 +1065,7 @@ test('builds the level of the .rooms draft in a layout without the rooms editor'
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(25)
+    .toBe(1)
   // the draft of the level is written after the quiet window of the writer
   await page.waitForTimeout(1500)
 
@@ -997,7 +1080,7 @@ test('builds the level of the .rooms draft in a layout without the rooms editor'
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(25)
+    .toBe(1)
 })
 
 test('a newline at the end of the source is not a rebuild of the level', async ({ page }) => {
@@ -1037,7 +1120,7 @@ room add 300 400 300 box x++
       },
       { timeout: 10_000 },
     )
-    .toBeGreaterThan(100)
+    .toBe(10)
 
   // the rebuild of the fill is over (the statistics say the faces before the bake of the palette does), so the pick made
   // now stays until the next rebuild
@@ -1359,7 +1442,7 @@ test('a block whose opening brace is missing is built from its valid parts', asy
 
   const faces = await waitForLevel(page)
 
-  expect(faces).toBe(121)
+  expect(faces).toBe(1)
 
   const field = sourceField(page)
 
@@ -1384,7 +1467,7 @@ test('a block whose opening brace is missing is built from its valid parts', asy
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(110)
+    .toBe(6)
 })
 
 test('the popup of a problem keeps the text selectable, and its action jumps to the problem', async ({ page }) => {

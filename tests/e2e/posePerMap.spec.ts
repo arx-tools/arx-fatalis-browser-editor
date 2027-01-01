@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { TripleOf } from 'arx-convert/utils'
+import { mapSlugOf } from '../../src/editor/modules/level/source/maps/mapId.ts'
 import { testLayout } from '../support/layouts.ts'
 import {
   clickCrosshair,
@@ -46,6 +47,13 @@ function mapSelect(page: Page): Locator {
  */
 async function openMapOfTheList(page: Page, id: string, faces: number): Promise<void> {
   await mapSelect(page).selectOption(id)
+  await expect(mapSelect(page)).toHaveValue(id)
+
+  await expect
+    .poll(() => {
+      return new URL(page.url()).searchParams.get('map')
+    })
+    .toBe(mapSlugOf(id))
 
   await expect
     .poll(
@@ -146,7 +154,7 @@ test('a map switch goes back to the place each map was left at', async ({ page }
   expect(minimal.x).not.toBe('100.00')
 
   // and back: the plane is where it was left
-  await openMapOfTheList(page, 'blank:flat', 121)
+  await openMapOfTheList(page, 'blank:flat', 1)
 
   await expect
     .poll(async () => {
@@ -265,7 +273,7 @@ test('the camera does not move when a step is taken back or made again', async (
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(121)
+    .toBe(1)
 
   await page.keyboard.press('Control+y')
   await expect

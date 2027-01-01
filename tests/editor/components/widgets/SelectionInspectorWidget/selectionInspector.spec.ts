@@ -105,6 +105,21 @@ void describe('selectionSummaryOf', () => {
     )
   })
 
+  void it('counts the tiles of one model face once when the subdivision is off', () => {
+    const model = triangle(1)
+    const polygons = [triangle(1), triangle(1), triangle(2)]
+    const summary = selectionSummaryOf({
+      ...input([0, 1, 2], polygons),
+      faceOf: () => {
+        return model
+      },
+    })
+
+    assert.equal(summary.count, 1)
+    assert.equal(summary.textureCount, 1)
+    assert.equal(summary.groups[0]?.faces, 1)
+  })
+
   void it('puts a texture no source has into the missing group', () => {
     const summary = selectionSummaryOf(input([0], [triangle(9)]))
 

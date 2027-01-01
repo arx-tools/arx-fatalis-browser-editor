@@ -4,6 +4,7 @@ import {
   type DeleteFacesRecord,
   type PasteAsset,
   type PasteFacesRecord,
+  type PasteModelFace,
   type RotateFacesRecord,
   type ScaleFacesRecord,
   type TextureReference,
@@ -37,6 +38,10 @@ export type PasteFacesContent = {
    * The colors of the corners, when the clipboard has them.
    */
   readonly colors?: readonly ArxColor[]
+  /**
+   * The whole model faces the clipboard holds, with the positions of their baked faces.
+   */
+  readonly modelFaces?: readonly PasteModelFace[]
   /**
    * The lights the clipboard holds.
    */
@@ -73,7 +78,7 @@ export function createPasteFacesRecord(
   polygons: readonly ArxPolygon[],
   content: PasteFacesContent = {},
 ): PasteFacesRecord {
-  const { assets = [], colors, entities = [], lights = [], textures = [] } = content
+  const { assets = [], colors, entities = [], lights = [], modelFaces = [], textures = [] } = content
   let record: PasteFacesRecord = {
     version: HISTORY_RECORD_VERSION,
     kind: 'pasteFaces',
@@ -87,6 +92,15 @@ export function createPasteFacesRecord(
       ...record,
       colors: colors.map((color) => {
         return { ...color }
+      }),
+    }
+  }
+
+  if (modelFaces.length > 0) {
+    record = {
+      ...record,
+      modelFaces: modelFaces.map((model) => {
+        return { faceIndices: [...model.faceIndices], polygon: structuredClone(model.polygon) }
       }),
     }
   }

@@ -237,7 +237,8 @@ defineExpose({ revealPosition })
   // each other (the colors, the marks and the guides come from the editor, the size and the padding from here)
   --code-font-size: 11px;
   --code-line-height: 1.35;
-  --code-padding: 6px 8px 6px 6px;
+  --code-padding: 6px 8px 6px 0;
+  --code-gutter-inset: 6px;
   --code-gutter-padding: 6px 6px 6px 8px;
   --code-gutter-color: #{$syntax-gutter};
   --code-gutter-background: #{$surface-app};

@@ -16,7 +16,7 @@ import {
 } from '../../../modules/level/source/maps.ts'
 import { DIAGNOSTIC_LANE_WIDTH, type CodeDiagnostic } from '../../../modules/editorText/diagnostics.ts'
 import { isRoomsWhitespaceVisible } from '../../../modules/roomsDsl/editorPrefs.ts'
-import { isExportGridVisible, isWireframeVisible } from '../shared/levelDisplay.ts'
+import { isExportGridVisible } from '../shared/levelDisplay.ts'
 import { selectionStore, SPAWN_ITEM, type SelectionItem } from '../../../modules/selection/selectionStore.ts'
 import { expandFacesToModelFacesOf } from '../../../modules/selection/modelFaceExpansion.ts'
 import { highlightRooms } from '../../../modules/roomsDsl/highlight.ts'
@@ -333,10 +333,10 @@ const scriptPreviewTooltip = computed<string>(() => {
  */
 const exportGridTooltip = computed<string>(() => {
   if (isExportGridVisible.value) {
-    return t('roomsEditor.exportGridHide')
+    return t('roomsEditor.largeFaceSubdivisionTurnOff')
   }
 
-  return t('roomsEditor.exportGridShow')
+  return t('roomsEditor.largeFaceSubdivisionTurnOn')
 })
 
 /**
@@ -718,7 +718,6 @@ onBeforeUnmount(() => {
       :label="t('roomsEditor.exportGrid')"
       :pressed="isExportGridVisible"
       :tooltip="exportGridTooltip"
-      :disabled="!isReady || !isWireframeVisible"
       @update:pressed="toggleExportGrid"
     >
       <Grid3x3 :size="15" aria-hidden="true" />

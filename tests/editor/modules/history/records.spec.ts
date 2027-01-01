@@ -123,6 +123,18 @@ void describe('createPasteFacesRecord', () => {
     assert.equal(record.kind, 'pasteFaces')
   })
 
+  void it('copies the model faces of the paste, with their face indices', () => {
+    const model = triangle(7)
+    const record = createPasteFacesRecord([triangle(1), triangle(2)], {
+      modelFaces: [{ faceIndices: [0, 1], polygon: model }],
+    })
+
+    model.vertices[0].x = 42
+
+    assert.deepEqual(record.modelFaces?.[0]?.faceIndices, [0, 1])
+    assert.equal(record.modelFaces?.[0]?.polygon.vertices[0].x, 7)
+  })
+
   void it('keeps the colors of the corners when the clipboard has them', () => {
     const record = createPasteFacesRecord([triangle(1)], {
       colors: [

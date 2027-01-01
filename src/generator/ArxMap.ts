@@ -30,6 +30,7 @@ import {
   wireframeColorsOf,
 } from './meshes.ts'
 import { Settings } from './Settings.ts'
+import { subdivideLargePolygonsOf } from './faceSubdivision.ts'
 import { triangleToPolygonMap, vertexToPolygonsMap } from './polygons.ts'
 import { Player } from './Player.ts'
 
@@ -236,6 +237,57 @@ function faceContainsPointOf(polygon: ArxPolygon, point: ArxVector3): boolean {
   }
 
   return false
+}
+
+/**
+ * Builds a new lighting palette for the polygons of a loaded level that were split.
+ *
+ * @remarks
+ * The palette of an FTS is a flat list of corner colors: a face owns three or four entries, and its corners name them
+ * by `llfColorIdx`. A split adds corners, so the loaded colors have to be copied into a new palette with one entry for
+ * every corner, and every corner has to name its new entry. The new corner of a cut takes the color of the corner the
+ * cut started from; the bake of the level fills the proper light afterwards.
+ *
+ * @param polygons The polygons after the split.
+ * @param colors The palette as the file gave it.
+ *
+ * @returns The palette of the split polygons.
+ */
+function reindexLightingColorsOf(polygons: readonly ArxPolygon[], colors: readonly ArxColor[]): ArxColor[] {
+  const next: ArxColor[] = []
+
+  for (const polygon of polygons) {
+    let count = 3
+
+    if (isQuad(polygon)) {
+      count = 4
+    }
+
+    const base = next.length
+
+    for (let index = 0; index < count; index = index + 1) {
+      const vertex = polygon.vertices[index]
+      const color = colors[vertex?.llfColorIdx ?? -1] ?? { r: 255, g: 255, b: 255, a: 255 }
+
+      next.push({ ...color })
+    }
+
+    for (let index = 0; index < polygon.vertices.length; index = index + 1) {
+      const vertex = polygon.vertices[index]
+
+      if (vertex !== undefined) {
+        let colorIndex = base
+
+        if (index < count) {
+          colorIndex = base + index
+        }
+
+        vertex.llfColorIdx = colorIndex
+      }
+    }
+  }
+
+  return next
 }
 
 /**
@@ -605,8 +657,16 @@ export class ArxMap {
     this.textureNames = textureNames
 
     // the polygons of the file are read once: the geometry, the wireframe, the selection and the statistics
-    // are all built from this list, so nothing walks the level again
-    const polygons = [...this.fts.polygons]
+    // are all built from this list, so nothing walks the level again. A loaded level gets the faces the player
+    // collision misses cut the same way an imported mesh or a CSG result does; the faces the player collision
+    // reaches pass through unchanged.
+    const sourcePolygons = this.fts.polygons
+    const polygons = subdivideLargePolygonsOf(sourcePolygons)
+
+    if (polygons.length !== sourcePolygons.length) {
+      this.llf.colors = reindexLightingColorsOf(polygons, this.llf.colors)
+    }
+
     const solidMesh = new Mesh(new BufferGeometry(), createLevelMaterial())
 
     this.solidMeshes = [solidMesh]
@@ -1196,6 +1256,27 @@ export class ArxMap {
    */
   modelFaceOf(polygon: ArxPolygon): ArxPolygon | undefined {
     return this.modelFaceOfPolygon.get(polygon)
+  }
+
+  /**
+   * Maps baked polygons to a model face explicitly.
+   *
+   * @remarks
+   * A copy of a model face stands on the geometry of the face it came from, so the lookup by geometry can not tell the
+   * tiles apart: the paste command calls this after {@link setModelPolygons} to put its own tiles on the copied face.
+   * The model face has to be one of the model faces of the level.
+   *
+   * @param polygons The baked polygons to map.
+   * @param model The model face they belong to.
+   */
+  assignModelFaceOf(polygons: readonly ArxPolygon[], model: ArxPolygon): void {
+    if (!this.modelWireframePolygons.includes(model)) {
+      return
+    }
+
+    for (const polygon of polygons) {
+      this.modelFaceOfPolygon.set(polygon, model)
+    }
   }
 
   /**

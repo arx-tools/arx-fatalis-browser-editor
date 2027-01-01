@@ -2,6 +2,7 @@ import type { ArxInteractiveObject, ArxLight, ArxPolygon } from 'arx-convert/typ
 import { type ComputedRef, computed } from 'vue'
 import type { ArxMap } from '../../../generator/ArxMap.ts'
 import { levelStore } from '../level/edit/levelStore.ts'
+import { isExportGridVisible, logicalFaceOf } from '../level/edit/modelFaceView.ts'
 import { refreshLightPaletteOfHiddenLights } from '../level/edit/lightPalette.ts'
 import { repaintLevelView } from '../level/edit/levelTextures.ts'
 import { writeBakedColors } from '../level/edit/levelTextures/bakedColors.ts'
@@ -206,17 +207,28 @@ export function presentMembersOf(map: ArxMap): PresentGroupMembers {
  */
 export const faceGroupRows: ComputedRef<readonly FaceGroupRow[]> = computed(() => {
   const present = presentMembers.value
+  const map = levelStore.map.value
+  const showModelFaces = map !== undefined && !isExportGridVisible.value
 
   return activeFaceGroups.value.map((group) => {
-    let faceCount = 0
+    const countedFaces = new Set<ArxPolygon>()
     let lightCount = 0
     let entityCount = 0
 
     for (const member of group.faces) {
-      if (present.faces.has(member)) {
-        faceCount = faceCount + 1
+      if (!present.faces.has(member)) {
+        continue
       }
+
+      if (map === undefined) {
+        countedFaces.add(member)
+        continue
+      }
+
+      countedFaces.add(logicalFaceOf(map, member, showModelFaces))
     }
+
+    const faceCount = countedFaces.size
 
     for (const member of group.lights) {
       if (present.lights.has(member)) {

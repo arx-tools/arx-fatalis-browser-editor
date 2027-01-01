@@ -73,7 +73,7 @@ test('the light the author edited keeps its values when the source is built agai
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(126)
+    .toBe(6)
 
   await expect(intensity).toHaveValue('2.5')
 })

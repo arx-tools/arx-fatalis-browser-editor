@@ -36,6 +36,25 @@ export type CsgFacesRecord = {
 }
 
 /**
+ * A large model face that a paste carries with its baked faces.
+ *
+ * @remarks
+ * A copy of a whole model face keeps the large face of its source, so the pasted tiles are counted as one face again in
+ * the large face view. `faceIndices` are the positions of the baked faces of this model face in the polygons of the
+ * record (and of the clipboard), in the order they were copied.
+ */
+export type PasteModelFace = {
+  /**
+   * The model face of the source, in the coordinates of the level it came from.
+   */
+  readonly polygon: ArxPolygon
+  /**
+   * The positions of the baked faces of this model face in the polygons of the paste.
+   */
+  readonly faceIndices: readonly number[]
+}
+
+/**
  * The step that pastes the faces of the clipboard into the level.
  */
 export type PasteFacesRecord = {
@@ -50,6 +69,16 @@ export type PasteFacesRecord = {
    * so a later edit of the pasted faces does not reach the record (or the clipboard).
    */
   readonly polygons: readonly ArxPolygon[]
+  /**
+   * The large model faces of the copy, when the copy took whole model faces.
+   *
+   * @remarks
+   * The paste adds them to the model faces of the level and maps the pasted tiles to them, so the large face view, the
+   * inspectors and the statistics count the copies as the faces they were copied from. A copy of a part of a model face
+   * carries no model face: its tiles are separate faces. The field is optional: a record written before the model faces
+   * travelled in it holds no model face.
+   */
+  readonly modelFaces?: readonly PasteModelFace[]
   /**
    * The colors of the corners, in the order of the polygons: three or four per face.
    *

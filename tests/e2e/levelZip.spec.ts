@@ -72,11 +72,11 @@ test('a level of a zip replaces the level on the screen', async ({ page }) => {
   await page.setViewportSize({ width: 1631, height: 850 })
   await seedLayout(page, testLayout)
 
-  // no level in the url: the editor opens the blank level, 121 faces of the flat preset
+  // no level in the url: the editor opens the blank level, one large face of the flat preset
   await page.goto('/')
   await waitForLevel(page)
 
-  expect(await statOf(page, 'Total faces')).toBe(121)
+  expect(await statOf(page, 'Total faces')).toBe(1)
 
   await openZip(page, 'blank-minimal.zip', await zipOfABlankLevel())
 

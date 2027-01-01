@@ -1,5 +1,6 @@
 import type { ArxMap } from '../../../generator/ArxMap.ts'
 import { roomSummaryOf } from '../../../generator/rooms.ts'
+import { logicalFacesOf } from '../level/edit/modelFaceView.ts'
 import { formatCount } from '../format.ts'
 import { t as tr } from '../i18n/i18n.ts'
 
@@ -37,14 +38,16 @@ export type RoomProblem = {
  * its neighbors are not in).
  *
  * @param map The level to read.
+ * @param showModelFaces Whether the large model faces are the counted faces.
  *
  * @returns The problems, the serious ones first.
  */
-export function roomProblemsOf(map: ArxMap): RoomProblem[] {
+export function roomProblemsOf(map: ArxMap, showModelFaces = false): RoomProblem[] {
   const problems: RoomProblem[] = []
-  const rooms = roomSummaryOf(map.polygons)
+  const polygons = logicalFacesOf(map, map.polygons, showModelFaces)
+  const rooms = roomSummaryOf(polygons)
 
-  const lost = map.polygons.filter((polygon) => {
+  const lost = polygons.filter((polygon) => {
     return polygon.room < 0
   }).length
 

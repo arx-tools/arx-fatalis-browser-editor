@@ -6,11 +6,12 @@ import { groupOfSelection, nextCopyNameOfGroup } from '../groups/groupQueries.ts
 import { commandOf } from '../history/commands.ts'
 import { createPasteFacesRecord } from '../history/records/faces.ts'
 import { t } from '../i18n/i18n.ts'
-import type { PasteAsset, TextureReference } from '../history/records/types.ts'
+import type { PasteAsset, PasteModelFace, TextureReference } from '../history/records/types.ts'
 import { onKeyboardAction } from '../keyboard/keyboard.ts'
 import { base64OfBytes } from '../level/assets/assetFiles.ts'
 import { runStep } from '../level/edit/editing.ts'
 import { playerSpawnOf } from '../level/entities/playerSpawn.ts'
+import { isExportGridVisible } from '../level/edit/modelFaceView.ts'
 import { levelStore } from '../level/edit/levelStore.ts'
 import { levelZipData } from '../level/source/levelZip.ts'
 import { currentMapId } from '../level/source/maps.ts'
@@ -45,6 +46,15 @@ export type ClipboardContent = {
    * The polygons of the faces, deep cloned.
    */
   readonly polygons: readonly ArxPolygon[]
+  /**
+   * The whole model faces the copy took, with the positions of their baked faces in {@link polygons}.
+   *
+   * @remarks
+   * A model face travels with its copy only when the copy took every baked face of it. A copy of a part of a model face
+   * has no entry here: its tiles stay separate faces, because the rest of the face is not in the copy. The field is
+   * absent when the copy took no whole model face.
+   */
+  readonly modelFaces?: readonly PasteModelFace[]
   /**
    * The id of the level the faces were copied from, like `arx:11`, or `undefined` before the first copy.
    */
@@ -288,13 +298,17 @@ function faceBoxOf(polygons: readonly ArxPolygon[]): ClipboardBox | undefined {
  * their order when two textures have as many (the same order on every copy, which a test can read).
  *
  * @param content The content of the clipboard.
+ * @param polygons The faces whose textures are read, the counted faces of the view.
  *
  * @returns The textures, with how many faces draw with each.
  */
-function texturesOf(content: ClipboardContent): readonly ClipboardTexture[] {
+function texturesOf(
+  content: ClipboardContent,
+  polygons: readonly ArxPolygon[] = content.polygons,
+): readonly ClipboardTexture[] {
   const counts = new Map<number, number>()
 
-  for (const polygon of content.polygons) {
+  for (const polygon of polygons) {
     counts.set(polygon.textureContainerId, (counts.get(polygon.textureContainerId) ?? 0) + 1)
   }
 
@@ -312,6 +326,53 @@ function texturesOf(content: ClipboardContent): readonly ClipboardTexture[] {
 }
 
 /**
+ * Reads the faces of the clipboard as the current view counts them.
+ *
+ * @remarks
+ * With the large face subdivision off, the baked tiles of a copied model face are one face in the counts, the same way
+ * they are in the inspectors and the statistics. A face that no model face covers stays its own face.
+ *
+ * @param content The content of the clipboard.
+ * @param showModelFaces Whether the large model faces are the counted faces.
+ *
+ * @returns The counted faces, each once.
+ */
+function countedFacesOf(content: ClipboardContent, showModelFaces: boolean): readonly ArxPolygon[] {
+  const modelFaces = content.modelFaces ?? []
+
+  if (!showModelFaces || modelFaces.length === 0) {
+    return content.polygons
+  }
+
+  const modelOfFace = new Map<number, ArxPolygon>()
+
+  for (const model of modelFaces) {
+    for (const index of model.faceIndices) {
+      modelOfFace.set(index, model.polygon)
+    }
+  }
+
+  const counted: ArxPolygon[] = []
+  const seen = new Set<ArxPolygon>()
+
+  for (const [index, polygon] of content.polygons.entries()) {
+    const model = modelOfFace.get(index)
+
+    if (model === undefined) {
+      counted.push(polygon)
+      continue
+    }
+
+    if (!seen.has(model)) {
+      seen.add(model)
+      counted.push(model)
+    }
+  }
+
+  return counted
+}
+
+/**
  * Counts what the clipboard holds.
  *
  * @remarks
@@ -321,15 +382,21 @@ function texturesOf(content: ClipboardContent): readonly ClipboardTexture[] {
  *
  * @param content The clipboard whose faces are counted, with the names of their textures.
  * @param groupOfName The reader of the group of a texture, by its name: the catalog of the editor, or a fake of a test.
+ * @param showModelFaces Whether the large model faces are the counted faces.
  *
  * @returns The numbers of the inspector.
  */
-export function clipboardInfoOf(content: ClipboardContent, groupOfName?: TextureGroupReader): ClipboardInfo {
-  const textures = texturesOf(content)
+export function clipboardInfoOf(
+  content: ClipboardContent,
+  groupOfName?: TextureGroupReader,
+  showModelFaces = false,
+): ClipboardInfo {
+  const faces = countedFacesOf(content, showModelFaces)
+  const textures = texturesOf(content, faces)
   const rooms = new Set<number>()
   let quadCount = 0
 
-  for (const polygon of content.polygons) {
+  for (const polygon of faces) {
     if (isQuad(polygon)) {
       quadCount = quadCount + 1
     }
@@ -341,7 +408,7 @@ export function clipboardInfoOf(content: ClipboardContent, groupOfName?: Texture
 
   return {
     box: faceBoxOf(content.polygons),
-    faceCount: content.polygons.length,
+    faceCount: faces.length,
     entityCount: content.entities.length,
     group: content.group,
     groups: textureGroupsOf(textures, groupOfName),
@@ -352,7 +419,7 @@ export function clipboardInfoOf(content: ClipboardContent, groupOfName?: Texture
     source: content.source,
     textureCount: textures.length,
     textures,
-    triangleCount: content.polygons.length - quadCount,
+    triangleCount: faces.length - quadCount,
   }
 }
 
@@ -364,7 +431,7 @@ export function clipboardInfoOf(content: ClipboardContent, groupOfName?: Texture
  * this and not the content, so the widget does not have to know how the copy builds it.
  */
 export const clipboardInfo = computed<ClipboardInfo>(() => {
-  return clipboardInfoOf(clipboard.value)
+  return clipboardInfoOf(clipboard.value, undefined, !isExportGridVisible.value)
 })
 
 /**
@@ -397,10 +464,12 @@ function copiedFacesOf(map: ArxMap): {
   readonly polygons: ArxPolygon[]
   readonly colors: ArxColor[]
   readonly containerIds: Set<number>
+  readonly modelFaces: PasteModelFace[]
 } {
   const polygons: ArxPolygon[] = []
   const colors: ArxColor[] = []
   const containerIds = new Set<number>()
+  const selectedByModel = new Map<ArxPolygon, number[]>()
 
   for (const index of [...selectionStore.faces.value].toSorted((one, other) => {
     return one - other
@@ -411,8 +480,19 @@ function copiedFacesOf(map: ArxMap): {
       continue
     }
 
+    const position = polygons.length
+
     polygons.push(structuredClone(polygon))
     containerIds.add(polygon.textureContainerId)
+
+    const model = map.modelFaceOf(polygon)
+
+    if (model !== undefined) {
+      const positions = selectedByModel.get(model) ?? []
+
+      positions.push(position)
+      selectedByModel.set(model, positions)
+    }
 
     const base = polygon.vertices[0]?.llfColorIdx ?? 0
     let count = 3
@@ -426,7 +506,19 @@ function copiedFacesOf(map: ArxMap): {
     }
   }
 
-  return { polygons, colors, containerIds }
+  // a model face travels only when every tile of it is in the copy: the geometry of a part would stand for more faces
+  // than the copy holds, and the large face of the copy would cover a surface that is not there
+  const modelFaces: PasteModelFace[] = []
+
+  for (const [model, faceIndices] of selectedByModel) {
+    if (map.bakedPolygonsOfModelFaceOf(model).length !== faceIndices.length) {
+      continue
+    }
+
+    modelFaces.push({ faceIndices, polygon: structuredClone(model) })
+  }
+
+  return { colors, containerIds, modelFaces, polygons }
 }
 
 /**
@@ -517,7 +609,7 @@ export function copySelection(): void {
     return
   }
 
-  const { polygons, colors, containerIds } = copiedFacesOf(map)
+  const { polygons, colors, containerIds, modelFaces } = copiedFacesOf(map)
   const lights = copiedLightsOf(map)
   const entities = copiedEntitiesOf(map)
 
@@ -535,6 +627,10 @@ export function copySelection(): void {
     source: currentMapId.value,
     sourceScenePosition: { ...map.scenePosition },
     textureNames,
+  }
+
+  if (modelFaces.length > 0) {
+    content = { ...content, modelFaces }
   }
 
   if (entities.length > 0 && (levelZipData.value !== undefined || map.assets.size > 0)) {
@@ -611,6 +707,10 @@ export type CrossLevelPaste = {
    * The entities, moved to the spawn and relative to the target scene position.
    */
   readonly entities: readonly ArxInteractiveObject[]
+  /**
+   * The model faces of the copy, moved with the faces and with the texture ids of the target.
+   */
+  readonly modelFaces: readonly PasteModelFace[]
   /**
    * The texture containers the target level does not have yet, with the new ids the faces use.
    */
@@ -881,8 +981,20 @@ export function crossLevelPasteOf(content: ClipboardContent, target: CrossLevelP
 
     return copy
   })
+  const modelFaces = (content.modelFaces ?? []).map((model) => {
+    const copy = structuredClone(model.polygon)
+    const targetId = textureMap.ids.get(model.polygon.textureContainerId)
 
-  return { entities, lights, polygons, textures: textureMap.textures }
+    if (targetId !== undefined) {
+      copy.textureContainerId = targetId
+    }
+
+    translatePolygonOf(copy, delta)
+
+    return { faceIndices: [...model.faceIndices], polygon: copy }
+  })
+
+  return { entities, lights, modelFaces, polygons, textures: textureMap.textures }
 }
 
 /**
@@ -936,6 +1048,7 @@ async function pasteSelectionWhenReadyOf(): Promise<void> {
   }
 
   let { entities, lights, polygons } = content
+  let modelFaces = content.modelFaces ?? []
   let textures: readonly TextureReference[] = []
   const crossLevel = content.source !== undefined && content.source !== currentMapId.value
 
@@ -944,6 +1057,7 @@ async function pasteSelectionWhenReadyOf(): Promise<void> {
 
     entities = pasted.entities
     lights = pasted.lights
+    modelFaces = pasted.modelFaces
     polygons = pasted.polygons
     textures = pasted.textures
   }
@@ -976,6 +1090,7 @@ async function pasteSelectionWhenReadyOf(): Promise<void> {
       colors: content.colors,
       entities,
       lights,
+      modelFaces,
       textures,
     }),
     map,

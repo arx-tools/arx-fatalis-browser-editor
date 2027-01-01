@@ -13,7 +13,6 @@ import { isClosedVolume, signedVolumeOf } from '../../../src/generator/csg/volum
 const FLAT_SOURCE = `define plane {
   ceiling off
   wall off
-  floor custom jorge-[stone].jpg
 }
 
 room add 1100 500 1100 plane

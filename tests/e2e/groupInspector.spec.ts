@@ -243,6 +243,36 @@ test('the editor preset carries the group inspector under the plan', async ({ pa
  * The group is not a copy of the faces: it is a name and a set of them, and a click picks the set back, the way a room
  * row does: a plain click replaces the selection, `Shift` adds, `Ctrl` takes away.
  */
+/**
+ * The word of the face count of a group row: the singular and the plural.
+ *
+ * @param count The number of faces of the group.
+ *
+ * @returns The label the row shows for the faces.
+ */
+function faceCountOf(count: number): string {
+  if (count === 1) {
+    return '1 face'
+  }
+
+  return `${String(count)} faces`
+}
+
+/**
+ * The word of the element count of a group row: the singular and the plural.
+ *
+ * @param count The number of elements of the group.
+ *
+ * @returns The label the row shows for the count.
+ */
+function elementCountOf(count: number): string {
+  if (count === 1) {
+    return '1 element'
+  }
+
+  return `${String(count)} elements`
+}
+
 test('Ctrl+G makes a group of the selection, and its row picks the faces back', async ({ page }) => {
   await seedLayout(page, groupsLayout())
   await page.goto('/?map=blank-flat')
@@ -255,7 +285,7 @@ test('Ctrl+G makes a group of the selection, and its row picks the faces back', 
     .poll(async () => {
       return await selectionCount(page)
     })
-    .toBe(faces)
+    .toBe(1)
 
   await groupTheSelection(page)
 
@@ -263,7 +293,7 @@ test('Ctrl+G makes a group of the selection, and its row picks the faces back', 
 
   await expect(groups).toHaveCount(1)
   await expect(groups.first()).toContainText('group 1')
-  await expect(groups.first()).toContainText(`${String(faces)} elements`)
+  await expect(groups.first()).toContainText(elementCountOf(faces))
 
   // the click on the picked room again clears the selection, and the row has the faces to pick back
   await pickFirstRoom(page)
@@ -280,12 +310,12 @@ test('Ctrl+G makes a group of the selection, and its row picks the faces back', 
     .poll(async () => {
       return await selectionCount(page)
     })
-    .toBe(faces)
+    .toBe(1)
 
   // shift adds the same faces (nothing changes), ctrl takes them away
   await groups.first().click({ modifiers: ['Shift'] })
 
-  expect(await selectionCount(page)).toBe(faces)
+  expect(await selectionCount(page)).toBe(1)
 
   await groups.first().click({ modifiers: ['ControlOrMeta'] })
 
@@ -310,14 +340,14 @@ test('a group of faces folds out its breakdown', async ({ page }) => {
 
   const row = groupInspector(page).locator('li.group').first()
 
-  await expect(row.locator('.count')).toHaveText(`${String(faces)} elements`)
+  await expect(row.locator('.count')).toHaveText(elementCountOf(faces))
 
   await row.locator('.group-expand').click()
 
   const parts = row.locator('.member-list li')
 
   await expect(parts).toHaveCount(1)
-  await expect(parts.first()).toHaveText(`${String(faces)} faces`)
+  await expect(parts.first()).toHaveText(faceCountOf(faces))
 })
 
 /**
@@ -517,7 +547,7 @@ test('the trash takes the group out, the faces stay', async ({ page }) => {
     .poll(async () => {
       return await selectionCount(page)
     })
-    .toBe(faces)
+    .toBe(1)
 })
 
 /**
@@ -550,7 +580,7 @@ test('Delete takes the picked group out, the faces stay', async ({ page }) => {
     .poll(async () => {
       return await selectionCount(page)
     })
-    .toBe(faces)
+    .toBe(1)
 
   await page.keyboard.press('Delete')
 
@@ -560,7 +590,7 @@ test('Delete takes the picked group out, the faces stay', async ({ page }) => {
     .poll(async () => {
       return await selectionCount(page)
     })
-    .toBe(faces)
+    .toBe(1)
 })
 
 /**
@@ -581,7 +611,7 @@ test('the group inspector lists the groups of the level on the screen, and no ot
   await groupTheSelection(page)
 
   await expect(groupInspector(page).locator('li.group')).toHaveCount(1)
-  await expect(groupInspector(page).locator('li.group').first()).toContainText(`${String(flatFaces)} elements`)
+  await expect(groupInspector(page).locator('li.group').first()).toContainText(elementCountOf(flatFaces))
 
   // a group on the minimal level: the flat level's group is not in its list
   await mapSelect(page).selectOption('blank:minimal')
@@ -598,7 +628,7 @@ test('the group inspector lists the groups of the level on the screen, and no ot
   await groupTheSelection(page)
 
   await expect(groupInspector(page).locator('li.group')).toHaveCount(1)
-  await expect(groupInspector(page).locator('li.group').first()).toContainText('1 element')
+  await expect(groupInspector(page).locator('li.group').first()).toContainText(elementCountOf(1))
 
   // the flat level kept its own group
   await mapSelect(page).selectOption('blank:flat')
@@ -610,7 +640,7 @@ test('the group inspector lists the groups of the level on the screen, and no ot
     .toBe(flatFaces)
 
   await expect(groupInspector(page).locator('li.group')).toHaveCount(1)
-  await expect(groupInspector(page).locator('li.group').first()).toContainText(`${String(flatFaces)} elements`)
+  await expect(groupInspector(page).locator('li.group').first()).toContainText(elementCountOf(flatFaces))
 
   // the storage keeps the two levels apart
   await expect
@@ -655,7 +685,7 @@ test('Ctrl+G under the pointer lock makes the group with its default name', asyn
     .poll(async () => {
       return await selectionCount(page)
     })
-    .toBe(faces)
+    .toBe(1)
 
   const view = page.locator('[data-widget-kind="3d-view"] canvas').first()
 
@@ -667,7 +697,7 @@ test('Ctrl+G under the pointer lock makes the group with its default name', asyn
 
   await expect(row).toBeVisible()
   await expect(row).toContainText('group 1')
-  await expect(row).toContainText(`${String(faces)} elements`)
+  await expect(row).toContainText(elementCountOf(faces))
 
   // no field takes the keys under the lock
   await expect(groupInspector(page).locator('.rename')).toHaveCount(0)
@@ -714,7 +744,7 @@ test('the eye of a group takes its faces out of the mesh, and the delete puts th
     .poll(async () => {
       return await selectionCount(page)
     })
-    .toBe(faces)
+    .toBe(1)
 
   await groupTheSelection(page)
 
@@ -726,7 +756,7 @@ test('the eye of a group takes its faces out of the mesh, and the delete puts th
   const eye = row.locator('button[aria-pressed]')
 
   await expect(eye).toHaveAttribute('aria-pressed', 'true')
-  await expect(row).toContainText(`${String(faces)} elements`)
+  await expect(row).toContainText(elementCountOf(faces))
 
   // the selection goes before the picture: a selected face draws a fill, and the hide would drop it
   await page.keyboard.press('c')
@@ -833,7 +863,7 @@ test('Ctrl+G takes a group apart, the add button disables for a locked selection
   await row.locator('button[aria-label^="Delete "]').hover()
   await expect(tooltip).toContainText('You can also ungroup elements of a group by selecting it and pressing Ctrl+G.')
   await page.mouse.move(2, 2)
-  await expect(row).toContainText(`${String(faces)} elements`)
+  await expect(row).toContainText(elementCountOf(faces))
 
   // the same key takes the group apart, and the faces stay in the level
   await groupTheSelection(page)
@@ -848,7 +878,7 @@ test('Ctrl+G takes a group apart, the add button disables for a locked selection
     .poll(async () => {
       return await selectionCount(page)
     })
-    .toBe(faces)
+    .toBe(1)
 })
 
 /**
@@ -1048,7 +1078,7 @@ test('the groups of another version of the level are kept, and not applied', asy
   await waitForLayoutSettled(page)
 
   await expect(groupInspector(page).locator('li.group')).toHaveCount(1)
-  await expect(groupInspector(page).locator('li.group').first()).toContainText(`${String(faces)} elements`)
+  await expect(groupInspector(page).locator('li.group').first()).toContainText(elementCountOf(faces))
   await expect(groupInspector(page).locator('.version-note')).toHaveCount(0)
 })
 
@@ -1091,16 +1121,16 @@ test('the copy of a group goes into a new group, named after the source', async 
     .poll(async () => {
       return await selectionCount(page)
     })
-    .toBe(faces)
+    .toBe(1)
 
   await page.keyboard.press('ControlOrMeta+c')
   await page.keyboard.press('ControlOrMeta+v')
 
   await expect(groups).toHaveCount(2)
   await expect(groups.nth(1)).toContainText('pillars copy 1')
-  await expect(groups.nth(1)).toContainText(`${String(faces)} elements`)
+  await expect(groups.nth(1)).toContainText(elementCountOf(faces))
 
-  // the copies are the selection, and the level has them twice
+  // the copies are the selection, and the copied model face is one face again
   await expect
     .poll(async () => {
       return await selectionCount(page)

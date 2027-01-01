@@ -1689,3 +1689,42 @@ test('the undo and the redo of a script stay with the panel across a close and a
     })
     .toBe(first)
 })
+
+test('a line selection of the script covers the line starts and leaves no piece on the next line', async ({ page }) => {
+  const { main } = await openTheScripts(page)
+  const text = await textOf(main)
+  const firstBreak = text.indexOf('\n')
+  const secondBreak = text.indexOf('\n', firstBreak + 1)
+
+  expect(firstBreak).toBeGreaterThan(0)
+  expect(secondBreak).toBeGreaterThan(firstBreak)
+
+  // two lines and the break after them: the same range a line selection covers
+  await putCaretOf(main, 0, secondBreak + 1)
+
+  await expect
+    .poll(async () => {
+      const rects = await main.evaluate((element) => {
+        const content = element.getBoundingClientRect()
+        const root = element.closest('.CodeMirrorEditor')
+
+        return [...(root?.querySelectorAll('.cm-selectionBackground') ?? [])]
+          .map((node) => {
+            const box = node.getBoundingClientRect()
+
+            return { left: box.left - content.left, width: box.width }
+          })
+          .filter((box) => {
+            return box.width > 0.5
+          })
+      })
+
+      return (
+        rects.length > 0 &&
+        rects.every((rect) => {
+          return rect.left <= 0.5 && rect.width >= 10
+        })
+      )
+    })
+    .toBe(true)
+})

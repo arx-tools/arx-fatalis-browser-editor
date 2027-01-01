@@ -10,6 +10,7 @@ import {
   BLANK_LEVEL_TILE_SIZE,
   createBlankLevelFiles,
   FLAT_PRESET,
+  FLAT_ROOMS_SOURCE,
   MINIMAL_PRESET,
   NEW_LEVEL_PRESETS,
   type NewLevelPreset,
@@ -165,6 +166,14 @@ void describe('the presets of a new level', () => {
     assert.equal(floorOf(blankMap()).length, 1)
     assert.ok(MINIMAL_PRESET.source.includes('room add 100 500 100 plane'))
     assert.equal(NEW_LEVEL_PRESETS[0], MINIMAL_PRESET)
+  })
+
+  void it('leaves the floor of the plane implicit in the source', () => {
+    // the parser gives a face the definition does not name the default texture of the generator, which is the floor of
+    // the blank level: the block needs only the two sides it turns off
+    assert.equal(FLAT_ROOMS_SOURCE.includes('floor '), false)
+    assert.equal(MINIMAL_PRESET.source.includes('floor '), false)
+    assert.ok(FLAT_ROOMS_SOURCE.startsWith('define plane {\n  ceiling off\n  wall off\n}'))
   })
 
   void it('makes an 11×11 plane of tiles on the Flat one', () => {

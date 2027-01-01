@@ -186,6 +186,23 @@ f 1 2 3 4
     assert.ok(alignment > 0.99)
   })
 
+  void it('cuts a large face into the 100-square pieces of the level', () => {
+    const polygons = polygonsOfObj(SQUARE, optionsOf({ scale: 200 }))
+    const expectedFlags = ArxPolygonFlags.DoubleSided | ArxPolygonFlags.Quad
+
+    assert.equal(polygons.length, 16)
+    assert.ok(
+      polygons.every((polygon) => {
+        return polygon.area === 10_000
+      }),
+    )
+    assert.ok(
+      polygons.every((polygon) => {
+        return polygon.flags === expectedFlags
+      }),
+    )
+  })
+
   void it('turns and scales the mesh around the origin of the level', () => {
     const [polygon] = polygonsOfObj(
       SQUARE,

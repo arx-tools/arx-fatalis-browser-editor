@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
+import { FTS } from 'arx-convert'
 import type { ArxPolygon, ArxPortal } from 'arx-convert/types'
 import { isQuad } from 'arx-convert/utils'
 import { getBVHExtremes } from 'three-mesh-bvh'
+import { getHeaderSize } from 'arx-header-size'
 import { BufferAttribute, Quaternion, Raycaster, Triangle, Vector3 } from 'three'
 import { createBlankLevelFiles, FLAT_PRESET } from '../../src/editor/modules/level/blankLevel.ts'
+import { packLevelFile } from '../../src/editor/modules/level/source/packedFile.ts'
+import { unpackArxFile } from '../../src/generator/files.ts'
 import { compileRooms } from '../../src/generator/roomsDsl/compile.ts'
 import { ArxMap, MIN_SCALE_FACTOR } from '../../src/generator/ArxMap.ts'
 import { clearRegisteredFlatColors, registerFlatColor, wireframeLineColorOf } from '../../src/generator/flatColors.ts'
@@ -20,6 +24,21 @@ function flatMap(): ArxMap {
   const files = createBlankLevelFiles(FLAT_PRESET)
 
   return new ArxMap(files.dlf, files.fts, files.llf, { settings: new Settings({ seed: '1' }) })
+}
+
+/**
+ * Builds a loaded level with one large face: the blank files, with the model face of the flat level in their scene.
+ *
+ * @returns The map, with the one large face that the constructor has to cut.
+ */
+function loadedMapWithLargeFace(): ArxMap {
+  const files = createBlankLevelFiles(FLAT_PRESET)
+  const scene = FTS.load(unpackArxFile(files.fts, 'fts'))
+  scene.polygons = [...(files.modelPolygons ?? [])]
+  const raw = FTS.save(scene)
+  const fts = packLevelFile(raw, getHeaderSize(raw, 'fts').total)
+
+  return new ArxMap(files.dlf, fts, files.llf, { settings: new Settings({ seed: '1' }) })
 }
 
 /**
@@ -39,6 +58,23 @@ function scaledAround(value: number, pivot: number, factor: number): number {
 }
 
 void describe('ArxMap', () => {
+  void it('cuts the large face of a loaded level where the player collision misses it', () => {
+    const map = loadedMapWithLargeFace()
+    const area = map.polygons.reduce((sum, polygon) => {
+      return sum + polygon.area
+    }, 0)
+
+    assert.equal(map.polygons.length, 144)
+    assert.equal(area, 1100 * 1100)
+    assert.ok(
+      map.polygons.every((polygon) => {
+        return polygon.vertices.every((vertex) => {
+          return (vertex.llfColorIdx ?? -1) >= 0 && (vertex.llfColorIdx ?? -1) < map.llf.colors.length
+        })
+      }),
+    )
+  })
+
   void describe('the model wireframe of a source', () => {
     void it('draws the model faces when the export grid is off', () => {
       const map = flatMap()

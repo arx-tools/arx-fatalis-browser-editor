@@ -120,7 +120,7 @@ test('the .rooms source of a blank level travels in the zip, and the import show
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(25)
+    .toBe(1)
 
   const data = await exportArchiveOf(page, false)
   const archive = await JSZip.loadAsync(data)
@@ -157,7 +157,7 @@ test('the .rooms source of a blank level travels in the zip, and the import show
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(25)
+    .toBe(1)
 })
 
 test('the source history of the archive comes back with the undo and the redo', async ({ page }) => {
@@ -176,7 +176,7 @@ test('the source history of the archive comes back with the undo and the redo', 
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(25)
+    .toBe(1)
 
   const data = await exportArchiveOf(page, true)
   const archive = await JSZip.loadAsync(data)
@@ -208,7 +208,7 @@ test('the source history of the archive comes back with the undo and the redo', 
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(25)
+    .toBe(1)
 
   const undo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]')
   const redo = page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Redo"]')
@@ -225,7 +225,7 @@ test('the source history of the archive comes back with the undo and the redo', 
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(121)
+    .toBe(1)
 
   await expect(redo).toBeEnabled()
   await redo.click()
@@ -239,7 +239,7 @@ test('the source history of the archive comes back with the undo and the redo', 
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(25)
+    .toBe(1)
 })
 
 test('the source of a blank level travels as its preset when the author did not edit it', async ({ page }) => {
@@ -270,7 +270,7 @@ test('the source of a blank level travels as its preset when the author did not 
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(121)
+    .toBe(1)
 })
 
 test('a local draft of the source wins over the source and the source steps of the archive', async ({ page }) => {
@@ -290,7 +290,7 @@ test('a local draft of the source wins over the source and the source steps of t
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(25)
+    .toBe(1)
 
   const data = await exportArchiveOf(page, true)
   const archive = await JSZip.loadAsync(data)
@@ -314,7 +314,7 @@ test('a local draft of the source wins over the source and the source steps of t
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(9)
+    .toBe(1)
 
   const fingerprint = await page.evaluate(() => {
     const raw = localStorage.getItem('mapHistory:blank:flat')
@@ -346,7 +346,7 @@ test('a local draft of the source wins over the source and the source steps of t
     .poll(async () => {
       return await statOf(page, 'Total faces')
     })
-    .toBe(9)
+    .toBe(1)
   // the steps of the source of the archive would not stand on the local text, and they are dropped
   await expect(page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]')).toBeDisabled()
 })

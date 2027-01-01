@@ -3,6 +3,7 @@
  */
 const messages = {
   'app.title': 'Arx Fatalis Editor',
+  'header.versionTooltip': 'Commit hash: {commit}; Last released on: {date}',
   'header.sourceLabel': 'The source of the editor on GitHub',
   'header.sourceTooltip': 'Visit the project on GitHub',
   'header.supportLabel': 'Support the project on GitHub Sponsors',

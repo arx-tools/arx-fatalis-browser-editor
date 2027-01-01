@@ -53,9 +53,9 @@ test('the shell opens with the default layout', async ({ page }) => {
  *
  * @remarks
  * The version, the mark of the source and the tip jar sit in the brand, and the middle of the bar (the level, the folder,
- * the export) needs the room first: below 1510 the brand keeps the title and the version alone, and the dots between the
- * gone parts go with them, so no separator is left hanging (2026-11-14, the owner). The divider between the tools of the
- * widgets and the presets is on at every width.
+ * the export) needs the room first: below 1510 the brand keeps the title, the language selector and the version, and the
+ * dots between the gone parts go with them, so no separator is left hanging (2026-11-14, the owner). The divider between
+ * the tools of the widgets and the presets is on at every width.
  */
 test('the header keeps the title and the version on a narrow window', async ({ page }) => {
   await page.setViewportSize({ width: 1450, height: 850 })
@@ -65,10 +65,10 @@ test('the header keeps the title and the version on a narrow window', async ({ p
 
   await expect(brand.locator('.version')).toBeVisible()
   await expect(brand.locator('.version')).toContainText('v')
-  await expect(brand.locator('.build')).toBeHidden()
+  await expect(brand.locator('.build')).toHaveCount(0)
   await expect(brand.locator('.source')).toBeHidden()
   await expect(brand.locator('.support')).toBeHidden()
-  // the two dots of the brand: after the version, and after the mark of the source
+  // the two dots of the brand: after the version and after the mark of the source
   await expect(brand.locator('.dot')).toHaveCount(2)
   await expect(brand.locator('.dot').first()).toBeHidden()
 
@@ -78,7 +78,6 @@ test('the header keeps the title and the version on a narrow window', async ({ p
 
   await page.setViewportSize({ width: 1631, height: 850 })
 
-  await expect(brand.locator('.build')).toBeVisible()
   await expect(brand.locator('.source')).toBeVisible()
   await expect(brand.locator('.support')).toBeVisible()
   await expect(brand.locator('.dot').first()).toBeVisible()

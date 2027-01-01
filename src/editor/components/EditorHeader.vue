@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // the mark of the source: the brand icons of lucide are deprecated, so this one comes from Simple Icons,
 // which is what the lucide docs point at (https://simpleicons.org/?q=github)
+import { computed } from 'vue'
 import { siGithub } from 'simple-icons'
 import { t } from '../modules/i18n/i18n.ts'
 import DataDirPicker from './DataDirPicker.vue'
@@ -14,25 +15,25 @@ import WidgetManager from './WidgetManager.vue'
  * The version of this build, like `v0.23.1`.
  *
  * @remarks
- * The header shows it at every width, and the commit and the date beside it only when the window is wide enough for the
- * brand to keep them: the middle of the bar and the tools of the layout need the room first (2026-11-14, the owner).
+ * The header shows it at every width; the commit and the release date are in its tooltip, so they take no room from the
+ * brand (2027-01-01, the owner).
  */
 const version = `v${EDITOR_INFO.version}`
 
 /**
- * The commit and the build date of this build, like `(local, 2026-11-14)`, with the space before them.
+ * The commit and the release date of this build, in the tooltip of the version.
  */
-const build = ` (${EDITOR_INFO.commit}, ${EDITOR_INFO.builtAt})`
+const versionTooltip = computed(() => {
+  return t('header.versionTooltip', { commit: EDITOR_INFO.commit, date: EDITOR_INFO.builtAt })
+})
 </script>
 
 <template>
   <header class="EditorHeader">
     <div class="brand">
-      <span class="title">{{ t('app.title') }}</span>
       <LanguageSelect />
-      <span class="version"
-        >{{ version }}<span class="build">{{ build }}</span></span
-      >
+      <span class="title">{{ t('app.title') }}</span>
+      <span class="version" v-tooltip="versionTooltip">{{ version }}</span>
       <span class="dot" aria-hidden="true">·</span>
       <a
         class="source"
@@ -119,17 +120,11 @@ const build = ` (${EDITOR_INFO.commit}, ${EDITOR_INFO.builtAt})`
       white-space: nowrap;
     }
 
-    // the version, the commit and the build date: muted, so the title stays the loud one
+    // the version: muted, so the title stays the loud one; the commit and the release date are in its tooltip
     .version {
       color: $text-subtle;
       font-size: 11px;
       white-space: nowrap;
-
-      // the commit and the date of the build: the same line as the version, and the first to go when the window is
-      // narrow (the media query under the header)
-      .build {
-        white-space: nowrap;
-      }
     }
 
     // the mark of the source: it reads as a part of the version line, so it takes its color, and it lights
@@ -178,7 +173,6 @@ const build = ` (${EDITOR_INFO.commit}, ${EDITOR_INFO.builtAt})`
   // hanging. The `1509.98` is the half pixel of a zoomed window: the query is "below 1510".
   @media (max-width: 1509.98px) {
     .brand {
-      .build,
       .dot,
       .source,
       .support {

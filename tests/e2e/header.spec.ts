@@ -100,6 +100,24 @@ test('the import dialog keeps the level archive and the OBJ mesh together', asyn
   await expect(page.locator('[role="dialog"][aria-label="Setting up Arx data dir"]')).toBeVisible()
 })
 
+test('the version carries the commit and the release date in its tooltip', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 850 })
+  await page.goto('/')
+
+  const version = page.locator('header .brand .version')
+
+  await expect(version).toHaveText(/^v\d+\.\d+\.\d+/u)
+  await expect(page.locator('header .brand .build')).toHaveCount(0)
+  // the language selector leads the brand, followed by the title and the version
+  await expect(page.locator('header .brand > .LanguageSelect + .title + .version')).toBeVisible()
+
+  await version.hover()
+
+  await expect(page.locator('.v-popper--theme-tooltip .v-popper__inner:visible')).toHaveText(
+    /^Commit hash: (?:local|[0-9a-f]{7}); Last released on: \d{4}-\d{2}-\d{2}$/u,
+  )
+})
+
 test('the header stays on one row without overlap at 1631, 1000 and 900 px', async ({ page }) => {
   await page.goto('/')
 
@@ -133,8 +151,7 @@ test('the header stays on one row without overlap at 1631, 1000 and 900 px', asy
     }
 
     if (width === 1631) {
-      // the wide header keeps the whole brand: the build, the source and the tip jar
-      await expect(page.locator('header .brand .build')).toBeVisible()
+      // the wide header keeps the source and the tip jar; the build info is in the version tooltip
       await expect(page.locator('header .brand .support')).toBeVisible()
       await expect(page.locator('header .ImportMap .label')).toBeVisible()
       await expect(page.locator('header .DataDirPicker .name')).toBeVisible()

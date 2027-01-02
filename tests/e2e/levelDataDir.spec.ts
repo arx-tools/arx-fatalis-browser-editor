@@ -6,6 +6,7 @@ import { createBlankLevelFiles, MINIMAL_PRESET } from '../../src/editor/modules/
 import { mapSlugOf } from '../../src/editor/modules/level/source/maps/mapId.ts'
 import { testLayout } from '../support/layouts.ts'
 import { seedLayout, statOf, waitForLevel } from './support/editor.ts'
+import { chooseDataDirInputOf } from './support/dataDirInput.ts'
 
 /**
  * The data directory of the game, through the button of the header and the url.
@@ -209,10 +210,12 @@ test('the steps of a level of the link are not overwritten by the answer of the 
   ).toBe(steps)
 })
 
-test('the dialog closes itself after the folder is seen, and a hand-opened one stays', async ({ page }, testInfo) => {
-  // the folder comes through the input of a folder, the way of firefox: the upload hangs under the load of the suite
-  // (TODO 282), and the chromium of the suite skips the test anyway
-  test.skip(true, 'the directory input of firefox hangs under the load of the suite (TODO 282)')
+test('the dialog closes itself after the folder is seen, and a hand-opened one stays', async ({
+  page,
+  browserName,
+}, testInfo) => {
+  // the folder comes through the input of a folder, which is the way of a browser without the directory picker
+  test.skip(browserName !== 'firefox', 'the input of a folder takes a directory here')
 
   const dataDir = await dataDirOfABlankLevel(testInfo.outputPath('data'))
 
@@ -226,9 +229,7 @@ test('the dialog closes itself after the folder is seen, and a hand-opened one s
   // the hidden box of the dialog, which is not inside the teleported element of the modal
   await page.locator('.DataDirPicker .setup').click()
   await expect(dialog).toBeVisible()
-  // see the note of the same call in `dataDirDialog.spec.ts`: the upload of a directory hangs in firefox once in a few
-  // hundred runs, and the timeout turns the hang into a message
-  await page.locator('.dir-input').setInputFiles(dataDir, { timeout: 30_000 })
+  await chooseDataDirInputOf(page, dataDir)
   await expect(dialog).toHaveCount(0, { timeout: 5000 })
 
   // the dialog opened by hand stays open
@@ -237,10 +238,12 @@ test('the dialog closes itself after the folder is seen, and a hand-opened one s
   await expect(dialog).toBeVisible()
 })
 
-test('the level of the link opens when the folder arrives later, in the dialog', async ({ page }, testInfo) => {
-  // the folder comes through the input of a folder, the way of firefox: the upload hangs under the load of the suite
-  // (TODO 282), and the chromium of the suite skips the test anyway
-  test.skip(true, 'the directory input of firefox hangs under the load of the suite (TODO 282)')
+test('the level of the link opens when the folder arrives later, in the dialog', async ({
+  page,
+  browserName,
+}, testInfo) => {
+  // the folder comes through the input of a folder, which is the way of a browser without the directory picker
+  test.skip(browserName !== 'firefox', 'the input of a folder takes a directory here')
 
   const dataDir = await dataDirOfABlankLevel(testInfo.outputPath('data'), 11)
 
@@ -254,7 +257,7 @@ test('the level of the link opens when the folder arrives later, in the dialog',
   // the folder of the game, given in the dialog from the notice itself: the level of the link opens, and the notice goes
   // with it. The header is under the cover of the notice, so its button is not the way in while the question is up
   await notice.locator('.notice-button').click()
-  await page.locator('.dir-input').setInputFiles(dataDir)
+  await chooseDataDirInputOf(page, dataDir, 11)
   await expect(notice).toHaveCount(0, { timeout: 20_000 })
 
   // the folder of the link is what opens the level now (a level of the game has no other source), so the test asks for the

@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { createBlankLevelFiles, MINIMAL_PRESET } from '../../src/editor/modules/level/blankLevel.ts'
+import { chooseDataDirInputOf } from './support/dataDirInput.ts'
 
 /**
  * The setup dialog of the data directory, and the ways it gives the folder.
@@ -99,10 +100,9 @@ test('the dialog shows the folder of the url, and has no path input any more', a
   await expect(page.locator('.path-row')).toHaveCount(0)
 })
 
-test('the files of a folder are a temporary data dir', async ({ page }, testInfo) => {
-  // the upload of a directory is the way of a browser without the picker, and Playwright fills the input in Firefox only;
-  // the upload hangs under the load of the suite (TODO 282), so the test waits for the fix
-  test.skip(true, 'the directory upload of firefox hangs under the load of the suite (TODO 282)')
+test('the files of a folder are a temporary data dir', async ({ page, browserName }, testInfo) => {
+  // the upload of a directory is the way of a browser without the picker, and Playwright fills the input in Firefox only
+  test.skip(browserName !== 'firefox', 'the directory upload of the suite works in Firefox here')
 
   const dataDir = await dataDirOfABlankLevel(testInfo.outputPath('data'))
 
@@ -110,10 +110,7 @@ test('the files of a folder are a temporary data dir', async ({ page }, testInfo
   await page.waitForTimeout(800)
 
   await page.locator('.DataDirPicker > button').click()
-  // the timeout is the half a minute of a slow machine: the upload of a directory hangs in firefox once in a few hundred
-  // runs of the suite (measured 2026-11-14: two of 885 tests hit the 120 s ceiling of the test, and no assertion was
-  // reached), so a hang fails here with a message and the retry of the ci can take it again
-  await page.locator('.dir-input').setInputFiles(dataDir, { timeout: 30_000 })
+  await chooseDataDirInputOf(page, dataDir)
 
   // the dialog closes itself half a second after the folder: the state is read when it is opened again
   const dialog = page.locator('[role="dialog"][aria-label="Setting up Arx data dir"]')

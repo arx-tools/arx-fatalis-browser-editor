@@ -302,7 +302,7 @@ export function entityInstanceIndex(models: Group): Map<number, Object3D> {
  * @returns True when the object is a mesh of the model.
  */
 function isModelMesh(object: Object3D): object is Mesh {
-  return object instanceof Mesh
+  return object instanceof Mesh && object.userData.entityEffect !== true
 }
 
 /**

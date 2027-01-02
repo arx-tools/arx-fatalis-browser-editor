@@ -1,5 +1,5 @@
-import type { ArxInteractiveObject } from 'arx-convert/types'
 import seedrandom from 'seedrandom'
+import { ASL_COMMANDS } from '../../../asl/commands.ts'
 import { normalizeScriptTextOf, scriptEditKeyOf, scriptEditStore } from '../../../asl/scriptEdits.ts'
 import type { AslToken } from '../../../asl/tokens.ts'
 import { readDataFile } from '../../source/dataDir.ts'
@@ -61,6 +61,75 @@ export type EntityScriptSource = {
 }
 
 /**
+ * The halo of an entity, as the `HALO` command leaves it for the first load.
+ */
+export type EntityHalo = {
+  /**
+   * Whether the halo is on.
+   */
+  readonly active: boolean
+  /**
+   * Whether the halo uses the negative blend of the game.
+   */
+  readonly negative: boolean
+  /**
+   * The colour of the halo, in the game's 0 to 1 channels.
+   */
+  readonly color: { readonly r: number; readonly g: number; readonly b: number }
+  /**
+   * The radius of the halo, in the units of the game.
+   */
+  readonly radius: number
+}
+
+/**
+ * A reason the first-load appearance of a script could not be fully read.
+ */
+export type EntityAppearanceIssue =
+  | {
+      /**
+       * The main script of the model has no file in the source.
+       */
+      readonly kind: 'missing-script'
+      /**
+       * Which script of the entity the issue belongs to.
+       */
+      readonly script: 'main' | 'instance'
+    }
+  | {
+      /**
+       * The script ran a command the engine does not know.
+       */
+      readonly kind: 'unknown-command'
+      /**
+       * Which script of the entity the issue belongs to.
+       */
+      readonly script: 'main' | 'instance'
+      /**
+       * The event the command ran in.
+       */
+      readonly event: string
+      /**
+       * The command as the script wrote it, without underscores and in lower case.
+       */
+      readonly command: string
+    }
+  | {
+      /**
+       * The interpreter stopped the event on an error: a missing label, an empty return stack or a limit.
+       */
+      readonly kind: 'script-error'
+      /**
+       * Which script of the entity the issue belongs to.
+       */
+      readonly script: 'main' | 'instance'
+      /**
+       * The event the error stopped.
+       */
+      readonly event: string
+    }
+
+/**
  * What the scripts of an entity make it look like after the load of the level.
  */
 export type EntityAppearance = {
@@ -93,6 +162,18 @@ export type EntityAppearance = {
    * Whether `OBJECT_HIDE` hid the entity during the first-load events.
    */
   readonly hidden: boolean
+  /**
+   * The halo the `HALO` command leaves.
+   */
+  readonly halo: EntityHalo
+  /**
+   * Whether the entity keeps its blob shadow: `SETSHADOW OFF` turns it off.
+   */
+  readonly shadow: boolean
+  /**
+   * The scripts and commands of the first load that could not be fully interpreted.
+   */
+  readonly issues: readonly EntityAppearanceIssue[]
 }
 
 /**
@@ -246,6 +327,26 @@ type ScriptState = AppearanceScriptState & {
    * Whether `OBJECT_HIDE` hides the entity.
    */
   hidden: boolean
+  /**
+   * The halo the `HALO` command leaves.
+   */
+  halo: EntityHalo
+  /**
+   * Whether the entity keeps its blob shadow.
+   */
+  shadow: boolean
+  /**
+   * The issues the first-load scripts leave.
+   */
+  readonly issues: EntityAppearanceIssue[]
+  /**
+   * The script the interpreter runs now.
+   */
+  currentScript: 'main' | 'instance'
+  /**
+   * The event the interpreter runs now.
+   */
+  currentEvent: string
 }
 
 /**
@@ -301,6 +402,54 @@ const MAX_STEPS_PER_EVENT = 100_000
  * The deepest chain of `GOSUB` calls one event may have.
  */
 const MAX_GOSUB_DEPTH = 256
+
+/**
+ * The commands the engine knows, in the canonical form of the interpreter.
+ */
+const ENGINE_COMMAND_SET = new Set(ASL_COMMANDS)
+
+/**
+ * Tells whether the engine knows a command.
+ *
+ * @param command The normalized command name.
+ *
+ * @returns True for a command of the engine, including the timers it builds from the word.
+ */
+function isEngineCommandOf(command: string): boolean {
+  return ENGINE_COMMAND_SET.has(command) || command.startsWith('timer')
+}
+
+/**
+ * Records a first-load appearance issue once.
+ *
+ * @param state The state of the script.
+ * @param issue The issue to record.
+ */
+function recordIssueOf(state: ScriptState, issue: EntityAppearanceIssue): void {
+  const duplicate = state.issues.some((existing) => {
+    if (existing.kind !== issue.kind || existing.script !== issue.script) {
+      return false
+    }
+
+    if (existing.kind === 'missing-script' || issue.kind === 'missing-script') {
+      return true
+    }
+
+    if (existing.kind === 'unknown-command' && issue.kind === 'unknown-command') {
+      return existing.command === issue.command && existing.event === issue.event
+    }
+
+    if (existing.kind === 'script-error' && issue.kind === 'script-error') {
+      return existing.event === issue.event
+    }
+
+    return false
+  })
+
+  if (!duplicate) {
+    state.issues.push(issue)
+  }
+}
 
 /**
  * Reads the name of a texture without its extension, as the engine compares it.
@@ -692,6 +841,129 @@ function setScaleCommandOf(tokens: readonly AslToken[], state: ScriptState): num
 }
 
 /**
+ * Reads one numeric argument of a command, the way the engine reads an empty one as zero.
+ *
+ * @param tokens The tokens of the statement.
+ * @param index The place of the argument in the statement.
+ * @param state The state of the script.
+ *
+ * @returns The number, or zero when the token is missing or not a word.
+ */
+function numericArgumentOf(tokens: readonly AslToken[], index: number, state: ScriptState): number {
+  const token = tokens[index]
+
+  if (token === undefined) {
+    return 0
+  }
+
+  const word = wordOfToken(state, token)
+
+  if (word === undefined) {
+    return 0
+  }
+
+  return numberValueOf(state, word)
+}
+
+/**
+ * Applies a `HALO` command.
+ *
+ * @remarks
+ * The engine reads the flags as one word after the command (`-o`, `-f`, `-n`, `-c r g b`, `-s radius`), in the order
+ * the flags are checked: colour, then radius. A flag word the engine does not accept leaves the command without effect.
+ * The four flags of the look are the active switch, the negative blend, the colour and the radius; the `-n` flag not
+ * being there clears the negative state, the way the engine clears it.
+ *
+ * @param tokens The tokens of the statement.
+ * @param state The state of the script.
+ *
+ * @returns The index after the command.
+ */
+function haloCommandOf(tokens: readonly AslToken[], state: ScriptState): number {
+  const flagToken = tokens[1]
+
+  if (flagToken?.kind !== 'flag') {
+    return 1
+  }
+
+  const flags = flagToken.text.slice(1).toLowerCase()
+  const expected = 'ofnlcs'
+
+  if (
+    [...flags].some((flag) => {
+      return !expected.includes(flag)
+    })
+  ) {
+    return 1
+  }
+
+  let index = 2
+
+  state.halo = {
+    active: flags.includes('o') && !flags.includes('f'),
+    negative: flags.includes('n'),
+    color: { ...state.halo.color },
+    radius: state.halo.radius,
+  }
+
+  if (flags.includes('c')) {
+    const red = numericArgumentOf(tokens, index, state)
+    const green = numericArgumentOf(tokens, index + 1, state)
+    const blue = numericArgumentOf(tokens, index + 2, state)
+
+    state.halo = {
+      active: state.halo.active,
+      negative: state.halo.negative,
+      color: { r: red, g: green, b: blue },
+      radius: state.halo.radius,
+    }
+
+    index = index + 3
+  }
+
+  if (flags.includes('s')) {
+    const radius = numericArgumentOf(tokens, index, state)
+    const { halo } = state
+
+    state.halo = { active: halo.active, negative: halo.negative, color: halo.color, radius }
+
+    index = index + 1
+  }
+
+  return index
+}
+
+/**
+ * Applies a `SETSHADOW` command.
+ *
+ * @remarks
+ * `SETSHADOW OFF` sets the `IO_NOSHADOW` flag of the engine and turns the blob shadow of the entity off; `ON` clears
+ * it. The game checks the flag itself before drawing the shadow.
+ *
+ * @param tokens The tokens of the statement.
+ * @param state The state of the script.
+ *
+ * @returns The index after the command.
+ */
+function setShadowCommandOf(tokens: readonly AslToken[], state: ScriptState): number {
+  const valueToken = tokens[1]
+
+  if (valueToken === undefined) {
+    return tokens.length
+  }
+
+  const value = wordOfToken(state, valueToken)
+
+  if (value === undefined) {
+    return tokens.length
+  }
+
+  state.shadow = booleanOf(value)
+
+  return 2
+}
+
+/**
  * Applies a `SETTRANSPARENCY` command.
  *
  * @remarks
@@ -907,6 +1179,14 @@ function executeCommandOf(tokens: readonly AslToken[], index: number, state: Scr
     return { nextIndex: index + setTransparencyCommandOf(tokens.slice(index), state), flow: { kind: 'continue' } }
   }
 
+  if (command === 'halo') {
+    return { nextIndex: index + haloCommandOf(tokens.slice(index), state), flow: { kind: 'continue' } }
+  }
+
+  if (command === 'setshadow') {
+    return { nextIndex: index + setShadowCommandOf(tokens.slice(index), state), flow: { kind: 'continue' } }
+  }
+
   const liveCommand = liveStateCommandOf(command)
 
   if (liveCommand !== undefined) {
@@ -915,6 +1195,15 @@ function executeCommandOf(tokens: readonly AslToken[], index: number, state: Scr
 
   if (command === 'objecthide') {
     return { nextIndex: index + objectHideCommandOf(tokens.slice(index), state), flow: { kind: 'continue' } }
+  }
+
+  if (!isEngineCommandOf(command)) {
+    recordIssueOf(state, {
+      kind: 'unknown-command',
+      script: state.currentScript,
+      event: state.currentEvent,
+      command,
+    })
   }
 
   return { nextIndex: index, flow: { kind: 'continue' } }
@@ -1190,6 +1479,34 @@ function runEventOf(program: ScriptProgram, event: string, state: ScriptState): 
 }
 
 /**
+ * Runs one event and records the error it stops on.
+ *
+ * @param program The flat program of the script.
+ * @param event The name of the event to run.
+ * @param state The state of the script.
+ * @param script Which script of the entity the event belongs to.
+ *
+ * @returns The result of the event.
+ */
+function runEventWithIssuesOf(
+  program: ScriptProgram,
+  event: string,
+  state: ScriptState,
+  script: 'main' | 'instance',
+): EventResult {
+  state.currentScript = script
+  state.currentEvent = event
+
+  const result = runEventOf(program, event, state)
+
+  if (result === 'error') {
+    recordIssueOf(state, { kind: 'script-error', script, event })
+  }
+
+  return result
+}
+
+/**
  * Runs the first-load events of the two scripts in the order of the engine.
  *
  * @param programs The programs of the main and the instance script.
@@ -1200,37 +1517,37 @@ function runEventsOf(programs: EntityScriptPrograms, state: ScriptState): void {
   let result: EventResult = 'accept'
 
   if (instance !== undefined) {
-    result = runEventOf(instance, 'load', state)
+    result = runEventWithIssuesOf(instance, 'load', state, 'instance')
   }
 
   if (main !== undefined && result !== 'refuse') {
-    runEventOf(main, 'load', state)
+    runEventWithIssuesOf(main, 'load', state, 'main')
   }
 
   if (main !== undefined) {
-    runEventOf(main, 'init', state)
+    runEventWithIssuesOf(main, 'init', state, 'main')
   }
 
   if (instance !== undefined) {
-    runEventOf(instance, 'init', state)
+    runEventWithIssuesOf(instance, 'init', state, 'instance')
   }
 
   if (main !== undefined) {
-    runEventOf(main, 'initend', state)
+    runEventWithIssuesOf(main, 'initend', state, 'main')
   }
 
   if (instance !== undefined) {
-    runEventOf(instance, 'initend', state)
+    runEventWithIssuesOf(instance, 'initend', state, 'instance')
   }
 
   let readyResult: EventResult = 'accept'
 
   if (instance !== undefined) {
-    readyResult = runEventOf(instance, 'game_ready', state)
+    readyResult = runEventWithIssuesOf(instance, 'game_ready', state, 'instance')
   }
 
   if (main !== undefined && readyResult !== 'refuse') {
-    runEventOf(main, 'game_ready', state)
+    runEventWithIssuesOf(main, 'game_ready', state, 'main')
   }
 }
 
@@ -1240,6 +1557,7 @@ function runEventsOf(programs: EntityScriptPrograms, state: ScriptState): void {
  * @param entity The interactive object of the DLF.
  * @param programs The programs of the main and the instance script.
  * @param world The other entities, the sender and the parameters of the events, when the caller has them.
+ * @param initialIssues The issues the read of the scripts already found.
  *
  * @returns The model, the texture swaps, the scale, the opacity and the hidden state of the entity.
  */
@@ -1247,6 +1565,7 @@ function appearanceOfProgramsOf(
   entity: AppearanceEntity,
   programs: EntityScriptPrograms,
   world?: AppearanceWorld,
+  initialIssues: readonly EntityAppearanceIssue[] = [],
 ): EntityAppearance {
   const currentId = entityIdOf(entity)
   const self = world?.self ?? world?.entityOf?.(currentId)
@@ -1272,6 +1591,16 @@ function appearanceOfProgramsOf(
     scale: 1,
     opacity: 1,
     hidden: false,
+    halo: {
+      active: false,
+      negative: false,
+      color: { r: 0.2, g: 0.5, b: 1 },
+      radius: 45,
+    },
+    shadow: true,
+    issues: [...initialIssues],
+    currentScript: 'main',
+    currentEvent: 'load',
   }
 
   runEventsOf(programs, state)
@@ -1283,6 +1612,9 @@ function appearanceOfProgramsOf(
     scale: state.scale,
     opacity: state.opacity,
     hidden: state.hidden,
+    halo: state.halo,
+    shadow: state.shadow,
+    issues: state.issues,
   }
 }
 
@@ -1433,7 +1765,7 @@ async function cachedScriptProgramsOf(
  * @returns The model, the texture swaps, the scale, the opacity and the hidden state the first load leaves.
  */
 export async function appearanceOfEntity(
-  entity: ArxInteractiveObject,
+  entity: AppearanceEntity,
   source: EntityScriptSource,
   cache?: Map<string, Promise<ScriptProgram | undefined>>,
   world?: AppearanceWorld,
@@ -1443,6 +1775,11 @@ export async function appearanceOfEntity(
     cachedScriptProgramsOf(paths.main, source, cache),
     cachedScriptProgramsOf(paths.instance, source, cache),
   ])
+  let issues: EntityAppearanceIssue[] = []
 
-  return appearanceOfProgramsOf(entity, { main, instance }, world)
+  if (main === undefined) {
+    issues = [{ kind: 'missing-script', script: 'main' }]
+  }
+
+  return appearanceOfProgramsOf(entity, { main, instance }, world, issues)
 }

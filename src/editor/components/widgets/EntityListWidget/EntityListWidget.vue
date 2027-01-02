@@ -21,8 +21,19 @@ import { t } from '../../../modules/i18n/i18n.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { levelZipData } from '../../../modules/level/source/levelZip.ts'
 import { zipFilesOf, type ZipFiles } from '../../../modules/level/source/zipFiles.ts'
+import { appearanceWorldOfMap } from '../../../modules/level/entities/interactiveModel/appearanceWorld.ts'
+import type { ScriptProgram } from '../../../modules/level/entities/interactiveModel/scriptProgram.ts'
+import {
+  appearanceIssueSummaryOf,
+  type EntityAppearanceIssueSummary,
+} from '../../../modules/level/entities/entityAppearanceIssues.ts'
 import { zipFilesWithAssetsOf } from '../../../modules/level/assets/assetFiles.ts'
-import { scriptTextOf, type EntityScriptSource } from '../../../modules/level/entities/interactiveModel/appearance.ts'
+import {
+  appearanceOfEntity,
+  scriptTextOf,
+  type EntityAppearanceIssue,
+  type EntityScriptSource,
+} from '../../../modules/level/entities/interactiveModel/appearance.ts'
 import {
   scriptErrorSummaryOf,
   type EntityScriptErrorSummary,
@@ -178,6 +189,11 @@ const onlyLevelEntities = shallowRef(false)
 const onlyScriptErrors = shallowRef(false)
 
 /**
+ * Whether the list shows only the entities whose appearance could not be fully interpreted.
+ */
+const onlyAppearanceIssues = shallowRef(false)
+
+/**
  * Whether the filter panel of the search row is open.
  */
 const isFilterOpen = shallowRef(false)
@@ -296,7 +312,7 @@ watch([selectionStore.entities, playerSelected, levelStore.map], () => {
  * Whether the search or the edited-script or error filter opens the matching branches.
  */
 const searchOrEdited = computed<boolean>(() => {
-  return appliedQuery.value.trim() !== '' || onlyEdited.value || onlyScriptErrors.value
+  return appliedQuery.value.trim() !== '' || onlyEdited.value || onlyScriptErrors.value || onlyAppearanceIssues.value
 })
 
 /**
@@ -321,6 +337,10 @@ const activeFilters = computed<number>(() => {
   }
 
   if (onlyScriptErrors.value) {
+    count = count + 1
+  }
+
+  if (onlyAppearanceIssues.value) {
     count = count + 1
   }
 
@@ -388,6 +408,24 @@ const scriptErrorSummary = shallowRef<EntityScriptErrorSummary>({
  * The generation of the script read, so an answer of an older level does not replace the counts of the new one.
  */
 let scriptErrorSummaryToken = 0
+
+/**
+ * The appearance issues of the scripts of the entities of the level, by script path.
+ */
+const appearanceIssueSummary = shallowRef<EntityAppearanceIssueSummary>({
+  issuePaths: new Set(),
+  issuesByPath: new Map(),
+})
+
+/**
+ * The generation of the appearance read, so an answer of an older level does not replace the list of the new one.
+ */
+let appearanceIssueSummaryToken = 0
+
+/**
+ * The fingerprint of the level the current appearance issues belong to.
+ */
+let appearanceIssueSummaryFingerprint: string | undefined
 
 /**
  * The fingerprint of the level the current counts belong to.
@@ -470,6 +508,81 @@ async function loadScriptErrorSummary(): Promise<void> {
 }
 
 /**
+ * Reads the appearance issues of the scripts of every entity of the level.
+ */
+async function loadAppearanceIssueSummary(): Promise<void> {
+  const token = ++appearanceIssueSummaryToken
+  const map = levelStore.map.value
+  const currentRows = rows.value
+
+  if (map === undefined || currentRows.length === 0) {
+    appearanceIssueSummaryFingerprint = undefined
+    appearanceIssueSummary.value = { issuePaths: new Set(), issuesByPath: new Map() }
+
+    return
+  }
+
+  if (appearanceIssueSummaryFingerprint !== map.fingerprint) {
+    appearanceIssueSummaryFingerprint = map.fingerprint
+    appearanceIssueSummary.value = { issuePaths: new Set(), issuesByPath: new Map() }
+  }
+
+  try {
+    const source = await scriptSourceOfMap(map)
+    const world = appearanceWorldOfMap(map)
+    const cache = new Map<string, Promise<ScriptProgram | undefined>>()
+    const summary = await appearanceIssueSummaryOf(currentRows, async (row) => {
+      return await appearanceOfEntity(row, source, cache, world)
+    })
+
+    if (token !== appearanceIssueSummaryToken) {
+      return
+    }
+
+    appearanceIssueSummary.value = summary
+  } catch {
+    if (token === appearanceIssueSummaryToken) {
+      appearanceIssueSummary.value = { issuePaths: new Set(), issuesByPath: new Map() }
+    }
+  }
+}
+
+/**
+ * Reads the text of an appearance issue for the tooltip of its script row.
+ *
+ * @param issue The issue to read.
+ *
+ * @returns The words of the issue.
+ */
+function appearanceIssueTextOf(issue: EntityAppearanceIssue): string {
+  if (issue.kind === 'missing-script') {
+    return t('entities.appearanceIssueMissingScript')
+  }
+
+  if (issue.kind === 'unknown-command') {
+    return t('entities.appearanceIssueUnknownCommand', {
+      command: issue.command,
+      event: issue.event.toUpperCase(),
+    })
+  }
+
+  return t('entities.appearanceIssueInterpreterError', { event: issue.event.toUpperCase() })
+}
+
+/**
+ * Reads the texts of the appearance issues of a script row.
+ *
+ * @param path The data-directory path of the script.
+ *
+ * @returns The texts of the issues of the script.
+ */
+function appearanceIssueTextsOf(path: string): readonly string[] {
+  return (appearanceIssueSummary.value.issuesByPath.get(path) ?? []).map((issue) => {
+    return appearanceIssueTextOf(issue)
+  })
+}
+
+/**
  * Reads the number of errors of a script row.
  *
  * @param path The data-directory path of the script.
@@ -488,6 +601,9 @@ watch(
     loadScriptErrorSummary().catch(() => {
       // a script that can not be read has no errors for the list
     })
+    loadAppearanceIssueSummary().catch(() => {
+      // a script that can not be read has no appearance issues for the list
+    })
   },
   { immediate: true },
 )
@@ -500,6 +616,9 @@ watch(isFilterOpen, (open) => {
 
   loadScriptErrorSummary().catch(() => {
     // a script that can not be read has no errors for the list
+  })
+  loadAppearanceIssueSummary().catch(() => {
+    // a script that can not be read has no appearance issues for the list
   })
 })
 
@@ -569,6 +688,13 @@ const errorScriptCount = computed<number>(() => {
 })
 
 /**
+ * The number of the script rows of the tree that have an appearance issue.
+ */
+const appearanceIssueScriptCount = computed<number>(() => {
+  return countEntityScriptRowsOf(fullTree.value, appearanceIssueSummary.value.issuePaths)
+})
+
+/**
  * The tree the search and the edited-script filter let through.
  */
 const filteredTree = computed(() => {
@@ -578,6 +704,8 @@ const filteredTree = computed(() => {
     onlyEdited: onlyEdited.value,
     errorPaths: scriptErrorSummary.value.errorPaths,
     onlyScriptErrors: onlyScriptErrors.value,
+    issuePaths: appearanceIssueSummary.value.issuePaths,
+    onlyAppearanceIssues: onlyAppearanceIssues.value,
     onlyLevelEntities: onlyLevelEntities.value,
   })
 })
@@ -605,7 +733,7 @@ const playerFolder = computed<EntityScriptFolderNode | undefined>(() => {
     return candidate.id === 'player'
   })
 
-  if (folder === undefined || (!onlyEdited.value && !onlyScriptErrors.value)) {
+  if (folder === undefined || (!onlyEdited.value && !onlyScriptErrors.value && !onlyAppearanceIssues.value)) {
     return folder
   }
 
@@ -617,6 +745,8 @@ const playerFolder = computed<EntityScriptFolderNode | undefined>(() => {
       onlyEdited: onlyEdited.value,
       errorPaths: scriptErrorSummary.value.errorPaths,
       onlyScriptErrors: onlyScriptErrors.value,
+      issuePaths: appearanceIssueSummary.value.issuePaths,
+      onlyAppearanceIssues: onlyAppearanceIssues.value,
       onlyLevelEntities: false,
     },
   ).folders[0]
@@ -626,7 +756,7 @@ const playerFolder = computed<EntityScriptFolderNode | undefined>(() => {
  * Whether the player section is on the screen.
  */
 const showPlayerSection = computed<boolean>(() => {
-  if (!onlyEdited.value && !onlyScriptErrors.value) {
+  if (!onlyEdited.value && !onlyScriptErrors.value && !onlyAppearanceIssues.value) {
     return true
   }
 
@@ -694,7 +824,7 @@ const hasTreeMatches = computed<boolean>(() => {
     return true
   }
 
-  return (onlyEdited.value || onlyScriptErrors.value) && playerFolder.value !== undefined
+  return (onlyEdited.value || onlyScriptErrors.value || onlyAppearanceIssues.value) && playerFolder.value !== undefined
 })
 
 /**
@@ -1350,6 +1480,7 @@ async function revealSelectedEntity(): Promise<void> {
     clearSearch()
     onlyEdited.value = false
     onlyScriptErrors.value = false
+    onlyAppearanceIssues.value = false
   }
 
   const folders = entityScriptFoldersOf(row)
@@ -1388,6 +1519,8 @@ async function revealSelectedPlayer(): Promise<void> {
   }
 
   onlyEdited.value = false
+  onlyScriptErrors.value = false
+  onlyAppearanceIssues.value = false
   isPlayerOpen.value = true
 
   await nextTick()
@@ -1564,6 +1697,24 @@ onBeforeUnmount(() => {
               <span class="filter-indicator is-error" />
             </span>
           </button>
+          <button
+            class="filter-option"
+            :class="{ 'is-active': onlyAppearanceIssues }"
+            type="button"
+            role="menuitemcheckbox"
+            :aria-checked="onlyAppearanceIssues"
+            @click="onlyAppearanceIssues = !onlyAppearanceIssues"
+          >
+            <Check v-if="onlyAppearanceIssues" :size="12" aria-hidden="true" />
+            <span v-else class="filter-check-space" />
+            <span class="filter-label">
+              <span>{{ t('entities.filterAppearance') }}</span>
+              <span class="filter-total">({{ appearanceIssueScriptCount }})</span>
+            </span>
+            <span class="filter-meta" aria-hidden="true">
+              <span class="filter-indicator is-appearance" />
+            </span>
+          </button>
         </div>
       </div>
     </div>
@@ -1571,7 +1722,7 @@ onBeforeUnmount(() => {
       <AccordionRow
         v-if="showPlayerSection"
         :label="t('entities.player')"
-        :open="isPlayerOpen || onlyEdited || onlyScriptErrors"
+        :open="isPlayerOpen || onlyEdited || onlyScriptErrors || onlyAppearanceIssues"
         @toggle="isPlayerOpen = !isPlayerOpen"
       >
         <template #icon>
@@ -1586,6 +1737,7 @@ onBeforeUnmount(() => {
           :is-main-edited="isMainEdited"
           :is-instance-edited="isInstanceEdited"
           :script-errors-of="scriptErrorCountOfPath"
+          :appearance-issue-texts-of="appearanceIssueTextsOf"
           @toggle-folder="toggleFolder"
           @open-main="openMainScript"
           @open-instance="openInstanceScripts"
@@ -1624,6 +1776,7 @@ onBeforeUnmount(() => {
             :is-main-edited="isMainEdited"
             :is-instance-edited="isInstanceEdited"
             :script-errors-of="scriptErrorCountOfPath"
+            :appearance-issue-texts-of="appearanceIssueTextsOf"
             @toggle-folder="toggleFolder"
             @open-main="openMainScript"
             @open-instance="openInstanceScripts"
@@ -1647,6 +1800,12 @@ onBeforeUnmount(() => {
         {{ t('entities.emptyErrorsSearch') }}
       </EmptyMessage>
       <EmptyMessage v-else-if="!hasTreeMatches && onlyScriptErrors">{{ t('entities.emptyErrors') }}</EmptyMessage>
+      <EmptyMessage v-else-if="!hasTreeMatches && onlyAppearanceIssues && appliedQuery.trim() !== ''">
+        {{ t('entities.emptyAppearanceSearch') }}
+      </EmptyMessage>
+      <EmptyMessage v-else-if="!hasTreeMatches && onlyAppearanceIssues">{{
+        t('entities.emptyAppearance')
+      }}</EmptyMessage>
       <EmptyMessage v-else-if="!hasTreeMatches && onlyLevelEntities && appliedQuery.trim() !== ''">
         {{ t('entities.emptyLevelSearch') }}
       </EmptyMessage>
@@ -1815,6 +1974,10 @@ onBeforeUnmount(() => {
 
     &.is-error {
       background: $diagnostic-error;
+    }
+
+    &.is-appearance {
+      background: $diagnostic-warning;
     }
   }
 

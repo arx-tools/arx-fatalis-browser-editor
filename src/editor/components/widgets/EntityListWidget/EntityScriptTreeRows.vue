@@ -10,6 +10,7 @@ import {
   Plus,
   ScanSearch,
   Trash2,
+  TriangleAlert,
 } from 'lucide-vue-next'
 import ArxLogoIcon from '../../ArxLogoIcon.vue'
 import RowActionButton from '../../RowActionButton.vue'
@@ -37,6 +38,10 @@ const props = defineProps<{
    * The number of errors of a script, by its path.
    */
   readonly scriptErrorsOf: (path: string) => number
+  /**
+   * The texts of the appearance issues of a script, by its path.
+   */
+  readonly appearanceIssueTextsOf: (path: string) => readonly string[]
 }>()
 
 const emit = defineEmits<{
@@ -302,6 +307,17 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
               <span class="error-count">{{ props.scriptErrorsOf(row.node.path) }}</span>
             </span>
           </span>
+          <span class="script-appearance-slot">
+            <span
+              v-if="props.appearanceIssueTextsOf(row.node.path).length > 0"
+              class="script-appearance"
+              :data-script-appearance="props.appearanceIssueTextsOf(row.node.path).length"
+              v-tooltip="props.appearanceIssueTextsOf(row.node.path).join('; ')"
+            >
+              <TriangleAlert :size="11" aria-hidden="true" />
+              <span class="appearance-count">{{ props.appearanceIssueTextsOf(row.node.path).length }}</span>
+            </span>
+          </span>
           <span class="script-edited-slot">
             <span
               v-if="props.isMainEdited(row.node)"
@@ -346,6 +362,17 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
             >
               <span class="error-dot" aria-hidden="true" />
               <span class="error-count">{{ props.scriptErrorsOf(row.node.instancePath) }}</span>
+            </span>
+          </span>
+          <span class="script-appearance-slot">
+            <span
+              v-if="props.appearanceIssueTextsOf(row.node.instancePath).length > 0"
+              class="script-appearance"
+              :data-script-appearance="props.appearanceIssueTextsOf(row.node.instancePath).length"
+              v-tooltip="props.appearanceIssueTextsOf(row.node.instancePath).join('; ')"
+            >
+              <TriangleAlert :size="11" aria-hidden="true" />
+              <span class="appearance-count">{{ props.appearanceIssueTextsOf(row.node.instancePath).length }}</span>
             </span>
           </span>
           <span class="script-edited-slot">
@@ -444,6 +471,7 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
   }
 
   .script-error-slot,
+  .script-appearance-slot,
   .script-edited-slot {
     display: inline-flex;
     flex: none;
@@ -452,6 +480,10 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
 
   .script-error-slot {
     width: 24px;
+  }
+
+  .script-appearance-slot {
+    width: 26px;
   }
 
   .script-edited-slot {
@@ -475,6 +507,17 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
       background: $diagnostic-error;
       border-radius: 50%;
     }
+  }
+
+  .script-appearance {
+    display: inline-flex;
+    flex: none;
+    gap: 2px;
+    align-items: center;
+    color: $diagnostic-warning;
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
   }
 
   .jump-spacer {

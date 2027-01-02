@@ -775,4 +775,44 @@ void describe('appearanceOfScriptsOf jumps and limits', () => {
 
     assert.equal(appearance.modelPath, `${HUMAN_TWEAKS}/ready.ftl`)
   })
+  void it('reads the HALO flags and the SETSHADOW switch of the first load', () => {
+    const halo = appearanceOfScriptsOf(entityOf('items/quest_item/koltk_sample'), {
+      instance: ['on init {', '  HALO -os 60', '  accept', '}'].join('\n'),
+    })
+    const colored = appearanceOfScriptsOf(entityOf('items/weapons/sabre_meteor'), {
+      instance: ['on init {', '  HALO -ocs 1 0.5 0 30', '  accept', '}'].join('\n'),
+    })
+    const shadow = appearanceOfScriptsOf(entityOf('items/movable/flee_marker'), {
+      instance: ['on init {', '  SETSHADOW OFF', '  accept', '}'].join('\n'),
+    })
+
+    assert.deepEqual(halo.halo, {
+      active: true,
+      negative: false,
+      color: { r: 0.2, g: 0.5, b: 1 },
+      radius: 60,
+    })
+    assert.equal(halo.shadow, true)
+    assert.deepEqual(colored.halo, {
+      active: true,
+      negative: false,
+      color: { r: 1, g: 0.5, b: 0 },
+      radius: 30,
+    })
+    assert.equal(shadow.shadow, false)
+  })
+
+  void it('records the unknown commands and the interpreter errors of the first load', () => {
+    const unknown = appearanceOfScriptsOf(entityOf('npc/human_base'), {
+      instance: ['on init {', '  SPEAK "hello"', '  NOT_A_COMMAND 1', '  accept', '}'].join('\n'),
+    })
+    const broken = appearanceOfScriptsOf(entityOf('npc/human_base'), {
+      instance: ['on init {', '  GOTO MISSING_LABEL', '  accept', '}'].join('\n'),
+    })
+
+    assert.deepEqual(unknown.issues, [
+      { kind: 'unknown-command', script: 'instance', event: 'init', command: 'notacommand' },
+    ])
+    assert.deepEqual(broken.issues, [{ kind: 'script-error', script: 'instance', event: 'init' }])
+  })
 })

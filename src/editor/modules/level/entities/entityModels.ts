@@ -1,11 +1,18 @@
 import { Box3, Group, Raycaster, Sphere, Vector2, type Mesh, type Object3D, type PerspectiveCamera } from 'three'
 import type { ArxInteractiveObject } from 'arx-convert/types'
 import type { ArxMap } from '../../../../generator/ArxMap.ts'
-import { arxVector3toVector3 } from '../../../../generator/meshes.ts'
+import { categoryOf } from '../../../../generator/arxMap/entityNames.ts'
+import { arxVector3toVector3, floorBelow } from '../../../../generator/meshes.ts'
 import { zipFilesWithAssetsOf } from '../assets/assetFiles.ts'
 import type { ZipFiles } from '../source/zipFiles.ts'
 import { appearanceOfEntity, type EntityAppearance, type EntityScriptSource } from './interactiveModel/appearance.ts'
 import { appearanceWorldOfMap } from './interactiveModel/appearanceWorld.ts'
+import {
+  HALO_ANIMATED_CAMERA_DEPTH,
+  HALO_FIXED_CAMERA_DEPTH,
+  haloGroupOf,
+  shadowMeshOf,
+} from './interactiveModel/effects.ts'
 import { createMissingModel } from './interactiveModel/missingModel.ts'
 import { entityScriptPathsOf } from './interactiveModel/paths.ts'
 import type { ScriptProgram } from './interactiveModel/scriptProgram.ts'
@@ -119,6 +126,10 @@ type EntityInstanceOptions = {
    * The model, the tweaks and the opacity the instance draws with.
    */
   readonly appearance: EntityAppearance
+  /**
+   * The level, for the floor under the shadow of the entity.
+   */
+  readonly map: ArxMap
   /**
    * The interactive object of the DLF.
    */
@@ -276,6 +287,15 @@ function releaseTemplateOf(loader: EntityModelLoader, key: string): void {
 }
 
 /**
+ * Writes whether the group of the models has a halo, so the view can keep the breathing of the halos alive.
+ *
+ * @param models The group of the models.
+ */
+function syncHaloFlagOf(models: Group): void {
+  models.userData.hasHalo = models.getObjectByName('entity-halo') !== undefined
+}
+
+/**
  * Builds the instance of one entity from the template of its appearance.
  *
  * @param options The entity and the model its instance draws with.
@@ -283,7 +303,7 @@ function releaseTemplateOf(loader: EntityModelLoader, key: string): void {
  * @returns The group of the instance of the entity.
  */
 function instanceOfEntityOf(options: EntityInstanceOptions): Group {
-  const { appearance, entity, hiddenByGroup, index, showHiddenEntities, template, templateBounds } = options
+  const { appearance, entity, hiddenByGroup, index, map, showHiddenEntities, template, templateBounds } = options
   const instance = template.clone(true)
   const localBounds = templateBounds.box.clone()
 
@@ -298,6 +318,32 @@ function instanceOfEntityOf(options: EntityInstanceOptions): Group {
   instance.userData.localBounds = localBounds
   instance.userData.scriptHidden = appearance.hidden
   instance.visible = showHiddenEntities || (!hiddenByGroup && !appearance.hidden)
+
+  let cameraDepth = HALO_FIXED_CAMERA_DEPTH
+
+  if (categoryOf(entity.name) === 'npc') {
+    cameraDepth = HALO_ANIMATED_CAMERA_DEPTH
+  }
+
+  const halo = haloGroupOf(template, appearance.halo, cameraDepth)
+
+  if (halo !== undefined) {
+    instance.add(halo)
+  }
+
+  const floorMesh = map.solidMeshes[0]
+
+  if (floorMesh !== undefined) {
+    const floor = floorBelow(floorMesh, entity.position)
+
+    if (floor !== undefined) {
+      const shadow = shadowMeshOf(instance, appearance, entity, templateBounds.box, floor)
+
+      if (shadow !== undefined) {
+        instance.add(shadow)
+      }
+    }
+  }
 
   return instance
 }
@@ -343,6 +389,7 @@ export async function loadEntityModels(map: ArxMap, options: LoadEntityModelsOpt
   const group = new Group()
 
   group.name = 'entity-models'
+  group.userData.hasHalo = false
 
   /**
    * The sign of the models the data directory does not have: one sprite, shared by every missing model of the level.
@@ -383,6 +430,7 @@ export async function loadEntityModels(map: ArxMap, options: LoadEntityModelsOpt
       entity,
       hiddenByGroup: map.isHiddenEntity(entity),
       index,
+      map,
       showHiddenEntities,
       template,
       templateBounds: bounds,
@@ -393,6 +441,8 @@ export async function loadEntityModels(map: ArxMap, options: LoadEntityModelsOpt
     group.add(instance)
     onProgress?.(index + 1, entities.length)
   }
+
+  syncHaloFlagOf(group)
 
   return {
     group,
@@ -509,6 +559,7 @@ export async function appendEntityModelsOf(
           entity,
           hiddenByGroup: map.isHiddenEntity(entity),
           index,
+          map,
           showHiddenEntities,
           template,
           templateBounds: bounds,
@@ -529,6 +580,8 @@ export async function appendEntityModelsOf(
   for (const instance of additions) {
     models.add(instance)
   }
+
+  syncHaloFlagOf(models)
 
   return true
 }
@@ -570,6 +623,8 @@ export function truncateEntityModelsOf(models: Group, fromIndex: number): boolea
 
     models.remove(child)
   }
+
+  syncHaloFlagOf(models)
 
   return true
 }
@@ -687,6 +742,7 @@ export async function refreshEntityModelsOf(
         entity,
         hiddenByGroup: map.isHiddenEntity(entity),
         index,
+        map,
         showHiddenEntities,
         template,
         templateBounds: bounds,
@@ -702,6 +758,8 @@ export async function refreshEntityModelsOf(
         releaseTemplateOf(loader, oldKey)
       }
     }
+
+    syncHaloFlagOf(models)
   })
 
   loader.refreshQueue = run.catch(() => {

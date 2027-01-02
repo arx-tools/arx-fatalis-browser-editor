@@ -185,6 +185,8 @@ const NPC_ENTITIES = [
       '  tweak all "human_chainmail"',
       '  tweak remove',
       '  tweak head "human_villager_head2"',
+      '  HALO -os 60',
+      '  SETSHADOW OFF',
       '  GOSUB LOWER',
       '  accept',
       '>>LOWER',
@@ -194,6 +196,8 @@ const NPC_ENTITIES = [
     hidden: false,
     opacity: 1,
     additive: false,
+    halo: { r: 0.2, g: 0.5, b: 1 },
+    shadow: false,
     positions: 3621,
     scaleMax: 1.01,
     scaleMin: 0.98,
@@ -239,6 +243,11 @@ const APPEARANCE_LAYOUT = {
  */
 type MaterialLike = {
   readonly blending?: number
+  readonly color?: {
+    readonly b?: number
+    readonly g?: number
+    readonly r?: number
+  }
   readonly map?: {
     readonly image?: {
       readonly height?: number
@@ -248,6 +257,15 @@ type MaterialLike = {
   readonly opacity?: number
   readonly side?: number
   readonly transparent?: boolean
+  readonly uniforms?: {
+    readonly haloColor?: {
+      readonly value?: {
+        readonly b?: number
+        readonly g?: number
+        readonly r?: number
+      }
+    }
+  }
 }
 
 /**
@@ -262,6 +280,7 @@ type SceneNode = {
       }
     }
   }
+  readonly getObjectByName?: (name: string) => SceneNode | undefined
   readonly material?: MaterialLike | MaterialLike[]
   readonly scale?: {
     readonly x?: number
@@ -292,11 +311,13 @@ type ViewCanvasLike = HTMLCanvasElement & {
  */
 type NpcState = {
   readonly blending: ReadonlyArray<number | undefined>
+  readonly haloColor: { readonly b?: number; readonly g?: number; readonly r?: number } | undefined
   readonly maps: ReadonlyArray<{ readonly height?: number; readonly width?: number } | undefined>
   readonly opacity: ReadonlyArray<number | undefined>
   readonly positions: number
   readonly scale: number
   readonly scriptHidden: unknown
+  readonly shadow: boolean
   readonly sides: ReadonlyArray<number | undefined>
   readonly transparent: ReadonlyArray<boolean | undefined>
   readonly visible: boolean
@@ -370,10 +391,37 @@ async function npcStatesOf(view: Locator): Promise<ReadonlyArray<NpcState | unde
         materials = [material]
       }
 
+      const halo = model.getObjectByName?.('entity-halo')
+      let haloMesh: SceneNode | undefined
+
+      if (halo !== undefined) {
+        haloMesh = meshOf(halo)
+      }
+
+      const haloMaterial = haloMesh?.material
+      let haloColor: { readonly b?: number; readonly g?: number; readonly r?: number } | undefined
+
+      if (haloMaterial !== undefined) {
+        let entry: MaterialLike | undefined
+
+        if (Array.isArray(haloMaterial)) {
+          entry = haloMaterial[0]
+        } else {
+          entry = haloMaterial
+        }
+
+        if (entry?.uniforms?.haloColor?.value === undefined) {
+          haloColor = entry?.color
+        } else {
+          haloColor = entry.uniforms.haloColor.value
+        }
+      }
+
       return {
         blending: materials.map((entry) => {
           return entry.blending
         }),
+        haloColor,
         maps: materials.map((entry) => {
           const image = entry.map?.image
 
@@ -389,6 +437,7 @@ async function npcStatesOf(view: Locator): Promise<ReadonlyArray<NpcState | unde
         positions,
         scale: model.scale.x,
         scriptHidden: model.userData?.scriptHidden,
+        shadow: model.getObjectByName?.('entity-shadow') !== undefined,
         sides: materials.map((entry) => {
           return entry.side
         }),
@@ -432,6 +481,16 @@ function expectNpcStatesOf(states: ReadonlyArray<NpcState | undefined>): void {
       for (const blending of state?.blending ?? []) {
         expect(blending).toBe(AdditiveBlending)
       }
+    }
+
+    if ('halo' in npc && npc.halo !== undefined) {
+      expect(state?.haloColor?.r).toBeCloseTo(npc.halo.r)
+      expect(state?.haloColor?.g).toBeCloseTo(npc.halo.g)
+      expect(state?.haloColor?.b).toBeCloseTo(npc.halo.b)
+    }
+
+    if ('shadow' in npc && npc.shadow !== undefined) {
+      expect(state?.shadow).toBe(npc.shadow)
     }
   }
 }

@@ -225,6 +225,7 @@ export function geometryOfModel(
   omitted?: OmittedFaces,
 ): BufferGeometry {
   const positions: number[] = []
+  const normals: number[] = []
   const uvs: number[] = []
   const materialIndices: number[] = []
   const slots = slotIndicesOf(ftl)
@@ -243,6 +244,7 @@ export function geometryOfModel(
     }
 
     const corners: Vector3[] = []
+    const cornerNormals: Vector3[] = []
 
     for (const index of face.vertexIdx) {
       const vertex = ftl.vertices[index]
@@ -253,6 +255,7 @@ export function geometryOfModel(
       }
 
       corners.push(arxVector3toVector3(vertex.vector))
+      cornerNormals.push(arxVector3toVector3(vertex.norm))
     }
 
     if (corners.length !== 3) {
@@ -261,6 +264,10 @@ export function geometryOfModel(
 
     for (const corner of corners) {
       positions.push(corner.x, corner.y, corner.z)
+    }
+
+    for (const normal of cornerNormals) {
+      normals.push(normal.x, normal.y, normal.z)
     }
 
     for (let corner = 0; corner < 3; corner++) {
@@ -275,8 +282,8 @@ export function geometryOfModel(
   const geometry = new BufferGeometry()
 
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3))
   geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
-  geometry.computeVertexNormals()
 
   let runStart = 0
   let runMaterial = materialIndices[0] ?? 0

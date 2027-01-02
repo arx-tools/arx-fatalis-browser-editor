@@ -113,6 +113,7 @@ let lightRadiusSpheres: LightRadiusSpheres | undefined
 let lightTextures: LightMarkerTextures | undefined
 let entityModels: Group | undefined
 let entityModelsLoadToken: symbol | undefined
+let haloAnimationFrame = 0
 let playerModel: PlayerModel | undefined
 
 /**
@@ -1088,17 +1089,57 @@ function hideMap(): void {
 }
 
 /**
+ * Keeps the breathing of the halos alive while the view stands still.
+ *
+ * @remarks
+ * A halo grows and shrinks with the wave of the engine, so its frame is continuously asked for while the level has a
+ * model with a halo. The flag of the group of the models says whether there is one, so a level without halos keeps the
+ * on-demand drawing of the view. The chain stops while the tab is hidden.
+ */
+function animateHalos(): void {
+  haloAnimationFrame = 0
+
+  if (document.visibilityState !== 'visible') {
+    return
+  }
+
+  haloAnimationFrame = requestAnimationFrame(animateHalos)
+
+  if (entityModels?.userData.hasHalo === true && isEntitiesVisible.value) {
+    loop.requestRender()
+  }
+}
+
+/**
+ * Starts the breathing chain of the halos if the page is visible and the chain is not running.
+ */
+function startHaloAnimation(): void {
+  if (haloAnimationFrame === 0 && document.visibilityState === 'visible') {
+    haloAnimationFrame = requestAnimationFrame(animateHalos)
+  }
+}
+
+/**
  * Asks the view for a frame when the tab comes back: the browser may have dropped the frame an earlier request asked
  * for, and a view that keeps its old picture shows nothing of what changed in the background.
  */
 function onVisibilityChange(): void {
   if (document.visibilityState === 'visible') {
+    startHaloAnimation()
     loop.requestRender()
+
+    return
+  }
+
+  if (haloAnimationFrame !== 0) {
+    cancelAnimationFrame(haloAnimationFrame)
+    haloAnimationFrame = 0
   }
 }
 
 onMounted(() => {
   createScene()
+  startHaloAnimation()
 
   observer = new ResizeObserver(() => {
     resize()
@@ -1203,6 +1244,11 @@ onMounted(() => {
 // the level is not the widget's: it may have been loaded before this widget was even mounted, and it
 // stays loaded when the widget goes away (a layout reset rebuilds the dock, not the map)
 onBeforeUnmount(() => {
+  if (haloAnimationFrame !== 0) {
+    cancelAnimationFrame(haloAnimationFrame)
+    haloAnimationFrame = 0
+  }
+
   stopWatching?.()
   stopWatching = undefined
 

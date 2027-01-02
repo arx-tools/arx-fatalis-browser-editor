@@ -737,6 +737,14 @@ type EntityScriptTreeFilter = {
    */
   readonly onlyScriptErrors?: boolean
   /**
+   * The paths of the scripts with an appearance issue.
+   */
+  readonly issuePaths?: ReadonlySet<string>
+  /**
+   * Whether only the scripts with an appearance issue are shown.
+   */
+  readonly onlyAppearanceIssues?: boolean
+  /**
    * Whether the folders without an instance of the level are hidden.
    */
   readonly onlyLevelEntities?: boolean
@@ -791,9 +799,9 @@ export function countEntityScriptRowsOf(tree: EntityScriptTree, paths: ReadonlyS
  *
  * @remarks
  * The search reads the name and the path of a folder, a main script and an instance script. A folder whose own name
- * matches the search keeps its whole subtree. The edited and error filters follow the entity list of the level: a main
- * edit or error keeps the main row, an instance edit or error keeps its instance row, and a main script is kept as
- * context when one of its instances is found.
+ * matches the search keeps its whole subtree. The edited, error and appearance filters follow the entity list of the
+ * level: a main edit, error or appearance issue keeps the main row, an instance edit, error or appearance issue keeps
+ * its instance row, and a main script is kept as context when one of its instances is found.
  *
  * @param tree The tree to filter.
  * @param filter The text and the switches of the filter.
@@ -808,10 +816,12 @@ export function filterEntityScriptTree(tree: EntityScriptTree, filter: EntityScr
     onlyLevelEntities = false,
     errorPaths = new Set<string>(),
     onlyScriptErrors = false,
+    issuePaths = new Set<string>(),
+    onlyAppearanceIssues = false,
   } = filter
   const text = query.trim().toLowerCase()
 
-  if (text === '' && !onlyEdited && !onlyScriptErrors && !onlyLevelEntities) {
+  if (text === '' && !onlyEdited && !onlyScriptErrors && !onlyAppearanceIssues && !onlyLevelEntities) {
     return tree
   }
 
@@ -820,11 +830,16 @@ export function filterEntityScriptTree(tree: EntityScriptTree, filter: EntityScr
    *
    * @param instanceEdited Whether the instance script is edited.
    * @param instanceHasErrors Whether the instance script has an error.
+   * @param instanceHasIssues Whether the instance script has an appearance issue.
    *
-   * @returns True when the instance matches both active filters.
+   * @returns True when the instance matches every active filter.
    */
-  function instanceAllowedOf(instanceEdited: boolean, instanceHasErrors: boolean): boolean {
-    return (!onlyEdited || instanceEdited) && (!onlyScriptErrors || instanceHasErrors)
+  function instanceAllowedOf(instanceEdited: boolean, instanceHasErrors: boolean, instanceHasIssues: boolean): boolean {
+    return (
+      (!onlyEdited || instanceEdited) &&
+      (!onlyScriptErrors || instanceHasErrors) &&
+      (!onlyAppearanceIssues || instanceHasIssues)
+    )
   }
 
   /**
@@ -832,11 +847,14 @@ export function filterEntityScriptTree(tree: EntityScriptTree, filter: EntityScr
    *
    * @param mainEdited Whether the main script is edited.
    * @param mainHasErrors Whether the main script has an error.
+   * @param mainHasIssues Whether the main script has an appearance issue.
    *
-   * @returns True when the main matches both active filters.
+   * @returns True when the main matches every active filter.
    */
-  function mainOwnOf(mainEdited: boolean, mainHasErrors: boolean): boolean {
-    return (!onlyEdited || mainEdited) && (!onlyScriptErrors || mainHasErrors)
+  function mainOwnOf(mainEdited: boolean, mainHasErrors: boolean, mainHasIssues: boolean): boolean {
+    return (
+      (!onlyEdited || mainEdited) && (!onlyScriptErrors || mainHasErrors) && (!onlyAppearanceIssues || mainHasIssues)
+    )
   }
 
   /**
@@ -849,7 +867,7 @@ export function filterEntityScriptTree(tree: EntityScriptTree, filter: EntityScr
    * @returns True while the main row is a match or context for an included instance.
    */
   function mainAllowedOf(mainMatches: boolean, mainOwn: boolean, hasInstances: boolean): boolean {
-    if (onlyEdited || onlyScriptErrors) {
+    if (onlyEdited || onlyScriptErrors || onlyAppearanceIssues) {
       return (mainOwn || hasInstances) && (mainMatches || hasInstances)
     }
 
@@ -873,6 +891,7 @@ export function filterEntityScriptTree(tree: EntityScriptTree, filter: EntityScr
     const mainMatches = text === '' || matched || main.searchText.includes(text)
     const mainEdited = editedPaths.has(main.path)
     const mainHasErrors = errorPaths.has(main.path)
+    const mainHasIssues = issuePaths.has(main.path)
     const included: EntityScriptInstanceNode[] = []
 
     for (const instance of instances) {
@@ -883,14 +902,15 @@ export function filterEntityScriptTree(tree: EntityScriptTree, filter: EntityScr
       const instanceMatches = mainMatches || (text !== '' && instance.searchText.includes(text))
       const instanceEdited = editedPaths.has(instance.instancePath)
       const instanceHasErrors = errorPaths.has(instance.instancePath)
+      const instanceHasIssues = issuePaths.has(instance.instancePath)
 
-      if (instanceMatches && instanceAllowedOf(instanceEdited, instanceHasErrors)) {
+      if (instanceMatches && instanceAllowedOf(instanceEdited, instanceHasErrors, instanceHasIssues)) {
         included.push(instance)
       }
     }
 
     const hasInstances = included.length > 0
-    if (!mainAllowedOf(mainMatches, mainOwnOf(mainEdited, mainHasErrors), hasInstances)) {
+    if (!mainAllowedOf(mainMatches, mainOwnOf(mainEdited, mainHasErrors, mainHasIssues), hasInstances)) {
       return undefined
     }
 
@@ -913,7 +933,7 @@ export function filterEntityScriptTree(tree: EntityScriptTree, filter: EntityScr
     const folderMatches = text !== '' && folder.name.includes(text)
     const matched = ancestorMatched || folderMatches
 
-    if (text !== '' && !onlyEdited && !onlyScriptErrors && !onlyLevelEntities && matched) {
+    if (text !== '' && !onlyEdited && !onlyScriptErrors && !onlyAppearanceIssues && !onlyLevelEntities && matched) {
       return folder
     }
 

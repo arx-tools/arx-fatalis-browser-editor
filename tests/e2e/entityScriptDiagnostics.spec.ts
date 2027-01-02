@@ -309,6 +309,40 @@ test('the entity list marks, aligns and filters the errors of the main and insta
   await expect(list.locator('.instance-row').filter({ hasText: 'camera_0027' })).toHaveCount(0)
 })
 
+test('the entity list marks and filters the scripts with an uninterpreted command', async ({ page }) => {
+  const { dialog, list, main } = await openTheScripts(page)
+
+  await setSourceOf(main, 'ON INIT {\n  FROB NICATE\n}\n')
+
+  await expect
+    .poll(async () => {
+      return await sourceOf(main)
+    })
+    .toBe('ON INIT {\n  FROB NICATE\n}\n')
+
+  await dialog.locator('button[aria-label="Close"]').click()
+  await expect(dialog).toHaveCount(0)
+
+  const mainRow = list.locator('.tree-main').filter({ hasText: 'human_base' }).first()
+  const appearance = mainRow.locator('.script-appearance')
+
+  await expect(appearance).toHaveCount(1)
+  await expect(appearance).toHaveAttribute('data-script-appearance', '1')
+  await expectTooltipOf(page, appearance, 'Unknown command "frob" in ON INIT')
+  await page.mouse.move(0, 0)
+
+  await list.getByRole('button', { name: 'Filters' }).click()
+  const filter = list.getByRole('menuitemcheckbox', { name: 'Has an uninterpreted script' })
+
+  await expect(filter.locator('.filter-total')).toHaveText(/^\([1-9]\d*\)$/u)
+  await filter.click()
+  await expect(filter).toHaveAttribute('aria-checked', 'true')
+  await list.getByRole('button', { name: 'Filters' }).click()
+
+  await expect(mainRow).toBeVisible()
+  await expect(mainRow.locator('.script-appearance')).toHaveCount(1)
+})
+
 test('the changed filter counts the marked rows, not an edit record without a row', async ({ page }) => {
   const { dialog, main } = await openTheScripts(page)
 

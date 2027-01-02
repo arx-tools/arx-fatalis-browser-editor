@@ -1,8 +1,8 @@
 name: Release
 
-# A release is a tag on main: this workflow builds the editor and writes the result into
-# public/editor of arx-tools.github.io, whose own workflow deploys it to
-# https://arx-tools.github.io/editor/ .
+# A release is a tag on main: this workflow first runs the Test workflow of the repository, and only
+# a green gate builds the editor and writes the result into public/editor of arx-tools.github.io, whose
+# own workflow deploys it to https://arx-tools.github.io/editor/ .
 #
 # The push into the website needs a token which can write there - secrets.SITE_REPO_TOKEN, a
 # personal access token with "contents: read and write" on arx-tools/arx-tools.github.io. A push
@@ -27,8 +27,12 @@ permissions:
   contents: read
 
 jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
   release:
     name: build and deploy
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - name: checkout the editor

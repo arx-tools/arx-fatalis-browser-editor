@@ -106,7 +106,7 @@ no history entries are created), which makes a view shareable.
 
 1. bump the version in `package.json` on `dev` and merge the release pull request into `main`
 2. tag `main` with `v<version>` (the tag has to match `package.json`, the release workflow checks it)
-3. the release workflow builds the editor and commits the result into `public/editor/` of
+3. the release workflow runs the Test workflow first, then builds the editor and commits the result into `public/editor/` of
    [arx-tools.github.io](https://github.com/arx-tools/arx-tools.github.io), which deploys it
 
 ## Deployment

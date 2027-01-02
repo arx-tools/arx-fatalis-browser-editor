@@ -5,19 +5,16 @@ name: Test
 # browsers and a server, so it is the slower half of the run, and it starts only when the static checks
 # are green (a red lint has no business downloading a browser).
 #
-# The release is a tag (see release.yml): it builds and publishes on its own, this workflow does not
-# touch the dist.
+# The release workflow calls this same workflow before it builds and publishes (see release.yml): a tag
+# can not deploy a red commit. This workflow itself does not touch the dist.
 
 on:
+  workflow_call:
+
   push:
     branches: [dev, main]
 
   pull_request:
-
-# a new push to the same branch cancels the previous run: only the newest commit matters
-concurrency:
-  group: test-${{ github.ref }}
-  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -26,6 +23,12 @@ jobs:
   check:
     name: lint, typecheck, test:unit, build
     runs-on: ubuntu-latest
+    # a new push of the same workflow to the same branch cancels the previous job: only the newest commit matters.
+    # The group carries the workflow name as well: the Release workflow calls this one, and its job must not collide
+    # with the standalone Test run.
+    concurrency:
+      group: ${{ github.workflow }}-check-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - name: checkout the editor
         uses: actions/checkout@v7.0.1
@@ -58,6 +61,9 @@ jobs:
     name: e2e (chromium, shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
     needs: check
+    concurrency:
+      group: ${{ github.workflow }}-e2e-${{ matrix.shard }}-${{ github.ref }}
+      cancel-in-progress: true
     # the suite grows with the features, so the ci runs it in two halves on two runners instead of one: the wall is the
     # half of the tests plus the setup, and a third shard is a line more (the tests do not depend on the order)
     strategy:

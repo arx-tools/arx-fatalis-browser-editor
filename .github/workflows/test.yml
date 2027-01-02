@@ -95,7 +95,7 @@ jobs:
       # for a handful of tests: the development server serves them from the cache below (see `localLevelRoute` of
       # `vite.config.ts`), so a run after the first reads them from the cache of the runner and not from the network
       - name: cache the levels
-        uses: actions/cache@v4
+        uses: actions/cache@v6.1.0
         with:
           path: node_modules/.cache/arx-levels
           key: arx-levels-v1

@@ -101,13 +101,19 @@ async function boxOf(locator: Locator): Promise<{
 /**
  * Hovers an element and checks the text of its tooltip.
  *
+ * @remarks
+ * A fast move can leave the popper of the previous target on the screen for a moment, so the locator takes the
+ * tooltip of the text under the test, and not every visible one.
+ *
  * @param page The page to drive.
  * @param locator The element to hover.
  * @param text The text the tooltip has to show.
  */
 async function expectTooltipOf(page: Page, locator: Locator, text: string): Promise<void> {
   await locator.hover()
-  await expect(page.locator('.v-popper--theme-tooltip .v-popper__inner:visible')).toContainText(text)
+  await expect(
+    page.locator('.v-popper--theme-tooltip .v-popper__inner:visible').filter({ hasText: text }),
+  ).toContainText(text)
 }
 
 test('the ASL editor marks a character ISO 8859-15 has no letter for', async ({ page }) => {

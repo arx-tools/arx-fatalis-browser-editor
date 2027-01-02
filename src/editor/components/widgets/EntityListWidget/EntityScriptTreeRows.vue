@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount } from 'vue'
+import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import {
   Camera,
   ChevronDown,
@@ -82,19 +82,57 @@ function isSelected(instance: EntityScriptInstanceNode): boolean {
 }
 
 /**
- * Tells whether the view or the list hovers an entity.
+ * The tree of the rows, whose hover classes are written in place.
  *
- * @param instance The instance to read.
- *
- * @returns True when the row is the hover of the view or of the list.
+ * @remarks
+ * The hover is painted on the row without a reactive class of the template: a re-render of the whole tree would rebuild
+ * the tooltips of the rows, and a tooltip of the previous row could stay on the screen.
  */
-function isHovered(instance: EntityScriptInstanceNode): boolean {
-  if (instance.entityIndex === undefined) {
-    return false
+const tree = useTemplateRef<HTMLUListElement>('tree')
+
+/**
+ * Paints the hover of the view and of the list on the rows.
+ */
+function syncHoverRows(): void {
+  const rowsElement = tree.value
+
+  if (rowsElement === null) {
+    return
   }
 
-  return hoveredEntityOf(entityHoverStore) === instance.entityIndex
+  const hovered = hoveredEntityOf(entityHoverStore)
+
+  for (const row of rowsElement.querySelectorAll<HTMLElement>('.instance-row[data-entity-index]')) {
+    const index = Number(row.dataset.entityIndex)
+
+    row.classList.toggle('is-hovered', hovered !== undefined && index === hovered)
+  }
+
+  rowsElement.querySelector<HTMLElement>('.player-row')?.classList.toggle('is-hovered', hoveredPlayerOf())
 }
+
+watch(
+  [
+    (): number | undefined => {
+      return hoveredEntityOf(entityHoverStore)
+    },
+    (): boolean => {
+      return hoveredPlayerOf()
+    },
+  ],
+  syncHoverRows,
+  { flush: 'post' },
+)
+
+watch(
+  () => {
+    return props.rows
+  },
+  syncHoverRows,
+  { flush: 'post' },
+)
+
+onMounted(syncHoverRows)
 
 /**
  * Lights the row of the pointer in the list, and clears it when the pointer leaves.
@@ -148,15 +186,6 @@ function isPlayerSelected(): boolean {
 }
 
 /**
- * Tells whether the view or the list hovers the player.
- *
- * @returns True when the player row is the hover of the view or of the list.
- */
-function isPlayerRowHovered(): boolean {
-  return hoveredPlayerOf()
-}
-
-/**
  * Lights the player row, and clears it when the pointer leaves.
  *
  * @param hovered True while the pointer is on the row.
@@ -182,7 +211,7 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
 </script>
 
 <template>
-  <ul class="tree-rows">
+  <ul ref="tree" class="tree-rows">
     <template v-for="row in props.rows" :key="row.key">
       <li
         v-if="row.kind === 'folder'"
@@ -217,7 +246,7 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
       <li
         v-else-if="row.kind === 'main' && row.node.isPlayer"
         class="tree-row tree-main tree-player row player-row"
-        :class="{ 'is-selected': isPlayerSelected(), 'is-hovered': isPlayerRowHovered() }"
+        :class="{ 'is-selected': isPlayerSelected() }"
         :style="indentOf(row.depth)"
         :data-selected="isPlayerSelected() ? 'true' : 'false'"
         data-player-row
@@ -296,7 +325,7 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
       <li
         v-else
         class="tree-row row instance-row"
-        :class="{ 'is-selected': isSelected(row.node), 'is-hovered': isHovered(row.node) }"
+        :class="{ 'is-selected': isSelected(row.node) }"
         :style="indentOf(row.depth)"
         :data-selected="selectedAttributeOf(row.node)"
         :data-entity-index="row.node.entityIndex"

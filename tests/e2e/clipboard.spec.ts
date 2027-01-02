@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test'
+import { FLAT_ROOMS_SOURCE } from '../../src/editor/modules/level/blankLevel.ts'
+import { WIDGET_KINDS } from '../../src/editor/modules/layout/widgetKinds.ts'
+import { testLayout } from '../support/layouts.ts'
 import {
   clickCrosshair,
   layoutWithClipboard,
@@ -8,10 +11,14 @@ import {
   seedExportGrid,
   seedLayout,
   selectionCount,
+  renameKinds,
+  setSourceOf,
   statOf,
   waitForLevel,
+  waitForRoomsEditor,
   writePose,
 } from './support/editor.ts'
+import { sourceField } from './support/roomsEditor.ts'
 
 /**
  * The clipboard of the editor: the copy of the selected faces and the paste of them.
@@ -464,4 +471,74 @@ test('a selected text of the page is what Ctrl+C copies, not the faces', async (
 
   await page.waitForTimeout(500)
   expect(await statOf(page, 'Total faces')).toBe(faces)
+})
+
+test('a copied face survives a reload while the level has a rooms draft', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'the pointer lock of the walkable view needs chromium here')
+  test.setTimeout(120_000)
+
+  await seedLayout(page, renameKinds(testLayout, { [WIDGET_KINDS.groupInspector]: WIDGET_KINDS.roomsEditor }))
+  await seedExportGrid(page, true)
+  await page.goto('/?map=blank-flat&position=6000,-180,6000&rotation=35,180,0')
+
+  await waitForLevel(page)
+  await waitForRoomsEditor(page)
+
+  const field = sourceField(page)
+  const source = `${FLAT_ROOMS_SOURCE}\n// a draft of the same plane\n`
+
+  await setSourceOf(field, source)
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(121)
+
+  // the draft of the source is written before the reload
+  await expect
+    .poll(async () => {
+      return await page.evaluate((expected) => {
+        return Object.keys(localStorage).some((key) => {
+          return key.startsWith('roomsDraft:') && localStorage.getItem(key) === expected
+        })
+      }, source)
+    })
+    .toBe(true)
+
+  const view = page.locator('[data-widget-kind="3d-view"] canvas').first()
+  const spawn = await readPose(page)
+
+  await lockPointer(page, view)
+  await writePose(page, spawn)
+  await clickCrosshair(view)
+
+  await expect
+    .poll(async () => {
+      return await selectionCount(page)
+    })
+    .toBeGreaterThan(0)
+
+  await page.keyboard.press('Control+c')
+  await page.keyboard.press('Control+v')
+
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(122)
+
+  const afterPaste = await statOf(page, 'Total faces')
+
+  await page.waitForTimeout(400)
+  await page.reload()
+  await waitForLevel(page)
+  await waitForRoomsEditor(page)
+
+  // the draft is the level the steps were made on: the copy of the face comes back on it (TODO 581)
+  await expect
+    .poll(async () => {
+      return await statOf(page, 'Total faces')
+    })
+    .toBe(afterPaste)
 })

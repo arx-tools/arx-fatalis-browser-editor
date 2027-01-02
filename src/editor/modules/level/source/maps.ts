@@ -1089,9 +1089,9 @@ export async function openMap(id: string, options: OpenMapOptions = {}): Promise
   const map = levelStore.map.value
 
   if (map !== undefined) {
-    if (isZipLevelSource(source)) {
-      await applyRoomsDraftOfLevel()
-    }
+    // the source the steps were made on has to be the level before the replay, or the rebuild after it drops the steps
+    // of the faces (2027-01-02, TODO 581: a copied face of a blank level with a rooms draft was lost on a reload)
+    await applyRoomsDraftOfLevel()
 
     restoreMapHistory(id, map)
   }

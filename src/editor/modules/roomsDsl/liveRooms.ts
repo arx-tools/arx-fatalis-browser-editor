@@ -551,17 +551,11 @@ function lightsOfRebuild(
  *
  * @param map The level to rebuild.
  * @param source The text of the editor.
- * @param options How the build reads the level: a source that adds to the level of its files, or the source of a blank
- * level that replaces it.
+ * @param additive Whether the source adds to the level of its files instead of replacing it.
  *
  * @returns `ok` with the number of the faces of the new geometry, or `ok` false with the message of the problem.
  */
-export async function rebuildLevelFromRooms(
-  map: ArxMap,
-  source: string,
-  options: RoomsRebuildOptions = {},
-): Promise<RoomsRebuild> {
-  const additive = options.additive === true
+async function rebuildLevelFromRoomsNow(map: ArxMap, source: string, additive: boolean): Promise<RoomsRebuild> {
   const texturesBefore = [...map.fts.textureContainers]
   const parsed = parseRooms(source)
 
@@ -693,5 +687,64 @@ export async function rebuildLevelFromRooms(
     partial: parsed.diagnostics.some((diagnostic) => {
       return diagnostic.severity === 'error'
     }),
+  }
+}
+
+/**
+ * One build of a source that is still on its way, so a second caller can wait for it.
+ */
+type PendingRoomsBuild = {
+  readonly map: ArxMap
+  readonly source: string
+  readonly additive: boolean
+  readonly promise: Promise<RoomsRebuild>
+}
+
+/**
+ * The build of a source that is still on its way.
+ *
+ * @remarks
+ * The map open applies the draft before the history, and the Rooms Editor may start the same build before that call
+ * finishes. The second caller waits for the first: two builds of the same source on the map would add an additive
+ * source twice (2027-01-02, TODO 581).
+ */
+let pendingRoomsBuild: PendingRoomsBuild | undefined
+
+/**
+ * Rebuilds the level from a `.rooms` source.
+ *
+ * @remarks
+ * A second call with the same map, text and mode while the build is still on its way shares that build. Different
+ * sources and different maps keep their own builds, the way they did before.
+ *
+ * @param map The level to rebuild.
+ * @param source The text of the editor.
+ * @param options How the build reads the level: a source that adds to the level of its files, or the source of a blank
+ * level that replaces it.
+ *
+ * @returns `ok` with the number of the faces of the new geometry, or `ok` false with the message of the problem.
+ */
+export async function rebuildLevelFromRooms(
+  map: ArxMap,
+  source: string,
+  options: RoomsRebuildOptions = {},
+): Promise<RoomsRebuild> {
+  const additive = options.additive === true
+  const pending = pendingRoomsBuild
+
+  if (pending?.map === map && pending.source === source && pending.additive === additive) {
+    return await pending.promise
+  }
+
+  const promise = rebuildLevelFromRoomsNow(map, source, additive)
+
+  pendingRoomsBuild = { map, source, additive, promise }
+
+  try {
+    return await promise
+  } finally {
+    if (pendingRoomsBuild?.promise === promise) {
+      pendingRoomsBuild = undefined
+    }
   }
 }

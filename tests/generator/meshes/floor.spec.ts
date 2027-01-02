@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { BufferAttribute, BufferGeometry, Mesh, MeshBasicMaterial } from 'three'
+import { BufferAttribute, BufferGeometry, Mesh, MeshBasicMaterial, Vector3 } from 'three'
 import { MeshBVH } from 'three-mesh-bvh'
-import type { ArxInteractiveObject, ArxVector3 } from 'arx-convert/types'
+import { ArxPolygonFlags, type ArxInteractiveObject, type ArxPolygon, type ArxVector3 } from 'arx-convert/types'
 import type { ArxMap } from '../../../src/generator/ArxMap.ts'
 import {
   entitiesWithoutFloorOf,
   floorBelow,
+  floorBelowFacesOf,
   STRANDED_NAMES_SHOWN,
   strandedTextOf,
 } from '../../../src/generator/meshes/floor.ts'
+import { arxPolygonsToGeometry, accelerateRaycast } from '../../../src/generator/meshes.ts'
+import { triangleToPolygonMap } from '../../../src/generator/polygons.ts'
 
 /**
  * How wide the test floor is, from its middle to its side.
@@ -69,6 +72,69 @@ function meshOf(floors: ReadonlyArray<{ readonly x: number; readonly y: number; 
 
   return new Mesh(geometry, new MeshBasicMaterial())
 }
+
+/**
+ * A horizontal quad of the test, in the game's coordinates.
+ *
+ * @param x The middle of the quad.
+ * @param y The height of the quad.
+ * @param z The middle of the quad.
+ * @param half The half of its side.
+ *
+ * @returns The polygon, with its four corners and the normal up.
+ */
+function quadPolygonOf(x: number, y: number, z: number, half = 5): ArxPolygon {
+  const normal: ArxVector3 = { x: 0, y: 1, z: 0 }
+
+  return {
+    area: (half * 2) ** 2,
+    flags: ArxPolygonFlags.Quad,
+    norm: normal,
+    norm2: normal,
+    room: 1,
+    textureContainerId: 1,
+    transval: 0,
+    vertices: [
+      { x: x - half, y, z: z - half, u: 0, v: 0 },
+      { x: x + half, y, z: z - half, u: 1, v: 0 },
+      { x: x + half, y, z: z + half, u: 1, v: 1 },
+      { x: x - half, y, z: z + half, u: 0, v: 1 },
+    ],
+  }
+}
+
+void describe('floorBelowFacesOf', () => {
+  void it('skips the selected faces and finds the floor under a floating selection', () => {
+    const floor = quadPolygonOf(0, 0, 0, 20)
+    const selected = quadPolygonOf(0, -100, 0)
+    const polygons = [floor, selected]
+    const geometry = arxPolygonsToGeometry(polygons, new Vector3())
+    const mesh = new Mesh(geometry, new MeshBasicMaterial())
+
+    accelerateRaycast(mesh)
+    mesh.updateMatrixWorld(true)
+
+    const result = floorBelowFacesOf(mesh, polygons, [1], triangleToPolygonMap(polygons), { x: 0, y: 0, z: 0 })
+
+    assert.deepEqual(result, { bottom: -100, floor: 0 })
+  })
+
+  void it('takes the highest floor under the selection', () => {
+    const upper = quadPolygonOf(0, 0, 0, 20)
+    const lower = quadPolygonOf(0, 50, 0, 20)
+    const selected = quadPolygonOf(0, -100, 0)
+    const polygons = [upper, lower, selected]
+    const geometry = arxPolygonsToGeometry(polygons, new Vector3())
+    const mesh = new Mesh(geometry, new MeshBasicMaterial())
+
+    accelerateRaycast(mesh)
+    mesh.updateMatrixWorld(true)
+
+    const result = floorBelowFacesOf(mesh, polygons, [2], triangleToPolygonMap(polygons), { x: 0, y: 0, z: 0 })
+
+    assert.deepEqual(result, { bottom: -100, floor: 0 })
+  })
+})
 
 void describe('the floor under an entity', () => {
   void it('takes the highest surface under the place, not the lowest', () => {

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 import JSZip from 'jszip'
+import type { ArxPolygon } from 'arx-convert/types'
 import { ArxMap } from '../../src/generator/ArxMap.ts'
 import { MAP_GUARD_CORNERS } from '../../src/editor/modules/level/mapGuards.ts'
 import { NO_ROOM } from '../../src/editor/modules/rooms/roomList.ts'
@@ -236,6 +237,94 @@ test('an OBJ file comes into the level, and the undo takes it out', async ({ pag
       return await selectionCount(page)
     })
     .toBe(0)
+})
+
+/**
+ * The faces of the imported cube, by the room they have and the box they stand in.
+ *
+ * @param level The level of the export.
+ *
+ * @returns The six faces of the cube.
+ */
+function cubeFacesOf(level: ArxMap): ArxPolygon[] {
+  const scene = level.scenePosition
+  const half = CUBE_HALF + 1
+
+  return level.polygons.filter((polygon) => {
+    return (
+      polygon.room === NO_ROOM &&
+      polygon.vertices.every((vertex) => {
+        return Math.abs(vertex.x - scene.x) <= half && Math.abs(vertex.z - scene.z) <= half
+      })
+    )
+  })
+}
+
+/**
+ * The lowest and the highest y of the cube, in the game's coordinates.
+ *
+ * @param level The level of the export.
+ *
+ * @returns The smallest and the largest y of its corners.
+ */
+function cubeYRangeOf(level: ArxMap): { readonly maxY: number; readonly minY: number } {
+  const places = cubeFacesOf(level).flatMap((polygon) => {
+    return polygon.vertices
+  })
+  const ys = places.map((vertex) => {
+    return vertex.y
+  })
+
+  return { maxY: Math.max(...ys), minY: Math.min(...ys) }
+}
+
+test('the imported OBJ mesh drops to the floor, and the undo takes it back', async ({ page }) => {
+  await page.setViewportSize({ width: 1631, height: 850 })
+  await seedLayout(page, testLayout)
+  await page.goto('/?map=blank-flat')
+
+  await waitForLevel(page)
+
+  const dialog = await openImportDialog(page)
+
+  await page.locator('.ImportObj input[type="file"]').setInputFiles(CUBE_OBJ)
+  await dialog.locator('#import-obj-scale').fill(String(CUBE_SCALE))
+  await dialog.getByRole('button', { name: 'Import mesh' }).click()
+  await expect(dialog).toBeHidden()
+
+  await expect
+    .poll(async () => {
+      return await selectionCount(page)
+    })
+    .toBe(CUBE_FACES)
+
+  const selection = page.locator('[data-widget-kind="selection-inspector"]')
+  const drop = selection.locator('.drop')
+
+  await expect(drop).toBeEnabled()
+
+  const before = await exportedLevelOf(page)
+  const beforeRange = cubeYRangeOf(before)
+
+  await drop.click()
+
+  await expect(page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]')).toBeEnabled()
+
+  const dropped = await exportedLevelOf(page)
+  const droppedRange = cubeYRangeOf(dropped)
+
+  // the floor of the blank level is at y 0 in its own space: the bottom of the cube rests on it, and the cube is still
+  // ten units tall
+  expect(droppedRange.maxY).toBeCloseTo(0, 1)
+  expect(droppedRange.minY).toBeCloseTo(-CUBE_SCALE, 1)
+  expect(droppedRange.minY).not.toBe(beforeRange.minY)
+
+  await page.locator('[data-widget-kind="undo-redo"] button[aria-label^="Undo"]').click()
+
+  const undone = await exportedLevelOf(page)
+  const undoneRange = cubeYRangeOf(undone)
+
+  expect(undoneRange).toEqual(beforeRange)
 })
 
 test('an OBJ with an MTL brings its material text', async ({ page }) => {

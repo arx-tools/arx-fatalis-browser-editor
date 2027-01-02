@@ -24,7 +24,7 @@ import {
 } from '../../../modules/level/entities/playerSpawn.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { rotateVisible, scaleVisible, transformVisible } from '../shared/editModes.ts'
-import { rotationSnapCoarse, rotationSnapDegrees, rotationSnapStepOf, snapModifierHeld } from '../shared/snapping.ts'
+import { rotationSnapDegrees, rotationSnapStepOf, snapModifierHeld } from '../shared/snapping.ts'
 import { movedEntityPoseOf, scaledEntityPoseOf, turnedEntityPoseOf, type EntityPose } from './entityTransform.ts'
 import { makeGizmoOpaque } from './gizmo/opaque.ts'
 import { GAME_TURN } from './gizmo/frame.ts'
@@ -286,17 +286,11 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
    * Writes the snap the rings use now.
    *
    * @remarks
-   * The faces keep the snap setting of the rotate gizmo (15 degrees by default), and the 45 degree step while the
-   * coarse switch is on; Shift negates the switch. A selection of the point-like kinds keeps the free turn of the
-   * entity gizmo, with the 45 degree step of Shift or the coarse switch: these kinds had no snap step of their own
-   * before the common gizmo (2026-12-06, the owner).
+   * The faces take the effective step of the three-step control (1, 15 or 45 degrees), with Shift showing the next one.
+   * A selection of the point-like kinds keeps the free turn of the entity gizmo, with only the coarse 45 degree step.
    */
   function applyRotationSnap(): void {
-    const step = rotationSnapStepOf(
-      selectionStore.faces.value.size > 0,
-      rotationSnapCoarse.value,
-      snapModifierHeld.value,
-    )
+    const step = rotationSnapStepOf(selectionStore.faces.value.size > 0, snapModifierHeld.value)
 
     if (step === undefined) {
       controls.setRotationSnap(null)
@@ -308,10 +302,7 @@ export function createSelectionGizmo(options: SelectionGizmoOptions): SelectionG
   }
 
   applyRotationSnap()
-  const stopSnapSetting = watch(
-    [rotationSnapDegrees, rotationSnapCoarse, snapModifierHeld, selectionStore.faces],
-    applyRotationSnap,
-  )
+  const stopSnapSetting = watch([rotationSnapDegrees, snapModifierHeld, selectionStore.faces], applyRotationSnap)
 
   options.scene.add(selectionBox.object)
   options.scene.add(helper)

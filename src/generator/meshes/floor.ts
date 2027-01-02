@@ -1,5 +1,5 @@
 import { Raycaster, Vector3, type Intersection, type Mesh } from 'three'
-import type { ArxInteractiveObject, ArxVector3 } from 'arx-convert/types'
+import type { ArxInteractiveObject, ArxPolygon, ArxVector3 } from 'arx-convert/types'
 import { MeshBVH } from 'three-mesh-bvh'
 import type { ArxMap } from '../ArxMap.ts'
 import { categoryOf, entityNameOf } from '../arxMap/entityNames.ts'
@@ -120,6 +120,156 @@ export function floorBelow(mesh: Mesh, place: ArxVector3): number | undefined {
   // at the origin of the level would come back as a negative zero, and a step of the history would hold a place that is
   // not the one the author sees
   return 0 - hit.point.y
+}
+
+/**
+ * The floor under a selection of faces, and the bottom of the selection.
+ *
+ * @remarks
+ * A face selection can be a floating mesh (the faces of an imported OBJ, or a piece of the level moved by its faces).
+ * The ray goes down from the top of the selection on the corners and the middle of its box, and skips the selected
+ * polygons: the first face it meets below them is the floor. The highest floor of the probes is the one the selection
+ * lands on. The bottom is the **largest** game y of the vertices, because the game's Y points down: moving the bottom
+ * to the floor is one rigid translation of the whole selection.
+ */
+export type FaceFloor = {
+  /**
+   * The height of the floor, in the game's coordinates of the level.
+   */
+  readonly floor: number
+  /**
+   * The lowest point of the selection, the largest y of its vertices in the game's coordinates.
+   */
+  readonly bottom: number
+}
+
+/**
+ * Reads the first face below a probe that is not one of the selected polygons.
+ *
+ * @param mesh The solid mesh of the level.
+ * @param selected The selected polygons to skip.
+ * @param triangleToPolygon The polygon of every triangle of the mesh.
+ * @param probeX The x of the probe, in the local space of the level.
+ * @param probeZ The z of the probe, in the local space of the level.
+ * @param top The top of the selection, in the local space of the level.
+ *
+ * @returns The first hit of another face, or `undefined` when the ray meets none.
+ */
+function firstUnselectedSurfaceUnder(
+  mesh: Mesh,
+  selected: ReadonlySet<number>,
+  triangleToPolygon: readonly number[],
+  probeX: number,
+  probeZ: number,
+  top: number,
+): Intersection | undefined {
+  const raycaster = new Raycaster()
+
+  raycaster.set(new Vector3(-probeX, -top + RAY_RISE, probeZ), new Vector3(0, -1, 0))
+  raycaster.firstHitOnly = false
+
+  for (const hit of raycaster.intersectObject(mesh, false)) {
+    const { face } = hit
+
+    if (face === null || face === undefined || typeof face.a !== 'number') {
+      continue
+    }
+
+    const triangle = Math.trunc(face.a / 3)
+    const polygon = triangleToPolygon[triangle]
+
+    if (polygon !== undefined && selected.has(polygon)) {
+      continue
+    }
+
+    return hit
+  }
+
+  return undefined
+}
+
+/**
+ * Reads the surface under a selection of faces, skipping the selected faces themselves.
+ *
+ * @param mesh The solid mesh of the level.
+ * @param polygons The polygons of the level.
+ * @param faces The selected polygons.
+ * @param triangleToPolygon The polygon of every triangle of the mesh.
+ * @param scenePosition The scene position of the level, which turns the file's coordinates into the local space.
+ *
+ * @returns The floor and the bottom of the selection, or `undefined` when no face lies under the selection.
+ */
+export function floorBelowFacesOf(
+  mesh: Mesh,
+  polygons: readonly ArxPolygon[],
+  faces: Iterable<number>,
+  triangleToPolygon: readonly number[],
+  scenePosition: ArxVector3,
+): FaceFloor | undefined {
+  const selected = new Set(faces)
+  let minX = Number.POSITIVE_INFINITY
+  let maxX = Number.NEGATIVE_INFINITY
+  let minZ = Number.POSITIVE_INFINITY
+  let maxZ = Number.NEGATIVE_INFINITY
+  let top = Number.POSITIVE_INFINITY
+  let bottom = Number.NEGATIVE_INFINITY
+
+  for (const index of selected) {
+    const polygon = polygons[index]
+
+    if (polygon === undefined) {
+      continue
+    }
+
+    for (const vertex of polygon.vertices) {
+      const x = vertex.x - scenePosition.x
+      const y = vertex.y - scenePosition.y
+      const z = vertex.z - scenePosition.z
+
+      minX = Math.min(minX, x)
+      maxX = Math.max(maxX, x)
+      minZ = Math.min(minZ, z)
+      maxZ = Math.max(maxZ, z)
+      top = Math.min(top, y)
+      bottom = Math.max(bottom, y)
+    }
+  }
+
+  if (minX === Number.POSITIVE_INFINITY) {
+    return undefined
+  }
+
+  const centerX = (minX + maxX) / 2
+  const centerZ = (minZ + maxZ) / 2
+  const probes = [
+    { x: minX, z: minZ },
+    { x: maxX, z: minZ },
+    { x: maxX, z: maxZ },
+    { x: minX, z: maxZ },
+    { x: centerX, z: centerZ },
+  ]
+
+  let floor: number | undefined
+
+  for (const probe of probes) {
+    const hit = firstUnselectedSurfaceUnder(mesh, selected, triangleToPolygon, probe.x, probe.z, top)
+
+    if (hit === undefined) {
+      continue
+    }
+
+    const height = 0 - hit.point.y
+
+    if (floor === undefined || height < floor) {
+      floor = height
+    }
+  }
+
+  if (floor === undefined) {
+    return undefined
+  }
+
+  return { bottom, floor }
 }
 
 /**

@@ -330,8 +330,15 @@ test('the view switches the edit modes, and each snap sits under its mode', asyn
   await expect(scale).toHaveAttribute('aria-pressed', 'false')
   await expect(snap).toHaveCount(0)
   await expect(rotationSnap).toBeVisible()
-  await expect(rotationSnap).toHaveAttribute('aria-pressed', 'false')
   await expect(rotationSnap).toHaveText('15°')
+
+  await rotationSnap.hover()
+  await expect(
+    page.locator('.v-popper--theme-tooltip .v-popper__inner:visible').filter({
+      hasText: 'Click to cycle between 1°, 15° and 45°.',
+    }),
+  ).toBeVisible()
+  await page.mouse.move(0, 0)
 
   const rotateBox = await rotate.boundingBox()
   const rotationBox = await rotationSnap.boundingBox()
@@ -349,33 +356,36 @@ test('the view switches the edit modes, and each snap sits under its mode', asyn
     expect(Math.abs(rotationCenter - rotateCenter)).toBeLessThanOrEqual(1)
   }
 
-  // Shift lights the switch up and shows the coarse step, then the off state comes back
+  // Shift shows the next step, then the stored one comes back
   await page.keyboard.down('Shift')
-  await expect(rotationSnap).toHaveAttribute('aria-pressed', 'true')
   await expect(rotationSnap).toHaveAttribute('data-shifted', 'true')
   await expect(rotationSnap).toHaveText('45°')
   await page.keyboard.up('Shift')
-  await expect(rotationSnap).toHaveAttribute('aria-pressed', 'false')
   await expect(rotationSnap).toHaveAttribute('data-shifted', 'false')
   await expect(rotationSnap).toHaveText('15°')
 
-  // the switch is a click toggle: the 45 degree step stays on until the next click
+  // a click cycles 15, 45 and 1, and Shift shows the next one of that stored step
   await rotationSnap.click()
-  await expect(rotationSnap).toHaveAttribute('aria-pressed', 'true')
   await expect(rotationSnap).toHaveText('45°')
 
-  // Shift negates the clicked state here too: the 45 degree switch goes back to 15 while Shift is held
   await page.keyboard.down('Shift')
-  await expect(rotationSnap).toHaveAttribute('aria-pressed', 'false')
   await expect(rotationSnap).toHaveAttribute('data-shifted', 'true')
-  await expect(rotationSnap).toHaveText('15°')
+  await expect(rotationSnap).toHaveText('1°')
   await page.keyboard.up('Shift')
-  await expect(rotationSnap).toHaveAttribute('aria-pressed', 'true')
   await expect(rotationSnap).toHaveAttribute('data-shifted', 'false')
   await expect(rotationSnap).toHaveText('45°')
 
   await rotationSnap.click()
-  await expect(rotationSnap).toHaveAttribute('aria-pressed', 'false')
+  await expect(rotationSnap).toHaveText('1°')
+
+  await page.keyboard.down('Shift')
+  await expect(rotationSnap).toHaveAttribute('data-shifted', 'true')
+  await expect(rotationSnap).toHaveText('15°')
+  await page.keyboard.up('Shift')
+  await expect(rotationSnap).toHaveAttribute('data-shifted', 'false')
+  await expect(rotationSnap).toHaveText('1°')
+
+  await rotationSnap.click()
   await expect(rotationSnap).toHaveText('15°')
 
   await scale.click()

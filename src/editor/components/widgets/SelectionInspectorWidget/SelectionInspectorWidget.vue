@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { computed, reactive, shallowRef, watch } from 'vue'
+import { ArrowDownToLine } from 'lucide-vue-next'
 import type { ArxPolygon } from 'arx-convert/types'
 import { t, tp } from '../../../modules/i18n/i18n.ts'
 import { formatCount } from '../../../modules/format.ts'
-import { levelRevision } from '../../../modules/level/edit/editing.ts'
+import { levelRevision, runStep } from '../../../modules/level/edit/editing.ts'
 import { levelStore } from '../../../modules/level/edit/levelStore.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
+import { type FloorDropMissing, floorDropOf } from '../../../modules/selection/dropToFloor.ts'
+import { commandOf } from '../../../modules/history/commands.ts'
+import { entityNameOf } from '../../../../generator/arxMap/entityNames.ts'
 import { isExportGridVisible } from '../shared/levelDisplay.ts'
 import { lightIndexLabelOf } from '../../../modules/level/edit/lightEditing.ts'
 import { lightRowsOf, lightSectionsOf } from '../LightInspectorWidget/lightInspector.ts'
@@ -13,6 +17,8 @@ import { ENTITY_CATEGORIES, entityRowsOf } from '../../../modules/level/entities
 import { textureGroupOfName } from '../../../modules/textures/textureCatalog.ts'
 import TextureGroupList from '../shared/TextureGroupList.vue'
 import WidgetHeading from '../../WidgetHeading.vue'
+import IconButton from '../../IconButton.vue'
+import Notice from '../../Notice.vue'
 import AccordionRow from '../../AccordionRow.vue'
 import SectionTitle from '../../SectionTitle.vue'
 import { selectionSummaryOf, type SelectionSummary } from './selectionInspector.ts'
@@ -27,6 +33,96 @@ const props = defineProps<{
 const playerSelected = computed<boolean>(() => {
   return selectionStore.spawn.value
 })
+
+/**
+ * Whether the drop to the floor has something to move.
+ */
+const canDrop = computed<boolean>(() => {
+  return selectionStore.count.value > 0
+})
+
+/**
+ * What the last drop said, when it found no floor under a selected thing.
+ */
+const dropMessage = shallowRef('')
+
+// the message belongs to the selection it was made for: another pick starts without one
+watch(
+  [selectionStore.faces, selectionStore.lights, selectionStore.entities, selectionStore.spawn, levelStore.map],
+  () => {
+    dropMessage.value = ''
+  },
+)
+
+/**
+ * The name of a piece without a floor, for the notice of the drop.
+ *
+ * @param missing The piece that had no floor.
+ *
+ * @returns The name the notice reads.
+ */
+function missingNameOf(missing: FloorDropMissing): string {
+  if (missing.kind === 'faces') {
+    return t('selection.theSelectedFaces')
+  }
+
+  if (missing.kind === 'light') {
+    return lightIndexLabelOf(missing.index)
+  }
+
+  if (missing.kind === 'spawn') {
+    return t('entities.thePlayer')
+  }
+
+  const map = levelStore.map.value
+  const entity = map?.entities[missing.index]
+
+  if (entity === undefined) {
+    return missing.index.toString()
+  }
+
+  return entityNameOf(entity)
+}
+
+/**
+ * Puts every picked face, light, entity and the spawn on the floor under it.
+ *
+ * @remarks
+ * The drop is one step of the history, whatever the kinds it moves. A pick without a floor stays where it is and the
+ * header says why; the others still move.
+ */
+function dropSelectionToFloor(): void {
+  const map = levelStore.map.value
+
+  if (map === undefined) {
+    return
+  }
+
+  const result = floorDropOf(map, {
+    faces: selectionStore.faces.value,
+    lights: selectionStore.lights.value,
+    entities: selectionStore.entities.value,
+    spawn: selectionStore.spawn.value,
+  })
+
+  if (result.record !== undefined) {
+    const command = commandOf(result.record, map)
+
+    if (command === undefined) {
+      return
+    }
+
+    runStep(command)
+  }
+
+  if (result.missing.length === 0) {
+    dropMessage.value = ''
+  } else {
+    dropMessage.value = t('selection.noFloorBelow', {
+      names: result.missing.map(missingNameOf).join(', '),
+    })
+  }
+}
 
 /**
  * The numbers of the selection: the faces, and the textures they draw with, grouped by where they come from.
@@ -373,7 +469,14 @@ watch(
 
 <template>
   <div class="SelectionInspectorWidget">
-    <WidgetHeading :label="props.label" />
+    <WidgetHeading :label="props.label">
+      <template #actions>
+        <IconButton class="drop" :label="t('selection.drop')" :disabled="!canDrop" @click="dropSelectionToFloor">
+          <ArrowDownToLine :size="14" />
+        </IconButton>
+      </template>
+    </WidgetHeading>
+    <Notice v-if="dropMessage !== ''" class="drop-notice">{{ dropMessage }}</Notice>
 
     <div class="rows">
       <AccordionRow
@@ -449,6 +552,11 @@ watch(
   overflow: hidden;
 
   @include info-list;
+
+  .drop-notice {
+    flex: none;
+    margin: 0 0 6px;
+  }
 }
 
 // the rows and their content: the part that scrolls when the selection is a big one

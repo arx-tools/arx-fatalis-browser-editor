@@ -17,17 +17,22 @@ export const DEFAULT_ROTATION_SNAP_DEGREES = 15
  * The turn the rotate gizmo snaps to while Shift is held, in degrees.
  *
  * @remarks
- * The coarse step of a drag: the same four quarters, but a quarter in one move (45, 90, 135…). It is the same on every
- * base value, so a 10 degree setting still gives 45 with Shift.
+ * The coarse step of a drag: the same four quarters, but a quarter in one move (45, 90, 135…). It is one of the three
+ * steps of the rotate snap.
  */
 export const COARSE_ROTATION_SNAP_DEGREES = 45
+
+/**
+ * The three steps of the rotate snap, in the order the control cycles through them.
+ */
+export const ROTATION_SNAP_STEPS = [1, 15, COARSE_ROTATION_SNAP_DEGREES] as const
 
 /**
  * The step the rotate gizmo snaps to, in degrees.
  *
  * @remarks
- * The setting the magnet of the snapping round will write: 15 by default, and any whole degree from 1 to 180 is a step
- * the gizmo can hold. A stored value this build can not use falls back to the default.
+ * The three steps are 1, 15 and 45 degrees, and 15 is the default. A stored value outside the three falls back to the
+ * default: an older build may have kept another number in the same key.
  */
 export const rotationSnapDegrees = persistedRef<number>({
   key: 'rotationSnapDegrees',
@@ -36,26 +41,12 @@ export const rotationSnapDegrees = persistedRef<number>({
   deserialize: (raw: string): number | undefined => {
     const value = parseJson(raw)
 
-    if (typeof value === 'number' && Number.isFinite(value) && value >= 1 && value <= 180) {
+    if (typeof value === 'number' && ROTATION_SNAP_STEPS.includes(value as (typeof ROTATION_SNAP_STEPS)[number])) {
       return value
     }
 
     return undefined
   },
-})
-
-/**
- * Whether the rotate gizmo takes its coarse step.
- *
- * @remarks
- * Off by default, which keeps the usual `rotationSnapDegrees` step (15 by default). The toggle of the 3D view turns it
- * on and off; Shift negates it temporarily, so the switch takes the other step while Shift is held. The coarse step is
- * 45 degrees.
- */
-export const rotationSnapCoarse = persistedRef<boolean>({
-  key: 'rotationSnapCoarse',
-  defaultValue: false,
-  persistInLocalStorage: true,
 })
 
 /**
@@ -131,15 +122,34 @@ export function startSnapModifier(): void {
 }
 
 /**
+ * The next step of the three-step rotate snap.
+ *
+ * @param step The current step of the rotate snap.
+ *
+ * @returns The next step: 1 to 15, 15 to 45, 45 to 1.
+ */
+export function nextRotationSnapOf(step: number): number {
+  const index = ROTATION_SNAP_STEPS.indexOf(step as (typeof ROTATION_SNAP_STEPS)[number])
+
+  if (index === -1) {
+    return DEFAULT_ROTATION_SNAP_DEGREES
+  }
+
+  const next = ROTATION_SNAP_STEPS[(index + 1) % ROTATION_SNAP_STEPS.length]
+
+  return next ?? DEFAULT_ROTATION_SNAP_DEGREES
+}
+
+/**
  * The step the rotate gizmo uses now, with the Shift key taken into account.
  *
  * @param shiftHeld Whether the author holds Shift.
  *
- * @returns The step in degrees: the coarse one while Shift is held, the setting otherwise.
+ * @returns The step in degrees: the next one while Shift is held, the stored one otherwise.
  */
 export function rotationSnapFor(shiftHeld: boolean): number {
   if (shiftHeld) {
-    return COARSE_ROTATION_SNAP_DEGREES
+    return nextRotationSnapOf(rotationSnapDegrees.value)
   }
 
   return rotationSnapDegrees.value
@@ -149,22 +159,19 @@ export function rotationSnapFor(shiftHeld: boolean): number {
  * The step the rotate gizmo uses for a selection.
  *
  * @remarks
- * The faces take the configured step by default and the coarse 45 degree step while the switch is on; Shift negates the
- * switch. The point-like kinds have no step of their own, so they take only the coarse step.
+ * The faces take the effective step, with Shift showing its next one. The point-like kinds keep their free turn and
+ * take only the coarse 45 degree step, as before the three-step control.
  *
  * @param hasFaces Whether the selection holds faces.
- * @param coarse Whether the coarse step is on.
  * @param shiftHeld Whether Shift is held.
  *
  * @returns The step in degrees, or `undefined` when the turn is free.
  */
-export function rotationSnapStepOf(hasFaces: boolean, coarse: boolean, shiftHeld: boolean): number | undefined {
-  if (coarse !== shiftHeld) {
-    return COARSE_ROTATION_SNAP_DEGREES
-  }
+export function rotationSnapStepOf(hasFaces: boolean, shiftHeld: boolean): number | undefined {
+  const step = rotationSnapFor(shiftHeld)
 
-  if (hasFaces) {
-    return rotationSnapDegrees.value
+  if (hasFaces || step === COARSE_ROTATION_SNAP_DEGREES) {
+    return step
   }
 
   return undefined

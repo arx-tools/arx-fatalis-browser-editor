@@ -3,6 +3,7 @@ import { afterEach, describe, it } from 'node:test'
 import {
   DEFAULT_ROTATION_SNAP_DEGREES,
   nearestSnapPair,
+  nextRotationSnapOf,
   rotationSnapDegrees,
   rotationSnapFor,
   rotationSnapStepOf,
@@ -10,40 +11,71 @@ import {
   snapModifierOfEvent,
 } from '../../../../../src/editor/components/widgets/shared/snapping.ts'
 
+void describe('nextRotationSnapOf', () => {
+  void it('cycles through 1, 15 and 45 degrees', () => {
+    assert.equal(nextRotationSnapOf(1), 15)
+    assert.equal(nextRotationSnapOf(15), 45)
+    assert.equal(nextRotationSnapOf(45), 1)
+  })
+
+  void it('starts from the default when the stored step is unknown', () => {
+    assert.equal(nextRotationSnapOf(10), DEFAULT_ROTATION_SNAP_DEGREES)
+  })
+})
+
 void describe('rotationSnapFor', () => {
   afterEach(() => {
     rotationSnapDegrees.value = DEFAULT_ROTATION_SNAP_DEGREES
   })
 
-  void it('uses the setting when Shift is not held', () => {
+  void it('uses the stored step when Shift is not held', () => {
     rotationSnapDegrees.value = 15
 
     assert.equal(rotationSnapFor(false), 15)
   })
 
-  void it('uses the coarse 45 degrees while Shift is held, whatever the setting', () => {
-    rotationSnapDegrees.value = 10
+  void it('shows the next step while Shift is held', () => {
+    rotationSnapDegrees.value = 1
+    assert.equal(rotationSnapFor(false), 1)
+    assert.equal(rotationSnapFor(true), 15)
 
-    assert.equal(rotationSnapFor(false), 10)
+    rotationSnapDegrees.value = 15
+    assert.equal(rotationSnapFor(false), 15)
     assert.equal(rotationSnapFor(true), 45)
+
+    rotationSnapDegrees.value = 45
+    assert.equal(rotationSnapFor(false), 45)
+    assert.equal(rotationSnapFor(true), 1)
   })
 })
 
 void describe('rotationSnapStepOf', () => {
-  void it('negates the coarse switch with Shift for the faces', () => {
+  void it('takes the three steps for faces, with Shift showing the next one', () => {
     rotationSnapDegrees.value = 15
+    assert.equal(rotationSnapStepOf(true, false), 15)
+    assert.equal(rotationSnapStepOf(true, true), 45)
 
-    assert.equal(rotationSnapStepOf(true, false, false), 15)
-    assert.equal(rotationSnapStepOf(true, true, false), 45)
-    assert.equal(rotationSnapStepOf(true, false, true), 45)
-    assert.equal(rotationSnapStepOf(true, true, true), 15)
+    rotationSnapDegrees.value = 45
+    assert.equal(rotationSnapStepOf(true, false), 45)
+    assert.equal(rotationSnapStepOf(true, true), 1)
+
+    rotationSnapDegrees.value = 1
+    assert.equal(rotationSnapStepOf(true, false), 1)
+    assert.equal(rotationSnapStepOf(true, true), 15)
   })
 
-  void it('gives the point-like kinds only the coarse step, negated by Shift', () => {
-    assert.equal(rotationSnapStepOf(false, false, false), undefined)
-    assert.equal(rotationSnapStepOf(false, true, false), 45)
-    assert.equal(rotationSnapStepOf(false, false, true), 45)
-    assert.equal(rotationSnapStepOf(false, true, true), undefined)
+  void it('gives the point-like kinds only the coarse 45 degree step', () => {
+    rotationSnapDegrees.value = 15
+    assert.equal(rotationSnapStepOf(false, false), undefined)
+    assert.equal(rotationSnapStepOf(false, true), 45)
+
+    rotationSnapDegrees.value = 45
+    assert.equal(rotationSnapStepOf(false, false), 45)
+    assert.equal(rotationSnapStepOf(false, true), undefined)
+
+    rotationSnapDegrees.value = 1
+    assert.equal(rotationSnapStepOf(false, false), undefined)
+    assert.equal(rotationSnapStepOf(false, true), undefined)
   })
 })
 

@@ -16,12 +16,7 @@ import { getModifierOfKey } from '../../../modules/keyboard/functions.ts'
 import { cameraStore } from '../camera/cameraStore.ts'
 import { renderPerformanceStore } from '../shared/renderPerformance.ts'
 import { rotateVisible, scaleVisible, transformVisible } from '../shared/editModes.ts'
-import {
-  COARSE_ROTATION_SNAP_DEGREES,
-  rotationSnapCoarse,
-  rotationSnapFor,
-  snapModifierHeld,
-} from '../shared/snapping.ts'
+import { nextRotationSnapOf, rotationSnapDegrees, rotationSnapFor, snapModifierHeld } from '../shared/snapping.ts'
 import { addPreviewLights, type LevelWireframe } from '../shared/levelScene.ts'
 import type { NormalsOverlay } from '../shared/normalsOverlay.ts'
 import type { LightMarkerTextures } from '../shared/lightMarkers.ts'
@@ -132,22 +127,17 @@ const isSwapCurtainShown = computed(() => {
 })
 
 /**
- * Whether the rotation step switch is in its coarse state now: the clicked state, negated while Shift is held.
+ * The rotate step shown now: the stored one, or its next one while Shift is held.
  */
-const rotationSnapCoarseActive = computed<boolean>(() => {
-  return rotationSnapCoarse.value !== snapModifierHeld.value
+const rotationSnapStep = computed<number>(() => {
+  return rotationSnapFor(snapModifierHeld.value)
 })
 
 /**
- * The degree label of the rotation step switch: the usual step when the coarse state is off, the coarse step when it
- * is on.
+ * The degree label of the rotation step switch.
  */
 const rotationSnapLabel = computed<string>(() => {
-  if (rotationSnapCoarseActive.value) {
-    return `${COARSE_ROTATION_SNAP_DEGREES}°`
-  }
-
-  return `${rotationSnapFor(false)}°`
+  return `${rotationSnapStep.value}°`
 })
 
 /**
@@ -158,11 +148,11 @@ const rotationSnapTooltip = computed<string>(() => {
 })
 
 /**
- * Flips the coarse rotation step. Shift asks for the same step temporarily; the click leaves the chosen state in the
- * browser.
+ * Moves the rotate step to the next of its three states. Shift shows the next state temporarily; the click leaves the
+ * chosen state in the browser.
  */
-function toggleRotationSnapCoarse(): void {
-  rotationSnapCoarse.value = !rotationSnapCoarse.value
+function cycleRotationSnap(): void {
+  rotationSnapDegrees.value = nextRotationSnapOf(rotationSnapDegrees.value)
 }
 
 /**
@@ -1344,18 +1334,17 @@ onBeforeUnmount(() => {
       >
         <Magnet :size="15" />
       </ToggleButton>
-      <ToggleButton
+      <button
         v-if="rotateVisible"
         class="rotation-snap-toggle tool-toggle"
-        :pressed="rotationSnapCoarseActive"
-        :label="t('view.rotationSnapStep')"
-        :tooltip="rotationSnapTooltip"
-        tooltip-placement="left"
+        type="button"
+        :aria-label="t('view.rotationSnapStep')"
+        v-tooltip="{ content: rotationSnapTooltip, placement: 'left' }"
         :data-shifted="snapModifierHeld"
-        @update:pressed="toggleRotationSnapCoarse"
+        @click="cycleRotationSnap"
       >
         {{ rotationSnapLabel }}
-      </ToggleButton>
+      </button>
     </div>
     <div class="gizmo" aria-hidden="true">
       <canvas ref="gizmoCanvas"></canvas>

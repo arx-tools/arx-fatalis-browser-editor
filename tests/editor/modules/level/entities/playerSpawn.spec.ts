@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { PLAYER_EYE_HEIGHT, type SpawnOwner } from '../../../../../src/generator/Player.ts'
 import {
+  hoveredPlayerOf,
+  isPlayerInspectorHovered,
+  isPlayerViewHovered,
   playerEyeOf,
   playerSpawnOf,
   setPlayerSpawn,
@@ -62,6 +65,23 @@ void describe('the spawn of the player', () => {
     const spawn = spawnFromCameraOf({ x: 0, y: 30, z: 0 }, 0)
 
     assert.deepEqual(spawn.position, { x: 0, y: 30 + PLAYER_EYE_HEIGHT, z: 0 })
+  })
+
+  void it('keeps the list hover of the spawn apart from the crosshair hover', () => {
+    isPlayerViewHovered.value = false
+    isPlayerInspectorHovered.value = false
+
+    assert.equal(hoveredPlayerOf(), false)
+
+    isPlayerViewHovered.value = true
+    assert.equal(hoveredPlayerOf(), true)
+
+    isPlayerViewHovered.value = false
+    isPlayerInspectorHovered.value = true
+    assert.equal(hoveredPlayerOf(), true)
+
+    isPlayerInspectorHovered.value = false
+    assert.equal(hoveredPlayerOf(), false)
   })
 
   void it('keeps the y of the spawn off the axis of the renderer, which mirrors it', () => {

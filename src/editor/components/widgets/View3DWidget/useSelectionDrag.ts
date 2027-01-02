@@ -31,7 +31,7 @@ import { isEditableTarget } from '../../../modules/keyboard/functions.ts'
 import { isKeyDown } from '../../../modules/keyboard/keyboard.ts'
 import { fillAreaOf, type SelectionFill } from '../../../modules/selection/fillArea.ts'
 import { entityHoverStore } from '../../../modules/selection/entityHoverStore.ts'
-import { isPlayerHovered } from '../../../modules/level/entities/playerSpawn.ts'
+import { isPlayerHovered, isPlayerViewHovered } from '../../../modules/level/entities/playerSpawn.ts'
 import { lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
 import {
   heldModeOf,
@@ -143,11 +143,10 @@ function modelFaceIndicesOf(level: ArxMap, index: number): readonly number[] | u
  * Clears the hover stores of the crosshair targets.
  *
  * @remarks
- * The light hover is written by {@link hoverTargetOf} after the pick: clearing it here and writing the same light
- * back on the next line would wake the Light Inspector on every frame the crosshair rests on a marker.
+ * The light and the entity hover are written by {@link hoverTargetOf} after the pick: clearing them here and writing
+ * the same target back on the next line would wake the inspectors on every frame the crosshair rests on a marker.
  */
 function clearCrosshairTargetsOf(): void {
-  entityHoverStore.set(undefined)
   isPlayerHovered.value = false
   hoveredViewGroup.value = undefined
 }
@@ -160,8 +159,11 @@ function clearCrosshairTargetsOf(): void {
  * @returns The group of the picked object, or `undefined` when it has no group.
  */
 function hoverTargetOf(pick: ObjectPick | undefined): number | undefined {
+  isPlayerViewHovered.value = pick?.kind === 'player'
+
   if (pick?.kind === 'light') {
     lightHoverStore.set(pick.index)
+    entityHoverStore.set(undefined)
 
     return faceGroupOfLight(pick.index)?.id
   }
@@ -173,6 +175,8 @@ function hoverTargetOf(pick: ObjectPick | undefined): number | undefined {
 
     return faceGroupOfEntity(pick.index)?.id
   }
+
+  entityHoverStore.set(undefined)
 
   if (pick?.kind === 'player') {
     isPlayerHovered.value = true
@@ -839,6 +843,7 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
 
       if (scene === undefined || level === undefined || paint === undefined) {
         isPlayerHovered.value = false
+        isPlayerViewHovered.value = false
         hoveredViewGroup.value = undefined
 
         return
@@ -860,6 +865,8 @@ export function useSelectionDrag(context: SelectionDragContext): SelectionDrag {
 
       if (listGroup !== undefined) {
         lightHoverStore.set(undefined)
+        entityHoverStore.set(undefined)
+        isPlayerViewHovered.value = false
         paint.setCursor(facePolygonsOfGroup(level, listGroup), mode)
 
         return

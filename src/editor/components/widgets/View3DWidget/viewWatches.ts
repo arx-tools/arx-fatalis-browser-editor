@@ -28,8 +28,13 @@ import { portalRevision } from '../../../modules/rooms/portalSync.ts'
 import { roomRevision } from '../../../modules/rooms/roomRevision.ts'
 import { hoveredRoom, litRooms, renamingRoom } from '../../../modules/rooms/roomStore.ts'
 import { hoveredLightOf, lightHoverStore } from '../../../modules/selection/lightHoverStore.ts'
-import { isPlayerHovered } from '../../../modules/level/entities/playerSpawn.ts'
-import { entityHoverStore } from '../../../modules/selection/entityHoverStore.ts'
+import {
+  hoveredPlayerOf,
+  isPlayerHovered,
+  isPlayerInspectorHovered,
+  isPlayerViewHovered,
+} from '../../../modules/level/entities/playerSpawn.ts'
+import { entityHoverStore, hoveredEntityOf } from '../../../modules/selection/entityHoverStore.ts'
 import { isScriptPreviewOn, scriptPreview } from '../../../modules/roomsDsl/scriptPreview.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import {
@@ -115,7 +120,7 @@ function playerOutlineOf(host: ViewWatchesHost): PlayerOutline | undefined {
 
   return {
     group: model.group,
-    hover: groupHover === undefined && isPlayerHovered.value,
+    hover: groupHover === undefined && hoveredPlayerOf(),
     selected: selectionStore.spawn.value,
   }
 }
@@ -136,7 +141,7 @@ function entityOutlineStatesOf(host: ViewWatchesHost, models: Group | undefined,
   let hoverGroup: readonly number[] | undefined
 
   if (groupHover === undefined) {
-    hover = entityHoverStore.entity.value
+    hover = hoveredEntityOf(entityHoverStore)
   } else {
     hoverGroup = groupHover.entities
   }
@@ -299,8 +304,11 @@ export function bindViewWatches(host: ViewWatchesHost): Array<() => void> {
       isEntitiesVisible,
       selectionStore.entities,
       entityHoverStore.entity,
+      entityHoverStore.inspector,
       selectionStore.spawn,
       isPlayerHovered,
+      isPlayerViewHovered,
+      isPlayerInspectorHovered,
       selectedGroupEntities,
       hoveredViewGroupMembers,
       hiddenEntitiesRevision,

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onBeforeUnmount } from 'vue'
 import {
   Camera,
   ChevronDown,
@@ -14,6 +15,8 @@ import ArxLogoIcon from '../../ArxLogoIcon.vue'
 import RowActionButton from '../../RowActionButton.vue'
 import { t } from '../../../modules/i18n/i18n.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
+import { entityHoverStore, hoveredEntityOf } from '../../../modules/selection/entityHoverStore.ts'
+import { isPlayerInspectorHovered, hoveredPlayerOf } from '../../../modules/level/entities/playerSpawn.ts'
 import {
   addableMainOf,
   type EntityScriptFolderNode,
@@ -79,6 +82,44 @@ function isSelected(instance: EntityScriptInstanceNode): boolean {
 }
 
 /**
+ * Tells whether the view or the list hovers an entity.
+ *
+ * @param instance The instance to read.
+ *
+ * @returns True when the row is the hover of the view or of the list.
+ */
+function isHovered(instance: EntityScriptInstanceNode): boolean {
+  if (instance.entityIndex === undefined) {
+    return false
+  }
+
+  return hoveredEntityOf(entityHoverStore) === instance.entityIndex
+}
+
+/**
+ * Lights the row of the pointer in the list, and clears it when the pointer leaves.
+ *
+ * @param instance The instance of the row.
+ * @param hovered True while the pointer is on the row.
+ */
+function hoverInstance(instance: EntityScriptInstanceNode, hovered: boolean): void {
+  if (instance.entityIndex === undefined) {
+    return
+  }
+
+  if (hovered) {
+    entityHoverStore.setInspector(instance.entityIndex)
+  } else {
+    entityHoverStore.setInspector(undefined)
+  }
+}
+
+onBeforeUnmount(() => {
+  entityHoverStore.setInspector(undefined)
+  isPlayerInspectorHovered.value = false
+})
+
+/**
  * Reads the selected attribute of an instance row.
  *
  * @param instance The instance to read.
@@ -104,6 +145,24 @@ function selectedAttributeOf(instance: EntityScriptInstanceNode): string | undef
  */
 function isPlayerSelected(): boolean {
   return selectionStore.spawn.value
+}
+
+/**
+ * Tells whether the view or the list hovers the player.
+ *
+ * @returns True when the player row is the hover of the view or of the list.
+ */
+function isPlayerRowHovered(): boolean {
+  return hoveredPlayerOf()
+}
+
+/**
+ * Lights the player row, and clears it when the pointer leaves.
+ *
+ * @param hovered True while the pointer is on the row.
+ */
+function hoverPlayer(hovered: boolean): void {
+  isPlayerInspectorHovered.value = hovered
 }
 
 /**
@@ -158,11 +217,13 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
       <li
         v-else-if="row.kind === 'main' && row.node.isPlayer"
         class="tree-row tree-main tree-player row player-row"
-        :class="{ 'is-selected': isPlayerSelected() }"
+        :class="{ 'is-selected': isPlayerSelected(), 'is-hovered': isPlayerRowHovered() }"
         :style="indentOf(row.depth)"
         :data-selected="isPlayerSelected() ? 'true' : 'false'"
         data-player-row
         @click="emit('selectPlayer', $event)"
+        @mouseenter="hoverPlayer(true)"
+        @mouseleave="hoverPlayer(false)"
       >
         <ArxLogoIcon class="tree-script-icon" :size="14" />
         <span class="name">{{ row.node.name }}</span>
@@ -235,12 +296,14 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
       <li
         v-else
         class="tree-row row instance-row"
-        :class="{ 'is-selected': isSelected(row.node) }"
+        :class="{ 'is-selected': isSelected(row.node), 'is-hovered': isHovered(row.node) }"
         :style="indentOf(row.depth)"
         :data-selected="selectedAttributeOf(row.node)"
         :data-entity-index="row.node.entityIndex"
         :data-scripts-edited="props.isInstanceEdited(row.node) ? 'true' : undefined"
         @click="emit('selectInstance', row.node, $event)"
+        @mouseenter="hoverInstance(row.node, true)"
+        @mouseleave="hoverInstance(row.node, false)"
       >
         <ArxLogoIcon class="tree-script-icon" :size="14" />
         <span class="name">{{ row.node.entityName }}</span>
@@ -317,7 +380,8 @@ function addEntityOf(folder: EntityScriptFolderNode): void {
   border-radius: 3px;
   cursor: pointer;
 
-  &:hover {
+  &:hover,
+  &.is-hovered {
     background: $surface-panel;
   }
 

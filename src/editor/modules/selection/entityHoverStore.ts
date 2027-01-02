@@ -17,11 +17,21 @@ export type EntityHoverStore = {
    */
   readonly entity: ShallowRef<number | undefined>
   /**
+   * The entity whose row the pointer of the Entity List is on, or `undefined` when it is on no row.
+   */
+  readonly inspector: ShallowRef<number | undefined>
+  /**
    * Reports the entity the crosshair is on.
    *
    * @param entity The entity, or `undefined` for none.
    */
   readonly set: (entity: number | undefined) => void
+  /**
+   * Reports the entity whose row the pointer of the Entity List is on.
+   *
+   * @param entity The entity, or `undefined` for no row.
+   */
+  readonly setInspector: (entity: number | undefined) => void
 }
 
 /**
@@ -31,18 +41,34 @@ export type EntityHoverStore = {
  */
 export function createEntityHoverStore(): EntityHoverStore {
   const entity = shallowRef<number | undefined>(undefined)
+  const inspector = shallowRef<number | undefined>(undefined)
 
   return {
     entity,
+    inspector,
     set: (next: number | undefined): void => {
       // a shallow ref compares its value: a frame that finds the same entity writes the same number, and nothing
       // watching the store wakes up (the walkable view picks on every frame it draws)
       entity.value = next
     },
+    setInspector: (next: number | undefined): void => {
+      inspector.value = next
+    },
   }
 }
 
 /**
- * The entity under the crosshair of the walkable view.
+ * The entity the view or the Entity List lights, with the list winning while its pointer is on a row.
+ *
+ * @param store The hover store to read.
+ *
+ * @returns The entity to outline, or `undefined` when neither side hovers one.
+ */
+export function hoveredEntityOf(store: EntityHoverStore): number | undefined {
+  return store.inspector.value ?? store.entity.value
+}
+
+/**
+ * The entity under the crosshair of the walkable view, and the entity of the hovered row of the Entity List.
  */
 export const entityHoverStore = createEntityHoverStore()

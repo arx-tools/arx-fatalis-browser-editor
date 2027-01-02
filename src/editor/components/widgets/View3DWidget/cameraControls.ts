@@ -346,10 +346,17 @@ export class CameraControls {
    * before `pointerlockchange`, while `pointerLockElement` still names the canvas and the controls still think they are
    * locked. The move is remembered before three's handler changes the camera; the capture pointerlockchange listener
    * puts the pose back before the unlock event, so the camera keeps the pose the lock ended on. A move older than this
-   * window is an ordinary look and stays.
+   * window is an ordinary look and stays. The zero movement of the recentering warp does not replace the snapshot of
+   * the movement before it.
+   *
+   * @param event The mouse event of the active lock.
    */
-  private readonly handleWindowMouseMove = (): void => {
-    if (this.controls.isLocked) {
+  private readonly handleWindowMouseMove = (event: MouseEvent): void => {
+    if (
+      this.controls.isLocked &&
+      this.options.canvas.ownerDocument.pointerLockElement === this.options.canvas &&
+      (event.movementX !== 0 || event.movementY !== 0)
+    ) {
       this.lastMove = { quaternion: this.options.camera.quaternion.clone() }
       this.lastMoveAt = performance.now()
     }
@@ -371,7 +378,7 @@ export class CameraControls {
       this.controls.isLocked &&
       this.options.canvas.ownerDocument.pointerLockElement !== this.options.canvas &&
       this.lastMove !== undefined &&
-      performance.now() - this.lastMoveAt <= 100
+      performance.now() - this.lastMoveAt <= 500
     ) {
       this.options.camera.quaternion.copy(this.lastMove.quaternion)
       this.storePose()

@@ -57,8 +57,8 @@ import {
   startEntityModelsLoad,
 } from '../../../modules/level/entities/entityModelsLoad.ts'
 import type { ScriptDialogContentChange } from '../../../modules/entities/entityScriptDialog.ts'
-import { isPlayerHovered, spawnRevision } from '../../../modules/level/entities/playerSpawn.ts'
-import { entityHoverStore } from '../../../modules/selection/entityHoverStore.ts'
+import { hoveredPlayerOf, spawnRevision } from '../../../modules/level/entities/playerSpawn.ts'
+import { entityHoverStore, hoveredEntityOf } from '../../../modules/selection/entityHoverStore.ts'
 import { selectionStore } from '../../../modules/selection/selectionStore.ts'
 import { isEntitiesVisible, showHiddenEntities } from '../shared/levelDisplay.ts'
 import type { CameraControls } from './cameraControls.ts'
@@ -241,6 +241,9 @@ let anchorLines: AnchorOverlay | undefined
 let zones: ZoneOverlay | undefined
 let fogs: FogOverlay | undefined
 const fogModels = createFogModels()
+const playerHovered = computed(() => {
+  return hoveredPlayerOf()
+})
 
 /**
  * Hands the states of the entity models and of the player to the outline.
@@ -251,13 +254,13 @@ function syncEntityOutline(force = false): void {
   let player: PlayerOutline | undefined
 
   if (playerModel !== undefined) {
-    player = { group: playerModel.group, selected: selectionStore.spawn.value, hover: isPlayerHovered.value }
+    player = { group: playerModel.group, selected: selectionStore.spawn.value, hover: playerHovered.value }
   }
 
   entityOutline?.set({
     models: entityModels,
     selected: [...selectionStore.entities.value],
-    hover: entityHoverStore.entity.value,
+    hover: hoveredEntityOf(entityHoverStore),
     player,
     force,
   })
@@ -1286,7 +1289,7 @@ onBeforeUnmount(() => {
     :data-flares="flareCount"
     :data-zones="zoneCount"
     :data-fogs="fogCount"
-    :data-player-hover="isPlayerHovered"
+    :data-player-hover="playerHovered"
     :data-entity-models="entityModelCount"
     :data-missing-models="missingModelCount"
   >

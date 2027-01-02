@@ -243,6 +243,12 @@ test('the camera rolls back the mouse move that arrives before the lock exit', a
       movementY: { value: 219 },
     })
     globalThis.document.dispatchEvent(movement)
+
+    // the recentering of the browser before the unlock event: a zero move that must not replace the snapshot of the
+    // movement above
+    const recenter = new MouseEvent('mousemove', { bubbles: true, cancelable: true })
+
+    globalThis.document.dispatchEvent(recenter)
     globalThis.document.exitPointerLock()
   })
   await page.waitForTimeout(300)

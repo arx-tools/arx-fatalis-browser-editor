@@ -195,6 +195,41 @@ test('the entity list draws the outline of the selected entity on its model', as
   await picturedAfter(page, rig.stage, picked)
 })
 
+test('the entity list draws the hover of its row on the model', async ({ page }) => {
+  test.setTimeout(120_000)
+
+  const rig = await openTheEntity(page)
+
+  // the jump button left the pointer on the row, and the camera looks at the model: take both away before the
+  // baseline, so the white line of the row hover is the only picture the test adds
+  await page.mouse.move(2, 2)
+  await writePose(page, { ...rig.pose, yaw: String(Number(rig.pose.yaw) + 30) })
+  await nextFrames(page, 2)
+  await expect(rig.row).not.toHaveClass(/is-hovered/u)
+
+  const plain = await rig.stage.screenshot()
+
+  await rig.row.hover()
+  await expect(rig.row).toHaveClass(/is-hovered/u)
+
+  const hovered = await picturedAfter(page, rig.stage, plain)
+
+  await page.mouse.move(2, 2)
+  await expect(rig.row).not.toHaveClass(/is-hovered/u)
+  await picturedAfter(page, rig.stage, hovered)
+})
+
+test('the row of the entity under the crosshair reads as hovered', async ({ page }) => {
+  test.setTimeout(120_000)
+
+  const rig = await openTheEntity(page)
+
+  // the pointer is not on the row, so the hover comes from the crosshair
+  await page.mouse.move(2, 2)
+
+  await expect(rig.row).toHaveClass(/is-hovered/u)
+})
+
 test('a double click on the model opens the scripts of the entity', async ({ page, browserName }) => {
   // the double click of the walkable view reads the model under the pointer lock: that is chromium only in this suite
   test.skip(browserName !== 'chromium', 'the pointer lock of the walkable view needs chromium here')

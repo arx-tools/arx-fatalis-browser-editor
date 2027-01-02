@@ -525,12 +525,16 @@ test('the crosshair hovers the model of the spawn', async ({ page, browserName }
   await writePose(page, pose)
   await nextFrames(page, 3)
 
+  const playerRow = page.locator('[data-widget-kind="entity-list"] .player-row')
+
   await expect(view).toHaveAttribute('data-player-hover', 'true')
+  await expect(playerRow).toHaveClass(/is-hovered/u)
 
   await writePose(page, { ...pose, yaw: '90' })
   await nextFrames(page, 3)
 
   await expect(view).toHaveAttribute('data-player-hover', 'false')
+  await expect(playerRow).not.toHaveClass(/is-hovered/u)
 })
 
 /**
@@ -541,6 +545,26 @@ test('the crosshair hovers the model of the spawn', async ({ page, browserName }
  * the spawn stayed in front of the camera (2026-11-30, the owner). It is a model of the level too, so the `E` switch
  * hides it and shows it back with the others.
  */
+test('the entity list draws the hover of its player row on the model', async ({ page }) => {
+  test.setTimeout(120_000)
+
+  const { player, pose, stage } = await openThePlayerModel(page)
+
+  // the camera points at the player from the helper: move the pointer away and turn the crosshair off the model,
+  // so the row hover is the only white line the test adds
+  await page.mouse.move(2, 2)
+  await writePose(page, { ...pose, yaw: String(Number(pose.yaw) + 30) })
+  await nextFrames(page, 3)
+  await expect(player).not.toHaveClass(/is-hovered/u)
+
+  const plain = await stage.screenshot()
+
+  await player.hover()
+  await expect(player).toHaveClass(/is-hovered/u)
+
+  await picturedAfter(page, stage, plain)
+})
+
 test('the entity switch takes the model of the spawn off with the entities', async ({ page }) => {
   test.setTimeout(120_000)
 

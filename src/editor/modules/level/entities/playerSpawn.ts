@@ -44,6 +44,33 @@ export const spawnRevision: ShallowRef<number> = shallowRef(0)
 export const isPlayerHovered: ShallowRef<boolean> = shallowRef(false)
 
 /**
+ * Whether the crosshair hovers the player, without the clear-and-set of the pick.
+ *
+ * @remarks
+ * The pick writes the legacy {@link isPlayerHovered} in two steps to keep its original timing; the widgets read this
+ * stable value instead, so a crosshair that rests on the model does not wake them on every frame.
+ */
+export const isPlayerViewHovered: ShallowRef<boolean> = shallowRef(false)
+
+/**
+ * Whether the player row of the Entity List is under the pointer.
+ *
+ * @remarks
+ * The row hover is apart from {@link isPlayerHovered}: the view writes its crosshair state on every pick, and the list
+ * has to keep its own hover while the pointer rests on the row.
+ */
+export const isPlayerInspectorHovered: ShallowRef<boolean> = shallowRef(false)
+
+/**
+ * Reads the hover of the player from the view and from the list together.
+ *
+ * @returns True while either the crosshair or the player row hovers the spawn.
+ */
+export function hoveredPlayerOf(): boolean {
+  return isPlayerViewHovered.value || isPlayerInspectorHovered.value
+}
+
+/**
  * Reads the spawn of a level.
  *
  * @param map The map to read.

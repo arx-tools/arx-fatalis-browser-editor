@@ -109,6 +109,9 @@ no history entries are created), which makes a view shareable.
 3. the release workflow runs the Test workflow first, then builds the editor and commits the result into `public/editor/` of
    [arx-tools.github.io](https://github.com/arx-tools/arx-tools.github.io), which deploys it
 
+A release commit is pushed to `dev` and `main`, and the tag's Release runs the same Test gate: the jobs of one commit
+share a concurrency group by its SHA, so only the newest run of that commit stays alive.
+
 ## Deployment
 
 The editor is not deployed on its own: it is a folder of the arx-tools.github.io site, served
